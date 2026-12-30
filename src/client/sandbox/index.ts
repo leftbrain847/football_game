@@ -59,6 +59,8 @@ export interface SandboxContext {
     apply: (settings: SandboxSettings, rulebook: Record<string, RuleValue>, reshapeNow: boolean) => Promise<void>;
     before?: FranchiseState;
     reshaped?: () => boolean;
+    /** The rulebook picks applied so far: every apply puts them in again. */
+    book?: () => Readonly<Record<string, RuleValue>>;
     rulebook: { state: () => FranchiseState; onConfirm: (next: FranchiseState) => Promise<void> };
   };
 }
@@ -112,7 +114,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null => {
     const st = ctx.state!(), rules = leagueOf(st)?.rules ?? {}, rulebook = Object.fromEntries(Object.entries(picks).filter(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return !!r && ruleValue(rules, r) !== v; }));
     const bodies = reshapeNow ? 'everyone' : ctx.setup?.reshaped?.() ? 'undo' : 'changed';
-    return trialSection({ state: st, picks: { sandbox: tidySandbox(draft), book, rulebook, bodies, setup: !!ctx.setup }, listed });
+    return trialSection({ state: st, picks: { sandbox: tidySandbox(draft), book: { ...ctx.setup?.book?.(), ...book }, rulebook, bodies, setup: !!ctx.setup }, listed });
   };
   /** The trial as its own page; Back lands where the changes were left. */
   function tryPage(): void {

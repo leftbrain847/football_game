@@ -133,7 +133,7 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     mountSandbox(root, {
       state: () => state, busy: () => busy, onBack: home, backLabel: 'Back to league setup',
       setup: {
-        before: initial, reshaped: () => reshaped,
+        before: initial, reshaped: () => reshaped, book: () => book,
         apply: async (s, b, everyone) => { sandbox = s; reshaped = everyone; book = { ...book, ...b }; await apply(); },
         rulebook: {
           // The rulebook reads the season it changes from the clock: the season this league plays first.

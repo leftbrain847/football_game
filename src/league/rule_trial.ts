@@ -87,6 +87,8 @@ export interface TrialPlan {
   moved: Position[];
   /** What that did to them, on average. */
   bodies: ReshapeRow[];
+  /** Positions whose new shape changes nobody there now, only the draft classes to come. */
+  later: Position[];
   /** Shapes applied earlier that are still arriving with the drafts, and aren't part of these changes. */
   waiting: Position[];
 }
@@ -124,7 +126,8 @@ export function trialPlan(state: FranchiseState, picks: TrialPicks): TrialPlan {
     after: { franchise: withSandbox(bent, picks.sandbox), rules: pickedRules(state, picks) },
     moved,
     bodies: moved.length ? bodyRows(state, bent).filter((r) => differ.has(r.position)) : [],
-    waiting: here.map((r) => r.position).filter((p) => !changed.has(p)),
+    later: [...changed].filter((p) => !differ.has(p)),
+    waiting: here.map((r) => r.position).filter((p) => !!shapes[p] && !changed.has(p)),
   };
 }
 

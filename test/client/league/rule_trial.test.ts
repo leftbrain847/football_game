@@ -6,7 +6,7 @@ import { handleSim, newSimWorker, type SimReply } from '../../../src/league/remo
 import { openPool, type SimPool, type WorkerLike } from '../../../src/client/league/pool';
 import { applyPicks, applySandbox, limitsOf, reshapePlayers, sandboxOf, type SandboxSettings } from '../../../src/league/sandbox';
 import { franchiseOf, leagueFor, withLeague, worldOf } from '../../../src/league/saved';
-import { forgetTrial, runTrial, trialSection, TRIAL_WORDS, waitFor, waitWords } from '../../../src/client/league/rule_trial';
+import { forgetTrial, runTrial, trialSection, TRIAL_WAIT, TRIAL_WORDS, waitFor, waitWords } from '../../../src/client/league/rule_trial';
 import { mountSandbox } from '../../../src/client/sandbox';
 import { smallFranchise } from '../../league/fixtures';
 import { fakePage, type FakeNode } from '../fake_dom';
@@ -187,11 +187,23 @@ describe('a trial', () => {
   }, 60_000);
 });
 
+describe('workers that go without a word', () => {
+  it('are given up on: the rest is played here, or, told to stop, the trial ends with what it has', async () => {
+    const plan = trialPlan(f, { sandbox: {}, book: { downs: 3 } }), wait = { ...TRIAL_WAIT, quietLooks: 3, lookMs: 400 }, warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const dies = (after: number) => (): WorkerLike => { const w = standIn(), post = w.postMessage; let n = 0; w.postMessage = (m) => { if (m.type !== 'game' || ++n <= after) post(m); }; return w; };
+    expect(await runTrial(plan, NO_GAMES, 2, { open: () => openPool(1, dies(1)), wait }).done).toEqual(await runTrial(plan, NO_GAMES, 2, here).done);
+    let run: ReturnType<typeof runTrial> | null = null;
+    run = runTrial(plan, NO_GAMES, 4, { open: () => openPool(1, dies(3)), wait, onStep: (d) => { if (d === 3) run!.stop(); } });
+    expect((await run.done).before.length).toBe(1);
+    warn.mockRestore();
+  }, 60_000);
+});
+
 describe('the wait', () => {
   it('is told between a fast device and a slow one, then at this device’s own pace', () => {
     expect(waitWords(10_000)).toBe('under half a minute');
     expect(waitWords(100_000)).toBe('about 2 minutes');
-    expect(waitFor(24, null, { quickMs: 500, slowMs: 5000, after: 3, asleep: 8 })).toBe('Under half a minute on a fast phone or computer, about 4 minutes on a slow phone.');
+    expect(waitFor(24, null, { quickMs: 500, slowMs: 5000, after: 3, asleep: 8, quietLooks: 60, lookMs: 1000 })).toBe('Under half a minute on a fast phone or computer, about 4 minutes on a slow phone.');
     expect(waitFor(24, 2500)).toBe('About 2 minutes on this device.');
   });
 });
@@ -242,6 +254,14 @@ describe('the page', () => {
     expect(at(both, { listed: 1 })).toContain(TRIAL_WORDS.confirms);
     expect(at(both)).toContain(TRIAL_WORDS.applies);
     expect(at({ sandbox: {}, book: {}, rulebook: { downs: 3 } }, { listed: 1 })).not.toContain(TRIAL_WORDS.confirms);
+  });
+
+  it('a shape that changes nobody today says so', () => {
+    page = fakePage();
+    const waiting = franchiseOf(applySandbox(worldOf(f), heavy), null);
+    expect(trialSection({ state: waiting, picks: none, cfg, ...here })!.textContent).toContain(TRIAL_WORDS.later(['RB']));
+    const both = { players: { ...heavy.players, WR: { weightLb: { median: 280, p25: 260, p75: 300, min: 150, max: 1000 } } } };
+    expect(trialPlan(franchiseOf(applySandbox(worldOf(f), both, { reshapeNow: true }), null), { sandbox: { players: { WR: both.players.WR } }, book: {} }).waiting).toEqual([]);
   });
 
   it('coach styles alone can’t be tried, and it says so', () => {

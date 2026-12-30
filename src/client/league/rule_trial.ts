@@ -27,6 +27,9 @@ export const TRIAL_WAIT = {
   after: 3,
   /** A gap this many times the pace so far is the phone asleep, and counts as no more. */
   asleep: 8,
+  /** No game from the workers for this many looks, a second apart (a sleeping phone doesn't look): they are gone, as phones drop them without a word. */
+  quietLooks: 60,
+  lookMs: 1000,
 };
 
 /** When bodies reach the league itself: with the drafts from this one on, or everyone at once (the reshape box is ticked), or everyone back in his own (it was). */
@@ -59,6 +62,7 @@ export const TRIAL_WORDS = {
   arrive: (a: Arrival): string => (a === 'everyone' ? 'You ticked the box to reshape everyone, so in your league they all change when you apply.' : a === 'undo' ? 'You unticked the box to reshape everyone, so in your league they get their own bodies back when you apply.' : `In your league they arrive with the drafts, over years, starting with the ${a.draft} draft.`),
   coaches: 'Coaches haven’t adapted yet. In your league they learn what pays over the seasons, so these numbers can move.',
   earlier: (n: number): string => `New shapes you applied earlier, at ${n} position${n === 1 ? '' : 's'}, are still arriving with the drafts. They are not part of this trial.`,
+  later: (ps: readonly string[]): string => `The new shape for ${ps.map((p) => `${p}s`).join(', ')} changes nobody in your league today, only the draft classes to come, so there is nothing of it to try yet.`,
   apart: 'Not in the trial: how coaches learn and how long teams practice. Those show over seasons, not in one game.',
   /** On the rulebook's review: Confirm there takes the rulebook picks and nothing else in the trial. */
   confirms: 'Confirm here applies the rulebook changes only. The rest you apply on their own tabs.',
@@ -101,11 +105,12 @@ export interface TrialRunOptions {
   onStep?: (done: number, of: number, leftMs: number | null) => void;
   /** The page is gone: looked at after every game. */
   gone?: () => boolean;
+  wait?: typeof TRIAL_WAIT;
 }
 
 /** Play `add` more games each way, on top of `had`. A worker that fails: the rest is played here. */
 export function runTrial(plan: TrialPlan, had: TrialGames, add: number, o: TrialRunOptions = {}): TrialRun {
-  const cfg = o.cfg ?? DEFAULT_RULE_TRIAL, jobs = trialJobs(plan.now.franchise, had.before.length, had.before.length + add, cfg.seed), of = 2 * jobs.length;
+  const cfg = o.cfg ?? DEFAULT_RULE_TRIAL, wait = o.wait ?? TRIAL_WAIT, jobs = trialJobs(plan.now.franchise, had.before.length, had.before.length + add, cfg.seed), of = 2 * jobs.length;
   const contexts = [trialContext(plan.now), trialContext(plan.after)] as const, wake = wakeWanted() ? holdWake() : null;
   let pool: SimPool | null = null, gone = false, stopping = false, played = 0, busy = 0, last = performance.now();
   const step = (): void => {
@@ -119,15 +124,22 @@ export function runTrial(plan: TrialPlan, had: TrialGames, add: number, o: Trial
     if (played >= TRIAL_WAIT.after) pace = busy / played;
     o.onStep?.(played, of, played >= TRIAL_WAIT.after ? (busy / played) * (of - played) : null);
   };
+  /** `work`, or an error once the workers have been silent too long. */
+  const heard = async <T>(work: Promise<T>): Promise<T> => {
+    let looks = 0, at = played, timer: ReturnType<typeof setInterval> | undefined;
+    const silent = new Promise<never>((_, no) => { timer = setInterval(() => { if (played !== at) { at = played; looks = 0; } else if (++looks >= wait.quietLooks) no(new Error('the workers went quiet')); }, wait.lookMs); });
+    try { return await Promise.race([work, silent]); } finally { clearInterval(timer); }
+  };
   /** `deal` played on one side; null when the page is gone. */
   const playSide = async (side: 0 | 1, deal: readonly GameJob[], key: number): Promise<TrialLine[] | null> => {
     if (pool) {
       const at = played;
       try {
         pool.setContext(key, contexts[side]);
-        return (await pool.play(key, deal, step)).map(trialLine);
+        return (await heard(pool.play(key, deal, step))).map(trialLine);
       } catch (e) {
-        if (gone) return null;
+        // Told to stop while waiting on workers that are gone: what was played before is the trial.
+        if (gone || stopping) return null;
         console.warn('The trial’s workers failed; playing it here.', e);
         pool.close();
         pool = null;
@@ -211,9 +223,9 @@ export interface TrialOptions {
   open?: () => SimPool | null;
 }
 
-/** The last trial's games: opened again with the very same league and changes, they are still there to add to. */
 /** Trials started: one that ends after a newer one began keeps nothing. */
 let runs = 0;
+/** The last trial's games: opened again with the very same league and changes, they are still there to add to. */
 let kept: { state: FranchiseState; key: string; games: TrialGames } | null = null;
 
 /** Can this league's picks be tried at all: it has teams (a full draft still to come has none). */
@@ -225,17 +237,18 @@ export function trialSection(o: TrialOptions): HTMLElement | null {
   if (!canTry(state)) return null;
   const plan = trialPlan(state, picks), changes = trialChanges(state, plan, picks), men = trialBodies(plan, picks), apart = pickedApart(state, picks);
   const any = changes.length + men.length;
-  if (!any && !apart) return null;
+  const later = plan.later.length ? [TRIAL_WORDS.later(plan.later)] : [];
+  if (!any && !apart && !later.length) return null;
   const note = (text: string): HTMLElement => el('p', { className: 'ui-note', text });
   const said = (...lines: readonly string[]): HTMLElement => el('div', { className: 'lg-trial-note' }, lines.map((text) => el('p', { text })));
   const box = el('div', { className: 'lg-trial-box' }), root = el('section', { className: 'lg-sec ui-card lg-trial' }, [el('h3', { text: TRIAL_WORDS.title }), box]);
-  if (!any) { box.replaceChildren(note(TRIAL_WORDS.nothing)); return root; }
+  if (!any) { box.replaceChildren(...later.map(note), ...(apart ? [note(TRIAL_WORDS.nothing)] : [])); return root; }
   const shapes = tidySandbox(picks.sandbox).players ?? {};
   const whose = trialNote(men.length > 0, picks.bodies === 'everyone' || picks.bodies === 'undo' ? picks.bodies : { draft: shapeArrivals(state, shapes, !!picks.setup).draft });
   const key = JSON.stringify([plan.after.rules, shapes, picks.bodies ?? 'changed', cfg]);
   const earlier = plan.waiting.length ? [note(TRIAL_WORDS.earlier(plan.waiting.length))] : [];
   const rows = (title: string, lines: readonly string[]): HTMLElement[] => (lines.length ? [el('div', {}, [el('p', { className: 'lg-trial-sub', text: title }), el('ul', { className: 'lg-trial-list' }, lines.map((text) => el('li', { text })))])] : []);
-  const list = [...(changes.length > (o.listed ?? 0) ? rows(TRIAL_WORDS.what, changes) : []), ...rows(TRIAL_WORDS.men, men), ...earlier];
+  const list = [...(changes.length > (o.listed ?? 0) ? rows(TRIAL_WORDS.what, changes) : []), ...rows(TRIAL_WORDS.men, men), ...later.map(note), ...earlier];
   // Two buttons keep these, one here and one elsewhere: said, so nobody confirms three downs and expects the moon.
   const mixed = any > (o.listed ?? 0) && (o.listed || Object.keys(picks.rulebook ?? {}).length > 0), split = mixed ? [note(o.listed ? TRIAL_WORDS.confirms : TRIAL_WORDS.applies)] : [];
   let games: TrialGames = kept && kept.state === state && kept.key === key ? kept.games : NO_GAMES, size: TrialSize = 'standard';
