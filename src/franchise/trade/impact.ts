@@ -20,7 +20,7 @@ const fitOf = (state: FranchiseState, id: PlayerId | null, slot: ChartSlot): num
 
 /**
  * Where he helps most: the spot of his own position where he beats the starter by most (or trails him by least).
- * Spots held by a pinned man or locked are left alone; null when there is none. `gain`: his fit less the starter's.
+ * A spot he already holds is that one (`from` is him). Spots held by a pinned man or locked are left alone; null when there is none. `gain`: his fit less the starter's.
  */
 export function bestSpotFor(state: FranchiseState, team: TeamId, id: PlayerId): (SpotChange & { gain: number }) | null {
   const p = state.players[id], pinned = new Set(pinsOf(state, team).filter((x) => x.index === 0).map((x) => x.slot));
@@ -47,14 +47,17 @@ export function startHim(state: FranchiseState, team: TeamId, id: PlayerId, slot
   return s;
 }
 
-/** A group where one man starts at two spots: losing a starter moves up the next name, who may already start elsewhere. */
-function twice(state: FranchiseState, team: TeamId, pkg: PackageId): [ChartSlot, ChartSlot] | null {
+/**
+ * A group where one man starts at two spots: losing a starter moves up the next name, who may already start elsewhere.
+ * Only when one of the two changed hands since `before`: a fill-in who was doubled already isn't the trade's doing.
+ */
+function twice(state: FranchiseState, team: TeamId, pkg: PackageId, before: FranchiseState | null): [ChartSlot, ChartSlot] | null {
   const at = new Map<PlayerId, ChartSlot>();
   for (const slot of PACKAGES[pkg].slots) {
     const id = starter(state, team, pkg, slot);
     if (!id) continue;
     const had = at.get(id);
-    if (had) return [had, slot];
+    if (had && (!before || [had, slot].some((x) => starter(before, team, pkg, x) !== id))) return [had, slot];
     at.set(id, slot);
   }
   return null;
@@ -76,39 +79,57 @@ function nextMan(state: FranchiseState, team: TeamId, pkg: PackageId, slot: Char
   return (free.find((c) => c.natural && !busy.has(c.id)) ?? free.find((c) => !busy.has(c.id)) ?? free[0])?.id ?? null;
 }
 
+/** He goes in front of the first healthy man: a hurt starter keeps his job for when he is back. */
 const startNext = (state: FranchiseState, team: TeamId, pkg: PackageId, slot: ChartSlot): FranchiseState | null => {
   const id = nextMan(state, team, pkg, slot);
-  return id ? setSlot(state, team, pkg, slot, [id, ...(teamChart(state, team).packages[pkg][slot] ?? []).filter((x) => x !== id)]) : null;
+  if (!id) return null;
+  const list = (teamChart(state, team).packages[pkg][slot] ?? []).filter((x) => x !== id), healthy = list.findIndex((x) => !((state.players[x]?.injury?.weeksOut ?? 0) > 0));
+  const at = healthy < 0 ? list.length : healthy;
+  return setSlot(state, team, pkg, slot, [...list.slice(0, at), id, ...list.slice(at)]);
 };
 
 /**
  * The lineup after a man left with nobody asked to do two jobs. In a group, a man at two spots keeps whichever leaves
  * the group better and the next man takes the other. Across the ball, a spot that changed hands since `before` never
  * goes to a man who starts on the other side while someone else can take it; a two-way player who was one already
- * stays one. Nobody doubled: handed back as it is.
+ * stays one. Locked spots are left alone. `keep`: the man you chose to start, and where: he never loses that spot; his
+ * others go to the next man. Nobody doubled: handed back as it is.
  */
-export function fillHoles(state: FranchiseState, team: TeamId, before: FranchiseState = state): FranchiseState {
+export function fillHoles(state: FranchiseState, team: TeamId, before: FranchiseState | null = null, keep: { id: PlayerId; slot: ChartSlot } | null = null): FranchiseState {
   let s = state;
+  const fixed = (pkg: PackageId, slot: ChartSlot): boolean => isLocked(teamChart(s, team), pkg, slot) || (slot === keep?.slot && starter(s, team, pkg, slot) === keep.id);
   for (const pkg of PACKAGE_IDS) {
     if (PACKAGES[pkg].side === 'special') continue; // a returner or a holder starts elsewhere too
     for (let guard = 0; guard < PACKAGES[pkg].slots.length; guard++) {
-      const both = twice(s, team, pkg);
+      const both = twice(s, team, pkg, before);
       if (!both) break;
-      const tries = both.flatMap((open) => startNext(s, team, pkg, open) ?? []);
+      const tries = both.flatMap((open) => (fixed(pkg, open) ? [] : startNext(s, team, pkg, open) ?? []));
       if (!tries.length) break;
       s = tries.reduce((a, b) => (groupFit(b, team, pkg) > groupFit(a, team, pkg) ? b : a));
     }
   }
-  for (const pkg of PACKAGE_IDS) {
+  // The side the kept man isn't on goes first: once he is off it, his spots on his own side are nobody's concern.
+  const side = keep && PACKAGE_IDS.map((p) => PACKAGES[p]).find((p) => (p.slots as readonly ChartSlot[]).includes(keep.slot))?.side;
+  for (const pkg of [...PACKAGE_IDS].sort((a, b) => Number(PACKAGES[a].side === side) - Number(PACKAGES[b].side === side))) {
     if (PACKAGES[pkg].side === 'special') continue;
     for (const slot of PACKAGES[pkg].slots) {
       const id = starter(s, team, pkg, slot);
-      if (!id || id === starter(before, team, pkg, slot) || !otherSide(s, team, pkg).has(id)) continue;
+      if (!id || fixed(pkg, slot) || id === starter(before ?? state, team, pkg, slot) || !otherSide(s, team, pkg).has(id)) continue;
       const next = nextMan(s, team, pkg, slot);
       if (next && !otherSide(s, team, pkg).has(next)) s = startNext(s, team, pkg, slot)!;
     }
   }
   return s;
+}
+
+/**
+ * Your lineup once `traded` (the trade carried out on `before`) has put `id` on your roster. `start`: whether he starts at
+ * `spot`: always when the chart puts him there by itself, else what you say (`wants`), else when he beats the man there.
+ */
+export function lineupAfter(before: FranchiseState, traded: FranchiseState, team: TeamId, id: PlayerId, wants: boolean | null = null): { next: FranchiseState; spot: ReturnType<typeof bestSpotFor>; start: boolean } {
+  const filled = fillHoles(traded, team, before), spot = bestSpotFor(filled, team, id);
+  const start = !!spot && (spot.from === id || (wants ?? spot.gain > 0));
+  return { next: start ? fillHoles(startHim(filled, team, id, spot.slot), team, before, { id, slot: spot.slot }) : filled, spot, start };
 }
 
 /** A group's starters' fit, added up. */

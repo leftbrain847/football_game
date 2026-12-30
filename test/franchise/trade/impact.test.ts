@@ -1,7 +1,7 @@
 /** What a trade does to your team (src/franchise/trade/impact.ts) and the trade sheet's words for it: all of it read back from the trade itself. */
 import { describe, expect, it } from 'vitest';
 import {
-  bestSpotFor, CHART_SLOTS, executeTrade, fillHoles, generateFranchise, overall, PACKAGE_IDS, PACKAGES, pinPlayer, playerAsset, slotFit, startHim, teamChart, teamImpact, toggleLock, unitRatings, type FranchiseState, type PlayerId,
+  bestSpotFor, CHART_SLOTS, executeTrade, fillHoles, generateFranchise, lineupAfter, overall, PACKAGE_IDS, PACKAGES, pinPlayer, playerAsset, slotFit, startHim, teamChart, teamImpact, toggleLock, unitRatings, type FranchiseState, type PlayerId,
 } from '../../../src/franchise';
 import { capHit, payroll } from '../../../src/franchise/contracts';
 import { capWords, ratingWords, spotWords } from '../../../src/client/franchise/trade';
@@ -93,6 +93,58 @@ describe('a starter traded away whose backup already starts elsewhere', () => {
     expect(filled).toBeGreaterThan(0);
   });
   it('hands back a lineup with nobody doubled as it is', () => { expect(fillHoles(S, mine)).toBe(S); });
+});
+
+describe('the man you trade for, started', () => {
+  /** `t` gets another team's best man at `pos` for its kicker. */
+  const get = (s: FranchiseState, t: string, pos: string): { him: PlayerId; traded: FranchiseState } => {
+    const from = s.league.teams.map((x) => x.id).filter((x) => x !== t).sort((a, b) => overall(s.players[best(s, b, pos)]!) - overall(s.players[best(s, a, pos)]!))[0]!, him = best(s, from, pos);
+    return { him, traded: executeTrade(s, { teamId: from, otherTeamId: t, gives: [playerAsset(him)], gets: [playerAsset(best(s, t, 'K'))] }) };
+  };
+  const at = (s: FranchiseState, t: string, slot: string): string | undefined => { const pkg = PACKAGE_IDS.find((p) => (PACKAGES[p].slots as readonly string[]).includes(slot))!; return teamChart(s, t).packages[pkg][slot as 'X']?.[0]; };
+  const hurt = (s: FranchiseState, id: PlayerId): FranchiseState => ({ ...s, players: { ...s.players, [id]: { ...s.players[id]!, injury: { kind: 'ankle', weeksOut: 4 } as unknown as NonNullable<FranchiseState['players'][string]['injury']> } } });
+
+  it('starts at the spot named, on every team, and on no other side of the ball', () => {
+    let started = 0;
+    for (const t of S.league.teams.map((x) => x.id)) for (const pos of ['WR', 'RB', 'TE', 'CB', 'S', 'LB', 'OT']) {
+      const { him, traded } = get(S, t, pos), { next, spot, start } = lineupAfter(S, traded, t, him);
+      if (!start) continue;
+      started++;
+      expect(at(next, t, spot!.slot), `${t} ${pos}`).toBe(him);
+      const side = CHART_SLOTS[spot!.slot].side;
+      for (const p of PACKAGE_IDS) if (PACKAGES[p].side !== 'special' && PACKAGES[p].side !== side) for (const x of PACKAGES[p].slots) expect(teamChart(next, t).packages[p][x]?.[0], `${t} ${pos} ${p} ${x}`).not.toBe(him);
+    }
+    expect(started).toBeGreaterThan(50);
+  });
+
+  it('left on the bench when you say so; already in when the chart puts him in', () => {
+    const { him, traded } = get(S, mine, 'RB');
+    expect(at(lineupAfter(S, traded, mine, him, false).next, mine, 'RB')).toBe(old);
+    const t = lineupAfter(S, traded, mine, him, true).next;
+    expect(lineupAfter(S, t, mine, him, false)).toMatchObject({ start: true, spot: { from: him, to: him } });
+  });
+
+  it('hurt, he is first in line and the man there plays until he is back', () => {
+    const { him, traded } = get(S, mine, 'RB'), { next, spot, start } = lineupAfter(hurt(S, him), hurt(traded, him), mine, him);
+    expect(start).toBe(true);
+    expect(teamChart(next, mine).packages.off_base.RB!.slice(0, 2)).toEqual([him, spot!.from]);
+  });
+
+  it('a hurt starter keeps his job through a trade that has nothing to do with him', () => {
+    for (const t of S.league.teams.slice(0, 12).map((x) => x.id)) {
+      const lg = at(S, t, 'LG')!, s = hurt(S, lg), other = t === them ? mine : them;
+      const traded = executeTrade(s, { teamId: other, otherTeamId: t, gives: [playerAsset(best(s, other, 'K'))], gets: [playerAsset(best(s, t, 'K'))] });
+      expect(teamChart(fillHoles(traded, t, s), t).packages.off_base.LG).toEqual(teamChart(traded, t).packages.off_base.LG);
+    }
+  });
+
+  it('a locked spot is never refilled', () => {
+    for (const t of S.league.teams.map((x) => x.id)) {
+      const s = toggleLock(S, t, 'off_base', 'LG'), other = t === them ? mine : them;
+      const traded = executeTrade(s, { teamId: other, otherTeamId: t, gives: [playerAsset(best(s, other, 'K'))], gets: [playerAsset(at(s, t, 'C')!)] });
+      expect(at(fillHoles(traded, t, s), t, 'LG')).toBe(at(traded, t, 'LG'));
+    }
+  });
 });
 
 describe('the words', () => {
