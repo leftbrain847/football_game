@@ -57,6 +57,8 @@ import { retiredFollows, usableCheckpoint, type HallRow } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
+import { coachLearned, gamesIn, yourFilm } from '../../game/coach_learned';
+import { coachLearnedCard, meetCoachCard } from './coach';
 import { challengeSection } from '../challenge/card';
 import { worthALookSection } from './worth_a_look';
 import { franchiseMilestones } from './milestones';
@@ -377,7 +379,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       });
     };
     sub('Exhibition', returnTo(home),
-      hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers.'),
+      hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers, and the snaps you play teach your coach what to call.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => start(t)))),
     );
   }
@@ -424,6 +426,14 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     ]);
   }
 
+  /** Your coach's film as you last read what it taught him: a game you play adds to it, and Team says what that changed. */
+  let filmRead = yourFilm(state, team.id);
+  const learnedCard = (): HTMLElement | null => {
+    const year = state.clock.year;
+    if (simming() || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
+    return coachLearnedCard(coachLearned(state, team.id, filmRead), () => { filmRead = yourFilm(state, team.id); });
+  };
+
   /** Team: this week's game, the season round it (./season.ts), and what's yours. */
   function home(): void {
     openSeason({
@@ -434,7 +444,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
-        middle: () => [el('div', { className: 'ui-grid fr-hub' }, [
+        middle: () => [...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),
         ])],
