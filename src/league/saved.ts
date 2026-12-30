@@ -6,6 +6,7 @@
  */
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
+import { withContracts } from '../franchise/contracts';
 import { newWorld, type LeagueWorld } from './world';
 
 /** What the save holds: the world without its franchise (the save's own franchise is it). */
@@ -29,7 +30,20 @@ const bare = (state: FranchiseState): FranchiseState => ({ ...state, extra: { ..
 export function worldOf(state: FranchiseState, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   const saved = leagueOf(state);
   if (!saved) return newWorld(bare(state), { adaptive: true }, acfg);
-  return { ...saved, franchise: { ...bare(state), userTeamId: null } };
+  return { ...saved, franchise: { ...bare(contracted(state)), userTeamId: null } };
+}
+
+/**
+ * Every rostered man has a deal, as `newWorld` sees to in a new league. A league's file can be saved before its first
+ * draft ends (its rules, its practice games), and the men drafted after that joined their teams with none: the
+ * offseason read them as expired and most walked after one year. Everyone signed already: the franchise as it is.
+ */
+export function contracted(state: FranchiseState): FranchiseState {
+  for (const r of Object.values(state.rosters)) for (const ids of [r.active, r.practice, r.reserve]) for (const id of ids) {
+    const p = state.players[id];
+    if (p && !p.contract) return withContracts(state);
+  }
+  return state;
 }
 
 /** Back into the franchise: the world's franchise (aged, drafted, traded), the user's team, and the league in `extra`. */
