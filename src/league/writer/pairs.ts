@@ -65,6 +65,22 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
       const met = past.filter((x) => x.kind === 'game' && before(x.when, f.when) && x.data['vs'] === f.data['vs']).sort((a, b) => (before(a.when, b.when) ? 1 : -1))[0];
       if (met && met.data['tie'] !== true) put({ metYear: met.when.year, metWeek: met.when.week < PLAYOFFS ? met.when.week : undefined, metSame: met.when.year === year, metHi: Math.max(n(met, 'us'), n(met, 'them')), metLo: Math.min(n(met, 'us'), n(met, 'them')), metWon: met.data['won'] === true }, [met]);
       const earlier = games.filter((g) => g !== f);
+      if (whole && week < PLAYOFFS) {
+        const tally = (gs: readonly Fact[]): string => record(gs);
+        // Last year after as many games, when that much of it was seen and it was another sort of year.
+        const last = past.filter((x) => x.kind === 'game' && x.when.year === year - 1 && x.when.week < PLAYOFFS).sort((a, b) => a.when.week - b.when.week), then = last.slice(0, games.length), end = then[then.length - 1];
+        if (games.length >= 4 && end && then.length === games.length && n(end, 'w') + n(end, 'l') + n(end, 't') === then.length && Math.abs(share(games) - share(then)) >= 0.3) put({ yearAgo: tally(then) }, [...then, ...games]);
+        const home = games.filter((g) => g.data['home'] === true), away = games.filter((g) => g.data['home'] === false);
+        if (home.length >= 3 && away.length >= 3 && Math.abs(share(home) - share(away)) >= 0.5) put({ atHome: tally(home), onRoad: tally(away) }, games);
+        const narrow = games.filter((g) => n(g, 'us') < n(g, 'them') && n(g, 'them') - n(g, 'us') <= 3);
+        if (narrow.length >= 3 && narrow.includes(f)) put({ narrow: narrow.length }, narrow);
+        const low = Math.min(...earlier.map((g) => n(g, 'them')));
+        if (earlier.length >= cfg.highAfter && n(f, 'them') < low) put({ lowThem: low }, earlier);
+      }
+      const same = past.filter((x) => x.kind === 'game' && x.data['vs'] === f.data['vs'] && !before(f.when, x.when)).sort((a, b) => (before(a.when, b.when) ? 1 : -1)), run: Fact[] = [];
+      for (const g of same) { if (g.data['tie'] === true || g.data['won'] !== f.data['won']) break; run.push(g); }
+      // The ones seen: a run that began before the writer did was at least this long.
+      if (run.length >= 3) put({ runWith: run.length }, run);
       if (whole && week < PLAYOFFS && earlier.length >= cfg.highAfter) {
         const top = (k: string): number => Math.max(...earlier.map((g) => n(g, k)));
         if (n(f, 'us') > top('us')) put({ highUs: top('us') }, earlier);
