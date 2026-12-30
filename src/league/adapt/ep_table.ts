@@ -229,8 +229,23 @@ const stable = (v: unknown): string => {
 export const tableLayer = (table: EpaTable, ruled: ResolvedConfig, one: OneEpConfig): DeepPartial<GameConfig> | null =>
   (table !== ruled.qb.epa ? deepMerge(one.cutoffs ? passerCutoffs(table, ruled.qb.epa, ruled) : {}, { qb: { epa: table } }) : null);
 
+/**
+ * Engine settings that say only how a game is ended, not what a spot is worth: left out of the key, so a league's film
+ * stays its own when a season played before one of them is played again with it stated (`configOfSnapshot`).
+ */
+const NOT_THE_FILM: readonly (readonly string[])[] = [['clock', 'overtime', 'tryDecides'], ['clock', 'noKickAfterTime'], ['specialTeams', 'fourthDown', 'overtimeLastBall']];
+
+/** `v` without the setting at `path`, and without an object that held nothing else. */
+function without(v: unknown, path: readonly string[]): unknown {
+  const [k, ...rest] = path;
+  if (k === undefined || v === null || typeof v !== 'object' || Array.isArray(v) || !(k in v)) return v;
+  const { [k]: held, ...others } = v as Record<string, unknown>, left = rest.length ? without(held, rest) : undefined;
+  if (left === held) return v;
+  return left === undefined ? (Object.keys(others).length ? others : undefined) : { ...others, [k]: left };
+}
+
 export function epRulesKey(engine: unknown, engineVersion: string = PLAY_LOG.engineVersion): string {
-  const s = `${engineVersion.split('-')[0]}|${stable(engine)}`;
+  const s = `${engineVersion.split('-')[0]}|${stable(NOT_THE_FILM.reduce((e: unknown, p) => without(e, p) ?? {}, engine))}`;
   return `${deriveSeed(1, 'one-ep', s).toString(36)}${deriveSeed(2, 'one-ep', s).toString(36)}`;
 }
 

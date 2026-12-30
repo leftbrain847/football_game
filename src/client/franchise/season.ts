@@ -349,9 +349,9 @@ export function openSeason(o: SeasonScreenOptions): void {
       F.drawn?.();
       return;
     }
-    let season = seasonParts(v), week = weekKept(state);
+    let season = seasonParts(v), week = weekKept(state), top = F.top();
     const here = page(F.bar(), [
-      ...F.top(),
+      ...top,
       season.stats,
       season.week,
       ...F.middle(),
@@ -362,7 +362,8 @@ export function openSeason(o: SeasonScreenOptions): void {
     ], 'fr se');
     render(here);
     // While a run is on, the panel shows it; the page is drawn again when it starts and when it ends. Each week it
-    // saves is put in place: your record, this week's card, the schedule and the standings follow it, nothing else moves.
+    // saves is put in place: the banner, your record, this week's card, the schedule and the standings follow it,
+    // nothing else moves.
     unlisten = o.sim.on((e) => {
       if (!here.isConnected) { unlisten?.(); unlisten = null; return; }
       if (e.type === 'done' || e.type === 'start') { const at = window.scrollY; draw(); window.scrollTo(0, at); return; }
@@ -374,6 +375,9 @@ export function openSeason(o: SeasonScreenOptions): void {
       if (open && more) more.open = true;
       for (const k of Object.keys(next) as (keyof typeof next)[]) season[k].replaceWith(next[k]);
       season = next;
+      for (const n of top) n?.parentNode?.removeChild(n);
+      top = F.top();
+      season.stats.before(...top.filter((n) => n !== null));
     });
     F.drawn?.();
   }
