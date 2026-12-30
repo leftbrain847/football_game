@@ -2,7 +2,7 @@
 
 Found by the away run's lane B4: a scripted person at Pro, every ready feature on, real rosters. `test/realism/next/goal_line.tune.ts`.
 
-From the 2 (a two-point try, or fourth and goal) one habit, used every time, scored about four times in five. Computer teams make 45% (1,047 tries), and that is about football's rate. At 80% going for two is worth 1.6 points against about 0.95 for the kick.
+From the 2 (a two-point try, or fourth and goal) one habit, used every time, scored about four times in five. Computer teams make 45% (1,047 tries). At 80% going for two is worth 1.6 points against about 0.95 for the kick.
 
 | Habit, every time | Scores from the 2 (fresh snaps) |
 | --- | --- |
@@ -29,4 +29,4 @@ No number was tuned: it is the shrink the others use. It fades out by the 30, wh
 
 ## The slants: open
 
-No call stops them (67% to 92% by coverage; cover 3 is best against X at 42%). Cause not found yet.
+No call stops both (Z scores 55% to 88% by coverage, X 39% to 92%; cover 3 and tampa are the best answers). Cause not found yet.
