@@ -79,7 +79,9 @@ describe('practice after a rule change', () => {
     expect(at(600, 1, 2)).toBe(true);
   });
 
-  it.each([['juke', 'elusiveness', 12], ['truck', 'strength', 13], ['hurdle', 'jumping', 11]] as const)('finds what a %s that caused a broken tackle rewards at running back: %s', { timeout: 900_000 }, (move, trait, seed) => {
+  // One league a move: practice is a sample, and misses now and then. The hurdle's moved from league 11 to 12 when computer teams began
+  // to kneel (2026-12-30): of leagues 1 to 16 it is found in 14 with the kneel and 15 without, and 11 is a miss now (10 the other; 15 without).
+  it.each([['juke', 'elusiveness', 12], ['truck', 'strength', 13], ['hurdle', 'jumping', 12]] as const)('finds what a %s that caused a broken tackle rewards at running back: %s', { timeout: 900_000 }, (move, trait, seed) => {
     const t = practice(leagueOf(seed, pays(move, 1)))!;
     console.log(move, JSON.stringify(t.by), JSON.stringify(t.whole));
     expect(t.by.RB?.[trait]?.w).toBeGreaterThan(0);
