@@ -32,6 +32,7 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
+import { coachWords, numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
@@ -51,7 +52,8 @@ import { openSandbox, type SandboxTab } from '../sandbox';
 import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
-import { usableCheckpoint } from '../../league';
+import { taughtBy } from '../../league/mind/passing';
+import { retiredFollows, usableCheckpoint, type HallRow } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
@@ -65,6 +67,8 @@ import { DEALS_WORDS, openDeals } from './deals';
 import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
 import { asSettled } from '../../league/mind/word';
 import { seasonView } from '../../league/myseason';
+import { openSummer, SUMMER_WORDS } from './summer';
+import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
 import { nextInSeason } from '../../league/myseason';
@@ -140,6 +144,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
 
   /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
   const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals({ state: () => state, edit: (next) => edit(next, true) }, team.id) })] : []);
+  /** Roster's way back to what the last offseason did to your team (./summer.ts); none yet: no button. */
+  const summerAction = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'rh-action', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
   let cardScreen: ((id: PlayerId) => void) | null = null;
   const roster = (o2: { openPlayerId?: PlayerId; start?: RosterHomeOptions['start']; back?: () => void } = {}): void => {
@@ -147,7 +153,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, teamTools: dealsTool,
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, teamTools: dealsTool, actions: summerAction,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),
@@ -382,16 +388,27 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     );
   }
 
-  /** Followed players with their latest moment, newest follow first; each opens his page. */
+  /** A retired man you followed: his page, coming back to Team. */
+  const retired = (r: HallRow): void => {
+    const back = returnTo(home);
+    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+  };
+
+  /** Followed players with their latest moment, newest follow first, then those who have retired; each opens his page. */
   function followed(): HTMLElement {
     const ids = [...careerOf(state).follow].reverse().filter((id) => state.players[id]);
+    const l = leagueOf(state), gone = l ? retiredFollows({ franchise: state, history: l.history, hall: l.hall, kept: l.kept, adapt: l.adapt }, careerOf(state).follow) : [];
+    const past = gone.length ? [
+      el('h3', { className: 'fr-retired-h', text: `Retired · ${gone.length}` }),
+      list(gone.map((r) => row({ lead: facePortrait(r.entry.id, 'thumb'), title: `${r.entry.pos} ${r.entry.name}`, sub: r.moments[0] ? `${r.entry.gp ? `${r.years}. ` : ''}${r.moments[0].text}` : playedWords(r), trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => retired(r) }))),
+    ] : [];
     const body = ids.length
       ? list(ids.map((id) => {
         const p = state.players[id]!, last = latestMoment(state, id);
         return row({ lead: facePortrait(id, 'thumb'), title: `${p.position} ${fullName(p)}`, sub: last ? last.text : 'No story yet. It builds as he plays.', trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => player(id, home, 'Team') });
       }))
       : emptyState('☆', 'Find your player', 'Follow anyone in the league (☆ on his card, the depth chart or the roster) and his story shows up here.');
-    return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body]);
+    return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body, ...past]);
   }
 
   /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
