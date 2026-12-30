@@ -37,5 +37,17 @@ export interface SummerWord { moves: SummerMove[] }
 ## Log
 
 - 11:50 | started. Read the offseason, the cap, the draft room's stop and #678.
+- 11:55 | shapes shared with SG, who took them; his plumbing (`sg-summer`) is merged in here.
+- 12:07 | the rules: cuts, free agents and trades take the person's word; yes to everything is the staff's summer, bit for bit.
+- 12:30 | the page, the summer's questions, the depth chart row, several seasons in one go.
+- 12:42 | independent review: FAIL, four real holes (a setting changed part-way still held the staff back; a page that could lock; an old list of cuts filled up by the staff; a long run that lost its seasons on a reload). All fixed, with tests.
+- With #678's switch turned off here, the league's pinned results are main's: none of this moves a pin.
+- Waits on #678 and #696 (LD), which this stands on through SG's branch.
+
+## For SG
+
+- Deals ending, during a season, says "Your staff will likely want them back". With deals on Me nobody comes back unless he says so: `decidesOf(state).who.resign` tells you which to say.
 
 ## Questions for J
+
+1. Several seasons in one go, on a new franchise: stop each summer, or let the staff answer? Recommendation: stop, since Ask me means asking. Default taken: stop, with the other choice right by the buttons.

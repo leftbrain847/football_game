@@ -42,5 +42,5 @@ export function firstCuts(state: FranchiseState): SummerAsk | null {
   if (!team || who === 'staff' || draftOf(state)?.kind !== 'rookie') return null;
   let full: Roster | null = null, ideas: SummerMove[] = [];
   const done = finishDraft(state, undefined, undefined, undefined, (s, t, r, points) => { if (t === team) { full = { ...r, active: [...r.active], practice: [...r.practice] }; ideas = cutIdeas(s, r, points); } });
-  return full && ideas.length ? { step: 'roster', year: done.clock.year, team, ideas: who === 'ask' ? ideas : [], state: { ...done, rosters: { ...done.rosters, [team]: full } } } : null;
+  return full && ideas.length ? { step: 'roster', year: done.clock.year, team, ideas: who === 'ask' ? ideas : [], first: true, state: { ...done, rosters: { ...done.rosters, [team]: full } } } : null;
 }

@@ -61,7 +61,7 @@ export interface SummerHand {
  * A step waiting for his word: what his staff would do (`ideas`; none when he said Me), and the league as it stands
  * then (`state`: his roster still over the limit, the free agents still free).
  */
-export interface SummerAsk { step: SummerStep; year: number; team: TeamId; ideas: SummerMove[]; state: FranchiseState; market?: SummerMarket }
+export interface SummerAsk { step: SummerStep; year: number; team: TeamId; ideas: SummerMove[]; state: FranchiseState; market?: SummerMarket; /** A new franchise's first draft: a cut leaves nothing on the cap. */ first?: true }
 
 /** Free agents as his team sees them: what each would sign for, and those who left it this summer (they won't sign back). */
 export interface SummerMarket { deal: (id: PlayerId, minimum?: boolean) => Contract | null; left: ReadonlySet<PlayerId> }

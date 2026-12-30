@@ -61,7 +61,7 @@ interface PickPage {
 }
 
 /** A page is drawn again at every tick: the keyboard stays where it was. */
-const focusKey = (): string | undefined => (document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined);
+const focusKey = (): string | undefined => (document.activeElement as HTMLElement | null)?.dataset?.['key'];
 const refocus = (root: HTMLElement, key: string | undefined): void => { if (key) for (const x of root.querySelectorAll<HTMLElement>('[data-key]')) if (x.dataset['key'] === key) x.focus({ preventScroll: true }); };
 const status = (text: string): HTMLElement => { const p = el('p', { className: 'dk-why', text }); p.setAttribute('role', 'status'); return p; };
 
@@ -164,7 +164,7 @@ export function askCuts(h: DeskHost, ask: SummerAsk, who: Who, done: (moves: Sum
     const p = state.players[id]!, hit = capHit(p.contract, year), dead = deadIfCut(p.contract, year), rookie = p.draft?.year === year - 1 && p.experience === 0;
     const says = cap ? `Cutting him frees ${money(Math.max(0, cutSavings(p.contract, year)))}${dead ? `. ${moneyWords(dead)} stays on your cap` : ''}`
       : ticked.has(id) && moves().some((m) => m.kind === 'cut' && m.player === id && m.to) ? 'Goes to the practice squad'
-        : rookie ? 'Drafted this summer' : dead ? `Cut, ${moneyWords(dead)} stays on your cap` : 'Cut, nothing stays on your cap';
+        : rookie ? 'Drafted this summer' : dead && !ask.first ? `Cut, ${moneyWords(dead)} stays on your cap` : 'Cut, nothing stays on your cap';
     return { id, can: true, sub: line(state, id, year), cost: hit ? moneyWords(hit) : '', note: says };
   };
   const over = (): number => r.active.filter((id) => !ticked.has(id)).length - R.activeMax;
