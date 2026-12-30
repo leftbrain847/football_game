@@ -50,3 +50,15 @@ Much better. I read all three years without skipping. These made me want the nex
 **A name problem still open:** the headlines "20 sacks for Yarborough" and "The most Yarborough has had" are Kaleb; Ignacio Yarborough started on the same defense.
 
 **Who do I remember after three seasons?** Caudill (from the box scores, not the column), Pemberton, Emberley. Two of the three only for yards. The table WT gives (`opened`, `answered`, `closed`) and WO's opinions aren't in the column yet; that is where people come from.
+
+## Third reading, 00:30 PT: three seasons each of Des Moines and Madison (same commits)
+
+1. **The title was never mentioned (WW).** Des Moines won the 2027 final 23–13. The column that week: "The year was 13–4. Des Moines went 13–4 and finished first in the division." The word "title" appears nowhere in three years. The cause: `champion` lists the starters in `players`, so `subjectsOf` takes it for a fact about the first of them, finds no `name` on it and drops it. Any fact about the team that lists men goes the same way. Your phrases for it are there and good.
+2. **"No game this week" over a game**, three more times in these two teams: Des Moines 2027 Weeks 12 and 17, Madison 2029 Week 16 ("A week off", then Grady Nwosu's three sacks at Grand Rapids).
+3. **The best game of the league's life is the second item (WW, WF).** 2029 Week 9: Julian Atwater ran for 407 yards and eight touchdowns and Des Moines lost 59–56. The headline is "Swanson, half a season in". `check_in` weighs 0.62 against 0.50 for the 407. Half-season notes should never lead a week in which anything happened; a day like that should lead a year.
+4. **Broken:** "Madison won no of them." (none)
+5. **Shapes that come back too often:** "He is no longer first at nickel corner", "{city}, this time", "and gave back", "the most this year". The third corner isn't news in most weeks.
+6. **Money sentences lean on one joke.** "$1.2 million got Des Moines 533 receiving yards" is good once. "He was paid $17.3 million" after 229 yards is better: it's an opinion made of two numbers. Keep that one for when the two numbers disagree.
+7. **Best lines:** "Las Vegas came in at 11–0 and lost, 37–31." "Ibrahim Corbett came in 2028 and played 22 games before anyone started him. Toledo was the first." "Lionel Mayfield signed for four years at $3.6 million a year. Last season he had 20 sacks." The last is a whole story in two lines, and he should be followed from there.
+
+**Who do I remember?** Des Moines: Atwater, Mayfield. Madison: nobody yet; Grimsley's rise (first touchdown in game 13, 1,010 yards and a $15.2 million deal two years on) is all there, but every week tells it as if for the first time.
