@@ -2,7 +2,7 @@
  * Before kickoff: pick your team, then the opponent, from your saved teams and the made-up league. Then the game.
  */
 import { generateFranchise, matchLineups, type FranchiseState } from '../../franchise';
-import { generateLeague, teamName, type TeamSpec } from '../../teams';
+import { generateLeague, teamName, type LeagueSpec, type TeamSpec } from '../../teams';
 import { drawLogo } from '../teams/draw';
 import { EDITOR } from '../teams/editor';
 import { loadTeams, type KeyValue } from '../teams/store';
@@ -32,9 +32,18 @@ export function teamButton(t: TeamSpec, key: string, onClick: () => void): HTMLE
   return b;
 }
 
+/** Making the rosters waits until the opponent list has been drawn, ms. */
+const PICK = { rostersMs: 150 };
+
+let quickLeagueMade: LeagueSpec | null = null;
+/** The league behind quick games: always the same one, so it is made once (each picking screen used to make it again). Read only. */
+export function quickLeague(): LeagueSpec {
+  return (quickLeagueMade ??= generateLeague(EDITOR.leagueSeed));
+}
+
 /** Every team you can play as or against: yours first, then the league's. */
 export function allTeams(): { mine: TeamSpec[]; league: TeamSpec[] } {
-  return { mine: loadTeams(storage()), league: generateLeague(EDITOR.leagueSeed).teams };
+  return { mine: loadTeams(storage()), league: quickLeague().teams };
 }
 
 function pickScreen(step: string, title: string, sub: string, skip: TeamSpec | null, onPick: (t: TeamSpec) => void, onBack: () => void): void {
@@ -63,7 +72,7 @@ function versus(t: TeamSpec): HTMLElement {
 let leagueFranchise: FranchiseState | null = null;
 /** The league's teams with their generated rosters (made once; same seed as the league, so always the same players). */
 export function leagueRosters(): FranchiseState {
-  leagueFranchise ??= generateFranchise(EDITOR.leagueSeed, { leagueSpec: generateLeague(EDITOR.leagueSeed) });
+  leagueFranchise ??= generateFranchise(EDITOR.leagueSeed, { leagueSpec: quickLeague() });
   return leagueFranchise;
 }
 
@@ -88,5 +97,7 @@ export function startGameFlow(onExit: () => void): void {
         runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), ...bent, designs: quickDesigns(storage(), bent.layer), clocked: true });
       });
     }, () => startGameFlow(onExit));
+    // The league's players are made while you look for an opponent, not on the tap that starts the game.
+    setTimeout(leagueRosters, PICK.rostersMs);
   }, onExit);
 }
