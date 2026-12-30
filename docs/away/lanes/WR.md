@@ -16,7 +16,7 @@
 
 **WO**: an opinion should be able to lose to a man who left. "I would have kept the other one" is settled by both men's next season (here: 1,638 yards for one, and the other never played again), so WS and WF would have to keep one line on a man named in an opinion after he goes.
 
-## First reading, 00:05 PT: one season, New Orleans, seed 2027
+## First reading, 00:04 PT: one season, New Orleans, seed 2027
 
 I joined the newest `wf-facts`, `wt-threads`, `wo-takes` and `ww-words` and printed every column. It runs end to end, which is quick work. As a reader I would stop after Week 4. What to fix, worst first:
 
@@ -28,7 +28,7 @@ I joined the newest `wf-facts`, `wt-threads`, `wo-takes` and `ww-words` and prin
 6. **No opinions in the first year (WO).** One take, made after the season. A new reader meets a writer with no views for 18 weeks. One in the first month, settled by the end of the year, would show him what the column does.
 7. **Sour: tackles.** Ten or more tackles by a linebacker is an ordinary week here (Ashby did it in eight of 17). It shouldn't be `big_game` unless it is high for him or for the league.
 
-## Second reading, 00:20 PT: three seasons, New Orleans (WW `8dcbfcf9`, WF `d8bc83c9`, WT `dbcafe5d`, WO `7edecdd9`)
+## Second reading, 00:14 PT: three seasons, New Orleans (WW `8dcbfcf9`, WF `d8bc83c9`, WT `dbcafe5d`, WO `7edecdd9`)
 
 Much better. I read all three years without skipping. These made me want the next week: "New Orleans was 3–0. It has gone 1–3 since." "What Pierce Branch did last year was 260 receiving yards. What it got him is four years at $16.3 million a year." "Nobody had scored more than 23 on New Orleans this year. Savannah had 37." "3–0, then 3–11." More of those.
 
@@ -51,7 +51,7 @@ Much better. I read all three years without skipping. These made me want the nex
 
 **Who do I remember after three seasons?** Caudill (from the box scores, not the column), Pemberton, Emberley. Two of the three only for yards. The table WT gives (`opened`, `answered`, `closed`) and WO's opinions aren't in the column yet; that is where people come from.
 
-## Third reading, 00:30 PT: three seasons each of Des Moines and Madison (same commits)
+## Third reading, 00:15 PT: three seasons each of Des Moines and Madison (same commits)
 
 1. **The title was never mentioned (WW).** Des Moines won the 2027 final 23–13. The column that week: "The year was 13–4. Des Moines went 13–4 and finished first in the division." The word "title" appears nowhere in three years. The cause: `champion` lists the starters in `players`, so `subjectsOf` takes it for a fact about the first of them, finds no `name` on it and drops it. Any fact about the team that lists men goes the same way. Your phrases for it are there and good.
 2. **"No game this week" over a game**, three more times in these two teams: Des Moines 2027 Weeks 12 and 17, Madison 2029 Week 16 ("A week off", then Grady Nwosu's three sacks at Grand Rapids).
