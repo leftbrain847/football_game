@@ -20,7 +20,7 @@ import { DEFAULT_GEN } from '../franchise/genconfig';
 import { ageOf, careerAges, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
 import { DEFAULT_SCOUTING_CONFIG, generateClass, generateSchools } from '../franchise/scouting';
-import type { Prospect } from '../franchise/scouting/types';
+import type { Prospect, School } from '../franchise/scouting/types';
 import { deriveSeed, playerIdOf } from '../franchise/seeds';
 import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, evaluateTrade, executeTrade, hashUnit, playerAsset, tradeContext, type TradeModels, type TradeSides } from '../franchise/trade';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
@@ -117,21 +117,26 @@ export function playerFromProspect(p: Prospect, id: PlayerId, schoolName: string
   };
 }
 
+/** The prospects a league's own draft of `draftYear` brings (none who stayed in school), and the schools they come from: the same every time it is asked. */
+export function classOf(state: Pick<FranchiseState, 'seed' | 'league'>, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { prospects: Prospect[]; schools: School[] } {
+  const schools = generateSchools(state.seed);
+  // A class sized to the league: as many prospects per pick as the draft config's rookie classes (a 32-team league gets about the scouting default).
+  const size = Math.round(dcfg.rookieRounds * state.league.teams.length * dcfg.draftClass.perPick);
+  const scfg = { ...DEFAULT_SCOUTING_CONFIG, class: { ...DEFAULT_SCOUTING_CONFIG.class, size } };
+  return { schools, prospects: generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn) };
+}
+
 /**
  * 3a. This year's scouting class, added as free agents (withdrawn prospects stay in school). With the sandbox's player
  * shapes, each prospect is moved into them first (`reshapeProspect`: body, ratings and testing numbers). `testing` has
  * each new player's testing numbers.
  */
 export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { state: FranchiseState; ids: PlayerId[]; testing: Record<PlayerId, Measurables> } {
-  const schools = generateSchools(state.seed);
-  const school = new Map(schools.map((s) => [s.id, s.name] as const));
-  // A class sized to the league: as many prospects per pick as the draft config's rookie classes (a 32-team league gets about the scouting default).
-  const size = Math.round(dcfg.rookieRounds * state.league.teams.length * dcfg.draftClass.perPick);
-  const scfg = { ...DEFAULT_SCOUTING_CONFIG, class: { ...DEFAULT_SCOUTING_CONFIG.class, size } };
+  const cls = classOf(state, draftYear, dcfg), school = new Map(cls.schools.map((s) => [s.id, s.name] as const));
   // The sandbox's player shapes: the new class moved into the league's distributions.
   const shape = trimShape(sandboxOf(state).players ?? {});
   const shaped = Object.keys(shape).length > 0;
-  const prospects = generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn).map((p) => (shaped ? reshapeProspect(p, shape) : p));
+  const prospects = shaped ? cls.prospects.map((p) => reshapeProspect(p, shape)) : cls.prospects;
   const players = { ...state.players }, ids: PlayerId[] = [], testing: Record<PlayerId, Measurables> = {};
   let next = state.nextPlayerNo;
   for (const p of prospects) {

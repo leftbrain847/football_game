@@ -165,7 +165,7 @@ function storyLine(k: StoryKind, c: StoryCtx): string {
     case 'injury_history': return c.injuredGames > 0 ? `Missed ${c.injuredGames} games last season with a ${pick(rand, INJURIES)}.` : `Had surgery on a ${pick(rand, INJURIES)} as a freshman.`;
     case 'breakout': return 'Came from nowhere last season: more production than his first years combined.';
     case 'captain': return `Voted team captain as a ${classWord(c.seasons - 1)} and again this year.`;
-    case 'late_start': return 'Did not play organised football until his last two years of high school.';
+    case 'late_start': return 'Did not play organized football until his last two years of high school.';
     case 'legacy': return `His older brother played ${POSITION_SPECS[c.position].label.toLowerCase()} at ${pick(rand, c.schools).name}.`;
   }
 }

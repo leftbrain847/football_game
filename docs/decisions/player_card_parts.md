@@ -1,0 +1,9 @@
+# The player card says more
+
+From the hidden parts list (`docs/hidden_parts.json`: `stars`, `growth-types`, `backstories`, `habits`, `faces`, `traits`), 2026-12-30.
+
+- **Star styles** (`src/game/next/star_card.ts`): on a snap at most two men a side play by a style's own rule, the ones furthest over its mark. So a card says a man has a style only if he would be one of them in his team's own lineups (any offense or defense package). A man with the ratings who wouldn't be is "good enough". In a new league about three men a team line up as one and 7% of players could. The words take their numbers from the engine's settings.
+- **Where he came from** (`src/league/mind/story.ts`): the game wrote a background for each prospect and threw it away. It is not saved now either: his class is drawn again from the league's seed and he is found in it by name, birth year and hand. So old saves have it, a save grows by nothing and no pinned result moves. The cost: if the class generator changes, lines of men already in a league may change or go. One line a man (`STORY_ORDER`), told in the past tense once he is drafted. The players a league opens with have none.
+- **What he leans on** (`src/league/mind/habits.ts`): the choice a man makes clearly more often than the other men at his position, from the record the league keeps of his decisions. Told only from 60 of his own choices, at 1.25 times their share, five points above it and four standard errors clear. In an eight-team league about one man in five has one after six seasons.
+  - It never says why. Carriers' own results move them little ([a carrier learns from his own moves](carrier_own_moves.md)); size and ratings do more.
+  - **How it has gone** is set beside what the same choice earns the others, not beside his other choices: a big hit is tried on the easy chance, so it looks good for everyone (0.5 points a play). Inside two standard errors it is called even.
