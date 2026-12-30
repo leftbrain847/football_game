@@ -10,13 +10,13 @@ import { addWork, manKey, settle, staminaPool, StaminaTrack, tiredFor, windedWor
 import { COL, replayPlay, startJob, stateCheck } from '../../../src/league';
 import { snapOf } from '../../../src/league/replay';
 import { isRefused, LeagueGame, TakenInputs, type LayersFor } from '../../../src/game/league_game';
-import { parityGames, type ParityGame } from '../../league/stepper_fixtures';
+import { standardGames, type ParityGame } from '../../league/stepper_fixtures';
 import { skyLayers, type GameSky } from '../../../src/game/next/wx_weather';
 
 const ON = { next: { wx: { enabled: true } } } as const;
 /** The league fixture, built once: it takes a while cold. */
 let fixture: ParityGame;
-beforeAll(() => { fixture = parityGames().find((x) => x.name === 'standard 2')!; }, 180_000);
+beforeAll(() => { fixture = standardGames().find((x) => x.name === 'standard 2')!; }, 180_000);
 const cfg = resolveConfig(DEFAULT_GAME_CONFIG, ON);
 const snap = (offense: 0 | 1 = 0, onField: StaminaSnap['onField'] = {}, config: ResolvedConfig = cfg): StaminaSnap => ({ offense, onField, config });
 const clock = (quarter = 1, timeouts: [number, number] = [3, 3]): GameClock => ({ quarter, timeouts } as GameClock);

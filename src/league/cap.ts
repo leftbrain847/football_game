@@ -11,12 +11,13 @@
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../franchise/config';
 import {
   DEFAULT_CONTRACT_CONFIG, addDead, apyOf, capBookOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, fillContracts, lastYearOf, marketOf, marketValue,
-  payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig, type WorthFn,
+  minSalary, payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig, type WorthFn,
 } from '../franchise/contracts';
 import { pinTable } from '../franchise/pins';
 import { ageOf, overall } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import type { TradeSides } from '../franchise/trade';
+import { answerFor, type StayAnswer, type StayRules } from './mind/stay';
 import type { TxKind, Transaction } from './transactions';
 
 /** What a step is, to name the moves it makes. */
@@ -65,8 +66,11 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
  * Deals that ended before `year`: each team, best first, keeps the players it values (percentile ≥ `resignPct`, age ≤
  * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
  * `worth`: what the market prices a man by; `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`).
+ * `stay` (`LeagueSimConfig.stay`, mind/stay.ts): the man has a say, so a team pays what he asks, or he leaves; `answers`
+ * are what each wanted man said. Without it a man always takes his market value.
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number): { state: FranchiseState; moves: Transaction[] } {
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
+  const answers: StayAnswer[] = [];
   const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
   const s0: FranchiseState = { ...state, players };
@@ -84,8 +88,11 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     for (const id of order) {
       const p = players[id]!, pct = percentileOf(mine, p);
       if (!practice.has(id) && pct >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
-        const c = veteranContract(p, year, market, state.seed, cfg);
-        if (capHit(c, year) <= room) {
+        const say = stay && answerFor(p, t, year, market, stay, cfg, minSalary(p, cfg));
+        const c = say ? veteranContract(p, year, market, state.seed, cfg, say.asked) : veteranContract(p, year, market, state.seed, cfg);
+        const stays = !say?.ask.leaves && capHit(c, year) <= room;
+        if (say) answers.push({ player: id, team: t, outcome: stays ? 'signed' : say.ask.leaves ? 'left' : 'noRoom', market: say.market, asked: say.asked, years: say.years, points: say.ask.points });
+        if (stays) {
           room -= capHit(c, year);
           players[id] = { ...p, contract: c };
           moves.push({ year, week: 0, kind: 'resign', player: id, team: t, from: t, apy: apyOf(c), years: contractYears(c) });
@@ -97,7 +104,7 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     rosters[t] = { ...r, active: r.active.filter((id) => !out.has(id)), practice: r.practice.filter((id) => !out.has(id)), reserve: r.reserve.filter((id) => !out.has(id)) };
   }
   const settled = settle(s0, { ...s0, rosters }, year, 'expire', cfg);
-  return { state: settled.state, moves: [...moves, ...settled.moves] };
+  return { state: settled.state, moves: [...moves, ...settled.moves], ...(stay ? { answers } : {}) };
 }
 
 /** Would this trade leave both teams within the cap (or no further over than before)? */
