@@ -14,3 +14,4 @@ Next gameplay, lane DU (queue items 17 and 18, J 2026-12-23: "rivaling Madden in
 - **Strafe:** the stick's inner ring (hold V): slower, eyes on the ball, and quicker to break the other way. Past the ring he runs.
 - **Switch:** a tap takes the free man who gets to the ball first, never the one you have or one in a block; once he has gone up for a ball you are with him until it is down.
 - Decided in the build, open to change: the numbers (`engine/src/config/next/du.ts`), the d-pad showing on defense while the ball is live (it stays hidden with the feature off), the big button giving way to a tap on the pad, moves firing before the finger lifts.
+- **Pressing an arm (2026-12-30):** with "Pick" on ▲ and "Swat" in the middle, a press on ▲ used to swat: only a swipe picked. A press on an arm with a word now does that word; the middle and a swipe are as they were.
