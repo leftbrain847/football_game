@@ -51,6 +51,20 @@ describe('a take is made from facts and settled by later ones', () => {
     expect(run(facts.slice(2)).takes.filter((t) => t.made.year === 2028)).toEqual([]);
   });
 
+  it('doubts a hot start from a man who was not among the best, and is wrong when it lasts', () => {
+    const big = (w: number): Fact => fact(at(2028, w), 'big_game', { st: 'ry', n: 140, age: 25 }, MAN), hot = [season(2027), year(2027, 17), big(1), big(3), season(2028)];
+    expect(only([...hot, year(2028, 17, { rank: 4 })])).toMatchObject({ kind: 'hot_start', made: at(2028, 3), test: { week: 3, top: 10, st: 'ry' }, settled: { right: false } });
+    expect(run([...hot, year(2028, 17)]).takes[0]!.settled).toMatchObject({ right: true });
+    expect(run([season(2027), year(2027, 17, { rank: 3 }), big(1), big(3)]).takes).toEqual([]);
+  });
+
+  it('wonders about a late pick who won a job in the summer, not a first-rounder', () => {
+    const won = (round: number): Fact => fact(at(2028, 0), 'won_job', { summer: true, how: 'drafted', round, seasons: 2, age: 24, slot: 'RT' }, MAN);
+    expect(only([won(6), season(2028), year(2028, 15)])).toMatchObject({ kind: 'will_keep_job', test: { round: 6, waited: 2 }, settled: { right: true } });
+    expect(only([won(6), season(2028), year(2028, 4)]).settled).toMatchObject({ right: false });
+    expect(run([won(1)]).takes).toEqual([]);
+  });
+
   it('never doubts again a man who proved him wrong', () => {
     const facts = [kept(2027, 31, 3), season(2027), year(2027, 17), season(2028), year(2028, 17), season(2029), year(2029, 17), kept(2030, 34, 3)];
     expect(run(facts).takes.filter((t) => DOUBTS.has(t.kind))).toHaveLength(1);
@@ -58,13 +72,13 @@ describe('a take is made from facts and settled by later ones', () => {
     expect(run([season(2029), kept(2030, 34, 3)]).takes).toHaveLength(1);
   });
 
-  it('judges a place in the league, once down from the top or on the way up', () => {
+  it('judges what a man does: once down from the top, or on the way up', () => {
     const peak = year(2027, 17, { rank: 2, age: 30 }), down = [season(2027), peak, season(2028), year(2028, 17, { age: 31, n: 500 })];
     expect(only(down)).toMatchObject({ kind: 'best_behind', test: { peak: 2, peak_year: 2027, top: 10, by: 2030, st: 'ry' }, settled: null });
     expect(only([...down, season(2029), year(2029, 17, { age: 32, rank: 9 })]).settled).toMatchObject({ right: false });
     const up = [season(2027), year(2027, 17, { age: 23, n: 1300, prev: 700 })];
-    expect(only([...up, season(2028), year(2028, 17, { age: 24, rank: 6 })])).toMatchObject({ kind: 'next_step', settled: { right: true } });
-    expect(only([...up, season(2028), year(2028, 17, { age: 24 }), season(2029), year(2029, 17, { age: 25 })]).settled).toMatchObject({ right: false });
+    expect(only([...up, season(2028), year(2028, 17, { age: 24, n: 1301 })])).toMatchObject({ kind: 'next_step', test: { n: 1300, by: 2029 }, settled: { when: at(2028, END), right: true } });
+    expect(only([...up, season(2028), year(2028, 17, { age: 24, n: 1300 }), season(2029), year(2029, 17, { age: 25, n: 900 })]).settled).toMatchObject({ right: false });
   });
 });
 
@@ -74,7 +88,7 @@ describe('the team', () => {
     let w = 0, l = 0;
     return results.map(([us, them], i) => { if (us > them) w++; else l++; return fact(at(y, i + 1), 'game', { us, them, w, l, t: 0 }); });
   };
-  const lucky: [number, number][] = [[20, 17], [20, 17], [3, 30], [20, 17], [20, 17], [20, 17], [10, 20]];
+  const lucky: [number, number][] = [[3, 30], [10, 20], [20, 17], [20, 17], [20, 17], [20, 17], [20, 17]];
 
   it('says a record flatters when the points do not back it, and counts only the games after', () => {
     const facts = [season(2027), ...games(2028, lucky)];
@@ -84,13 +98,27 @@ describe('the team', () => {
     expect(run([...facts, season(2028, 12)]).takes.find((x) => x.id === t.id)!.settled).toMatchObject({ right: false });
   });
 
+  it('has a view in the first month, before he has seen a season end', () => {
+    const three = games(2027, [[20, 10], [20, 10], [10, 20], [20, 10]]), out = (made: boolean): Fact => fact(at(2027, 18), 'playoffs', { made, w: 9, l: 8, t: 0 });
+    const said = { kind: 'playoffs_yes', made: at(2027, 4), test: { games: 4, w: 3, l: 1, t: 0, by: 2027 } };
+    expect(run([...three, out(true)]).takes).toMatchObject([{ ...said, settled: { when: at(2027, 18), right: true } }]);
+    expect(run([...three, out(false)]).takes).toMatchObject([{ ...said, settled: { right: false } }]);
+    const one = games(2027, [[10, 20], [20, 10], [10, 20], [10, 20]]);
+    expect(run([...one, out(false)]).takes).toMatchObject([{ kind: 'playoffs_no', settled: { right: true } }]);
+    // No news in a playoff team starting well again.
+    expect(run([season(2026, 12), ...three]).takes).toEqual([]);
+  });
+
   it('says nothing about points when a game is missing from the facts', () => {
     expect(run([season(2027), ...games(2028, lucky).slice(1)]).takes).toEqual([]);
   });
 
   it('expects a lucky year not to come twice', () => {
     const t = run([season(2027, 13, { pf: 350, pa: 350 }), season(2028, 8)]).takes[0]!;
-    expect(t).toMatchObject({ kind: 'will_slip', test: { w: 13, points: 0, by: 2028 }, settled: { right: true } });
+    expect(t).toMatchObject({ kind: 'will_slip', test: { w: 13, points: 0, by: 2028, earned: 9 }, settled: { right: true } });
+    // Fewer wins than last year is not enough: he said what the points were worth.
+    expect(run([season(2027, 13, { pf: 350, pa: 350 }), season(2028, 12)]).takes[0]!.settled).toMatchObject({ right: false });
+    expect(run([season(2027, 4, { pf: 350, pa: 350 }), season(2028, 9)]).takes[0]).toMatchObject({ kind: 'will_climb', settled: { right: true } });
   });
 });
 
