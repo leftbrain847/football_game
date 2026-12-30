@@ -6,7 +6,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { generateFranchise, type FranchiseState } from '../src/franchise';
-import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, franchiseOf, pendingJobs, playJob, startYear, withResults, yearWorld, type LeagueSeason, type LeagueWorld } from '../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, franchiseOf, pendingJobs, playJob, PLAYOFF_WEEK, startYear, withResults, yearWorld, type LeagueSeason, type LeagueWorld } from '../src/league';
 import { learningRules } from '../src/league/store/rewind';
 import { parseArgs } from './args';
 
@@ -29,7 +29,7 @@ for (let i = 0; i < years; i++) {
     const next = pendingJobs(j)[0];
     if (!next) { weeks.push(season(j.season)); j = finishYear(j); continue; }
     const g = playJob(j.context, next), wk = j.season.week;
-    if (j.stage === 'playoffs') playoffs.push({ week: next.week, home: g.home, away: g.away, score: g.score, box: g.box, snaps: g.snaps });
+    if (j.stage === 'playoffs') playoffs.push({ round: next.week! - PLAYOFF_WEEK, home: g.home, away: g.away, box: g.box });
     j = withResults(j, [g]);
     if (j.season.week !== wk) weeks.push(season(j.season));
   }

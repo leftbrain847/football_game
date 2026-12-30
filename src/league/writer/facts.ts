@@ -30,7 +30,10 @@ import type { Fact, When } from './types';
 export type FactsWorld = Pick<LeagueWorld, 'franchise' | 'careers' | 'history' | 'ledger'>;
 type Data = Record<string, string | number | boolean>;
 
-/** How a man came to the team, as far as it is known. `joined`: his first season here. */
+/**
+ * How a man came to the team, as far as it is known. `joined`: his first season here on record. `here`: nobody recorded
+ * it; with `joined`, he was on the team in the first season the league played.
+ */
 export interface Root { how: 'drafted' | 'signed' | 'traded' | 'here'; joined?: number; round?: number; pick?: number }
 
 const CAME: Readonly<Record<string, Root['how']>> = { drafted: 'drafted', signed: 'signed', traded_for: 'traded' };
@@ -42,20 +45,25 @@ const firstYearOf = (w: FactsWorld): number => w.history[0]?.year ?? w.franchise
 /** Is his whole career in the league's record? */
 const careerKnown = (w: FactsWorld, p: Player): boolean => entryOf(p, w.franchise.clock.year) >= firstYearOf(w);
 
-/** How he came: the facts already kept, else the league's newest moves, else the draft for a man who has only played here. */
+/** How he came: the facts already kept, else the league's newest moves, else his career, when he has only ever played here. */
 export function rootOf(w: FactsWorld, team: TeamId, p: Player, past: readonly Fact[] = []): Root {
   const drafted = (joined?: number): Root => ({ how: 'drafted', ...(joined !== undefined ? { joined } : {}), ...(p.draft ? { round: p.draft.round, pick: overallPick(p.draft, w.franchise.league.teams.length) } : {}) });
   for (let i = past.length - 1; i >= 0; i--) {
     const f = past[i]!, how = CAME[f.kind];
-    if (how && f.team === team && f.players[0] === p.id) return how === 'drafted' ? drafted(f.when.year) : { how, joined: f.when.year };
+    if (f.team !== team || f.players[0] !== p.id) continue;
+    if (how) return how === 'drafted' ? drafted(f.when.year) : { how, joined: f.when.year };
+    // He went; whatever brought him back is newer than any of these facts.
+    if (f.kind === 'left') break;
+    if (f.data['how'] === 'here' && typeof f.data['joined'] === 'number') return { how: 'here', joined: f.data['joined'] };
   }
   for (const { year } of [...(w.ledger?.tx ?? [])].reverse()) {
     const m = transactionsOf(w.ledger!, year).filter((x) => x.player === p.id && x.team === team && (x.kind === 'draft' || x.kind === 'sign' || x.kind === 'trade')).pop();
     if (m) return m.kind === 'draft' ? drafted(year) : { how: m.kind === 'trade' ? 'traded' : 'signed', joined: year };
   }
-  const teams = w.careers[p.id]?.teams ?? [];
-  if (p.draft?.teamId === team && teams.every((t) => t === team) && careerKnown(w, p)) return drafted(entryOf(p, w.franchise.clock.year));
-  return { how: 'here' };
+  const c = w.careers[p.id], year = w.franchise.clock.year, first = firstYearOf(w);
+  if (!(c?.teams ?? []).every((t) => t === team)) return { how: 'here' };
+  if (p.draft?.teamId === team && careerKnown(w, p)) return drafted(entryOf(p, year));
+  return { how: 'here', ...((c ? c.first : year) === first ? { joined: first } : {}) };
 }
 
 /** Everything about the team this year that more than one finder asks. */
@@ -91,11 +99,12 @@ function root(d: Desk, p: Player): Root {
 function interestOf(d: Desk, p: Player, starts: boolean): number {
   const c = d.cfg.interest, r = root(d, p), deal = p.contract?.startYear;
   const seasons = r.joined === undefined ? 0 : d.year - r.joined;
-  const fresh = deal !== undefined && d.year - deal <= c.freshYears && d.year >= deal;
+  const fresh = deal !== undefined && d.year - deal <= c.fresh && d.year >= deal;
   // A deal that began after he came is one he signed to stay.
   const stayed = fresh && r.joined !== undefined && deal > r.joined, came = fresh && !stayed && (r.how === 'signed' || r.how === 'traded');
   const late = starts && (p.draft ? p.draft.round >= c.lateRound : true) && r.how !== 'here';
-  return Math.min(1, c.floor + (starts ? c.starter : 0) + (stayed ? c.kept : 0) + (came ? c.signed : 0) + c.tenure * Math.min(c.tenureMax, seasons) + (late ? c.late : 0) + (d.followed.has(p.id) ? c.followed : 0) + (c.position[p.position] ?? 0));
+  const early = r.how === 'drafted' && seasons <= c.fresh ? c.pick[(r.round ?? 99) - 1] ?? 0 : 0;
+  return Math.min(1, c.floor + (starts ? c.starter : 0) + (stayed ? c.kept : 0) + (came ? c.signed : 0) + c.tenure * Math.min(c.tenureMax, seasons) + (late ? c.late : 0) + early + (d.followed.has(p.id) ? c.followed : 0) + (c.position[p.position] ?? 0));
 }
 
 const round2 = (x: number): number => Math.round(Math.max(0, Math.min(1, x)) * 100) / 100;
@@ -321,7 +330,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
   // The men kept or signed that spring, looked at again.
   if (cfg.checkIns.some((x) => Math.round(x * after.schedule.weeks) === wk)) for (const id of mine) {
     const p = f.players[id], r = p && root(d, p);
-    if (!p || !r || !p.contract || p.contract.startYear !== after.year || r.how === 'here' || (r.how === 'drafted' && r.joined === after.year)) continue;
+    if (!p || !r || !p.contract || p.contract.startYear !== after.year || r.joined === undefined || (r.joined === after.year && r.how !== 'signed' && r.how !== 'traded')) continue;
     let n = 0;
     for (let w = 1; w <= wk; w++) if (startersIn(d, depth, w).has(id) && w !== byeOf(after, team, w)) n++;
     const gp = after.players[id]?.gp ?? 0;
@@ -431,7 +440,7 @@ export function seasonFacts(i: SeasonInput, cfg: FactsConfig = DEFAULT_FACTS_CON
       games: ps.gp, starts: Math.min(n, ps.gp), of: games, ...(main ? { st: main, n: v } : {}), ...(rank && rank <= cfg.seasonRank ? { rank } : {}),
       ...(main && last && typeof last.data['n'] === 'number' ? { prev: last.data['n'] } : {}), ...statData(cfg, p, ps.line),
       ...(known ? { careerGames: (c?.gp ?? 0) + ps.gp } : {}), deal: p.contract ? p.contract.startYear : 0,
-    }));
+    }, { share: main ? 1 : cfg.ordinary }));
   }
   return inOrder(out);
 }
@@ -462,15 +471,16 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
   for (const id of rosterNow) {
     const p = after.franchise.players[id];
     if (!p) continue;
-    const m = moves.filter((x) => x.player === id && x.team === team).pop(), first = open.has(id), deal: Data = m?.apy ? { apy: m.apy, years: m.years ?? 1 } : {};
+    const m = moves.filter((x) => x.player === id && x.team === team).pop(), first = open.has(id);
+    // A backup is less of a story than a starter, a practice squad man hardly one; both are kept, so how he came is known if he becomes one.
+    const share = first || started(id) ? 1 : after.franchise.rosters[team]!.active.includes(id) ? cfg.backup : cfg.practice, deal: Data = m?.apy ? { apy: m.apy, years: m.years ?? 1 } : {};
     if (m?.kind === 'draft') {
-      const active = after.franchise.rosters[team]!.active.includes(id);
-      out.push(playerFact(d, when, 'drafted', p, first, { origin: p.origin, starts: first, active }));
-    } else if (m?.kind === 'resign') out.push(playerFact(d, when, 'kept', p, first || started(id), { ...deal, starts: first, started: starts.get(id) ?? 0, of: games }));
+      out.push(playerFact(d, when, 'drafted', p, first, { origin: p.origin, starts: first, active: share !== cfg.practice }));
+    } else if (m?.kind === 'resign') out.push(playerFact(d, when, 'kept', p, first || started(id), { ...deal, starts: first, started: starts.get(id) ?? 0, of: games }, { share }));
     else if (m?.kind === 'sign' && !rosterWas.includes(id)) {
       const from = before.careers[id]?.teams.slice(-1)[0] ?? s.players[id]?.team, lastTeam = s.players[id]?.team ?? from;
-      out.push(playerFact(d, when, 'signed', p, first, { ...deal, starts: first, rookie: p.experience === 0, ...(lastTeam && lastTeam !== team ? { from: lastTeam, fromName: d.city(lastTeam) } : lastTeam === team ? { back: true } : {}) }));
-    } else if (m?.kind === 'trade' && m.from && !rosterWas.includes(id)) out.push(playerFact(d, when, 'traded_for', p, first, { from: m.from, fromName: d.city(m.from), starts: first }));
+      out.push(playerFact(d, when, 'signed', p, first, { ...deal, starts: first, rookie: p.experience === 0, ...(lastTeam && lastTeam !== team ? { from: lastTeam, fromName: d.city(lastTeam) } : lastTeam === team ? { back: true } : {}) }, { share }));
+    } else if (m?.kind === 'trade' && m.from && !rosterWas.includes(id)) out.push(playerFact(d, when, 'traded_for', p, first, { from: m.from, fromName: d.city(m.from), starts: first }, { share }));
     // Still here: a job won over the summer, a mark of years, the last year of a deal, a leap or a slide.
     if (rosterWas.includes(id)) {
       const old = before.franchise.players[id], rt = root(d, p), slot = open.get(id);
@@ -504,4 +514,29 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     out.push(playerFact(was, when, 'left', p, true, { way: m?.kind === 'trade' ? 'traded' : m?.kind === 'expire' ? 'expired' : 'released', ...(to ? { to, toName: d.city(to) } : {}), ...total }));
   }
   return inOrder(out);
+}
+
+/** A played year, as the facts read it: the world it began with, the season before kickoff and after each week, the playoff games, the world its offseason left. */
+export interface PlayedYearFacts {
+  start: FactsWorld;
+  /** The season as it stood at kickoff, after each week, and (last) finished. */
+  weeks: readonly LeagueSeason[];
+  /** The box of every playoff game the team was in. */
+  playoffs: readonly { round: number; home: TeamId; away: TeamId; box: GameBox }[];
+  end: FactsWorld;
+  /** The settings it was played with, when they aren't the league's usual ones. */
+  league?: LeagueSimConfig;
+}
+
+/** A whole year's facts for one team, in the order they happened: each call above, handed what came before. */
+export function yearFacts(y: PlayedYearFacts, team: TeamId, past: readonly Fact[] = [], cfg: FactsConfig = DEFAULT_FACTS_CONFIG): Fact[] {
+  const season = y.weeks[y.weeks.length - 1]!, out: Fact[] = [], all = (): Fact[] => [...past, ...out];
+  for (let i = 1; i < y.weeks.length; i++) if (y.weeks[i]!.week > y.weeks[i - 1]!.week) out.push(...weekFacts({ world: y.start, team, before: y.weeks[i - 1]!, after: y.weeks[i]!, past: all(), ...(y.league ? { league: y.league } : {}) }, cfg));
+  for (const game of season.playoffs) {
+    const g = y.playoffs.find((x) => x.round === game.round && x.home === game.home && x.away === game.away);
+    if (g) out.push(...playoffFacts({ world: y.start, team, season, game, box: g.box, past: all() }, cfg));
+  }
+  out.push(...seasonFacts({ world: y.start, team, season, past: all() }, cfg));
+  out.push(...offseasonFacts({ before: y.start, season, after: y.end, team, past: all() }, cfg));
+  return out;
 }

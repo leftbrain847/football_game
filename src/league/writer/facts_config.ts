@@ -16,13 +16,15 @@ export interface FactsConfig {
     floor: number;
     /** He starts. */
     starter: number;
-    /** He signed again when he could have left, or came as a free agent or in a trade, this season or in the last `freshYears`. */
+    /** He signed again when he could have left, or came as a free agent or in a trade, this season or in the last `fresh`. */
     kept: number;
     signed: number;
-    freshYears: number;
+    fresh: number;
     /** Every season he has been here, up to `tenureMax` of them. */
     tenure: number;
     tenureMax: number;
+    /** Drafted here in round 1, 2, 3 and still new (`fresh`). */
+    pick: readonly number[];
     /** A starter taken in round `lateRound` or later, or by nobody. */
     late: number;
     lateRound: number;
@@ -33,6 +35,9 @@ export interface FactsConfig {
   };
   /** A share of a fact's weight kept whatever the interest: 0.5 = a man nobody watches still gets half. */
   leastShare: number;
+  /** The share of its weight a move keeps when the man is a backup, or on the practice squad. */
+  backup: number;
+  practice: number;
   /** A win or loss by this many points, or fewer, was close; by `rout` or more, one-sided. Either adds `gameExtra`. */
   close: number;
   rout: number;
@@ -41,7 +46,7 @@ export interface FactsConfig {
   streakFrom: number;
   /** First place is only worth a word from this week on. */
   placeFrom: number;
-  /** Games that stand out: at least `min` of the stat; past the league's `rank` best that week the fact keeps only `ordinary` of its weight. */
+  /** Games that stand out: at least `min` of the stat; past the league's `rank` best that week the fact keeps only `ordinary` of its weight (so does the season of a man no stat tells). */
   bigGame: Partial<Record<StatKey, { min: number; rank: number }>>;
   ordinary: number;
   /** Games that went badly: at least this many of the stat (interceptions thrown). */
@@ -76,14 +81,15 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
     retired: 0.95, left: 0.35,
   },
   interest: {
-    floor: 0.1, starter: 0.3, kept: 0.25, signed: 0.2, freshYears: 1, tenure: 0.04, tenureMax: 6, late: 0.15, lateRound: 5, followed: 0.35,
+    floor: 0.1, starter: 0.3, kept: 0.25, signed: 0.2, fresh: 1, pick: [0.35, 0.2, 0.1], tenure: 0.04, tenureMax: 6, late: 0.15, lateRound: 5, followed: 0.35,
     position: { QB: 0.2, RB: 0.08, WR: 0.08, TE: 0.05 },
   },
   leastShare: 0.35,
+  backup: 0.5, practice: 0.15,
   close: 3, rout: 21, gameExtra: 0.1,
   streakFrom: 3,
   placeFrom: 5,
-  bigGame: { py: { min: 250, rank: 3 }, ry: { min: 80, rank: 5 }, cy: { min: 100, rank: 5 }, rt: { min: 3, rank: 5 }, ct: { min: 3, rank: 5 }, sk: { min: 2, rank: 5 }, ik: { min: 2, rank: 5 }, tk: { min: 10, rank: 3 } },
+  bigGame: { py: { min: 300, rank: 3 }, ry: { min: 80, rank: 5 }, cy: { min: 100, rank: 5 }, rt: { min: 3, rank: 5 }, ct: { min: 3, rank: 5 }, sk: { min: 2, rank: 5 }, ik: { min: 2, rank: 5 }, tk: { min: 10, rank: 3 } },
   ordinary: 0.5,
   poorGame: { pi: 3 },
   injuryWeeks: 4,
