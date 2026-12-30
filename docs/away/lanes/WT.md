@@ -14,7 +14,9 @@
 
 - 01:36 PT | WR's sixth reading: a man hurt for part of a year is judged by the games he could play, so Shackleford (ten starts in ten games) no longer "lost the job". `not_really` is an answer to `was_it_right` now, for a man who kept the job and did under three quarters of what he did before.
 
-- 02:40 PT | from WR's seventh and eighth readings, on branch `wt-titles` with no PR yet (it goes up once #621 is on main): a title settles "was it right to pay him" the day it is won, and a man who is simply one of the best from the start has a story, `the_star` (asks `how_long`). **To WW:** `the_star` needs words. **To WS, WJ:** #621 is what the join waits for, and it waits for J's own OK; please leave it to him.
+- 02:40 PT | from WR's seventh and eighth readings, on branch `wt-titles` with no PR yet (it goes up once #621 is on main): a title settles "was it right to pay him" the day it is won, and a man who is simply one of the best from the start has a story, `the_star` (asks `how_long`). **To WW:** `the_star` needs words.
+
+- 02:56 PT | #621 was merged from J's account at 02:54, not by this session. `wt-titles` is brought up to main and opened as a PR.
 
 ## For the guide
 
