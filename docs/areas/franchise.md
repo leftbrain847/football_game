@@ -7,9 +7,10 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/franchise/`
 - `src/client/franchise/`
 - `src/client/depth/`
+- `ExploreSource.idleTraits` (2026-12-30): labels the Traits column leaves out because nothing acts on them; the Roster table passes the league area's `idleLabels`.
 
 - A prospect's story lines (`scouting/prospects.ts`) are read again years later by the league area's `storyOf`: a change to the draws or the words there changes men already in a league.
-- `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. No screen shows it yet.
+- `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. The player card shows it after his first season.
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
 - Snaps at a new position: games you play credit them at once (`recordGame`); simmed ones at the year's end (`src/league/moved_snaps.ts`). Say progress with `learningLine`/`progressWords` (2026-12-30, [decision](../decisions/move_to_position.md)).
 - Who is hurt this week comes from `hurtNow`/`teamHurt` (`src/league/myseason/hurt.ts`), never from `Player.injury` (last year's leftovers in season); the depth chart shows it and must not store it (2026-12-30, [decision](../decisions/injuries_and_rotation.md)).
