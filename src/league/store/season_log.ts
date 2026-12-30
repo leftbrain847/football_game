@@ -136,10 +136,11 @@ const engineDefaultsNow = () => ({
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
   // A man's say when his deal ends and rare bodies in a class are written only when on, so a snapshot without them was played with them off.
-  const config: LeagueSimConfig = {
+  const stay = !snap.config.stay && DEFAULT_STAY_CONFIG.enabled, freaks = !snap.config.freaks && DEFAULT_FREAK_CLASS_CONFIG.enabled;
+  const config: LeagueSimConfig = !stay && !freaks ? snap.config : {
     ...snap.config,
-    ...(!snap.config.stay && DEFAULT_STAY_CONFIG.enabled ? { stay: { ...DEFAULT_STAY_CONFIG, enabled: false } } : {}),
-    ...(!snap.config.freaks && DEFAULT_FREAK_CLASS_CONFIG.enabled ? { freaks: { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: false } } : {}),
+    ...(stay ? { stay: { ...DEFAULT_STAY_CONFIG, enabled: false } } : {}),
+    ...(freaks ? { freaks: { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: false } } : {}),
   };
   // Each engine switch as it stood then, laid over where today's default differs and its overrides say nothing.
   const was = snap.engineDefaults, now = engineDefaultsNow(), said = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FREAK_CLASS_CONFIG, DEFAULT_OUTLIER_CONFIG, generateFranchise, rareBodyOf, rollOutlier, type FreakClassConfig } from '../../src/franchise';
-import { newWorld } from '../../src/league';
+import { afterSeason, newSeason, newWorld } from '../../src/league';
 import { addScoutingClass } from '../../src/league/offseason';
 import { withSandbox } from '../../src/league/sandbox';
 import { configOfSnapshot, snapshotOf } from '../../src/league/store/season_log';
@@ -58,6 +58,19 @@ describe('rare bodies in a draft class', () => {
     for (const id of rb) expect(rareBodyOf(all.state.players[id]!)).toBe('scatBack');
   });
 
+  it('the offseason drafts from the class the setting says, with nobody else changed', () => {
+    const w = newWorld(f), cfg = { ...SMALL, freaks: ALL }, drafted = (c: typeof SMALL) => {
+      const s = newSeason(w.franchise, c);
+      s.champion = f.league.teams[0]!.id;
+      const next = afterSeason(w, s, c, c).franchise;
+      return Object.values(next.players).filter((p) => Number(p.id.slice(1)) >= f.nextPlayerNo);
+    };
+    const on = drafted(cfg), off = drafted(SMALL);
+    const share = (ps: typeof on): number => ps.filter((p) => rareBodyOf(p)).length / ps.length;
+    expect(share(on)).toBeGreaterThan(0.4);
+    expect(share(off)).toBeLessThan(0.05);
+  });
+
   it('a season snapshot says so when it was on', () => {
     const w = newWorld(f), cfg = { ...SMALL, freaks: ON };
     expect(configOfSnapshot(snapshotOf(w, cfg)).freaks).toEqual(ON);
@@ -66,17 +79,27 @@ describe('rare bodies in a draft class', () => {
 });
 
 describe('a rare body, read off the man', () => {
-  it('names every generated one and hardly any ordinary man', () => {
-    let named = 0, rolled = 0, stray = 0;
+  it('names every generated one, and an ordinary man only when he is one too', () => {
+    let named = 0, rolled = 0, stray = 0, total = 0;
     for (const seed of [11, 12, 13]) {
       const g = generateFranchise(seed);
       for (const p of Object.values(g.players)) {
+        total++;
         const roll = rollOutlier(seed, p), is = rareBodyOf(p);
         if (roll) { rolled++; if (is === roll) named++; } else if (is) stray++;
       }
     }
     expect(rolled).toBeGreaterThan(20);
     expect(named).toBe(rolled);
-    expect(stray).toBeLessThan(rolled);
+    // About one ordinary man in 250 has grown into such a body by himself.
+    expect(stray).toBeLessThan(total / 100);
+  });
+
+  it('weighs an end from 255 lb up, a small back from 188 down, and reads a moved man where he learned', () => {
+    const p = Object.values(f.players).find((x) => x.position === 'DE')!, fast = { ...p, ratings: { ...p.ratings, speed: 88, acceleration: 87 } };
+    expect([235, 254, 255, 268, 285].map((weightLb) => rareBodyOf({ ...fast, weightLb }))).toEqual([null, null, 'freakEdge', 'freakEdge', 'freakEdge']);
+    expect(rareBodyOf({ ...fast, weightLb: 268, position: 'LB', trainedAt: 'DE' })).toBe('freakEdge');
+    const back = { ...p, position: 'RB' as const, heightIn: 66, ratings: { ...p.ratings, agility: 95, acceleration: 95, elusiveness: 95, ballSecurity: 86 } };
+    expect([170, 188, 189].map((weightLb) => rareBodyOf({ ...back, weightLb }))).toEqual(['scatBack', 'scatBack', null]);
   });
 });
