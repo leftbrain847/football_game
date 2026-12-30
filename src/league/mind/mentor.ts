@@ -9,7 +9,7 @@
  * When he retires after teaching enough he may stay with his last team as its coach at the position, and goes on
  * teaching for a few years at part of his pace.
  *
- * Pure. Nothing here touches a snap. Off nothing calls it: every offseason is as it was. On since J said so (docs/decisions/passing_it_down.md).
+ * Pure. Nothing here touches a snap. Off nothing calls it: every offseason is as it was. On by default (docs/decisions/passing_it_down.md).
  */
 import type { PersonalityKey, TraitId } from '../../franchise/config';
 import { ageOf, careerAges, fullName, overall } from '../../franchise/player';
