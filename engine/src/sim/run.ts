@@ -171,7 +171,7 @@ export function handoffTick(state: PlayState, config: ResolvedConfig): PlayState
   const qb = holder(state);
   const designed = designedCarrierOf(state, config);
   if (!play || !qb || !designed) return state;
-  if (play.directSnap) return directSnap(state, play, designed, config);
+  if (play.directSnap) return farSnap(state, designed, config) ?? directSnap(state, play, designed, config);
   const late = state.timeMs - (state.snapTimeMs ?? state.timeMs) - play.handoffAfterMs;
   if (late < 0) return state;
   const R = config.run;
@@ -221,6 +221,30 @@ function directSnap(state: PlayState, play: RunPlayDef, designed: Stone, config:
     bestMs: state.timeMs,
   };
   return noteLane({ ...state, ball: { status: 'held', carrierId: designed.id }, yac: carry, events: [...state.events, { type: 'directSnap', toId: designed.id, timeMs: state.timeMs }] }, play, dir, designed.id, lane, config);
+}
+
+/**
+ * A direct snap to a man further from the ball than a passer stands (`next.pb.farSnap`): it is in the air for the extra
+ * distance at a toss's speed (`yac.lateral.speedYdsPerS`), everyone sees it, and he has it when it arrives (`snapArrives`).
+ * `null`: near enough that it is there at once, as any snap is.
+ */
+function farSnap(state: PlayState, designed: Stone, config: ResolvedConfig): PlayState | null {
+  if (!config.next.pb.enabled || !config.next.pb.farSnap) return null;
+  const from = { x: state.spotX, y: state.losY }, tick = config.sim.tickMs;
+  const extra = distance(from, designed.pos) - config.formation.qbDepthYds;
+  const ms = Math.floor((1000 * Math.max(0, extra)) / config.yac.lateral.speedYdsPerS / tick) * tick;
+  if (ms === 0) return null;
+  const to = { ...designed.pos }, now = state.timeMs;
+  return { ...state, ball: { status: 'inFlight', from, to, targetId: designed.id, style: config.qb.defaultThrowStyle, lateral: { kind: 'run', lane: null, catchMs: now, catchYards: to.y - state.losY, targetId: designed.id, odds: null, fromId: designed.id, snap: true }, launchMs: now, arriveMs: now + ms } };
+}
+
+/** The far snap gets there: from now it is a direct snap to him like any other, and everyone has watched it go (nobody is still reading run or pass). */
+export function snapArrives(state: PlayState, config: ResolvedConfig): PlayState {
+  const play = runPlayOf(state, config), designed = state.ball.status === 'inFlight' ? diskOf(state.disks, state.ball.targetId) : undefined;
+  if (!play || !designed) return state;
+  const s = directSnap(state, play, designed, config), rf = s.line?.rf;
+  const line = s.line && rf ? { ...s.line, rf: { ...rf, readAt: Object.fromEntries(Object.entries(rf.readAt).map(([id, at]) => [id, Math.min(at, s.timeMs)])) } } : s.line;
+  return { ...s, line, yac: { ...s.yac!, far: true } };
 }
 
 /** Play action: the back carries out the run's fake (its path, without the ball) instead of a route. */
