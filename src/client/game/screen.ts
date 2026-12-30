@@ -3356,14 +3356,16 @@ export function runGame(
     const tone = resultTone(r), t = tried && !spiked ? tryBanner(r) : { words, good: tone === 'good', bad: tone === 'bad' };
     hud.showBanner(`${who}${t.words.headline}`, withClockNote([t.words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), t.good ? 'good' : t.bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
+    let coachTone: string | null = null;
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key, coachIn) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
+      coachTone = note?.tone ?? null;
     }
-    // You named a linebacker: whether he was the one, in place of the coach's line.
+    // You named a linebacker: whether he was the one, in place of the coach's line (but what went wrong comes before what you got right).
     if (mikeNow && r.offense === 0 && !watching) {
       const said = mikeWords(mikeNow, (id) => { const n = np.onField[id]?.jersey; return n === undefined ? 'he' : `#${n}`; });
-      hud.note(said.text, said.tone, COACH.gameMs);
+      if (said && !(said.tone === 'good' && coachTone === 'bad')) hud.note(said.text, said.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
     if (mileNow && opts.milestones) hud.milestone(milestoneText(mileNow, opts.milestones.name(mileNow.id), opts.milestones.seed), DEFAULT_MILESTONE_CONFIG.captionMs);

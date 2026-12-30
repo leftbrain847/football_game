@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPlay, step, type PlayerInput, type PlayState, type SimEvent } from '../../../engine/src';
 import { duBallCue } from '../../../engine/src/sim/next/du_ball';
-import { DEFAULT_TUTORIAL, DRILL_GROUPS, drillGroups, drillsFor, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS, theirLessonThrow } from '../../../src/game';
+import { catchDots, DEFAULT_CONTROLS, DEFAULT_TUTORIAL, DRILL_GROUPS, drillGroups, drillsFor, lessonBase, lessonPlay, lessonVerdict, NEXT_DRILLS, theirLessonThrow } from '../../../src/game';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../../src/game/difficulty';
 import { DEFAULT_NEXT_SETTINGS, NEXT_NONE, nextLayers } from '../../../src/game/next';
 
@@ -44,13 +44,21 @@ describe('pump fake', () => {
 });
 
 describe('look off', () => {
-  const hand = (way: -1 | 0 | 1, forMs: number, ms: number): Hand => (s) => [...(holds(s) ? [{ type: 'qbMove' as const, x: s.timeMs >= 300 && s.timeMs < 300 + forMs ? way : 0, y: 0 }] : []), ...throwAt(s, ms)];
-  it('drift right, throw left: he is out of it; stand still, or drift to the throw, and it is no pass', () => each((level) => {
-    for (const [f, t] of [[700, 1500], [700, 1700], [900, 2000], [1500, 2300]] as const) expect([level, f, t, play('lookOff', hand(1, f, t), level).verdict]).toEqual([level, f, t, 'pass']);
-    const still = play('lookOff', hand(0, 0, 2200), level);
+  /** Drift `way` for `forMs` from `from`, then tap his dot `after` later: what a finger on the screen sends. */
+  const hand = (way: number, from: number, forMs: number, after: number, style: 'touch' | 'bullet'): Hand => (s, c) => {
+    if (!holds(s)) return [];
+    const dot = s.timeMs >= from + forMs + after ? catchDots(s, c, DEFAULT_CONTROLS.dots).find((d) => d.receiverId === 'o1') : undefined;
+    return [{ type: 'qbMove', x: s.timeMs >= from && s.timeMs < from + forMs ? way : 0, y: 0 }, ...(dot ? [{ type: 'throwAt' as const, x: dot.at.x, y: dot.at.y, style }] : [])];
+  };
+  it('push right, throw left when he has gone: touch or bullet, soon or a second late, it is there', () => each((level) => {
+    for (const style of ['touch', 'bullet'] as const) for (const from of [300, 700]) for (const forMs of [700, 1000]) for (const after of [0, 200, 500])
+      expect([level, style, from, forMs, after, play('lookOff', hand(0.65, from, forMs, after, style), level).verdict]).toEqual([level, style, from, forMs, after, 'pass']);
+  }));
+  it('stand still, or drift to the throw, and it is no pass; standing still he takes it away', () => each((level) => {
+    const still = play('lookOff', hand(0, 300, 0, 2300, 'touch'), level);
     expect(still.verdict).toBe('miss');
     expect([level, still.tape.some((e) => e.type === 'interception')]).toEqual([level, true]);
-    expect(play('lookOff', hand(-1, 900, 2000), level).verdict).toBe('miss');
+    expect(play('lookOff', hand(-0.65, 300, 900, 200, 'touch'), level).verdict).toBe('miss');
   }));
 });
 
@@ -82,6 +90,20 @@ describe.each([['hit', 'hit'], ['pick', 'jump']] as const)('%s', (id, kind) => {
     expect(cues[0]).toBeGreaterThanOrEqual(350);
   });
 });
+
+it('each works with only its own feature on, too', () => each((level) => {
+  const alone = (id: string, hand: Hand, before: PlayerInput[] = []) => play(id, hand, level, before, []).verdict;
+  expect(alone('mike', (s) => throwAt(s, 2000), [{ type: 'lineCall', call: 'mike', id: 'd2', dir: 0 }])).toBe('pass');
+  for (const [id, kind] of [['hit', 'hit'], ['pick', 'jump']] as const) {
+    let done = false;
+    expect([level, id, alone(id, (s, c) => {
+      const cue = duBallCue(s, c);
+      if (done || cue?.kind !== kind || cue.bestInMs > 0) return [];
+      done = true;
+      return [{ type: 'defMove', move: id }];
+    })]).toEqual([level, id, 'pass']);
+  }
+}));
 
 describe('the groups', () => {
   it('hold every drill once, in order; defense is beat a block, hit, pick', () => {

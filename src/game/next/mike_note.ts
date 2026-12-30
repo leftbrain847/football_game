@@ -14,9 +14,9 @@ export function mikeCall(state: Pick<PlayState, 'atLine' | 'line' | 'disks'>): M
   return { named, came: rushers.includes(named), others: backers };
 }
 
-/** The line after the play. `who`: a defender as the screen names him ("#54"). */
-export function mikeWords(m: MikeCall, who: (id: string) => string): { text: string; tone: 'good' | 'bad' | 'plain' } {
-  if (m.came) return { text: `You named the right man: ${who(m.named)} came, and your line was ready`, tone: 'good' };
-  if (m.others.length === 0) return { text: `${who(m.named)} dropped back, and no linebacker came`, tone: 'plain' };
-  return { text: `Wrong man: ${who(m.named)} dropped back and ${m.others.map(who).join(' and ')} came`, tone: 'bad' };
+/** The line after the play, when there is something to learn (`null`: no linebacker came at all). `who`: a defender as the screen names him ("#54"). */
+export function mikeWords(m: MikeCall, who: (id: string) => string): { text: string; tone: 'good' | 'bad' } | null {
+  if (m.came) return { text: `You named the right man: ${who(m.named)} came`, tone: 'good' };
+  if (m.others.length === 0) return null;
+  return { text: `Wrong man: ${who(m.named)} stayed home and ${m.others.map(who).join(' and ')} came`, tone: 'bad' };
 }

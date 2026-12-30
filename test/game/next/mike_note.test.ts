@@ -18,11 +18,11 @@ function named(id: string | null): MikeCall | null {
 
 describe('the line after the play', () => {
   it('the man who came: right; the man who stayed: wrong, and who came instead; nobody named: nothing', () => {
-    expect(mikeWords(named('d2')!, who)).toEqual({ text: 'You named the right man: #d2 came, and your line was ready', tone: 'good' });
-    expect(mikeWords(named('d3')!, who)).toEqual({ text: 'Wrong man: #d3 dropped back and #d2 came', tone: 'bad' });
+    expect(mikeWords(named('d2')!, who)).toEqual({ text: 'You named the right man: #d2 came', tone: 'good' });
+    expect(mikeWords(named('d3')!, who)).toEqual({ text: 'Wrong man: #d3 stayed home and #d2 came', tone: 'bad' });
     expect(named(null)).toBeNull();
   });
-  it('no linebacker came: neither right nor wrong', () => {
-    expect(mikeWords({ named: 'd4', came: false, others: [] }, who).tone).toBe('plain');
+  it('no linebacker came: nothing to say, so the coach line stands', () => {
+    expect(mikeWords({ named: 'd4', came: false, others: [] }, who)).toBeNull();
   });
 });

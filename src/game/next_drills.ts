@@ -184,7 +184,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       step: 'Fake a throw',
       hike: 'The deep man is waiting on this throw. Tap HIKE, then press ↑ on the d-pad to fake it to him',
       hint: { touch: 'Press ↑ on the d-pad to fake. He bites: now throw it over him, on the dot', keys: 'Click ↑ on the d-pad to fake. He bites: now throw it over him (A)' },
-      retry: 'Again. Fake first (↑ on the d-pad), wait for him to step up, then throw',
+      retry: 'Again. Fake first (↑ on the d-pad), and throw as soon as he steps up',
       carryHint: null,
       playId: 'drillFake',
       // On this snap the drill is fair on every difficulty: done right it works, done wrong it doesn't.
@@ -210,21 +210,20 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       id: 'lookOff',
       title: 'Look him off',
       step: 'Move a defender with your eyes',
-      hike: 'The deep man goes where your quarterback drifts. Move him right, then throw left. Tap HIKE',
-      hint: { touch: 'Push the stick right and hold it a moment. When he leans that way, throw left, on the dot', keys: 'Drag the stick right with the mouse and hold it a moment. When he leans that way, throw left (A)' },
-      retry: 'Again. Drift right first, longer, then throw to the dot on the left',
+      hike: 'The deep man goes where your quarterback drifts. Tap HIKE, push the stick right at once, then throw left',
+      hint: { touch: 'Push the stick right now. As soon as he goes that way, throw left, on the dot', keys: 'Drag the stick right with the mouse now. As soon as he goes that way, throw left (A)' },
+      retry: 'Again. Push right as the ball is snapped, and throw left as soon as he moves',
       carryHint: null,
       playId: 'drillLook',
       // On this snap the drill is fair on every difficulty: done right it works, done wrong it doesn't.
-      setup: { seed: 2 },
+      setup: { seed: 1 },
       layer: {
-        // Two men going deep and one deep defender between them. Stand still and he gets to the one on the left.
-        formation: { offenseCount: 3, receiverRoles: ['WR', 'WR'], defenseCount: 1, defenseSpots: [{ x: -2, y: 13 }] },
-        // A quick one, so that on every difficulty a throw he saw coming is his.
-        defense: { coverage: 'zone', speedMultiplier: 1.15 },
+        // Two men going deep and one deep defender, nearer the one on the left: stand still and that throw is his.
+        formation: { offenseCount: 3, receiverRoles: ['WR', 'WR'], defenseCount: 1, defenseSpots: [{ x: -4, y: 13 }] },
+        defense: { coverage: 'zone' },
         plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillLook', label: 'Two deep', type: 'pass', depth: 'deep', routes: { X: 'go', Z: 'go' }, qbSlideId: null, fake: null, reads: ['X', 'Z'] }] },
-        // He reads only the shoulders here: the passer leaving the pocket doesn't change his job.
-        next: { cv: { enabled: true, eyes: { deepLeanYds: 7 }, plaster: { enabled: false } } },
+        // He goes a long way with the shoulders, so there is time to see it and throw. He reads nothing else: the passer leaving the pocket doesn't change his job.
+        next: { cv: { enabled: true, eyes: { deepLeanYds: 24 }, plaster: { enabled: false } } },
       },
       onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
       passWhen: lookedThemOff,
@@ -388,7 +387,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       title: 'Name the Mike',
       step: 'Call out the blitzer',
       hike: 'One linebacker has walked up: he is coming. Tap him, so your line knows. Then tap HIKE',
-      hint: { touch: 'Your line has him. Throw when the dot is clear', keys: 'Your line has him. Throw when the dot is clear (A)' },
+      hint: { touch: 'Now throw, on the dot', keys: 'Now throw, on the dot (A)' },
       retry: 'Again. Before HIKE, tap the linebacker right behind their line. Then throw',
       carryHint: null,
       playId: 'drillMike',
@@ -401,7 +400,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         },
         defense: { coverage: 'zone', duties: { [COMING]: { kind: 'pressure' }, d3: { kind: 'watch' } } },
         plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillMike', label: 'Dig', type: 'pass', depth: 'medium', routes: { X: 'dig' }, qbSlideId: null, fake: null, reads: ['X'] }] },
-        // Named right, everybody is held; named wrong, somebody gets home.
+        // Named right, everybody is held; the wrong man named, somebody gets home.
         next: { ps: { enabled: true, protect: { mikeShedFactor: 0, countShedFactor: 0, missShedFactor: 20 } }, ol: { rush: { enabled: false } } },
       },
       onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
@@ -444,8 +443,8 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       id: 'hit',
       title: 'Big hit',
       step: 'Time a hit',
-      hint: { touch: 'He is coming at you. Swipe ↑ on the d-pad as the ring closes on him', keys: 'He is coming at you. W as the ring closes on him' },
-      retry: 'Again. Too soon and you land on the ground: wait for the ring to close, then swipe ↑',
+      hint: { touch: 'He is coming at you. Leave the stick, and swipe ↑ on the d-pad as the ring closes', keys: 'He is coming at you. Don’t steer: W as the ring closes' },
+      retry: 'Again. Too soon and you land on the ground: wait for the ring to close',
       carryHint: null,
       playId: 'insideZone',
       setup: { seed: 1, yardsToGoal: 40 },
@@ -470,8 +469,8 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
       id: 'pick',
       title: 'Pick it off',
       step: 'Go up for the pick',
-      hint: { touch: 'He throws at your man. Ball in the air: swipe ↑ on the d-pad as the ring closes', keys: 'He throws at your man. Ball in the air: W as the ring closes' },
-      retry: 'Again. Let the ball come: swipe ↑ as the ring closes, not before',
+      hint: { touch: 'He throws at your man. Leave the stick, and swipe ↑ on the d-pad as the ring closes', keys: 'He throws at your man. Don’t steer: W as the ring closes' },
+      retry: 'Again. Let the ball come: go up as the ring closes, not before',
       carryHint: null,
       playId: 'drillPick',
       layer: {
