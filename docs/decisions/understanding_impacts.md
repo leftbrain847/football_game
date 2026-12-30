@@ -36,7 +36,7 @@ Left to other lanes: the Team page, the player card, the title screen.
 ## What was fixed
 
 Added as each lands.
-- **The offseason** (held for J): a sheet opens when it ends: how your team, offense and defense ratings moved, the cap room left, who stayed on a new deal, who came in and who left, with each man's deal and where he is now. Those who stayed come first. It is read from the league's own record of moves.
 
 - **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
 - **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; "reshape every player now" stacking when used twice; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.
+- **The offseason** (J approved it, 2026-12-30): a sheet opens when it ends: how your team, offense and defense ratings moved, the cap room left, who stayed on a new deal, who came in and who left, with each man's deal and where he is now. Those who stayed come first. It is read from the league's own record of moves.

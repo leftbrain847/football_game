@@ -78,6 +78,8 @@ export interface MotionPickConfig {
    */
   throwFrom: number;
   throwRate: number;
+  /** How long a passer who took a knee stays down over the ball, s. */
+  kneelS: number;
   /**
    * The wind-up, where the throw is known ahead (a replay: `MotionInput.throwDueMs`): this long before the ball leaves, s,
    * the passer starts the throw clip timed so its release (`throwReleaseS` in, 3d_engine's mark) lands on the throw; the
@@ -124,6 +126,7 @@ export const DEFAULT_MOTION_PICK: MotionPickConfig = {
   pump: { rate: 1.15, sec: 0.45 },
   throwFrom: 0.55,
   throwRate: 1,
+  kneelS: 2.5,
   throwReadyS: 0.45,
   throwReleaseS: 0.65,
   catchHighYds: 1.6,
@@ -319,6 +322,9 @@ export function cueOf(i: MotionInput, c: MotionPickConfig): { action: string; ra
       case 'pumpFake': if (i.role === 'QB' && i.side === 'offense') set('throw', c.pump.rate, 0, false, c.pump.sec); break; // the throw, stopped before the ball would go
       // The passer (the view shows his throw on the tick the ball leaves): the whip and the follow-through.
       case 'throw': if (i.role === 'QB' && i.side === 'offense' && i.action === 'throw') set('throw', c.throwRate, c.throwFrom); break;
+      // A kneel: down low over the ball as the whistle goes, and he stays there a beat. A spike: the throw, straight down.
+      case 'kneel': if (e.qbId === i.id) set('catch_low', 1, 0, false, c.kneelS); break;
+      case 'spike': if (e.qbId === i.id) set('throw', c.throwRate, c.throwFrom); break;
       case 'handoff': if (e.fromId === i.id) set('handoff'); else if (e.toId === i.id) set('handoff_take'); break;
       case 'catch': if (e.receiverId === i.id) setCatch(); break;
       case 'interception': if (e.defenderId === i.id) setCatch(); break;
