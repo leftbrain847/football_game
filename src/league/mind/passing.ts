@@ -68,17 +68,20 @@ export function worthWords(w: Worth): string | null {
   return lo === hi ? `${hi} ${unit}` : lo === '0.0' ? `up to ${hi} ${unit}` : `${lo} to ${hi} ${unit}`;
 }
 
-const HALVES = ['a little', 'about half an overall point', 'about one overall point'];
-/** What was given, to the nearest half point: exact numbers would give his hidden leadership away. */
+const HALVES = ['less than half an overall point', 'at least half an overall point', 'at least one overall point'];
+/**
+ * What was given, as the half point it has reached: exact numbers would give his hidden leadership away. Never rounded
+ * up, so what a man gave each pupil never says more than what he gave them all.
+ */
 export function gaveWords(points: number): string {
-  const h = Math.round(points * 2);
-  return HALVES[h] ?? `about ${h / 2} overall points`;
+  const h = Math.floor(points * 2 + 1e-9);
+  return HALVES[h] ?? `at least ${h / 2} overall points`;
 }
 
 /** The most a page lists before it says how many more. */
 export const TAUGHT_SHOWN = 6;
 const offseasons = (n: number): string => (n === 1 ? 'one offseason' : `${n} offseasons`);
-export const taughtLine = (r: TaughtRow): string => `${r[1]}: ${gaveWords(r[3] / 10)} over ${offseasons(r[2])}`;
+export const taughtLine = (r: TaughtRow): string => `${r[1]}: ${gaveWords(r[3] / 10)}, from ${offseasons(r[2])}`;
 
 /** His pupils in lines, the ones he gave most first, the rest counted; none for a single one, whom `taughtSummary` names. */
 export function taughtMost(rows: readonly TaughtRow[], shown = TAUGHT_SHOWN): string[] {
@@ -120,7 +123,7 @@ export function passingWords(state: FranchiseState, id: PlayerId, cfg: LeagueSim
   ];
   const mine = views.flatMap((v) => v.pupils.filter((p) => p.id === id).map((p) => ({ v, w: worthWords(p.worth) })))[0];
   const learns = mine?.w ? `${mine.v.coach ? `Coach ${mine.v.name}` : mine.v.name} would teach him: he would grow ${mine.w} faster.` : null;
-  const rows = taughtBy(state, id), had = teachersOf(state, id).map((t) => `${t.name}: ${gaveWords(t.points)} over ${offseasons(t.times)}`);
+  const rows = taughtBy(state, id), had = teachersOf(state, id).map((t) => `${t.name}: ${gaveWords(t.points)}, from ${offseasons(t.times)}`);
   const out = { teaches, learns, gave: taughtSummary(rows), pupils: taughtMost(rows), had };
   return teaches.length || learns || rows.length || had.length ? out : null;
 }

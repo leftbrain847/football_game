@@ -137,6 +137,8 @@ export interface StoryConfig {
   keptAge: Readonly<Record<string, number>>;
   /** Thousands a season that make a deal a question at any age. */
   bigDeal: number;
+  /** Where the league's starters at a position can be ranked: the place a paid man must reach in half his seasons for the deal to be right (the better half of 32). */
+  paidRank: Readonly<Record<string, number>>;
   /** Seasons of a deal that settle whether it was right (sooner when the deal is shorter). */
   dealSeasons: number;
   /** Weeks out that make an injury a long one. */
@@ -199,6 +201,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   highPickSeasons: 3,
   keptAge: { default: 30, RB: 28, QB: 33, K: 38, P: 38 },
   bigDeal: 20000,
+  paidRank: { QB: 16 },
   dealSeasons: 2,
   longInjury: 8,
   sameShare: 0.75,
@@ -212,7 +215,7 @@ export const DEFAULT_STORY_CONFIG: StoryConfig = {
   lastSeasons: 5,
   groups: [{ kind: 'the_line', positions: ['OT', 'OG', 'C'], men: 3, seasons: 5, apart: 6 }],
   bar: 0.6,
-  base: { late_pick: 0.45, long_wait: 0.35, high_pick: 0.6, one_that_stayed: 0.45, big_signing: 0.6, comeback: 0.5, the_star: 0.5, the_constant: 0.45, last_years: 0.4, lost_the_job: 0, broke_out: 0.5, came_home: 0.6, the_line: 0.6, drought: 0.6, reign: 0.6 },
+  base: { late_pick: 0.45, long_wait: 0.35, high_pick: 0.6, one_that_stayed: 0.45, big_signing: 0.6, comeback: 0.5, the_star: 0.75, the_constant: 0.45, last_years: 0.4, lost_the_job: 0, broke_out: 0.5, came_home: 0.6, the_line: 0.6, drought: 0.6, reign: 0.6 },
   perRound: 0.08,
   perWait: 0.07,
   hoped: 0.1,
@@ -431,7 +434,7 @@ function strength(m: Man, kind: Shape, cfg: StoryConfig): number {
 
 const ids = (notes: readonly (SeasonNote | null | undefined)[]): string[] => notes.flatMap((n) => (n ? [n.fact] : []));
 
-/** Was the deal right, once `need` seasons of it are in: he had the job for at least half of them, and did in it most of what he did before. `not_really`: he had the job and did much less with it. */
+/** Was the deal right, once `need` seasons of it are in: he had the job for at least half of them, and did in it most of what he did before. `not_really`: he had the job and did much less with it, or, for a quarterback, sat in the worse half of the league. */
 function dealt(t: Turn, m: Man, need: number, cfg: StoryConfig): { how: Answer; by: string[] } | null {
   // A title is what the money was for: it settles the question the day it is won.
   const s = last(m.seasons);
@@ -439,7 +442,8 @@ function dealt(t: Turn, m: Man, need: number, cfg: StoryConfig): { how: Answer; 
   const since = m.seasons.filter((n) => n.year >= t.when.year), good = since.filter((n) => started(n, cfg));
   if (!since.length || since.length < need) return null;
   const per = good.reduce((a, n) => a + (n.per ?? 0), 0) / Math.max(1, good.length);
-  return { how: good.length * 2 < since.length ? 'wrong' : m.deal?.per && per < m.deal.per * cfg.sameShare ? 'not_really' : 'right', by: ids(since) };
+  const place = m.pos !== null ? cfg.paidRank[m.pos] : undefined, short = place !== undefined && good.filter((n) => (n.rank ?? Infinity) <= place).length * 2 < good.length;
+  return { how: good.length * 2 < since.length ? 'wrong' : short || (m.deal?.per && per < m.deal.per * cfg.sameShare) ? 'not_really' : 'right', by: ids(since) };
 }
 
 /** What the facts say to the question he is under, or null: nothing yet. `over`: his season is in. */
