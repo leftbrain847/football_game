@@ -2104,7 +2104,7 @@ export function runGame(
       list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => {
         // What their defense makes of it, and how well your team runs it (src/league/adapt/know.ts): only where it changes
         // the snap. Any level but All-Pro sets their reactions itself, over what their film taught them (`difficultyLayer`).
-        const f = lg && edgeOf(difficulty, b.kind, 'offense') === 0 ? lg.theyKnow(b.entry.program.id) : null, known = f === null ? null : pickerTag(f);
+        const known = pickerTag(lg?.theyKnow(b.entry.program.id) ?? null, edgeOf(difficulty, b.kind, 'offense'));
         // A standard play on the screen's own loop is the engine's, clean whatever the book says.
         const learned = lg || b.pickerId === b.entry.program.id ? learnedNote(b.entry) : '';
         return { id: b.pickerId, type: b.kind, label: b.label, note: [b.note, learned].filter(Boolean).join(' · '), ...(known ? { known } : {}) };
