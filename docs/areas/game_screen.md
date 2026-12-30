@@ -30,7 +30,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/next/wx_weather`, `src/game/next/wx_stamina` (used by league: the league's own game loop plays the conditions with them, `GameSimConfig.conditions`)
 
 ## Current state
-- On defense a press on an arm of the d-pad does the word on that arm (2026-12-30, `duPress` in `src/game/next/du_pad.ts`), as it always has before the snap and on a pump fake; the middle is still the one-button play.
+- On defense a press on an arm of the d-pad does what a swipe that way does, the word beside it too (2026-12-30, `duPress`, `duOnWord` in `src/game/next/du_pad.ts`), as it always has before the snap and on a pump fake; the middle is still the one-button play.
 - The difficulty rows say what a level does in sizes read back from the snap's own layer (`levelFeel` in `src/game/difficulty.ts`, 2026-12-30, [decision](../decisions/difficulty.md)): change a knob and the words follow.
 - Short yardage and tries, by a scripted person's habit: `YTG=2 TOGO=2 npm run tune -- test/realism/next/goal_line` ([decision](../decisions/money_goal_line.md), 2026-12-30). Quick slants from the 2 still score about 80%; runs to the edge do too until `next.rf.edge.cornerNearGoal` goes on (`test/game/next/rf_goal_line_corner.test.ts`).
 - **The staff report on you** (2026-12-30, [decision](../decisions/scout_report.md)): `src/game/scout_report.ts` counts your habits from snaps you played and runs them past Smarter defense's own reading. Off (`DEFAULT_SCOUT_CONFIG.enabled`), nothing shows it yet. Gotcha: `manChance` and `sideSlide` repeat arithmetic that `adMen` and `adLayer` keep to themselves; change one, change both (`test/game/scout_report.test.ts` fails if they part).

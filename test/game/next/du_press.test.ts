@@ -1,7 +1,7 @@
 /** Pressing an arm of the d-pad on defense does what the word on that arm says (src/game/next/du_pad.ts `duPress`). */
 import { describe, expect, it } from 'vitest';
 import type { PlayerInput } from '../../../engine/src';
-import { DEFAULT_DU_PAD, DU_AIR, duPress, type DuChoices } from '../../../src/game/next/du_pad';
+import { DEFAULT_DU_PAD, DU_AIR, duOnWord, duPress, type DuChoices } from '../../../src/game/next/du_pad';
 import { DEFAULT_PAD_SWIPE } from '../../../src/game/pad_swipe';
 import { hooks, key, places, press, rec, start, wait } from '../tap_screen_harness';
 
@@ -19,6 +19,13 @@ describe('which arm a press is on', () => {
     expect(at(P, 0, DU_AIR)).toBeNull();
     expect(at(0, -P, {})).toBeNull();
   });
+});
+
+it('the words: only where one is written, not past it', () => {
+  const on = (dx: number, dy: number) => duOnWord({ x: C.x + dx, y: C.y + dy }, C, DU_AIR);
+  expect([on(0, -66), on(0, -78), on(0, -79), on(66, 0)]).toEqual([true, true, false, false]);
+  // The diagonals do the same as ▲ and ▼ on the pad, and have no word of their own beside it.
+  expect(on(47, -47)).toBe(false);
 });
 
 describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('on the game screen, %s', (_n, w, h) => {
@@ -43,6 +50,26 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('on the 
     press({ x: pad.x, y: pad.y - 36 }).up();
     await wait(60);
     expect(sent('defMove')).toEqual([{ type: 'defMove', move: 'bull' }]);
+    expect(sent('defAction')).toEqual([]);
+  });
+  it('so is a press on the word itself, just above the pad: it used to switch your man', async () => {
+    await blocked();
+    const pad = places().moves, me = g().human();
+    press({ x: pad.x, y: pad.y - DEFAULT_PAD_SWIPE.labelPx }).up();
+    await wait(60);
+    expect(sent('defMove')).toEqual([{ type: 'defMove', move: 'bull' }]);
+    expect(g().human()).toBe(me);
+  });
+  it('a word that changed under the finger does nothing', async () => {
+    await blocked();
+    const pad = places().moves, f = press({ x: pad.x, y: pad.y - 36 });
+    // Another man, free and far from the ball: no bull rush any more.
+    g().take(hooks.play().disks.find((d) => d.role === 'S')!.id);
+    await wait(60);
+    rec.sent.length = 0;
+    f.up();
+    await wait(60);
+    expect(sent('defMove')).toEqual([]);
     expect(sent('defAction')).toEqual([]);
   });
 });

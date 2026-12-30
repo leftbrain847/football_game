@@ -283,7 +283,7 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duPress, duSwipe, duWords } from '../../game/next/du_pad';
+import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duOnWord, duPress, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
@@ -5131,15 +5131,16 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = defenseDial(p, c, T);
         sendSteer();
-      } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
-        const onPad = within(p, padCentre(), PL.radiusPx.moves);
+      } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves) || duOnWord(p, padCentre(), duChoices(yourMan(), cfg(), DU)))) {
+        const words = duChoices(yourMan(), cfg(), DU);
+        const onPad = within(p, padCentre(), PL.radiusPx.moves) || duOnWord(p, padCentre(), words);
         // Nothing to choose between: the action goes as the finger lands, as the big button's did.
         // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
         const off = onPad && canGo();
         if (off) getOff();
-        const now1 = off || (onPad && !duRushCue(yourMan(), cfg()) && Object.keys(duChoices(yourMan(), cfg(), DU)).length === 0);
+        const now1 = off || (onPad && !duRushCue(yourMan(), cfg()) && Object.keys(words).length === 0);
         if (now1 && !off) defAct();
-        const words = duChoices(yourMan(), cfg(), DU), way = onPad ? duPress(p, padCentre(), words) : null;
+        const way = onPad ? duPress(p, padCentre(), words) : null;
         duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), arm: way && { way, move: words[way]!.move }, fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;

@@ -122,7 +122,7 @@ export function duSwipe(start: Vec, at: Vec, onPad: boolean, c: DuPadConfig = DE
 }
 
 /**
- * The way a tap on the d-pad asks for: the arm it lands on, when that arm has a word (the word is what it does, so
+ * The way a tap on the d-pad asks for: the arm it lands on, when that arm does something (what a swipe that way does, so
  * pressing "Pick" goes for the pick). Null in the middle, or on an arm with nothing on it: the one-button play.
  */
 export function duPress(at: Vec, centre: Vec, m: DuChoices, c: PadSwipeConfig = DEFAULT_PAD_SWIPE): PadArm | null {
@@ -130,6 +130,12 @@ export function duPress(at: Vec, centre: Vec, m: DuChoices, c: PadSwipeConfig = 
   if (Math.hypot(dx, dy) < c.pressMinPx) return null;
   const way = padWay(dx, dy);
   return m[way] ? way : null;
+}
+
+/** Whether a finger just off the d-pad is on one of the words round it: that press is the word's too. */
+export function duOnWord(at: Vec, centre: Vec, m: DuChoices, c: PadSwipeConfig = DEFAULT_PAD_SWIPE): boolean {
+  const way = duPress(at, centre, m, c);
+  return !!way && !!m[way]!.label && Math.hypot(at.x - centre.x, at.y - centre.y) <= c.labelPx + c.labelTallPx;
 }
 
 const SCREEN_X: Partial<Record<PadArm, -1 | 1>> = { left: -1, upLeft: -1, downLeft: -1, right: 1, upRight: 1, downRight: 1 };
