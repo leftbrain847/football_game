@@ -194,3 +194,15 @@ One seed, one league. A run stays worth about 4 to 5 yards all the while, so my 
 - **For the guide, the drift again:** the second league climbs too: 22.8 points a team a game in 2027, then 23.2, 26.1, 27.6, 29.2, 31.6 by 2032 (the first league: 34.1 by then). Runs 33% to 26% of calls. Two leagues of two, so I no longer think it is luck. Still nobody's lane.
 
 **The lane's verdict.** The words are ready for J to read once WJ has joined them. Who I remember, by league: Caudill, Ziegler, Fischer, Yarborough and Kemper in New Orleans; Whitlock, Wilder, Tillman and the 72–66 final in Seattle; Kensington in Wilmington. Notes are here; my queue is done, and I stay on idle wake-ups for a last read of the joined version.
+
+## Ninth reading, 03:13 PT: the joined writer (`wj-joined`, 03:00), Toledo's first four years, and New Orleans, Seattle, Honolulu and Wilmington searched
+
+All 20 titles still lead their week. The summer of 2030 finally says it ("New Orleans traded with Harrisburg for Bennett Kemper, a quarterback"), and draft picks have a place. "The playoffs, after 12 years" leads for Seattle. For WJ:
+
+1. **False:** a man who has just been hurt is told as back. "Clay Shackleford will not play again this year, with a torn pectoral … He was hurt, and he has the job again." "Adrian Fischer is out eight weeks … He was hurt, and he has the job again." The words for the end of a comeback run in the week it begins, nine times in these five teams.
+2. **A question with nothing to point at:** "Clay Shackleford caught 23 passes for 433 yards … He has never had more. Whether that is wise, 2039 will tell." "That" was his new deal, which was in another column. Those lines may only follow the deal itself.
+3. **Kaleb Yarborough, the man I wrote the ten-year story about, has no story.** He leaves as the third item: "Kaleb Yarborough has retired. His best year here was 2032: 33 sacks." Not his total, over 200. Anyone who retires after ten seasons here should get his totals and the lead, thread or not.
+4. **Kai Oldham** still retires with his yards and without the title he won at 40.
+5. **Twice in one breath:** "He is a quarterback, 34 years old. He is 34, and the answer comes in 2039." "Keegan Keener is 28 … He is 28, and the answer comes in 2029."
+6. **A pair nobody made:** in the summer of 2028 Toledo gave one quarterback $39 million a year and another $32.7 million. They are in the same column and the column doesn't notice. Two men, one job, two big deals is the best opinion of the year.
+7. **The short opinions** ("Toledo will lose one of the next two games") are close to a coin that lands right, and they are 37 of the 112 opinion lines I searched. One a year at most; the playoff call after four games is the good early one.
