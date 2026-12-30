@@ -91,6 +91,8 @@ export function clockEventOfPlay(before: SeriesState, after: SeriesState, play: 
   else if (r.kind === 'noContest' || r.kind === 'tipped') stop = 'incomplete';
   else if (r.reason === 'outOfBounds') stop = 'outOfBounds';
   else if (out === 'firstDown' && config.clock.firstDownStops) stop = 'firstDown';
+  // A kneel or a spike has a length of its own (`config/clockPlays.ts`).
+  if (r.reason === 'kneel' || r.reason === 'spike') return { playSeconds: config.clockPlays.seconds[r.reason], stop };
   // A pass that falls incomplete stops the clock when it lands; any other play runs to the whistle.
   const playSeconds = stop === 'incomplete' ? ran : Math.max(ran, config.clock.minPlaySeconds);
   return { playSeconds, stop };
@@ -122,10 +124,11 @@ function overtimeDone(clock: GameClock, series: SeriesState, config: ResolvedCon
   return clock.overtime.possessions[trailing] >= 1;
 }
 
-/** The most points a try can add under these rules. */
+/** The most points a try can add under these rules, a house rule's bonus for the offense included. */
 const mostFromTry = (config: ResolvedConfig): number => {
-  const S = config.specialTeams;
-  return S.tries.mode === 'xfl' ? Math.max(0, ...config.sport.conversion.tiered.map((o) => o.points)) : Math.max(S.extraPoint.points, S.twoPoint.points);
+  const S = config.specialTeams, tiers = S.tries.mode === 'xfl' ? config.sport.conversion.tiered : [];
+  const bonus = config.customRules.list.map((r) => (r.then.id !== 'offensePoints' ? 0 : typeof r.then.n === 'number' && Number.isFinite(r.then.n) ? Math.round(r.then.n) : 1));
+  return (tiers.length ? Math.max(...tiers.map((o) => o.points)) : Math.max(S.extraPoint.points, S.twoPoint.points)) + Math.max(0, ...bonus);
 };
 
 /**

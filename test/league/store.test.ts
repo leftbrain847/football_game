@@ -3,7 +3,7 @@ import { generateFranchise } from '../../src/franchise';
 import {
   budgetFor, chunkId, exportName, newWorld, packWarehouse, parseChunkId, pendingJobs, planEviction, playsCsv, readSeasonExport,
   regenerateSeason, seasonExport, seasonsOf, simYear, snapshotOf, startYear, stepYear, STORE_CONFIG, unpackWarehouse, withResults, yearLog,
-  CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type YearJob,
+  CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type PackedWarehouse, type Warehouse, type YearJob,
 } from '../../src/league';
 import { deepMerge, DEFAULT_GAME_CONFIG, NEXT_ALL_ON } from '../../engine/src';
 import { DEFAULT_INGAME_CONFIG, ingameOfRow } from '../../src/league/adapt/ingame';
@@ -245,6 +245,24 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     // So a snapshot that states nothing plays its year on under its own settings: one worth off (its game switches stated as the league's here).
     expect(JSON.stringify(simYear(saidOf.world, { ...configOfSnapshot(old), game: TINY.game }))).toBe(off);
   }, 480_000);
+
+  it('a season played before overtime waited for its try replays as it was played, its own expected-points film and all', () => {
+    const O = DEFAULT_GAME_CONFIG.clock.overtime, shipped = O.tryDecides, w1 = logged.world!;
+    expect(w1.adapt?.epKey).toBeDefined();
+    // The plays and the finals (a game's row also states the overrides it was replayed under).
+    const said = (wh: Warehouse): string => JSON.stringify([wh.plays, wh.games.map((g) => g.final)]);
+    let was: string, snap: ReturnType<typeof snapshotOf>;
+    try {
+      O.tryDecides = false;
+      was = said(unpackWarehouse(JSON.parse(rowsOf(TINY)) as PackedWarehouse));
+      snap = snapshotOf(w1, TINY);
+    } finally { O.tryDecides = shipped; }
+    // As one taken then: it does not say how the rule stood.
+    const { overtimeTry, ...then } = snap.engineDefaults!;
+    expect(overtimeTry).toBe(false);
+    const again = regenerateSeason(JSON.parse(JSON.stringify({ ...snap, engineDefaults: then })));
+    expect(said(unpackWarehouse(again))).toBe(was);
+  }, 240_000);
 
   it('a snapshot from another engine is refused', () => {
     expect(() => regenerateSeason({ ...snapshotOf(w0, TINY), engineVersion: 'old' })).toThrow(/engine/);

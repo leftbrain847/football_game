@@ -50,6 +50,7 @@ export * from './next/ki_kick';
 export * from './pocket';
 export * from './duties';
 export * from './drill';
+export * from './clockPlay';
 export * from './next/bc_stumble';
 export * from './next/ps_line';
 export * from './next/qb_body';
