@@ -22,10 +22,10 @@ const pressIn = (m: WriterMind): Press => (m['press'] as Press | undefined) ?? e
 /** A moment's facts followed, judged and written up. `now`: every fact of the moment, the ones already kept included; `men`: who is on the team, when that has just changed. */
 function told(x: Setting, when: When, facts: readonly Fact[], now: readonly Fact[] = facts, men?: readonly PlayerId[]): Written {
   const { franchise: f } = x.world, all = [...x.past, ...facts];
-  // Who is on the team is for the stories only, so men long gone are forgotten: nobody prints it and it isn't kept.
+  // Who is on the team is for the stories and the opinions only, so men long gone are forgotten: nobody prints it and it isn't kept.
   const roster: Fact[] = men ? [{ id: `${x.team}.${when.year}.${when.week}.roster`, when, kind: 'roster', team: x.team, players: [...men], data: {}, weight: 0 }] : [];
   const stories = followStories(storiesIn(x.mind), [...now, ...roster], when);
-  const { takes, through } = takesThrough(takesIn(x.mind), all, when, x.team, f.seed);
+  const { takes, through } = takesThrough(takesIn(x.mind), [...all, ...roster], when, x.team, f.seed);
   const { column, press } = writeColumn({ when, city: f.league.teams.find((t) => t.id === x.team)?.city ?? x.team, facts: now, past: all, book: stories, takes, seed: f.seed }, pressIn(x.mind));
   // An opinion the column had no room for never ran: he is only ever held to what a reader saw.
   const ran = takes.filter((t) => t.settled || press.said[t.id]);
