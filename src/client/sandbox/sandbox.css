@@ -135,5 +135,6 @@
 .sb-try-chart { margin-top: var(--sp-3); }
 .sb-try-chart-title { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); }
 
-/* The reshape warning comes into view above the Apply bar, not behind it. */
+/* What reshaping everyone would do comes into view above the Apply bar, not behind it. */
+.sb-reshape { margin-bottom: var(--sp-4); }
 .sb-reshape .sb-note { scroll-margin-bottom: calc(170px + var(--nav-h, 0px) + var(--safe-b, 0px)); }

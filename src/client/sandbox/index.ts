@@ -112,11 +112,10 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   async function applyNow(): Promise<void> {
     const problems = houseRuleProblems(draft.houseRules ?? [], pending());
     // Said once it is applied: the draft that brings the new shapes, unless everyone gets them now.
-    const shapes = tidySandbox(draft).players ?? {}, arrives = league && !reshapeNow && JSON.stringify(shapes) !== JSON.stringify((JSON.parse(saved) as SandboxSettings).players ?? {}) ? arrivalWords(arrivals(), shapes, pos) : null;
-    const after = arrives ? ` ${arrives}` : '';
+    const shapes = tidySandbox(draft).players ?? {}, arrives = league && !reshapeNow && JSON.stringify(shapes) !== JSON.stringify((JSON.parse(saved) as SandboxSettings).players ?? {}) ? arrivalWords(arrivals(), shapes, pos, true) : null;
     if (ctx.setup) {
       await ctx.setup.apply(tidySandbox(draft), book, reshapeNow);
-      toast(`Applied: the league plays season 1 this way.${after}`);
+      toast(arrives ? `Applied. ${arrives}` : 'Applied: the league plays season 1 this way.');
     } else if (league) {
       const st = ctx.state!();
       let w = worldOf(st);
@@ -126,7 +125,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       }
       w = applySandbox(w, draft, { reshapeNow });
       await ctx.save?.(franchiseOf(w, st.userTeamId));
-      toast(!reshapeNow ? `Applied from the next game.${after}` : shapeIsEmpty(draft.players) ? 'Applied from the next game. Everyone is back in his own body.' : 'Applied from the next game. Every player has the new shapes now.');
+      toast(arrives ? `Applied. ${arrives}` : !reshapeNow ? 'Applied from the next game.' : shapeIsEmpty(draft.players) ? 'Applied from the next game. Everyone is back in his own body.' : 'Applied from the next game. Every player has the new shapes now.');
     } else {
       saveExhibition(storage(), draft);
       saveExhibitionBook(storage(), book);
@@ -263,11 +262,11 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       if (box.hidden) reshapeNow = now.checked = false;
       when.textContent = !first ? 'Every shape is at the standard, so new draft classes are too.' : reshapeNow ? `Everyone in the league gets these shapes when you apply, and so does every draft class from ${a.draft} on.` : `${first} ${stayWords(a)}`;
       label.textContent = first ? 'Also reshape every player in the league now' : 'Bring every reshaped player back to his own body now';
-      effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(shapesInto(), shapes), !!first).map((text) => el('p', { className: 'sb-note', text })) : []));
+      effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(shapesInto(), shapes), !!first, !!ctx.setup).map((text) => el('p', { className: 'sb-note', text })) : []));
     };
     now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); if (reshapeNow) effect.firstElementChild?.scrollIntoView({ block: 'nearest' }); });
     paintEffect();
-    return section({ title: 'When they show up' }, [when, box, effect]);
+    return section({ title: 'When new shapes show up' }, [when, box, effect]);
   }
 
   /** Whether height does anything in play yet (the Physics › Height dials), in words. */

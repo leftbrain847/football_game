@@ -34,7 +34,7 @@ describe('when shapes show up, in words', () => {
     expect(arrivalWords(shapeArrivals(f, heavy), heavy)).toBe(`Your first 330 lb running backs arrive in the ${f.clock.year} draft.`);
     expect(arrivalWords(shapeArrivals(f, {}), {})).toBeNull();
     const s = startFranchise(5, 'pre_draft');
-    expect(arrivalWords(shapeArrivals(s, heavy, true), heavy)).toBe(`Your first 330 lb running backs are in this draft, the ${draftOf(s)!.year} draft.`);
+    expect(arrivalWords(shapeArrivals(s, heavy, true), heavy)).toBe(`Your first 330 lb running backs are in this draft (${draftOf(s)!.year}).`);
     expect(arrivalWords(shapeArrivals(reshapePlayers(f, heavy), heavy), heavy)).toMatch(/already, on \d+ RBs/);
     expect(shapedMen('RB', { RB: { athletic: { ...standardDist('RB', 'athletic'), median: 90 } } })).toBe('reshaped running backs');
   });
