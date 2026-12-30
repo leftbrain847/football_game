@@ -64,7 +64,8 @@ const LN2 = 0.6931471805599453;
 const pointsOf = (d: DraftState, teamId: TeamId, id: PlayerId): number => d.usagePoints?.[teamId]?.[id] ?? 0;
 
 function buildBoards(state: FranchiseState, d: DraftState, cfg: DraftConfig, tcfg: TradeConfig): Boards {
-  const ctx = tradeContext(state, tcfg, { ...DEFAULT_TRADE_MODELS, fit: memoFit(DEFAULT_FIT_MODEL) });
+  const schemes = d.schemes, fit = memoFit(DEFAULT_FIT_MODEL);
+  const ctx = tradeContext(state, tcfg, { ...DEFAULT_TRADE_MODELS, fit: schemes ? { ...fit, schemeOf: (_s, t) => schemes[t] ?? 'balanced' } : fit });
   const teams: Record<TeamId, TeamBoard> = {};
   for (const t of state.league.teams) {
     const byPos = {} as TeamBoard['byPos'];
@@ -91,7 +92,7 @@ let cached: { key: string; boards: Boards; state: FranchiseState; points: DraftS
 
 /** The AI boards for a draft (built once per draft and kept; the rosters and players they read don't change mid-draft). */
 export function boardsFor(state: FranchiseState, d: DraftState, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, tcfg: TradeConfig = DEFAULT_TRADE_CONFIG): Boards {
-  const key = `${state.id}|${state.seed}|${d.kind}|${d.year}|${d.pool.length}|${d.pool[0] ?? ''}|${d.pool[d.pool.length - 1] ?? ''}|${d.prefs ? JSON.stringify(d.prefs) : ''}|${d.posPrefs ? JSON.stringify(d.posPrefs) : ''}|${d.ratingPrefs ? JSON.stringify(d.ratingPrefs) : ''}|${d.heightPrefs ? JSON.stringify(d.heightPrefs) : ''}`;
+  const key = `${state.id}|${state.seed}|${d.kind}|${d.year}|${d.pool.length}|${d.pool[0] ?? ''}|${d.pool[d.pool.length - 1] ?? ''}|${d.prefs ? JSON.stringify(d.prefs) : ''}|${d.posPrefs ? JSON.stringify(d.posPrefs) : ''}|${d.ratingPrefs ? JSON.stringify(d.ratingPrefs) : ''}|${d.heightPrefs ? JSON.stringify(d.heightPrefs) : ''}${d.schemes ? `|${JSON.stringify(d.schemes)}` : ''}`;
   const sameInputs = cached && cached.key === key && cached.state.players === state.players && cached.state.rosters === state.rosters && cached.points === d.usagePoints && cached.max === d.usagePointsMax;
   if (sameInputs && cfg === DEFAULT_DRAFT_CONFIG && tcfg === DEFAULT_TRADE_CONFIG) return cached!.boards;
   const boards = buildBoards(state, d, cfg, tcfg);
