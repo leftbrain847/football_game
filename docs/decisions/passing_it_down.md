@@ -1,6 +1,6 @@
 # Passing it down
 
-J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the user should be able to understand the impacts." Leadership and the Mentor label ("Young players at his position develop faster") did nothing. Now, behind `LeagueSimConfig.mentor` (`DEFAULT_MENTOR_CONFIG`, **off as shipped**, J switches it on), they do what they say. The rule is `src/league/mind/mentor.ts`.
+J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the user should be able to understand the impacts." Leadership and the Mentor label ("Young players at his position develop faster") did nothing. Now, behind `LeagueSimConfig.mentor` (`DEFAULT_MENTOR_CONFIG`, **on**), they do what they say. The rule is `src/league/mind/mentor.ts`.
 
 - **Who teaches whom.** In the offseason every man still growing and short of his ceiling is taught by one man: on his team, at his position, older, better than he is today, with five finished seasons. Of those, the one who adds most. A practice squad man learns but doesn't teach.
 - **What it adds.** A share of the pupil's own yearly growth: up to 0.24 for a leadership of 100, nothing at 50 or below, and 0.12 more for the label (the usual man's growth share is 0.85). It never takes him past his ceiling and never helps a man who is done growing. A poor leader takes nothing away.

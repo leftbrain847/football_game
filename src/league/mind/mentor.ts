@@ -9,7 +9,7 @@
  * When he retires after teaching enough he may stay with his last team as its coach at the position, and goes on
  * teaching for a few years at part of his pace.
  *
- * Pure. Nothing here touches a snap. Off (as shipped) nothing calls it: every offseason is as it was.
+ * Pure. Nothing here touches a snap. Off nothing calls it: every offseason is as it was. On since J said so (docs/decisions/passing_it_down.md).
  */
 import type { PersonalityKey, TraitId } from '../../franchise/config';
 import { ageOf, careerAges, fullName, overall } from '../../franchise/player';
@@ -36,7 +36,7 @@ export interface MentorConfig {
 }
 
 export const DEFAULT_MENTOR_CONFIG: MentorConfig = {
-  enabled: false,
+  enabled: true,
   leadership: 0.24, from: 50, label: 0.12, minSeasons: 5,
   earn: { points: 4, pupils: 3 },
   coach: { points: 3, pace: 0.75, years: 4 },

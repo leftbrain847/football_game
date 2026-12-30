@@ -9,7 +9,8 @@ import { testPlayer } from '../../franchise/helpers';
 const YEAR = 2030;
 const young = (over: Partial<Player> = {}): Player => ({ id: 'p1', ...testPlayer('WR', { birthYear: YEAR - 22, potential: 99, devCurve: 'standard', traits: [], ...over }) });
 const char = (workEthic: number, sd = 0.001): Character => Object.fromEntries(['workEthic', 'composure', 'leadership', 'loyalty', 'ambition'].map((k) => [k, { mean: k === 'workEthic' ? workEthic : 53, sd }])) as Character;
-const say = (p: Player, c: Character, known: Parameters<typeof impactsOf>[0]['known'] = null): string[] => impactsOf({ player: p, year: YEAR, character: c, known }).map((x) => x.text);
+/** Every line but leadership's, which has its own tests (passing.test.ts). */
+const say = (p: Player, c: Character, known: Parameters<typeof impactsOf>[0]['known'] = null): string[] => impactsOf({ player: p, year: YEAR, character: c, known }).filter((x) => x.from !== 'leadership').map((x) => x.text);
 
 describe('work ethic', () => {
   it.each(['WR', 'QB', 'OT'] as const)('has the size the offseason really gives it (%s)', (position) => {
@@ -55,14 +56,14 @@ describe('labels', () => {
     }
   });
   it('that do nothing say nothing', () => {
-    expect(say(young({ traits: ['mentor', 'showman'] }), char(53))).toHaveLength(1);
+    expect(say(young({ traits: ['film_room', 'showman'] }), char(53))).toHaveLength(1);
   });
 });
 
 describe('the list', () => {
   it('names what does nothing yet', () => {
-    expect(idleScores()).toEqual(['composure', 'leadership', 'loyalty', 'ambition']);
-    expect(idleLabels()).toEqual(['film_room', 'big_stage', 'streaky', 'mentor', 'showman', 'quiet_pro']);
+    expect(idleScores()).toEqual(['composure', 'loyalty', 'ambition']);
+    expect(idleLabels()).toEqual(['film_room', 'big_stage', 'streaky', 'showman', 'quiet_pro']);
   });
   it('leaves out an impact whose switch is off', () => {
     let on = false;
