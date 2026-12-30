@@ -11,10 +11,10 @@ import {
 } from '../../../engine/src';
 import { POSITIONS, type Position } from '../../franchise';
 import type { FranchiseState } from '../../franchise/types';
-import { RULEBOOK, ruleWords, type RuleValue } from '../../league/rulebook';
+import { RULEBOOK, ruleValue, ruleWords, type RuleValue } from '../../league/rulebook';
 import { franchiseOf, leagueOf, worldOf } from '../../league/saved';
 import {
-  AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
+  AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applyPicks, coachLimits, coachValue,
   houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, reshapeBook, reshapeEffect, shapeArrivals, shapeIsEmpty, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
   tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
@@ -108,9 +108,12 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     bar.classList.toggle('two', tryFirst.length > 0);
     bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), ...tryFirst, apply);
   }
-  /** Everything picked on every tab, tried: `picks` are the rulebook's own, not confirmed yet. */
-  const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null =>
-    trialSection({ state: ctx.state!(), picks: { sandbox: tidySandbox(draft), book: { ...book, ...picks } }, everyone: reshapeNow, setup: !!ctx.setup, listed, waiting: Object.keys(picks).length > 0 && dirty() });
+  /** Everything picked on every tab, tried: `picks` are the rulebook's own, not confirmed yet (one back at what the league plays is no pick). */
+  const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null => {
+    const st = ctx.state!(), rules = leagueOf(st)?.rules ?? {}, rulebook = Object.fromEntries(Object.entries(picks).filter(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return !!r && ruleValue(rules, r) !== v; }));
+    const bodies = reshapeNow ? 'everyone' : ctx.setup?.reshaped?.() ? 'undo' : 'changed';
+    return trialSection({ state: st, picks: { sandbox: tidySandbox(draft), book, rulebook, bodies, setup: !!ctx.setup }, listed });
+  };
   /** The trial as its own page; Back lands where the changes were left. */
   function tryPage(): void {
     const back = returnTo(draw), body = trial(pendingRules());
@@ -131,12 +134,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       toast(arrives ? `Applied. ${arrives}` : 'Applied: the league plays season 1 this way.');
     } else if (league) {
       const st = ctx.state!();
-      let w = worldOf(st);
-      if (Object.keys(book).length) {
-        const { rules } = withPreset({ rules: w.rules, sandbox: {} }, { id: 'x', label: '', blurb: '', rulebook: book, settings: {} });
-        w = { ...w, rules };
-      }
-      w = applySandbox(w, draft, { reshapeNow });
+      const w = applyPicks(worldOf(st), draft, book, { reshapeNow });
       await ctx.save?.(franchiseOf(w, st.userTeamId));
       toast(arrives ? `Applied. ${arrives}` : !reshapeNow ? 'Applied from the next game.' : shapeIsEmpty(draft.players) ? 'Applied from the next game. Everyone is back in his own body.' : 'Applied from the next game. Every player has the new shapes now.');
     } else {

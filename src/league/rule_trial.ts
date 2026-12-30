@@ -20,8 +20,9 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { rulesOf, setupRules } from './lab/setup';
 import type { GameResult } from './match';
 import { COL, KICK_FLAGS, PLAY_KINDS } from './playlog';
-import type { RuleValue } from './rulebook';
-import { remembered, reshapeEffect, reshapePlayers, sandboxOf, tidySandbox, withSandbox, type ReshapeRow, type SandboxSettings } from './sandbox';
+import { withRules, type RuleValue } from './rulebook';
+import { leagueFor } from './saved';
+import { applyPicks, bodyRows, remembered, reshapeEffect, reshapePlayers, sandboxOf, tidySandbox, withSandbox, type ReshapeRow, type SandboxSettings } from './sandbox';
 import { gameFranchise, type GameContext, type GameJob } from './season';
 import { ruledOf } from './world';
 
@@ -59,35 +60,71 @@ export const TRIAL_COUNTS = [
 export type TrialCount = (typeof TRIAL_COUNTS)[number]['id'];
 export type TrialLine = Record<TrialCount, number>;
 
-/** Everything picked and not applied yet: the sandbox as it would be saved, and the rulebook picks (rule id → value). */
-export interface TrialPicks { sandbox: SandboxSettings; book: Readonly<Record<string, RuleValue>> }
+/** Everything picked and not applied yet. */
+export interface TrialPicks {
+  /** The sandbox as it would be saved. */
+  sandbox: SandboxSettings;
+  /** The rules a preset picked, applied with the sandbox (rulebook id → value). */
+  book: Readonly<Record<string, RuleValue>>;
+  /** The commissioner's own picks, confirmed on the Rulebook tab. */
+  rulebook?: Readonly<Record<string, RuleValue>>;
+  /**
+   * Whose bodies change. `changed` (absent: this): every man at a position whose shape changed. `everyone`: the reshape
+   * box is ticked, so everyone goes into the shapes, those applied earlier included. `undo`: League setup's box was
+   * ticked when last applied and isn't now, so everyone else is back in his own body.
+   */
+  bodies?: 'changed' | 'everyone' | 'undo';
+  /** League setup, where every apply starts again from the league as it was made. */
+  setup?: boolean;
+}
 /** One side's league: who plays, and under what. */
 export interface TrialSide { franchise: FranchiseState; rules: DeepPartial<GameConfig> }
 export interface TrialPlan {
   now: TrialSide;
-  /** The throwaway copy: every rule and dial picked, and every man at a changed position in the new shape. */
+  /** The throwaway copy: every rule and dial picked, and the men in their new bodies. */
   after: TrialSide;
-  /** What the copy did to the men at each changed position, on average (empty: no body changes). */
+  /** The positions where a man's body or ratings differ in the copy. */
+  moved: Position[];
+  /** What that did to them, on average. */
   bodies: ReshapeRow[];
+  /** Shapes applied earlier that are still arriving with the drafts, and aren't part of these changes. */
+  waiting: Position[];
 }
 
 /** The positions whose shape differs from the one the league has saved. */
 export function changedShapes(state: FranchiseState, sandbox: SandboxSettings): Position[] {
   const was = tidySandbox(sandboxOf(state)).players ?? {}, next = tidySandbox(sandbox).players ?? {};
-  const same = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
   return POSITIONS.filter((p) => !same(was[p], next[p]));
 }
 const sorted = (v: unknown): unknown => (v && typeof v === 'object' ? Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)]) : v ?? null);
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+/** The rules the league would play under with every pick in: Apply, then Confirm, the very steps the screens take. */
+function pickedRules(state: FranchiseState, picks: TrialPicks): DeepPartial<GameConfig> {
+  if (picks.setup) return rulesOf(state, picks.sandbox, { ...picks.book, ...picks.rulebook });
+  const league = leagueFor(state), untouched = !Object.keys(picks.book).length && same(tidySandbox(sandboxOf(state)), tidySandbox(picks.sandbox));
+  const rules = untouched ? league.rules : applyPicks({ ...league, franchise: state }, picks.sandbox, picks.book).rules;
+  return withRules(rules, picks.rulebook ?? {});
+}
 
 /** Both sides of a trial of `picks`. `state` is read, never changed: what differs is in new objects. */
 export function trialPlan(state: FranchiseState, picks: TrialPicks): TrialPlan {
-  const shapes = tidySandbox(picks.sandbox).players ?? {}, moved = new Set<Position>(changedShapes(state, picks.sandbox));
-  const men = Object.values(state.players).filter((p) => moved.has(p.position)).map((p) => p.id);
-  const bent = men.length ? reshapePlayers(remembered(state), shapes, men) : state;
+  const shapes = tidySandbox(picks.sandbox).players ?? {}, changed = new Set<Position>(changedShapes(state, picks.sandbox)), who = picks.bodies ?? 'changed';
+  let bent = state;
+  if (who === 'everyone') bent = reshapePlayers(remembered(state), shapes);
+  else {
+    if (who === 'undo') bent = reshapePlayers(remembered(state), {});
+    const men = Object.values(state.players).filter((p) => changed.has(p.position)).map((p) => p.id);
+    if (men.length) bent = reshapePlayers(remembered(bent), shapes, men);
+  }
+  const differ = new Set(Object.values(state.players).filter((p) => p !== bent.players[p.id] && !same(p, bent.players[p.id])).map((p) => p.position)), moved = POSITIONS.filter((p) => differ.has(p));
+  const here = who === 'changed' && Object.keys(shapes).length ? reshapeEffect(state, shapes) : [];
   return {
     now: { franchise: state, rules: setupRules(state) },
-    after: { franchise: withSandbox(bent, picks.sandbox), rules: rulesOf(state, picks.sandbox, picks.book) },
-    bodies: moved.size ? reshapeEffect(state, shapes).filter((r) => moved.has(r.position)) : [],
+    after: { franchise: withSandbox(bent, picks.sandbox), rules: pickedRules(state, picks) },
+    moved,
+    bodies: moved.length ? bodyRows(state, bent).filter((r) => differ.has(r.position)) : [],
+    waiting: here.map((r) => r.position).filter((p) => !changed.has(p)),
   };
 }
 

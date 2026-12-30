@@ -1,8 +1,10 @@
 /** "Try it first" (src/league/rule_trial.ts, src/client/league/rule_trial.ts): the same games in the league as it is and in a throwaway copy with every pick in, only clear changes told, and the league itself never touched. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearAt, DEFAULT_RULE_TRIAL, NO_GAMES, TRIAL_COUNTS, trialJobs, trialPlan, trialRows, trialWords, type TrialGames, type TrialLine, type TrialPicks } from '../../../src/league/rule_trial';
-import { ruleChanges } from '../../../src/league/rulebook';
-import { applySandbox, limitsOf, reshapePlayers, sandboxOf } from '../../../src/league/sandbox';
+import { ruleChanges, RULEBOOK, ruleValue, withRules } from '../../../src/league/rulebook';
+import { handleSim, newSimWorker, type SimReply } from '../../../src/league/remote';
+import { openPool, type SimPool, type WorkerLike } from '../../../src/client/league/pool';
+import { applyPicks, applySandbox, limitsOf, reshapePlayers, sandboxOf, type SandboxSettings } from '../../../src/league/sandbox';
 import { franchiseOf, leagueFor, withLeague, worldOf } from '../../../src/league/saved';
 import { forgetTrial, runTrial, trialSection, TRIAL_WORDS, waitFor, waitWords } from '../../../src/client/league/rule_trial';
 import { mountSandbox } from '../../../src/client/sandbox';
@@ -15,6 +17,13 @@ const [min, max] = limitsOf('RB', 'weightLb');
 const heavy = { players: { RB: { weightLb: { median: 320, p25: 300, p75: 340, min, max } } } };
 const line = (points: number, snaps = 100): TrialLine => ({ ...(Object.fromEntries(TRIAL_COUNTS.map((c) => [c.id, 1])) as TrialLine), points, snaps });
 const here = { open: () => null };
+
+/** A worker on this thread: the real handler, on cloned messages. */
+function standIn(): WorkerLike {
+  let state = newSimWorker();
+  const w: WorkerLike = { onmessage: null, onerror: null, terminate: () => {}, postMessage: (m) => { const c = structuredClone(m); setTimeout(() => { const r = handleSim(state, c); state = r.state; if (r.reply) w.onmessage?.({ data: structuredClone(r.reply) } as MessageEvent<SimReply>); }, 0); } };
+  return w;
+}
 
 /** Everything in it, all the way down, throws if anyone writes to it. */
 function frozen<T>(v: T, seen = new Set<unknown>()): T {
@@ -70,6 +79,36 @@ describe('the throwaway copy', () => {
     expect(trialPlan(f, { sandbox, book: {} }).after.rules).toEqual(applySandbox(w, sandbox).rules);
   });
 
+  it('is the league Apply then Confirm would leave, touchback on a scaled field and presets included', () => {
+    const start = (sandbox: SandboxSettings): typeof f => franchiseOf(applySandbox(worldOf(f), sandbox), null);
+    const cases: { from: SandboxSettings; picks: TrialPicks }[] = [
+      { from: { physics: { fieldLength: 60 } }, picks: { sandbox: { physics: { fieldLength: 60 } }, book: {}, rulebook: { touchback: 25 } } },
+      { from: { physics: { fieldLength: 120 } }, picks: { sandbox: {}, book: { downs: 3, firstDown: 15 } } },
+      { from: {}, picks: { sandbox: { physics: { fieldLength: 60 } }, book: { downs: 3 }, rulebook: { downs: 5 } } },
+    ];
+    for (const { from, picks } of cases) {
+      const s = start(from), w = applyPicks(worldOf(s), picks.sandbox, picks.book);
+      expect(trialPlan(s, picks).after.rules).toEqual(withRules(w.rules, picks.rulebook ?? {}));
+    }
+    const s = start({ physics: { fieldLength: 60 } }), rule = RULEBOOK.find((r) => r.id === 'touchback')!, other = rule.choices.find((c) => c.value !== ruleValue(leagueFor(s).rules, rule))!;
+    expect(ruleValue(trialPlan(s, { sandbox: sandboxOf(s), book: {}, rulebook: { touchback: other.value } }).after.rules, rule)).toBe(other.value);
+  });
+
+  it('with the reshape box ticked has everyone in the shapes, those applied earlier too; without it, says they are not in it', () => {
+    const waiting = franchiseOf(applySandbox(worldOf(f), heavy), null), all = reshapePlayers(waiting, heavy.players);
+    const ticked = trialPlan(waiting, { sandbox: heavy, book: {}, bodies: 'everyone' }), not = trialPlan(waiting, { sandbox: heavy, book: { downs: 3 } });
+    expect(ticked.after.franchise.players).toEqual(all.players);
+    expect(ticked.moved).toEqual(['RB']);
+    expect(not.moved).toEqual([]);
+    expect(not.waiting).toEqual(['RB']);
+  });
+
+  it('with the box unticked again in League setup, puts everyone back in his own body', () => {
+    const bent = franchiseOf(applySandbox(worldOf(f), heavy, { reshapeNow: true }), null), back = trialPlan(bent, { sandbox: heavy, book: {}, bodies: 'undo', setup: true });
+    expect(back.after.franchise.players).toEqual(f.players);
+    expect(back.moved).toEqual(['RB']);
+  });
+
   it('leaves a shape the league already has alone, and puts a position set back to standard in its own bodies', () => {
     const w = applySandbox(worldOf(f), heavy, { reshapeNow: true }), bent = franchiseOf(w, null);
     const rule = trialPlan(bent, { sandbox: sandboxOf(bent), book: { downs: 3 } });
@@ -107,14 +146,44 @@ describe('a trial', () => {
     expect(trialRows(g).find((r) => r.id === 'punts')!.before).toBeGreaterThan(0);
   }, 60_000);
 
-  it('stops when told to or when the page is left, and keeps only games played on both sides', async () => {
+  it('plays each side under its own rules', async () => {
+    const g = await runTrial(trialPlan(f, { sandbox: {}, book: {}, rulebook: { downs: 3 } }), NO_GAMES, 3, here).done;
+    expect(trialRows(g).some((r) => r.after !== r.before)).toBe(true);
+  }, 60_000);
+
+  it('told to stop, it finishes the games under way and keeps every one; the page left, only those played on both sides', async () => {
     const plan = trialPlan(f, { sandbox: {}, book: { downs: 3 } });
-    let run: ReturnType<typeof runTrial> | null = null;
-    run = runTrial(plan, NO_GAMES, 6, { ...here, onStep: (d) => { if (d === 6) run!.stop(); } });
-    const g: TrialGames = await run.done;
+    let run: ReturnType<typeof runTrial> | null = null, steps = 0;
+    run = runTrial(plan, NO_GAMES, 6, { ...here, onStep: (d) => { steps = d; if (d === 5) run!.stop(); } });
+    expect((await run.done).before.length).toBe(3);
+    expect(steps).toBe(6);
+    let seen = 0;
+    const g: TrialGames = await runTrial(plan, NO_GAMES, 6, { ...here, gone: () => ++seen > 9 }).done;
     expect(g.before.length).toBe(g.after.length);
-    expect(g.before.length).toBe(2);
-    expect((await runTrial(plan, NO_GAMES, 2, { ...here, gone: () => true }).done).before).toEqual([]);
+    expect(g.before.length).toBeGreaterThan(0);
+    expect(g.before.length).toBeLessThan(6);
+  }, 60_000);
+
+  it('in four workers is the trial played here, and stopping keeps every game played', async () => {
+    const plan = trialPlan(f, { sandbox: {}, book: { downs: 3 } }), four = (): SimPool | null => openPool(4, standIn);
+    const all = await runTrial(plan, NO_GAMES, 5, { open: four }).done;
+    expect(all).toEqual(await runTrial(plan, NO_GAMES, 5, here).done);
+    let run: ReturnType<typeof runTrial> | null = null, steps = 0;
+    run = runTrial(plan, NO_GAMES, 24, { open: four, onStep: (d) => { steps = d; if (d === 3) run!.stop(); } });
+    const g = await run.done;
+    expect(2 * g.before.length).toBe(steps);
+    expect(g.before.length).toBe(4);
+  }, 60_000);
+
+  it('a worker that fails: the rest is played here, no game counted twice', async () => {
+    const plan = trialPlan(f, { sandbox: {}, book: { downs: 3 } }), warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let sent = 0, steps = 0;
+    const breaks = (): WorkerLike => { const w = standIn(), post = w.postMessage; w.postMessage = (m) => { if (m.type === 'game' && ++sent === 4) queueMicrotask(() => w.onerror?.(new Event('error'))); else post(m); }; return w; };
+    const g = await runTrial(plan, NO_GAMES, 4, { open: () => openPool(2, breaks), onStep: (d) => { steps = d; } }).done;
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+    expect(g).toEqual(await runTrial(plan, NO_GAMES, 4, here).done);
+    expect(steps).toBe(8);
   }, 60_000);
 });
 
@@ -122,7 +191,7 @@ describe('the wait', () => {
   it('is told between a fast device and a slow one, then at this device’s own pace', () => {
     expect(waitWords(10_000)).toBe('under half a minute');
     expect(waitWords(100_000)).toBe('about 2 minutes');
-    expect(waitFor(24, null, { quickMs: 500, slowMs: 5000, after: 3 })).toBe('Under half a minute on a fast phone or computer, about 4 minutes on a slow phone.');
+    expect(waitFor(24, null, { quickMs: 500, slowMs: 5000, after: 3, asleep: 8 })).toBe('Under half a minute on a fast phone or computer, about 4 minutes on a slow phone.');
     expect(waitFor(24, 2500)).toBe('About 2 minutes on this device.');
   });
 });
@@ -131,9 +200,9 @@ describe('the page', () => {
   let page: ReturnType<typeof fakePage> | null = null;
   afterEach(() => { page?.restore(); page = null; forgetTrial(); });
   const cfg = { ...DEFAULT_RULE_TRIAL, sizes: { quick: 1, standard: 2, deep: 3 } };
-  const show = (picks: TrialPicks, o: { everyone?: boolean } = {}): FakeNode => {
+  const show = (picks: TrialPicks): FakeNode => {
     page ??= fakePage();
-    const s = trialSection({ state: f, picks, cfg, ...here, ...o }) as unknown as FakeNode;
+    const s = trialSection({ state: f, picks, cfg, ...here }) as unknown as FakeNode;
     page.app.replaceChildren(s);
     return s;
   };
@@ -163,22 +232,40 @@ describe('the page', () => {
     const rules = show({ sandbox: {}, book: { downs: 3 } }).textContent;
     expect(rules).toContain(TRIAL_WORDS.league);
     expect(rules).not.toMatch(/bodies/i);
-    expect(show({ sandbox: heavy, book: {} }, { everyone: true }).textContent).toContain(TRIAL_WORDS.arrive('everyone'));
+    expect(show({ sandbox: heavy, book: {}, bodies: 'everyone' }).textContent).toContain(TRIAL_WORDS.arrive('everyone'));
   });
 
   it('says which button keeps what, when the trial holds more than the rulebook’s picks', () => {
     page ??= fakePage();
-    const at = (picks: TrialPicks, o: { listed?: number; waiting?: boolean }): string => trialSection({ state: f, picks, cfg, ...here, ...o })!.textContent!;
-    const both: TrialPicks = { sandbox: { physics: { gravity: 0.5 } }, book: { downs: 3 } };
+    const at = (picks: TrialPicks, o: { listed?: number } = {}): string => trialSection({ state: f, picks, cfg, ...here, ...o })!.textContent!;
+    const both: TrialPicks = { sandbox: { physics: { gravity: 0.5 } }, book: {}, rulebook: { downs: 3 } };
     expect(at(both, { listed: 1 })).toContain(TRIAL_WORDS.confirms);
-    expect(at(both, { waiting: true })).toContain(TRIAL_WORDS.applies);
-    expect(at({ sandbox: {}, book: { downs: 3 } }, { listed: 1 })).not.toContain(TRIAL_WORDS.confirms);
+    expect(at(both)).toContain(TRIAL_WORDS.applies);
+    expect(at({ sandbox: {}, book: {}, rulebook: { downs: 3 } }, { listed: 1 })).not.toContain(TRIAL_WORDS.confirms);
   });
 
   it('coach styles alone can’t be tried, and it says so', () => {
     const s = show({ sandbox: { coaches: { invent: { median: 5, p25: 4, p75: 6, min: 0, max: 13 } } }, book: {} });
     expect(s.textContent).toContain(TRIAL_WORDS.nothing);
     expect(s.buttons()).toEqual([]);
+  });
+
+  it('a rulebook choice put back is no pick, and a ticked reshape box alone can be tried', () => {
+    page = fakePage();
+    const waiting = franchiseOf(applySandbox(worldOf(base), heavy), null), app = page.app;
+    mountSandbox(app as unknown as HTMLElement, { state: () => waiting, save: vi.fn(), onBack: () => {}, tab: 'rulebook' });
+    app.button('Pick the standard rules').click();
+    app.button('Presets').click();
+    app.byClass('sb-preset').find((c) => c.textContent.includes('Backyard'))!.button('Use this').click();
+    app.button(TRIAL_WORDS.go).click();
+    expect(app.textContent).toContain('Downs: 4 → 3');
+    expect(app.textContent).not.toContain(TRIAL_WORDS.applies);
+    mountSandbox(app as unknown as HTMLElement, { state: () => waiting, save: vi.fn(), onBack: () => {}, tab: 'players' });
+    const box = app.all().find((n) => n.type === 'checkbox')!;
+    box.checked = true; box.fire('change');
+    app.button(TRIAL_WORDS.go).click();
+    expect(app.textContent).toMatch(/RBs: 2\d\d lb → 3\d\d lb/);
+    expect(app.textContent).toContain(TRIAL_WORDS.arrive('everyone'));
   });
 
   it('opens from the rules pages’ bar, and trying saves nothing', async () => {
