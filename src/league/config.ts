@@ -15,6 +15,7 @@ import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../franchise/contr
 import type { UsageConfig } from './usage/config';
 import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
+import type { LandingConfig } from './adapt/landing';
 import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
 import type { OneEpConfig } from './adapt/ep_table';
@@ -33,6 +34,8 @@ export interface GameSimConfig {
   kicking?: LoopFeatureConfig;
   /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
   ingame?: InGameConfig;
+  /** Where each throw comes down goes on film (./adapt/landing.ts, docs/decisions/defenses_learn.md). Absent: `DEFAULT_LANDING_CONFIG` (off). */
+  landing?: LandingConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (on as shipped since 2026-12-27). */
   lineCheck?: LineCheckConfig;
   /** The end of a half (./adapt/late.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LATE_CONFIG` (on as shipped since 2026-12-27). */
