@@ -24,6 +24,19 @@ Off as shipped: `LeagueSimConfig.stay` (`DEFAULT_STAY_CONFIG.enabled`, `src/leag
 
 ## What it does to a league
 
-MEASURED
+Six leagues of 32 teams, 15 years each, the same leagues with it off and on (2026-12-30):
+
+| A year, whole league | Off | On |
+| --- | --- | --- |
+| Men their staff wanted back | 246 re-signed | 249 asked: 241 stayed, 5 left, 3 had no room |
+| Average price of a re-signing | $7.2M ± 0.04 | $7.1M ± 0.05 |
+| Payroll, share of the cap | 83.8% | 83.1% |
+| Players signed from free agency | 398 | 398 |
+| Spread between the best and worst teams (24 best men, one sd) | 0.88 ± 0.01 | 0.89 ± 0.01 |
+| How much of a team's record carries to the next year | 0.11 ± 0.02 | 0.13 ± 0.02 |
+
+Asks run from about 15% under the market to 15% over (one sd is 7.6%), and average 2% under it. A losing team's men leave more often than a winner's. Money, turnover and balance stay where they were. `leaveAt` is the dial if men should leave more often: 5 a year is about one for your own team every six years.
+
+- The sizes are a choice, not a measurement. The first try (half of these) made asks too small to notice; the second counted any year here as a discount, so every price in the league fell 6%. Counting from the usual four years fixed that. The third called every man in a new league a newcomer, because the league's records are new; that doubled the men who left in the first summers.
 
 - `npm run tune -- test/realism/stay_league.tune.ts` makes the table. Results are drawn from each team's strength, because only the records reach the summer.

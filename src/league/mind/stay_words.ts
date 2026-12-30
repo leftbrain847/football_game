@@ -36,7 +36,7 @@ export function reasonFact(r: StayReason, f: StayFacts): string | null {
 /** The reason on its own, once the summer is over and only its share is on record. */
 export const REASON_LABELS: Record<StayReason, readonly [less: string, more: string]> = {
   years: ['His years here', 'New here'],
-  record: ['You won', 'You lost'],
+  record: ['Your winning season', 'Your losing season'],
   late: ['Late in his career, on a winner', 'Late in his career, on a loser'],
   job: ['Starts here, would not on most teams', 'Sat here, would start on most teams'],
   money: ['Easygoing about money', 'Ambitious about money'],

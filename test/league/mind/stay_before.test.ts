@@ -68,7 +68,7 @@ describe('the words', () => {
     const points: StayPoints = { years: -11.2, record: 3.1, late: 0, job: 0, money: 2.4, star: 0 };
     const a: StayAnswer = { player: 'p', team: 't', outcome: 'signed', market: 10000, asked: 9430, points };
     expect(unpackAnswer(packAnswer(a))).toEqual(a);
-    expect(afterWords(a)).toEqual({ headline: 'Stayed for $9.4M a season, 6% less than the market', lines: [{ reason: 'years', text: 'His years here: 11% less' }, { reason: 'record', text: 'You lost: 3% more' }, { reason: 'money', text: 'Ambitious about money: 2% more' }] });
+    expect(afterWords(a)).toEqual({ headline: 'Stayed for $9.4M a season, 6% less than the market', lines: [{ reason: 'years', text: 'His years here: 11% less' }, { reason: 'record', text: 'Your losing season: 3% more' }, { reason: 'money', text: 'Ambitious about money: 2% more' }] });
     const gone = afterWords({ ...a, outcome: 'left', points: { ...points, years: 9, job: 10 } });
     expect(gone.headline).toBe('Left. He wanted 25% over the market to stay, and no team pays more than 15%');
     expect(STAY_REASONS.length).toBe(6);
