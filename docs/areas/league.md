@@ -11,7 +11,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `reshapeEffect` (`sandbox/players.ts`, 2026-12-30) says what "reshape every player now" would do. Reshaping always starts from the players as they are, so it stacks: that is told, not fixed.
 
 - Player card parts (2026-12-30, [decision](../decisions/player_card_parts.md)), used by no screen yet: `mind/story.ts` (`storyOf`: his background line, worked out again from the seed through `classOf`, never saved), `mind/habits.ts` (`habitOf`: what he leans on against his position, from `tendencies`).
-- Rare bodies in draft classes (`LeagueSimConfig.freaks`, off; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)): the switch-on moves `long` and the adaptive stepper pins, its own PR.
+- Rare bodies in draft classes (`LeagueSimConfig.freaks`, on; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)).
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - `learnMoved` (`moved_snaps.ts`) adds a finished season's simmed snaps to the men you moved, before the offseason; `movedSnaps.everyone` (off) does it for every team's moved men and moves pins (2026-12-30).
 - `src/league/myseason/hurt.ts` says who is out right now, for screens (2026-12-30): the season's ledger, or the next playoff game's list.
