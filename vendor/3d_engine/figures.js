@@ -467,6 +467,16 @@ export const KIT_THREE = {
   AnimationClip: THREE.AnimationClip, AnimationMixer: THREE.AnimationMixer,
   // the castle kit: one texture array, packed meshes, carts drawn many at once
   DataArrayTexture: THREE.DataArrayTexture, LinearFilter: THREE.LinearFilter, LinearMipmapLinearFilter: THREE.LinearMipmapLinearFilter, Sphere: THREE.Sphere, InstancedMesh: THREE.InstancedMesh,
+  // the aviation kit: painted planes and hangars, the runway's lettering, the sky
+  ShapeGeometry: THREE.ShapeGeometry, ConeGeometry: THREE.ConeGeometry, PlaneGeometry: THREE.PlaneGeometry, IcosahedronGeometry: THREE.IcosahedronGeometry,
+  Euler: THREE.Euler, CanvasTexture: THREE.CanvasTexture, MeshBasicMaterial: THREE.MeshBasicMaterial, ShaderMaterial: THREE.ShaderMaterial,
+  // the skyline and office kits: a picture kept of a city, reflections kept of a room
+  AdditiveBlending: THREE.AdditiveBlending, Camera: THREE.Camera, CubeCamera: THREE.CubeCamera, CustomBlending: THREE.CustomBlending,
+  DirectionalLight: THREE.DirectionalLight, HalfFloatType: THREE.HalfFloatType, HemisphereLight: THREE.HemisphereLight,
+  InstancedBufferAttribute: THREE.InstancedBufferAttribute, InstancedBufferGeometry: THREE.InstancedBufferGeometry, Matrix3: THREE.Matrix3,
+  NoToneMapping: THREE.NoToneMapping, OneFactor: THREE.OneFactor, OneMinusSrcAlphaFactor: THREE.OneMinusSrcAlphaFactor,
+  PMREMGenerator: THREE.PMREMGenerator, PerspectiveCamera: THREE.PerspectiveCamera, Scene: THREE.Scene, SrcAlphaFactor: THREE.SrcAlphaFactor,
+  Vector4: THREE.Vector4, WebGLCubeRenderTarget: THREE.WebGLCubeRenderTarget, WebGLRenderTarget: THREE.WebGLRenderTarget,
 };
 
 /** The toolkit an outfit's hooks get: three's classes (KIT_THREE), the atlas drawing helpers and the shell paint. */
