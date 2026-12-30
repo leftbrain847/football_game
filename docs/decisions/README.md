@@ -192,3 +192,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
+- [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
