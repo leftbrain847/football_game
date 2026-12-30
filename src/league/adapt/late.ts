@@ -20,7 +20,7 @@
  *   a drill: the clock rule's tempo and timeouts only.
  * - A play the clock picked is kept off the play film staffs learn from (match.ts), as its kicks are off the fourth-down film.
  *
- * - The kneel and the spike (`LateConfig.clockPlays`, absent: off; docs/decisions/kneel_and_spike.md): a team ahead kneels once
+ * - The kneel and the spike (`LateConfig.clockPlays`, on as shipped; absent: off; docs/decisions/kneel_and_spike.md): a team ahead kneels once
  *   kneeling alone runs the game out, and one out of timeouts with time for a kick and nothing else spikes the ball for it.
  *
  * Pure: the same game, the same answer.
@@ -56,10 +56,10 @@ export interface LateClockPlays {
   /** A spike needs this many seconds on the clock, or there is none left for the kick: under it the kick goes at once. */
   spikeSeconds: number;
 }
-/** Off as shipped (its switch-on moves goldens). */
-export const DEFAULT_LATE_CLOCK_PLAYS: LateClockPlays = { enabled: false, halfKneels: 1, spikeSeconds: 3 };
+/** On as shipped (docs/decisions/kneel_and_spike.md). A game logged or a season saved before it says neither, and plays without. */
+export const DEFAULT_LATE_CLOCK_PLAYS: LateClockPlays = { enabled: true, halfKneels: 1, spikeSeconds: 3 };
 /** Defaults: on; one more play when a timeout and 6 + 2 seconds are left (so at 8 or 9 seconds; under that it kicks). */
-export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: true, playFirst: { kickSeconds: 2 } };
+export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: true, playFirst: { kickSeconds: 2 }, clockPlays: DEFAULT_LATE_CLOCK_PLAYS };
 
 export type LateMode = 'lastPlay' | 'twoMinute' | 'milk';
 

@@ -192,7 +192,8 @@ export function* practiceGame(ctx: GameContext, job: PracticeJob): Generator<Pra
   while (next && next.kind !== 'over' && taken < cfg.snapsPerGame) {
     const snap = next.kind === 'snap' && next.snap.kind === 'scrimmage' ? next : null, done = game.step().done;
     next = done ? null : game.peek();
-    if (!snap) continue;
+    // Nor a kneel or a spike (docs/decisions/kneel_and_spike.md): nobody plays those, so no trait can show in one.
+    if (!snap || snap.snap.config.clockPlays.call) continue;
     taken++;
     // A snap the rules ruled on (the series after it says so) is replayed more than the rest; its replays together
     // count as one snap, so what is found is worth what it is worth over all of football, not only where the rule fires.
