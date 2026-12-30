@@ -5,7 +5,8 @@
  *  - a press held to `holdMs` is a bullet, thrown the moment the hold passes it (no wait for the lift);
  *  - a finger that drifts past `slopPx` is not a tap (a drag throws nothing);
  *  - a tap within `dotRadiusPx` of a receiver's leading dot (the catch point, never his body) throws to that dot's spot;
- *    anywhere else it throws to the tapped ground spot (a miss is allowed). Behind the QB it throws nothing.
+ *    anywhere else it throws to the tapped ground spot (a miss is allowed). A press held behind the QB throws nothing;
+ *  - a quick tap well behind the QB, or well past a sideline, throws it away (`tapsAway`), as X does on a keyboard.
  * There is no lob and no double tap. Pure and clock-free: screen px are CSS px, field yards the offense's frame.
  */
 import type { ThrowStyle, Vec } from '../../engine/src';
@@ -19,9 +20,18 @@ export interface TapThrowConfig {
   dotRadiusPx: number;
   /** A tapped spot this many yards or more behind the QB (field y, downfield positive) throws nothing. */
   behindYds: number;
+  /**
+   * Throwing it away: a quick tap at least `behindYds` behind the QB (more than a tap on the man himself), or
+   * `sidelineYds` past a sideline (more than a throw led a little too wide), and `clearPx` off every control's edge
+   * (a thumb that just misses the d-pad is not a throw).
+   */
+  away: { behindYds: number; sidelineYds: number; clearPx: number };
 }
 
-export const DEFAULT_TAP_THROW: TapThrowConfig = { holdMs: 300, slopPx: 14, dotRadiusPx: 48, behindYds: 0 };
+export const DEFAULT_TAP_THROW: TapThrowConfig = { holdMs: 300, slopPx: 14, dotRadiusPx: 48, behindYds: 0, away: { behindYds: 2, sidelineYds: 3, clearPx: 20 } };
+
+/** The Controls sheet's row for it on touch. */
+export const TAP_AWAY_HELP = { action: 'Throw it away', how: 'Quick tap on the open grass behind your quarterback, or well past a sideline' };
 
 /** A leading dot as the screen draws it: its field spot and where that lands on screen. */
 export interface TapDot {
@@ -65,4 +75,13 @@ export function tapThrowInput(p: Vec, dots: readonly TapDot[], ground: Vec | nul
   const spot = dot ? dot.spot : ground;
   if (!spot || spot.y < qb.y - c.behindYds) return null;
   return { type: 'throwAt', x: spot.x, y: spot.y, style };
+}
+
+/**
+ * Whether a quick tap at `p` (ground spot `ground`) throws the ball away: no leading dot under it, and the spot well
+ * behind the QB or well past a sideline. The caller keeps taps by a control out of it (`away.clearPx`).
+ */
+export function tapsAway(p: Vec, dots: readonly TapDot[], ground: Vec | null, qb: Vec, widthYds: number, c: TapThrowConfig = DEFAULT_TAP_THROW): boolean {
+  if (!ground || dotUnder(p, dots, c)) return false;
+  return ground.y <= qb.y - c.away.behindYds || ground.x <= -c.away.sidelineYds || ground.x >= widthYds + c.away.sidelineYds;
 }

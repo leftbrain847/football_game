@@ -8,8 +8,11 @@ import type { DesignBook } from '../designs';
 import { findId, type Dictionary, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { copyGraph } from '../warehouse';
 import type { AdaptState } from '../adapt/learn';
+import type { BookEntry } from '../adapt/staff';
 import { DEFAULT_SPREAD_CONFIG, type SpreadConfig } from '../spread_config';
 import { playChanges } from './play_changes';
+import type { Vocabulary } from './source';
+import { WHAT_CHANGED_CONFIG, type ChangeLine } from './what_changed';
 
 /** A team that took the play for its own book. */
 export interface Taker {
@@ -50,7 +53,7 @@ export interface PlaySpread {
   takers: Taker[];
   /** Teams that ran it once and no longer have it, where the save doesn't say whether you gave it to them or they took it. */
   unsure: string[];
-  /** No team in `unsure` ran it before the first taker did: the first is surely the first. */
+  /** No team in `unsure` ran it by the week the first taker did: whoever ran it that week was surely among the first. */
   firstSure: boolean;
   /** Every play grown from it, nearest first, then oldest. */
   grown: Grown[];
@@ -61,9 +64,9 @@ export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'
   const me = adapt?.lore[id];
   if (!adapt || !me?.user) return null;
   const rec = designs.given?.[id], whole = !!rec?.whole;
-  // Giving a play to a team that had copied it leaves both entries in its book.
-  const entry = (origin: 'user' | 'copied') => new Map(Object.values(adapt.staffs).flatMap((s) => { const e = s.book.find((x) => x.program.id === id && x.origin === origin); return e ? [[s.teamId, e] as const] : []; }));
-  const copied = entry('copied'), held = entry('user');
+  // Giving a play to a team that had copied it leaves `from` on its entry (older saves: a second entry).
+  const entry = (is: (e: BookEntry) => boolean) => new Map(Object.values(adapt.staffs).flatMap((s) => { const e = s.book.find((x) => x.program.id === id && is(x)); return e ? [[s.teamId, e] as const] : []; }));
+  const copied = entry((e) => e.origin === 'copied' || !!e.from), held = entry((e) => e.origin === 'user');
   const g = copyGraph(rollups).find((x) => x.program === `p:${id}`);
   const runs = new Map((g ? [g.first, ...g.adopters] : []).map((e, i) => [e.team, { season: e.season, week: e.week, order: i }]));
   const gave: string[] = [], takers: (Taker & { order: number })[] = [], unsure: string[] = [];
@@ -81,8 +84,21 @@ export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'
     takers.push({ team: t, season, firstRun: own ? { season: own.season, week: own.week } : null, from: c?.from && c.since === season ? c.from : null, still: !!c || held.has(t), order: own?.order ?? Infinity });
   }
   takers.sort((a, b) => (a.order === b.order ? a.season - b.season : a.order - b.order) || (a.team < b.team ? -1 : 1));
-  const first = takers[0]?.order ?? Infinity, firstSure = unsure.every((t) => (runs.get(t)?.order ?? Infinity) > first);
+  const first = takers[0]?.firstRun, later = (r?: { season: number; week: number }): boolean => !first || !r || r.season > first.season || (r.season === first.season && r.week > first.week);
+  const firstSure = unsure.every((t) => later(runs.get(t)));
   return { id, firstSure, gave, takers: takers.map(({ order: _o, ...t }) => t), unsure, grown: grownFrom(id, adapt.lore) };
+}
+
+/** The What changed line for a span: the play you drew that the most other teams ran for the first time in it (null: none did). */
+export function spreadLine(adapt: Pick<AdaptState, 'staffs' | 'lore'> | null, designs: Pick<DesignBook, 'given'>, rollups: readonly SeasonRollup[], span: { from: number; to: number }, vocab: Pick<Vocabulary, 'team'>): ChangeLine | null {
+  let best: { id: string; teams: string[] } | null = null;
+  for (const id of Object.keys(adapt?.lore ?? {}).filter((k) => adapt!.lore[k]!.user && rollups.some((r) => r.season >= span.from && r.season <= span.to && r.programTeams[`p:${k}`])).sort()) {
+    const teams = playSpread(id, adapt, designs, rollups)!.takers.filter((t) => t.firstRun && t.firstRun.season >= span.from && t.firstRun.season <= span.to).map((t) => t.team);
+    if (teams.length > (best?.teams.length ?? 0)) best = { id, teams };
+  }
+  if (!best) return null;
+  const n = best.teams.length - 1, who = `${vocab.team(best.teams[0]!).name}${n ? ` and ${n} other team${n === 1 ? '' : 's'}` : ''}`;
+  return { id: `play:${best.id}`, score: WHAT_CHANGED_CONFIG.yourPlay, target: { k: 'play', id: best.id }, text: `${who} took your play ${adapt!.lore[best.id]!.program.name} and ran it for the first time.` };
 }
 
 function grownFrom(id: string, lore: AdaptState['lore']): Grown[] {

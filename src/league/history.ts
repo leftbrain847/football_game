@@ -3,6 +3,7 @@
  * what starters at each position look like) and a hall of notable retired players. Facts only, from the games played:
  * nothing here is generated or scripted. Kept small on purpose: 200 seasons must fit in a save.
  */
+import type { SchemeMove } from './adapt/scheme';
 import { addLines, type StatKey, type StatLine } from '../franchise/career/stats';
 import { fullName, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
@@ -34,7 +35,7 @@ export interface SeasonSummary {
   archetypes: Partial<Record<Position, Archetype>>;
   /**
    * What worked this season: by play, defensive call and ball carrier's body. Only the newest seasons keep all of it
-   * (`history.tapeSeasons`, film.ts); older ones keep `plays` and `runBy`.
+   * (`history.tapeSeasons`, film.ts); older ones keep `plays`, `runBy` and `skies`.
    */
   tape: Tape;
   /** A slimmed season's teams that ran each play (film.ts `slimFilm`); absent while the full film is kept. */
@@ -74,7 +75,7 @@ export interface SeasonSummary {
    */
   depth?: DepthNote[];
   /** Adaptive league: what the staffs did that offseason and how varied the books are. */
-  adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number }; schemes?: Record<string, number> };
+  adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number }; schemes?: Record<string, number>; schemeMoves?: SchemeMove[] };
 }
 
 /** One in-season depth chart change as the history keeps it. */
