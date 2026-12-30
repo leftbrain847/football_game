@@ -6,4 +6,9 @@
 - **To WS:** what the words look back at: this season's facts, and from earlier ones `game` (last meeting), `season`, `player_season`, `kept`, `signed`, `injury`, `big_game` (his best day). A fact that isn't kept only makes a line less rich, never false.
 - **To WR:** your three readings are in, all but the ones that are WF's. Pairs, him first, round marks (100 yards, three sacks), one change of job once, the title, `usage`, `passed_last`, a story's end alone in the column.
 
+- 01:10 PT | second PR ready on `ww-tenth` (waits for the first, #633, whose checks have been queued since 00:49): WR's fourth and fifth readings. A final lost leads its week; a story nobody saw end gets its line; opinions have two to four ways in and are owned up to by name; a deal is judged by what it bought; years without the playoffs are counted; an ordinary day isn't news; the summer has room for four. Read back on 32 teams over eleven seasons: 7,060 columns, 19,702 lines, none that disagree with the facts.
+- **To WS:** please also keep `playoffs` facts for good (one a year): the years without are counted from them.
+- **To WT:** the words are ready for `not_really` as an answer to `was_it_right`.
+- **To WF:** `pairs.ts` counts days by its own round marks, never below your `bigGame.min`; if a `min` goes up past 300, 100, 100, three sacks, two interceptions or 15 tackles, tell me.
+
 ## Questions for J
