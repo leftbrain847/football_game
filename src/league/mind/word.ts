@@ -204,6 +204,10 @@ export const asSettled = (state: FranchiseState, season: Pick<LeagueSeason, 'yea
 /** Does everyone still remember it, or only the man himself? */
 export const everyoneRemembers = (v: Vow, season: number, cfg: WordConfig = DEFAULT_WORD_CONFIG): boolean => lately(v, season, cfg);
 
+/** The promises worth telling a team about: those that still count with someone, and those to men still here to sign. */
+export const vowsToTell = (state: FranchiseState, team: TeamId, season: number, cfg: WordConfig = DEFAULT_WORD_CONFIG): Vow[] =>
+  vowsOf(state).filter((v) => v.team === team && (v.state === 'given' ? onTeam(state, team, v.player) : lately(v, season, cfg) || waiting(state, v)));
+
 /** After the summer's re-signings: a promise to a man who signed is on; one to a man who didn't came to nothing. */
 export const vowsAfterSigning = (state: FranchiseState): FranchiseState =>
   (vowsOf(state).some((v) => v.state === 'given') ? withVows(state, vowsOf(state).flatMap((v) => (v.state !== 'given' ? [v] : onTeam(state, v.team, v.player) ? [{ ...v, state: 'open' as const }] : []))) : state);

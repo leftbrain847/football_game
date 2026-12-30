@@ -6,7 +6,7 @@ import { autoDepthChart } from '../../../src/franchise/generate';
 import { pinOf, pinPlayer } from '../../../src/franchise/pins';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, weekStep, type LeagueSeason, type LeagueWorld } from '../../../src/league';
 import { DEFAULT_STAY_CONFIG, answersOf, packAnswer, startersOf, stayAsk, stayFacts, stayPoints, unpackAnswer, type StayFacts } from '../../../src/league/mind/stay';
-import { DEFAULT_WORD_CONFIG as W, asSettled, belief, countWeek, heldMen, holdSpots, namePoints, promise, settleVows, standing, takeBack, teamNames, vowsAfterSigning, vowsOf, whyNot, withVows, wordReader, wordTerms, type Vow } from '../../../src/league/mind/word';
+import { DEFAULT_WORD_CONFIG as W, asSettled, belief, countWeek, heldMen, holdSpots, namePoints, promise, settleVows, standing, takeBack, teamNames, vowsAfterSigning, vowsOf, vowsToTell, whyNot, withVows, wordReader, wordTerms, type Vow } from '../../../src/league/mind/word';
 import { nameWords, offerOf, offerWords, vowCost, vowWords } from '../../../src/league/mind/word_words';
 import { stayPreview } from '../../../src/league/mind/stay_before';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
@@ -272,6 +272,12 @@ describe('two summers with it on', () => {
       // Still being played: not counted yet.
       expect(stayPreview(f, me, { ...over, champion: null }, none, ON).find((x) => x.player === man.id)!.facts.word!.him).toBe(0);
     }
+  });
+  it('tells only of promises that still count with someone', () => {
+    const old = vow({ state: 'broken', season: year - W.memoryYears }), signed = (startYear: number) => withVows({ ...f0, players: { ...f0.players, [starts]: { ...f0.players[starts]!, contract: { startYear, salaries: [1000, 1000, 1000, 1000, 1000], guaranteed: 0, signingBonus: 0 } } } }, [old, vow({ player: sits, state: 'given', season: year + 1 })]);
+    expect(vowsToTell(signed(old.season), team, year).map((v) => v.player)).toEqual([starts, sits]);
+    expect(vowsToTell(signed(old.season + 1), team, year).map((v) => v.player)).toEqual([sits]);
+    expect(vowsToTell(without(signed(old.season), sits), team, year).map((v) => v.player)).toEqual([starts]);
   });
   it('traded once the season is over, a promise it kept stays kept', () => {
     const f = withVows(f0, [vow({ kind: 'safe' })]), done = asSettled(f, { year, champion: team });

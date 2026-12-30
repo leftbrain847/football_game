@@ -79,7 +79,7 @@ export function vowCost(v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG, heard = t
 
 /** For a man whose deal ends while a promise to him is still running: what the end of the season will add to his price. */
 export const runningWords = (cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
-  `Your promise to him isn’t settled yet, so it is not in his price. Kept, he asks ${points(cfg.himKept)} less. Broken, ${points(cfg.himBroken)} more.`;
+  `What you promised him for this season isn’t settled yet, so it is not in his price. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it.`;
 
 /** What a team is known for: what it comes to, then each count behind it. */
 export function nameWords(n: TeamName, cfg: WordConfig = DEFAULT_WORD_CONFIG): { headline: string; lines: string[] } {

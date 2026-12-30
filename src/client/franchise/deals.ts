@@ -12,7 +12,7 @@ import { characterIn } from '../../league/mind/know';
 import { answersOf, stayBookOf, type KnownMind, type Range } from '../../league/mind/stay';
 import { stayPreview, type StayPreview } from '../../league/mind/stay_before';
 import { BEFORE_NOTE, afterWords, beforeWords, type StayLine } from '../../league/mind/stay_words';
-import { PROMISE_KINDS, asSettled, everyoneRemembers, promise, standing, takeBack, teamNames, vowsOf, whyNot, wordReader, wordRules } from '../../league/mind/word';
+import { PROMISE_KINDS, asSettled, everyoneRemembers, promise, standing, takeBack, teamNames, vowsToTell, whyNot, wordReader, wordRules } from '../../league/mind/word';
 import { PROMISE_TITLES, nameWords, offerOf, offerWords, runningWords, vowCost, vowWords, type PromiseOffer } from '../../league/mind/word_words';
 import { worldOf } from '../../league/saved';
 import { sheet, toast } from '../kit';
@@ -51,6 +51,8 @@ export function openDeals(host: DealsHost, team: TeamId): void {
   const root = el('div', { className: 'dl' }), open = new Set<PlayerId>(), W = wordRules({});
   /** The promise being read before it is given. */
   let asking: string | null = null;
+  const year = seasonView(state, team).season.year;
+  let shown: ReturnType<typeof sheet> | null = null;
   const apply = (make: (now: FranchiseState) => FranchiseState): void => {
     asking = null;
     if (!editNow(host, state, make)) toast(DEALS_WORDS.moved);
@@ -73,8 +75,11 @@ export function openDeals(host: DealsHost, team: TeamId): void {
 
   const draw = (): void => {
     state = host.state();
-    const { season } = seasonView(state, team), known = (id: PlayerId): KnownMind => knownMind(state, id), rows = stayPreview(state, team, season, known);
-    const stands = W ? asSettled(state, season, W) : state, src = { franchise: stands, ledger: worldOf(state).ledger, season: season.year }, read = W ? wordReader(src, W) : null, vows = vowsOf(stands).filter((v) => v.team === team);
+    const { season } = seasonView(state, team);
+    // A sim has crossed into another season since: a new sheet for it.
+    if (shown && season.year !== year) { shown.close(); openDeals(host, team); return; }
+    const known = (id: PlayerId): KnownMind => knownMind(state, id), rows = stayPreview(state, team, season, known);
+    const stands = W ? asSettled(state, season, W) : state, src = { franchise: stands, ledger: worldOf(state).ledger, season: season.year }, read = W ? wordReader(src, W) : null, vows = W ? vowsToTell(stands, team, season.year, W) : [];
     /** What you can promise him, each with what it does first; asked again before it is given. */
     const promises = (r: StayPreview): HTMLElement | null => {
       const p = state.players[r.player];
@@ -94,7 +99,7 @@ export function openDeals(host: DealsHost, team: TeamId): void {
     };
     const before = (r: StayPreview): HTMLElement => {
       const w = beforeWords(r), wanted = r.staff === 'wants' || r.staff === 'noRoom';
-      return man(r.player, w.headline, [reasons(w.lines), w.act ? el('p', { className: 'dl-act', text: w.act }) : null, el('p', { text: w.staff }), W && vows.some((v) => v.player === r.player && v.state === 'open') ? el('p', { text: runningWords(W) }) : null, wanted ? promises(r) : null]);
+      return man(r.player, w.headline, [reasons(w.lines), w.act ? el('p', { className: 'dl-act', text: w.act }) : null, el('p', { text: w.staff }), W && wanted && vows.some((v) => v.player === r.player && v.state === 'open') ? el('p', { text: runningWords(W) }) : null, wanted ? promises(r) : null]);
     };
     /** Promises that are running or settled, and what your team is known for. */
     const word = (): HTMLElement | null => {
@@ -117,7 +122,8 @@ export function openDeals(host: DealsHost, team: TeamId): void {
     root.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
   };
   draw();
-  sheet(DEALS_WORDS.title(seasonView(state, team).season.year)).body.replaceChildren(root);
+  shown = sheet(DEALS_WORDS.title(year));
+  shown.body.replaceChildren(root);
 }
 
 /** Does the promise move his price by anything a person would see? */
