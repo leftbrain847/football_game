@@ -283,11 +283,11 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { nextHelp } from '../../game/next/next_help';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duOnWord, duPress, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
+import { nextHelp } from '../../game/next/next_help';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
