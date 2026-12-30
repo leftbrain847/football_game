@@ -1,13 +1,14 @@
 /**
  * The writer's page, the part with no screen in it (the contract: src/league/writer/types.ts): which words of an item
  * are a player's name, and one man's story so far as it was printed, year by year. Nothing is worded here: every
- * line is one the writer already put in a column. Only the questions his story asked, and how the seasons answered them
- * (`Story.turns`, src/league/writer/threads.ts), get a few set words here.
+ * line is one the writer already put in a column. Beside them, in a few set words: each year on the record (how he came,
+ * how much he played: the years nobody wrote about are part of the story), and the questions his story asked with how
+ * the seasons answered them (`Story.turns`, src/league/writer/threads.ts).
  */
-import type { PlayerId } from '../../franchise';
+import { STAT_UNITS, withCommas, type PlayerId, type StatKey } from '../../franchise';
 import { weekWords } from '../../league/playweek';
 import type { Answer, Question, Turn } from '../../league/writer/threads';
-import type { Column, Item, Thread, When } from '../../league/writer/types';
+import type { Column, Fact, Item, Thread, When } from '../../league/writer/types';
 
 /** Story settings. */
 export const STORY_CONFIG = {
@@ -21,12 +22,14 @@ export interface WriterPage {
   writer: string;
   /** Everything in print for this team, oldest first. The last is the one on the Team page. */
   columns: readonly Column[];
+  /** What is kept about the team (src/league/writer/facts.ts), oldest first: a man's page reads his years from it. */
+  facts: readonly Fact[];
   /** The stories followed; `turns` are the questions each has asked, when they are kept. */
-  threads: readonly DeskThread[];
+  threads: readonly PageThread[];
   /** A man's name as the columns write it (he may have left the league); null: not known. */
   nameOf: (id: PlayerId) => PersonName | null;
 }
-export type DeskThread = Thread & { turns?: readonly Turn[] };
+export type PageThread = Thread & { turns?: readonly Turn[] };
 export interface PersonName { first: string; last: string }
 
 /** A stretch of an item's words; `player` when it is his name. */
@@ -78,8 +81,8 @@ export const whenWords = (w: When): string => (w.week === 0 ? 'Offseason' : week
 export interface StoryLine { when: When; item: Item }
 /** A question his story asked and what came of it. */
 export interface StoryTurn { asks: string; answer: string }
-/** A year of his story: `lines` in the order they were printed, `more` the ones left out of them, `turns` what the year settled. Years with nothing are not listed. */
-export interface StoryYear { year: number; lines: StoryLine[]; more: StoryLine[]; turns: StoryTurn[] }
+/** A year of his story: `record` how he came and how much he played, `lines` in the order they were printed, `more` the ones left out of them, `turns` what the year settled. Years with nothing are not listed. */
+export interface StoryYear { year: number; record: string[]; lines: StoryLine[]; more: StoryLine[]; turns: StoryTurn[] }
 export interface ManStory {
   years: StoryYear[];
   /** The question he is still under, or null. */
@@ -96,21 +99,49 @@ const ASKS: Readonly<Record<Question, string | null>> = {
 /** `overtaken` has no words: something bigger came first, and the next question says what. */
 const ANSWER_WORDS: Readonly<Record<Answer, string | null>> = {
   kept_it: 'He kept it.', lost_it: 'He lost the job.', it_came: 'He became one.', right: 'It was.', wrong: 'It wasn’t.', came_back: 'He came back.', same: 'He was.', not_quite: 'Not quite.',
-  never: 'He was gone before anyone knew.', overtaken: null,
+  never: 'The answer never came.', overtaken: null,
 };
 const ENDED: Readonly<Record<string, string>> = { retired: 'He retired', let_go: 'The team let him go', walked: 'His contract ran out and he left', traded: 'He was traded', left: 'He left the team' };
 
 /** A signing is asked about as one (`big_signing`, a shape lane WT is adding: compared as text until it is in the type). */
 const asksOf = (t: Turn): string | null => (t.asks === 'was_it_right' && (t.kind as string) === 'big_signing' ? 'Was it right to sign him?' : ASKS[t.asks]);
 
+const num = (f: Fact, k: string): number | null => (typeof f.data[k] === 'number' ? f.data[k] : null);
+const place = (n: number): string => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`; };
+
+/** A fact as a line on the record, or null: not one the record holds. Says only what the fact carries. */
+export function recordLine(f: Fact): string | null {
+  switch (f.kind) {
+    case 'drafted': { const r = num(f, 'round'), p = num(f, 'pick'); return r && p ? `Drafted in round ${r}, ${place(p)} overall` : null; }
+    case 'signed': return f.data['undrafted'] === true && f.data['rookie'] === true ? 'Signed, undrafted' : f.data['back'] === true ? 'Signed again, after leaving' : 'Signed';
+    case 'traded_for': return typeof f.data['fromName'] === 'string' ? `Came in a trade with ${f.data['fromName']}` : null;
+    case 'kept': { const y = num(f, 'years'); return y ? `Signed for ${y} more year${y === 1 ? '' : 's'}` : null; }
+    case 'player_season': {
+      const games = num(f, 'games'), starts = num(f, 'starts'), of = num(f, 'of');
+      // A kicker's games aren't counted, so nothing is said of them.
+      if (games === null || starts === null || !of) return null;
+      if (!games) return 'Didn’t play a game';
+      const st = f.data['st'], n = num(f, 'n'), rank = num(f, 'rank'), unit = typeof st === 'string' ? STAT_UNITS[st as StatKey] : undefined;
+      const played = starts ? `Started ${starts} of ${of} games` : `Played in ${games} of ${of} games, no starts`;
+      return unit && n && n > 0 ? `${played}. ${withCommas(n)} ${unit[n === 1 ? 0 : 1]}${rank ? `, ${rank === 1 ? 'most' : place(rank)} in the league` : ''}` : played;
+    }
+    default: return null;
+  }
+}
+
 /** What was printed about him, year by year, oldest first. A headline counts only where no item of its column has him. */
-export function storyOf(desk: Pick<WriterPage, 'columns' | 'threads'>, id: PlayerId, config = STORY_CONFIG): ManStory {
+export function storyOf(desk: Pick<WriterPage, 'columns' | 'threads' | 'facts'>, id: PlayerId, config = STORY_CONFIG): ManStory {
   const threads = desk.threads.filter((t) => t.player === id);
   const own = new Set(threads.map((t) => t.id)), beats = new Set(threads.flatMap((t) => t.beats));
   const his = (i: Item): boolean => i.players.includes(id) || (i.thread !== undefined && own.has(i.thread));
   const onThread = (i: Item): boolean => (i.thread !== undefined && own.has(i.thread)) || i.facts.some((f) => beats.has(f));
-  const years = new Map<number, { all: StoryLine[]; turns: StoryTurn[] }>();
-  const at = (year: number): { all: StoryLine[]; turns: StoryTurn[] } => { const y = years.get(year) ?? { all: [], turns: [] }; years.set(year, y); return y; };
+  interface Year { record: string[]; all: StoryLine[]; turns: StoryTurn[] }
+  const years = new Map<number, Year>();
+  const at = (year: number): Year => { const y = years.get(year) ?? { record: [], all: [], turns: [] }; years.set(year, y); return y; };
+  for (const f of desk.facts) {
+    const line = f.players[0] === id ? recordLine(f) : null;
+    if (line) at(f.when.year).record.push(line);
+  }
   for (const c of desk.columns) {
     const items = c.items.filter(his), found = items.length ? items : [c.headline].filter(his);
     if (found.length) at(c.when.year).all.push(...found.map((item) => ({ when: c.when, item })));
@@ -121,9 +152,9 @@ export function storyOf(desk: Pick<WriterPage, 'columns' | 'threads'>, id: Playe
   }
   const last = threads.at(-1), turn = last?.turns?.at(-1), end = last?.closed ? ENDED[last.closed.how] : undefined;
   return {
-    years: [...years].sort(([a], [b]) => a - b).map(([year, { all, turns }]) => {
+    years: [...years].sort(([a], [b]) => a - b).map(([year, { record, all, turns }]) => {
       const keep = new Set([...all.filter((l) => onThread(l.item)), ...all.filter((l) => !onThread(l.item))].slice(0, config.perYear));
-      return { year, lines: all.filter((l) => keep.has(l)), more: all.filter((l) => !keep.has(l)), turns };
+      return { year, record, lines: all.filter((l) => keep.has(l)), more: all.filter((l) => !keep.has(l)), turns };
     }),
     open: last && !last.closed && turn && !turn.answer ? asksOf(turn) : null,
     ended: end ? `${end} in ${last!.closed!.when.year}.` : null,
