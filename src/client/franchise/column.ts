@@ -59,9 +59,10 @@ export function storyPage(state: FranchiseState, desk: WriterPage, id: PlayerId,
       ...(p ? [facePortrait(id, 'thumb')] : []),
       el('div', {}, [el('h1', { text: name }), el('p', { className: 'wr-by', text: `As written by ${desk.writer}` })]),
     ]),
-    ...years.map((y) => el('section', { className: 'wr-year' }, [
+    // A year nobody wrote about is one quiet row, so a long career reads as one page.
+    ...years.map((y) => el('section', { className: `wr-year${y.lines.length || y.turns.length ? '' : ' quiet'}` }, [
       el('h2', { text: String(y.year) }),
-      ...y.record.map((r) => el('p', { className: 'wr-rec', text: r })),
+      ...(y.record.length ? [el('div', { className: 'wr-recs' }, y.record.map((r) => el('p', { className: 'wr-rec', text: r })))] : []),
       ...(y.lines.length ? [el('ol', { className: 'wr-lines' }, y.lines.map(line))] : []),
       ...(y.more.length ? [el('details', { className: 'wr-more' }, [
         el('summary', { text: `${y.more.length} more from ${y.year}` }), el('ol', { className: 'wr-lines' }, y.more.map(line)),
