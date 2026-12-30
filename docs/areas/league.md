@@ -11,6 +11,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `reshapeEffect` (`sandbox/players.ts`, 2026-12-30) says what "reshape every player now" would do. Reshaping always starts from the players as they are, so it stacks: that is told, not fixed.
 
 - Player card parts (2026-12-30, [decision](../decisions/player_card_parts.md)), used by no screen yet: `mind/story.ts` (`storyOf`: his background line, worked out again from the seed through `classOf`, never saved), `mind/habits.ts` (`habitOf`: what he leans on against his position, from `tendencies`).
+- Rare bodies in draft classes (`LeagueSimConfig.freaks`, off; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)): the switch-on moves `long` and the adaptive stepper pins, its own PR.
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
 - `summerOf` (`src/league/summer.ts`, 2026-12-30): one team's last offseason (stayed, came, left, cap) read from the ledger's week-0 moves; a new offseason step must go through `settle` to show up in it.
