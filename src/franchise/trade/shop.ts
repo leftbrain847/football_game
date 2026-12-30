@@ -29,7 +29,7 @@ export interface ShopConfig {
   minPiece: number;
 }
 
-export const DEFAULT_SHOP_CONFIG: ShopConfig = { maxPicks: 3, minSpend: 0.6, useful: 0.5, volunteer: 2.5, minPiece: 0.15 };
+export const DEFAULT_SHOP_CONFIG: ShopConfig = { maxPicks: 3, minSpend: 0.6, useful: 0.5, volunteer: 1.5, minPiece: 0.15 };
 
 export interface ShopOffer {
   teamId: TeamId;

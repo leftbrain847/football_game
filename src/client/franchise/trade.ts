@@ -5,7 +5,7 @@
  * come from src/franchise/trade (pure), with what the season says about the men in it (src/league/deals.ts).
  */
 import {
-  assetKey, bestSpotFor, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fillHoles, fullName, gapsLine, moveOutlook, outlookLine, ordinal, overall, pickAsset,
+  ageOf, assetKey, bestSpotFor, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fillHoles, fullName, gapsLine, moveOutlook, outlookLine, ordinal, overall, pickAsset,
   picksOwnedBy, playerAsset, playerValueTo, POSITIONS, rememberPaid, repsOf, startHim, teamImpact, theirRead, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TheirRead, type TradeImpact, type TradeSides,
 } from '../../franchise';
 import { lastYearOf } from '../../franchise/contracts';
@@ -84,9 +84,9 @@ export function readWords(r: TheirRead, who?: string): string {
   return out.join(' ');
 }
 
-/** "2027 2nd-round pick (from TOL)", "WR J. Smith (74)". */
+/** "2027 2nd-round pick (from TOL)", "WR J. Smith (74, age 26)": age is often why a better man costs less. */
 export function assetLabel(state: FranchiseState, a: Asset, holder: string): string {
-  if (a.kind === 'player') { const p = state.players[a.playerId]!; return `${p.position} ${short(state, p.id)} (${overall(p)})`; }
+  if (a.kind === 'player') { const p = state.players[a.playerId]!; return `${p.position} ${short(state, p.id)} (${overall(p)}, age ${ageOf(p, state.clock.year)})`; }
   const from = a.originalTeamId === holder ? '' : ` (from ${state.league.teams.find((t) => t.id === a.originalTeamId)?.abbreviation ?? a.originalTeamId})`;
   return `${a.year} ${ordinal(a.round)}-round pick${from}`;
 }
