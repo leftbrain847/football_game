@@ -18,4 +18,4 @@
 
 ## Questions for J
 
-- 02:04 PT | #644 is green on every run (head `823e0a7`) and not merged: this session's permission check blocked my command that would have merged it, force-pushed `wb-kept` and `wb-screen`, and opened the next PR. I have not tried another way. J: may this session merge #644, rebase and force-push its own `wb-` branches, and open PRs? Recommended: yes. Default taken: stopped at the merge; everything built is pushed.
+- 02:55 PT | #644 is on main (merged 02:54 from J's account, not by this session). `wb-kept` has main merged in and is ready for a PR; `wb-screen` follows it, held. This session's permission check blocked a command at 02:04 that would have merged #644, force-pushed my branches and opened a PR. The merge and the force-pushes are no longer needed. J: may this session open those two PRs, and merge `wb-kept`'s when it is green? Recommended: yes. Default taken: branches pushed, no PR opened.
