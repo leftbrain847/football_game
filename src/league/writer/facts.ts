@@ -611,7 +611,7 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     const m = moves.filter((x) => x.player === id && x.from === team).pop();
     // Dated to the season he won't play: the seasons he gave the team are the ones up to it.
     const here = root(was, p).joined;
-    if (!gone) { if (starts.get(id) || cared(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) }, { share: started(id) ? 1 : cfg.backup })); continue; }
+    if (!gone) { if (starts.get(id) || cared(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) }, { share: started(id) || (here !== undefined && year - here >= cfg.longHere) ? 1 : cfg.backup })); continue; }
     if (!started(id) && !cared(id)) continue;
     const to = [...Object.values(after.franchise.rosters)].find((x) => x.active.includes(id) || x.practice.includes(id) || x.reserve.includes(id))?.teamId;
     out.push(playerFact(was, when, 'left', p, true, { way: m?.kind === 'trade' ? 'traded' : m?.kind === 'expire' ? 'expired' : 'released', ...(to ? { to, toName: d.city(to) } : {}), ...total }));
