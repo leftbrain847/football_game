@@ -13,12 +13,12 @@ import type { SimPool } from './pool';
 
 export const TRIAL_WORDS = {
   title: 'What it would do',
-  why: (n: number): string => `Plays ${n} games under today’s rules and the same ${n} under yours, by coaches who haven’t adjusted yet. Nothing is saved.`,
+  why: (n: number): string => `Plays ${n} games under today’s rules and the same ${n} under yours, by coaches who haven’t adjusted yet. It can take a few minutes on a phone; leaving this page stops it. Nothing is saved.`,
   go: 'Try it first',
   at: (done: number, of: number): string => `${done} of ${of} games played`,
   same: 'No clear change',
   none: (n: number): string => `Nothing changed clearly in ${n} games. A small effect, or one that needs coaches to learn it, would not show here.`,
-  later: 'Coaches learn a rule over the seasons, so these can move. What changed shows it on Team after you sim.',
+  later: 'Coaches learn a rule over the seasons, so these numbers can move. After you sim a season, your Team page lists what changed.',
   failed: 'The games couldn’t be played here.',
 };
 

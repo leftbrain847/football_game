@@ -230,7 +230,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const effect = el('div', { className: 'sb-reshape' });
     effect.setAttribute('aria-live', 'polite');
     paintEffect = () => effect.replaceChildren(...(reshapeNow ? reshapeWords(reshapeEffect(ctx.state!(), tidySandbox(draft).players ?? {})).map((text) => el('p', { className: 'sb-note', text })) : []));
-    now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); });
+    now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); if (reshapeNow) effect.firstElementChild?.scrollIntoView({ block: 'nearest' }); });
     paintEffect();
     const preview = el('div', { className: 'sb-preview' });
     const previewBtn = button('Preview next draft class', () => {
