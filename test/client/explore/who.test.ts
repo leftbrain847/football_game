@@ -14,7 +14,7 @@ describe('who he is, on the card', () => {
     for (const p of all) for (const r of whoOf(state, p)!.rows) expect(`${r.hedge} ${r.words}`).not.toMatch(/\d/);
   });
   it('says plainly which scores change nothing', () => {
-    expect(whoOf(state, Object.values(state.players)[0]!)!.idle).toBe('Composure and leadership change nothing in the game yet.');
+    expect(whoOf(state, Object.values(state.players)[0]!)!.idle).toBe('Composure changes nothing in the game yet.');
   });
   it('shows a prospect on a first look only, without his hidden labels', () => {
     const s = startDraft(state, 'rookie'), pool = draftOf(s)!.pool.map((id) => s.players[id]!);
