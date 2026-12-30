@@ -21,6 +21,7 @@ J's queue, 2026-12-29 (lane KN): "Add both: a person calls them, computer teams 
 - **In this game a spike is worth no more than the kick it sets up.** A kicking team can kick with the clock running here (in football it needs time to run on), so the spike costs a second and a down and buys nothing the kick at once would not. It is there because it is football. The points are in the sooner kick.
 - **House rules:** with any rule on, the kneel (on every down it will take) or the spike is played and ruled on first; if a rule would fire, no team kneels, and it kicks at once instead of spiking.
 - **On no film:** neither is anybody's play, so no staff learns from it, and it is no sample of what a spot or a score is worth; the box score, the log and the replay have it. Its row's play id is `kneel` or `spike` (an engine play, no program).
+- **Nor practiced or measured:** teams practicing a rule change (`trait_practice.ts`) and the ratings measured on league snaps (`adjusted/measure.ts`) pass over them. With them counted, a league learned nothing from a truck rule it used to learn from. Passed over, a hurdle rule is learned in 14 of 16 leagues, against 15 of 16 with the switch off.
 - **A person's own:** `SnapOverride.clockPlay` on his ball, whatever the switch.
 
 **What each is worth** (480 league games with 5-minute quarters, half with staffs and half without; each played with the switch on and off to the first snap that differs, then both to the end; the team's points less the other's to the end of the half, plus or minus one standard error):
