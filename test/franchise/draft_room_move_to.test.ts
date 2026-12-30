@@ -363,4 +363,25 @@ describe('interviews in the room (docs/decisions/who_he_is.md)', () => {
     openMan();
     expect(button(top(), /interview/i)).toBeUndefined();
   });
+
+  it('once the last pick is in, a card still open can’t put the unfinished draft back over the finished one', () => {
+    // The user's own pick is the last of the draft; the finished draft's save has not come back yet.
+    const at = simToUserPick(PRE), d = draftOf(at)!;
+    const last = { ...at, extra: { ...at.extra, draft: { ...d, order: d.order.slice(0, d.picks.length + 1) } } } as FranchiseState;
+    const saves: FranchiseState[] = [];
+    timers = [];
+    openDraftRoom(last, { save: (x) => { saves.push(x); return new Promise(() => {}); }, onLeave: () => {}, onDone: () => {} });
+    openMan();
+    // The buttons of the next man, who stays undrafted; then back to the one you take.
+    button(top(), /^›$/)!.click();
+    const talk = button(top(), /^Interview \(10 left\)$/)!, watch = button(top(), /Watch$/)!;
+    button(top(), /^‹$/)!.click();
+    button(top(), /^Draft /)!.click();
+    runTimers();
+    expect(saves).toHaveLength(1);
+    expect(draftOf(saves[0]!)).toBeNull();
+    talk.click();
+    watch.click();
+    expect(saves).toHaveLength(1);
+  });
 });
