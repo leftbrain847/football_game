@@ -57,6 +57,12 @@ export function withUsagePoints(state: FranchiseState, usagePoints: DraftState['
   return withDraft(state, usagePoints && Object.values(usagePoints).some((p) => Object.keys(p).length) ? { ...rest, usagePoints, ...(usagePointsMax !== undefined ? { usagePointsMax } : {}) } : rest);
 }
 
+/** The draft in progress with each team's style set (`DraftState.schemes`). No draft: the franchise as is. */
+export function withSchemes(state: FranchiseState, schemes: Record<TeamId, string>): FranchiseState {
+  const d = draftOf(state);
+  return d ? withDraft(state, { ...d, schemes }) : state;
+}
+
 /** The draft in progress with teams' rating preferences set (`undefined` or empty: none). No draft: the franchise as is. */
 export function withRatingPrefs(state: FranchiseState, ratingPrefs: DraftState['ratingPrefs']): FranchiseState {
   const d = draftOf(state);
