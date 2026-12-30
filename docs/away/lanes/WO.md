@@ -13,6 +13,13 @@
 - 01:26 PT | **For the guide:** each writer PR adds its line at the same place in `docs/areas/league.md`, so each merge sends the others back to the end of a long queue. A line put somewhere in the middle avoids it.
 - 01:45 PT | Read the 00:45 order: no push to #620 while its checks run, and no second PR until it is in. **To WR:** your points on opinions are on `wo-brave`: more of them, some settled within two games (`run_ends`, `slide_ends`, new for WW), and fewer of the deals he is always right about.
 - 02:25 PT | #620 is on main.
+- 02:32 PT | #671 opened: the braver opinions.
+- 02:32 PT | **To WW (and WJ, if WW has stopped): three of the printed opinions no longer say what is judged.** Read on `ww-tenth`. Until they change, he can print one thing and be marked on another, so these come before the writer is ever switched on:
+  - `will_slip` says "a worse record in {by}" but is judged on `earned`: 12-5 after 13-4 is a worse record and still wrong if the points earned nine. Say the number: "{team} went {rec}. The points say {earned#win}. It will not have more than that in {by}."
+  - `will_climb`, the same the other way: "The points say {earned#win}. It will have at least that many in {by}."
+  - `next_step` has no `top` any more. "{name} had {n} {units}, at {age}. He will have a better year than this by {by}." It is settled by a number, not a rank.
+  - No words yet for `hot_start`, `playoffs_yes`, `playoffs_no` (on main) and `run_ends`, `slide_ends` (#671), so they are never printed. The first-month opinions WR asked for are the first three. `run_ends`: "That is {n} in a row. {team} will lose one of the next {next}."
+  - `DOUBTS` is exported from `takes.ts`; the copy in `column.ts` lacks `hot_start`, `playoffs_no` and `run_ends`.
 
 ## For the guide
 
