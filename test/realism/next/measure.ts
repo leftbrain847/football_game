@@ -27,6 +27,7 @@ import {
 import { matchLineups } from '../../../src/franchise';
 import { nextPlay, type GameState } from '../../../src/game';
 import { difficultyLayer, type DifficultyId } from '../../../src/game/difficulty';
+import { carrierLayers } from '../../../src/game/line_choices';
 import { NEXT_FEATURES } from '../../../src/game/next';
 import { DEFAULT_RUN_REALISM_SETTINGS, runRealismLayer } from '../../../src/game/run_realism';
 import { base, situation } from '../../game/difficulty_harness';
@@ -84,8 +85,12 @@ export interface CellSpec {
   atLine?: (s: PlayState) => PlayerInput[];
   /** A script of your own in place of `person`'s habits, fresh for each snap (`person` still says it's your ball). */
   script?: () => (s: PlayState, config: ResolvedConfig) => PlayerInput[];
+  /** The spot to play from, in place of the snap's own (any of down, distance, yards to goal, where the ball is across the field). */
+  at?: Partial<Pick<SeriesState['drive'], 'down' | 'distance' | 'yardsToGoal' | 'spotX'>>;
   /** On a run, the man who carries it, by where he lines up (none: the play's own back). */
   carrier?: ReceiverSlot;
+  /** The same by his id (a design's own carrier: `carrierIdOf`). */
+  carrierId?: string;
   /** More layers, last (a config to try). */
   extra?: DeepPartial<LayeredConfig>;
 }
@@ -101,13 +106,13 @@ function lineups(home: string, away: string): ReturnType<typeof matchLineups> {
 /** A snap ready to play: its game, setup and config, a pure function of the spec, `i` and `seed`. */
 export function snapOf(c: CellSpec, i: number, seed: number): { g: GameState; n: ReturnType<typeof nextPlay> } {
   const offense: 0 | 1 = c.person ? 0 : 1;
-  const g = situation(i, seed, offense);
+  const own = situation(i, seed, offense), g: GameState = c.at ? { ...own, series: { ...own.series, drive: { ...own.series.drive, ...c.at } } } : own;
   const type = c.type ?? base.plays.entries.find((p) => p.id === c.playId)?.type ?? 'pass';
   const level = c.level ?? 'pro';
   const teams = leagueOf(1).league.teams.map((t) => t.id);
   const home = teams[i % teams.length]!, pick = teams[(i * 7 + 3) % teams.length]!;
   const men = lineups(home, pick === home ? teams[(i + 1) % teams.length]! : pick);
-  const layers = [difficultyLayer(base, { run: level, pass: level }, type, offense === 0 ? 'offense' : 'defense'), runRealismLayer(DEFAULT_RUN_REALISM_SETTINGS), ...featureLayers(c.features ?? ''), ...(c.extra ? [c.extra] : [])];
+  const layers = [difficultyLayer(base, { run: level, pass: level }, type, offense === 0 ? 'offense' : 'defense'), runRealismLayer(DEFAULT_RUN_REALISM_SETTINGS), ...featureLayers(c.features ?? ''), ...(c.carrier && c.carrier !== 'RB' ? carrierLayers(c.carrier, undefined) : []), ...(c.extra ? [c.extra] : [])];
   let call: DefenseCall | undefined;
   if (c.coverage) call = { packageId: nextPlay(g, base).call!.packageId, coverage: c.coverage, blitzers: c.blitzers ?? 0 };
   return { g, n: nextPlay(g, base, null, men, layers, false, call ? { defense: call } : {}) };
@@ -125,7 +130,7 @@ export function playSnap(c: CellSpec, i: number, seed: number): { g: GameState; 
     events.push(...s.events);
   };
   const me = c.defend ? defenderFor(c.defend, s, config) : null;
-  const slots = c.carrier ? slotsOf(s) : null, carrierId = slots && Object.keys(slots).find((k) => slots[k] === c.carrier);
+  const slots = c.carrier ? slotsOf(s) : null, carrierId = c.carrierId ?? (slots && Object.keys(slots).find((k) => slots[k] === c.carrier));
   go([{ type: 'callPlay', playId: c.playId, ...(carrierId ? { carrierId } : {}) }, ...(me ? [{ type: 'controlDefender' as const, defenderId: me }] : [])]);
   if (c.atLine) go(c.atLine(s));
   go([{ type: 'snap' }]);
