@@ -111,7 +111,7 @@ describe('a summer with it on', () => {
   const year = season.year + 1, o = offseason(w, season, cfg), f = o.world.franchise, tx = transactionsOf(o.world.ledger!, year);
   const all = f.league.teams.flatMap((t) => answersOf(f, t.id));
 
-  it('off, the summer is the one it always was, and the save holds nothing of it', () => {
+  it('off when stated, the save holds nothing of it; saying nothing means on', () => {
     const off = offseason(w, season, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...ON, enabled: false } });
     expect(stayBookOf(off.world.franchise)).toBeNull();
     expect(off.world.franchise.extra?.['stay']).toBeUndefined();

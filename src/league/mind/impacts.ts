@@ -87,13 +87,13 @@ const EVEN: StayFacts = { years: DEFAULT_STAY_CONFIG.usualYears, atLeast: false,
 /** What a score of his does to his price when his deal ends (stay.ts), over the range you know it to. */
 function stayLine(c: ImpactContext, from: PersonalityKey): string | null {
   const S = c.cfg.stay ?? DEFAULT_STAY_CONFIG, e = c.character[from], ends = [Math.max(0, e.mean - e.sd), Math.min(100, e.mean + e.sd)];
-  const share = (f: Partial<StayFacts>, reason: 'years' | 'record' | 'money'): string | null => {
+  const share = (f: Partial<StayFacts>, reason: 'years' | 'record' | 'money' | 'job'): string | null => {
     const v = ends.map((x) => stayPoints({ ...EVEN, years: S.usualYears, ...f }, { loyalty: S.middle, ambition: S.middle, [from]: x }, S)[reason]);
     return shareWords({ lo: Math.min(...v), hi: Math.max(...v) });
   };
   if (from === 'loyalty') { const s = share({ years: S.fullYears }, 'years'); return `When his deal ends, ${S.fullYears} seasons with you would have him ask ${s ? `${s} than the market` : 'the market price all the same'}.`; }
-  const money = share({}, 'money'), lose = share({ won: 5, lost: 12 }, 'record');
-  return `When his deal ends, ${money ? `he asks ${money} for the money itself` : 'he cares about money as much as most'}${lose ? `, and ${lose} after a 5-12 season` : ''}.`;
+  const money = share({}, 'money'), lose = share({ won: 5, lost: 12 }, 'record'), bench = share({ starts: false }, 'job');
+  return `When his deal ends, ${money ? `he asks ${money} for the money itself` : 'he cares about money as much as most'}${lose ? `, ${lose} after a 5-12 season` : ''}${bench ? `, and ${bench} if he sits here and would start on most teams` : ''}.`;
 }
 
 /** What loyalty does to the worth of a promise that he's safe (word.ts), from a team with no record yet. */
