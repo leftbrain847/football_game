@@ -7,7 +7,7 @@
 import type { PlayState, ResolvedConfig } from '../../../engine/src';
 import { staminaAt } from '../../../engine/src/sim/moves';
 
-/** What is left can do every move at full strength, only the cheaper ones, or none of them. */
+/** What is left can do any move at full strength on its own, only the cheaper ones, or none. (A chained move costs more: `next.bc.chain.costFactor`.) */
 export type EnergyTone = 'all' | 'some' | 'none';
 export interface MoveEnergyShown { carrierId: string; share: number; tone: EnergyTone }
 
