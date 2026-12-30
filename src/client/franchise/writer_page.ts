@@ -4,7 +4,9 @@
  * whatever the file holds.
  */
 import type { FranchiseState } from '../../franchise';
+import { leagueOf } from '../../league';
 import { readWriter } from '../../league/writer';
+import { bookFrom, type Book } from '../../league/writer/book';
 import { DEFAULT_WRITER_CONFIG, type WriterConfig } from '../../league/writer/types';
 import type { PageThread, WriterPage } from './column_text';
 
@@ -20,4 +22,10 @@ function storiesIn(mind: Readonly<Record<string, unknown>>): readonly PageThread
 export function writerPage(state: FranchiseState, config: WriterConfig = DEFAULT_WRITER_CONFIG): WriterPage | null {
   const r = config.enabled ? readWriter(state) : null;
   return r && { writer: WRITER_NAME, columns: r.columns, facts: r.facts, threads: storiesIn(r.mind), nameOf: r.nameOf };
+}
+
+/** Every column so far, bound as a book. Null with the writer off, or with nothing written. */
+export function writerBook(state: FranchiseState, config: WriterConfig = DEFAULT_WRITER_CONFIG): Book | null {
+  const r = config.enabled ? readWriter(state) : null;
+  return r?.columns.length ? bookFrom(r, state.league, leagueOf(state)?.history ?? []) : null;
 }
