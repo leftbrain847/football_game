@@ -18,7 +18,7 @@ import {
 } from '../../franchise';
 import { teamName, type TeamSpec } from '../../teams';
 import {
-  draftRoomOf, gameKey, liveInjuries, playedFor, recordWords, seasonDraftFrom, seasonView, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
+  draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, teamHurt, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
 import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
 import { withInjuries } from '../../league/injury';
@@ -75,6 +75,8 @@ export interface SeasonScreenOptions {
   save: (next: FranchiseState) => Promise<void>;
   sim: SimJob;
   host: SimHost;
+  /** A player's page, Back to here. */
+  openPlayer?: (id: PlayerId) => void;
   /** The page around it: the app bar, what comes first (the team), the league sim's panel, and what follows. */
   frame: SeasonFrame;
 }
@@ -293,6 +295,28 @@ export function openSeason(o: SeasonScreenOptions): void {
     return card([...kids, el('div', { className: 'se-actions' }, actions)], { className: 'se-week' });
   }
 
+  /** Your men out of the next game: starters with who comes in for them, then the backups in a line. Nothing with nobody hurt. */
+  function outThisWeek(v: SeasonView): HTMLElement {
+    // Out of the playoffs, nobody is waiting on them.
+    const over = v.stage === 'playoffs' && !v.alive, state = o.state(), all = over ? [] : teamHurt(state, me), bye = v.stage === 'season' && !v.mine, box = el('section', { className: 'se-hurt' });
+    box.hidden = !all.length;
+    if (!all.length) return box;
+    const short = (id: PlayerId): string => { const p = state.players[id]!; return `${p.position} ${p.firstName.slice(0, 1)}. ${p.lastName}`; };
+    // A bye heals a week like any other: a man a week away is back for the next game.
+    const when = (h: { weeks: number; season: boolean }): string => (bye && h.weeks === 1 ? 'back after the bye' : outWords(h));
+    const rows = all.filter((h) => h.starter).map((h) => {
+      const b = el('button', { className: 'se-out', onClick: () => o.openPlayer?.(h.id) }, [
+        el('b', { text: short(h.id) }), el('span', { className: 'se-outwk', text: when(h) }), el('span', { className: 'se-outby', text: `${h.what}${h.by ? ` · ${short(h.by)} comes in` : ''}` }),
+      ]);
+      b.disabled = !o.openPlayer;
+      return el('li', {}, [b]);
+    });
+    const rest = all.filter((h) => !h.starter);
+    box.replaceChildren(el('h2', { text: bye ? 'Hurt' : 'Out this week' }), ...(rows.length ? [el('ul', {}, rows)] : []),
+      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups: ' : ''}${rest.map((h) => `${short(h.id)} (${when(h).replace(/^out (for the )?/, '')})`).join(', ')}.` })] : []));
+    return box;
+  }
+
   function schedule(v: SeasonView): HTMLElement {
     const items = v.rows.map((r) => {
       const w = rowWords(r, abbr);
@@ -324,7 +348,7 @@ export function openSeason(o: SeasonScreenOptions): void {
   }
 
   /** The parts of the page a played week changes. */
-  function seasonParts(v: SeasonView): Record<'stats' | 'week' | 'schedule' | 'standings', HTMLElement> {
+  function seasonParts(v: SeasonView): Record<'stats' | 'week' | 'hurt' | 'schedule' | 'standings', HTMLElement> {
     const state = o.state(), rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
     const u = unitRatings(state, me);
     return {
@@ -334,6 +358,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
       ]),
       week: thisWeek(v),
+      hurt: outThisWeek(v),
       schedule: schedule(v),
       standings: standings(v),
     };
@@ -355,6 +380,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       ...top,
       season.stats,
       season.week,
+      season.hurt,
       ...F.middle(),
       F.sim(),
       season.schedule,
