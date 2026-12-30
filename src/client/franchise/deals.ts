@@ -11,7 +11,7 @@ import { seasonView } from '../../league/myseason';
 import { characterIn } from '../../league/mind/know';
 import { answersOf, stayBookOf, type KnownMind, type Range } from '../../league/mind/stay';
 import { previewing, type StayPreview } from '../../league/mind/stay_before';
-import { afterWords, beforeNote, beforeWords, type StayLine } from '../../league/mind/stay_words';
+import { BEFORE_NOTE, afterWords, beforeWords, type StayLine, type StayWords } from '../../league/mind/stay_words';
 import { PROMISE_KINDS, asSettled, everyoneRemembers, promise, standing, takeBack, teamNames, vowsToTell, whyNot, wordReader, wordRules } from '../../league/mind/word';
 import { PROMISE_TITLES, nameWords, offerOf, offerWords, runningWords, vowCost, vowWords, type PromiseOffer } from '../../league/mind/word_words';
 import { worldOf } from '../../league/saved';
@@ -22,14 +22,10 @@ import { el } from '../ui';
 export const DEALS_WORDS = {
   tool: 'Deals ending',
   title: (year: number): string => `Deals ending after ${year}`,
-  wanted: 'Likely wanted back', gone: 'Likely gone',
-  playing: (share: number): string => `Playing out the summer: ${Math.round(100 * share)}%`, last: (year: number): string => `What they said before ${year}`,
-  none: 'No deals end this season.', word: 'Your word',
-  moved: 'Your season has moved on. Here is how things stand now.', failed: 'The summer could not be played out. Close this and open it again.',
+  wanted: 'Your staff will likely want them back', gone: 'Your staff will likely let them go', last: (year: number): string => `What they said before ${year}`,
+  none: 'No deals end this season.', wait: 'Running the summer ahead', word: 'Your word',
+  moved: 'Your season has moved on. Here is how things stand now.', failed: 'The summer could not be run. Close this and open it again.',
 };
-
-/** The page works at least this long before it lets the screen draw; half a summer is the least it does at a time. */
-const SLICE_MS = 12;
 
 /** What you know of him, as the range his score is likely in (one sd either side). */
 const likely = (e: Estimate): Range => ({ lo: Math.max(0, e.mean - e.sd), hi: Math.min(100, e.mean + e.sd) });
@@ -82,24 +78,20 @@ export function openDeals(host: DealsHost, team: TeamId): void {
   let worked: { state: FranchiseState; rows: StayPreview[] } | null = null;
   /** Only the newest working out goes on. */
   let turn = 0;
-  const note = el('p', { className: 'ui-note dl-busy-note', text: DEALS_WORDS.playing(0) });
-  /** Plays the summer out a slice at a time, so a phone stays alive over the seconds it takes; what was there stays, untouchable. */
+  const note = el('p', { className: 'ui-note dl-busy-note', text: '' });
+  /** Runs the summer ahead a step at a time, so a phone stays alive over the seconds it takes; what was there stays, untouchable. */
   const work = (season: LeagueSeason): void => {
     const mine = ++turn, of = state, run = previewing(of, team, season, (id) => knownMind(of, id));
     const step = (): void => {
       if (!root.isConnected || mine !== turn) return;
-      for (const until = performance.now() + SLICE_MS; ;) {
-        let r: ReturnType<typeof run.next>;
-        try { r = run.next(); } catch (e) { console.error(e); note.textContent = DEALS_WORDS.failed; return; }
-        if (r.done) { worked = { state: of, rows: r.value }; draw(); return; }
-        if (performance.now() >= until) { note.textContent = DEALS_WORDS.playing(r.value); break; }
-      }
-      setTimeout(step, 0);
+      let r: ReturnType<typeof run.next>;
+      try { r = run.next(); } catch (e) { console.error(e); note.textContent = DEALS_WORDS.failed; return; }
+      if (r.done) { worked = { state: of, rows: r.value }; draw(); } else setTimeout(step);
     };
-    note.textContent = DEALS_WORDS.playing(0);
+    note.textContent = `${DEALS_WORDS.wait}…`;
     for (const c of root.children) (c as HTMLElement).inert = true;
     root.insertBefore(note, root.firstChild);
-    setTimeout(step, 0);
+    setTimeout(step);
   };
   const draw = (): void => {
     state = host.state();
@@ -111,12 +103,11 @@ export function openDeals(host: DealsHost, team: TeamId): void {
     const stands = W ? asSettled(state, season, W) : state, src = { franchise: stands, ledger: worldOf(state).ledger, season: season.year }, read = W ? wordReader(src, W) : null, vows = W ? vowsToTell(stands, team, season.year, W) : [];
     /** What you can promise him, each with what it does first; asked again before it is given. */
     const promises = (r: StayPreview): HTMLElement | null => {
-      const p = state.players[r.player];
-      if (!W || !read || !p) return null;
+      if (!W || !read) return null;
       const each = PROMISE_KINDS.map((kind) => {
         const key = `${r.player}|${kind}`, why = whyNot(state, team, r.player, kind, W);
         if (why === 'already') return el('div', { className: 'dl-offer' }, [el('b', { text: `Promised: ${PROMISE_TITLES[kind]}` }), el('p', { text: 'It is counted above. He hasn’t signed yet, so you can take it back.' }), button('Take it back', () => apply((now) => takeBack(now, team, r.player, kind)), true)]);
-        const x = read(r.player, team, [kind]), offer = offerOf(r, kind, x, p, known(r.player)), w = offerWords(offer, r, x, W);
+        const x = read(r.player, team, [kind]), offer = offerOf(r, kind, x, known(r.player)), w = offerWords(offer, r, x, W);
         const head = [el('b', { text: w.title }), el('p', { text: w.effect })];
         if (!moves(offer)) return el('div', { className: 'dl-offer' }, head);
         if (why === 'tooMany') return el('div', { className: 'dl-offer' }, [...head, el('p', { text: `You have made your ${W.maxPerYear} promises this year.` })]);
@@ -126,9 +117,9 @@ export function openDeals(host: DealsHost, team: TeamId): void {
       });
       return el('div', { className: 'dl-offers' }, [el('h4', { text: 'Your word' }), ...each]);
     };
-    const before = (r: StayPreview): HTMLElement => {
-      const w = beforeWords(r), wanted = r.summers.gone + r.summers.retired < 1;
-      return man(r.player, w.headline, [w.else ? el('p', { text: w.else }) : null, reasons(w.lines), w.act ? el('p', { className: 'dl-act', text: w.act }) : null, el('p', { text: w.staff }), W && wanted && vows.some((v) => v.player === r.player && v.state === 'open') ? el('p', { text: runningWords(W) }) : null, wanted ? promises(r) : null]);
+    const before = ({ r, w }: { r: StayPreview; w: StayWords }): HTMLElement => {
+      const wanted = r.odds.letGo + r.odds.retires < 1;
+      return man(r.player, w.headline, [reasons(w.lines), w.act ? el('p', { className: 'dl-act', text: w.act }) : null, el('p', { text: w.staff }), W && wanted && vows.some((v) => v.player === r.player && v.state === 'open') ? el('p', { text: runningWords(W) }) : null, wanted ? promises(r) : null]);
     };
     /** Promises that are running or settled, and what your team is known for. */
     const word = (): HTMLElement | null => {
@@ -142,11 +133,11 @@ export function openDeals(host: DealsHost, team: TeamId): void {
         ...(said.length ? [el('ul', { className: 'dl-list' }, said)] : []),
       ]);
     };
-    const wanted = rows.filter((r) => r.summers.gone + r.summers.retired < 0.5), gone = rows.filter((r) => !wanted.includes(r)), book = stayBookOf(state);
+    const all = rows.map((r) => ({ r, w: beforeWords(r) })), book = stayBookOf(state);
     const said = answersOf(state, team).map((a) => { const w = afterWords(a); return man(a.player, w.headline, [reasons(w.lines)]); });
     const parts = [
-      rows.length ? el('p', { className: 'ui-note', text: beforeNote(season.week > 0, season.champion === null) }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
-      counted(DEALS_WORDS.wanted, wanted.map(before)), word(), counted(DEALS_WORDS.gone, gone.map(before)), book ? counted(DEALS_WORDS.last(book.year), said) : null,
+      rows.length ? el('p', { className: 'ui-note', text: BEFORE_NOTE }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
+      counted(DEALS_WORDS.wanted, all.filter((x) => x.w.likely).map(before)), word(), counted(DEALS_WORDS.gone, all.filter((x) => !x.w.likely).map(before)), book ? counted(DEALS_WORDS.last(book.year), said) : null,
     ];
     root.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
   };

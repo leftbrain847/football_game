@@ -6,7 +6,6 @@
 import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../../franchise/contracts';
 import { DEFAULT_STAY_CONFIG, ALL_REASONS, type Range, type StayAnswer, type StayConfig, type StayFacts, type StayPoints, type StayReason } from './stay';
 import type { StayPreview } from './stay_before';
-import { DEFAULT_SUMMERS_CONFIG } from './summers';
 
 const whole = (x: number): number => Math.round(Math.abs(x));
 export const moneyWords = (k: number): string => (k >= 1000 ? `$${(k / 1000).toFixed(1)}M` : `$${Math.round(k)}K`);
@@ -54,61 +53,49 @@ export const REASON_LABELS: Record<StayReason, readonly [less: string, more: str
 const moneyFact = (r: StayReason, x: Range, fact: string | null): string | null =>
   (r !== 'money' ? fact : x.lo >= 0.5 ? REASON_LABELS.money[1] : x.hi <= -0.5 ? REASON_LABELS.money[0] : fact);
 
-/** Said once above the list. `priced`: a game has been played, so prices can be told; `playing`: the season is still on. */
-export const beforeNote = (priced: boolean, playing: boolean): string =>
-  `${playing ? 'The rest of the season and the coming summer' : 'The coming summer'}, played out ${DEFAULT_SUMMERS_CONFIG.draws} times with different luck. ${priced ? `A price is what he asked in the middle ${Math.round(10 * DEFAULT_SUMMERS_CONFIG.covers)} of every 10 summers your staff wanted him back.` : 'Prices come once the season is under way: they follow the film.'} His reasons are as things stand today.`;
-
-/** "about 3 of 10"; null when it hardly ever happens. */
-const tenths = (x: number): string | null => { const n = Math.round(10 * x); return n ? `about ${n} of 10` : null; };
-const SURE = 0.95;
-
-/** How the summers went for him, in a line. */
-function summerWords(p: StayPreview): string {
-  const s = p.summers, a = s.asked, lo = a && moneyWords(a.lo), hi = a && moneyWords(a.hi), price = a ? `${lo === hi ? lo : `${lo} to ${hi}`} a season` : null;
-  if (s.gone === 1) return p.staff === 'practice' || p.staff === 'tooOld' ? 'Will be let go' : 'Will very likely be let go';
-  if (s.signed >= SURE) return price ? `Very likely stays, for ${price}` : 'Very likely stays';
-  if (s.gone >= SURE) return 'Will very likely be let go';
-  if (s.left >= SURE) return 'Will very likely leave';
-  if (s.retired >= SURE) return 'Will very likely retire';
-  const often = tenths(s.signed);
-  return `${often ? `Stays in ${often} summers` : 'Hardly ever stays'}${price ? `. Would ask ${price}` : ''}`;
-}
-
-/** What else happened, most often first; null when nothing did often enough to say. */
-function otherWords(p: StayPreview): string | null {
-  const s = p.summers, all: [number, string][] = [[s.gone, 'your staff lets him go'], [s.left, 'he wants more than any team pays, and leaves'], [s.noRoom, 'there is no room for his price'], [s.retired, 'he retires']];
-  if ([s.signed, ...all.map(([x]) => x)].some((x) => x >= SURE)) return null;
-  const said = all.filter(([x]) => tenths(x)).sort((a, b) => b[0] - a[0]).map(([x, t]) => `In ${tenths(x)}, ${t}.`);
-  return said.length ? said.join(' ') : null;
-}
+/** Said once above the list: what the prices are, and what they are not. */
+export const BEFORE_NOTE = 'A look ahead: the rest of your season and the summer, run many times over from what you know today. A price range is where four in five of them land.';
 
 export interface StayLine { reason: StayReason; text: string }
 
 /** Largest first. */
 const bySize = (size: (r: StayReason) => number): StayReason[] => [...ALL_REASONS].sort((a, b) => size(b) - size(a) || ALL_REASONS.indexOf(a) - ALL_REASONS.indexOf(b));
 
-export interface StayWords { headline: string; /** What else might happen, and how often. */ else: string | null; staff: string; lines: StayLine[]; act: string | null }
+/** `likely`: he is probably wanted back (which list he goes in). */
+export interface StayWords { headline: string; likely: boolean; staff: string; lines: StayLine[]; act: string | null }
 
-/** Before: what he is weighing today, and what would change it. */
+/** Shares of the summers run ahead that a word needs: "likely", "might". */
+export const BEFORE_ODDS = { likely: 0.8, might: 0.15 };
+
+const priceWords = (r: Range): string => { const lo = moneyWords(r.lo), hi = moneyWords(r.hi); return `${lo === hi ? lo : `${lo} to ${hi}`} a season`; };
+
+/** Before: how it will likely go, what he is weighing today, and what would change it. */
 export function beforeWords(p: StayPreview, contracts: ContractConfig = DEFAULT_CONTRACT_CONFIG): StayWords {
-  const wanted = p.summers.gone + p.summers.retired < 1;
+  const o = p.odds, B = BEFORE_ODDS, wanted = 1 - o.letGo - o.retires, price = o.asked && priceWords(o.asked);
+  const headline = o.retires >= B.likely ? 'Will likely retire'
+    : wanted <= 1 - B.likely ? (o.retires >= B.might ? 'Will likely be let go or retire' : 'Will likely be let go')
+    : o.leaves >= B.likely ? 'Will likely leave'
+    : [
+      ...[...(o.retires >= B.might ? ['retire'] : []), ...(o.letGo >= B.might ? ['be let go'] : []), ...(o.leaves >= B.might ? ['leave'] : [])].reduce<string[]>((a, x, i, all) => (i ? a : [`Might ${all.length > 1 ? `${all.slice(0, -1).join(', ')} or ${all[all.length - 1]}` : x}`]), []),
+      price ? `Would ask ${price}` : 'What he would ask is anyone’s guess',
+    ].join('. ');
   const staff = {
-    wants: 'Your staff would keep him today, at the market price.',
-    noRoom: `Your staff would keep him today if it had the room under the cap.`,
+    wants: o.noRoom >= B.might ? 'Your staff wants him back today, but may not have the room for his price.' : 'Your staff wants him back today.',
     tooOld: `Your staff lets men go once they are past ${contracts.resignMaxAge}.`,
     notGoodEnough: `Your staff would let him go today: it keeps men better than ${Math.round(contracts.resignPct * 100)}% of the league at their position.`,
     practice: 'On the practice squad: those deals always end.',
   }[p.staff];
+  const likely = wanted >= 0.5, weighs = wanted > 1 - B.likely;
   const at = (r: StayReason): Range => p.range.points[r] ?? { lo: 0, hi: 0 };
-  const lines = bySize((r) => Math.max(Math.abs(at(r).lo), Math.abs(at(r).hi))).flatMap((reason) => {
+  const lines = weighs ? bySize((r) => Math.max(Math.abs(at(r).lo), Math.abs(at(r).hi))).flatMap((reason) => {
     const s = shareWords(at(reason)), fact = s && moneyFact(reason, at(reason), reasonFact(reason, p.facts));
     return s && fact ? [{ reason, text: `${fact}: ${s}` }] : [];
-  });
+  }) : [];
   // Only what a person can still change, and only when it would. Promised a job, he already counts it: starting him now adds little.
-  const job = p.facts.word?.start ? 0 : p.range.points.job.hi, act = !wanted || !p.open ? null
+  const job = p.facts.word?.start ? 0 : p.range.points.job.hi, act = !weighs || !p.open ? null
     : job >= 0.5 ? `If he is your starter when the season ends, ${shareWords(p.range.points.job)!.replace(' more', '')} comes off what he asks.`
-    : p.summers.signed >= SURE ? null : p.gamesLeft > 0 && p.range.points.record.hi >= 0.5 ? 'Every win brings his price down.' : 'You can still trade him before the season ends.';
-  return { headline: summerWords(p), else: otherWords(p), staff, lines: wanted ? lines : [], act };
+    : o.leaves < B.might ? null : p.gamesLeft > 0 && p.range.points.record.hi >= 0.5 ? 'Every win brings his price down.' : 'You can still trade him before the season ends.';
+  return { headline, likely, staff, lines, act };
 }
 
 /** After: what he did and what it came to. */

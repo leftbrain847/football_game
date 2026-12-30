@@ -226,7 +226,6 @@ details[open] > summary.dl-row::after { content: 'Close'; }
 .dl-who b { color: var(--c-ink); font-weight: var(--fw-semi); }
 .dl-why { padding: 0 0 var(--sp-3) calc(34px + var(--sp-2)); font-size: var(--fs-sm); color: var(--c-ink-2); }
 .dl-why li { padding: 2px 0; }
-.dl-why > p:first-child { margin: 0 0 var(--sp-2); }
 .dl-why p { margin: var(--sp-2) 0 0; }
 .dl-why .dl-act { color: var(--c-ink); font-weight: var(--fw-semi); }
 

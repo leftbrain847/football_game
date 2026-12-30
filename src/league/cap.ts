@@ -67,7 +67,7 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
  * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
  * `worth`: what the market prices a man by; `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`).
  * `stay` (`LeagueSimConfig.stay`, mind/stay.ts): the man has a say, so a team pays what he asks, or he leaves; `answers`
- * are what each wanted man said. Without it a man always takes his market value. `only`: just this team's (mind/summers.ts).
+ * are what each wanted man said. Without it a man always takes his market value. `only`: one team's deals alone (a look ahead).
  */
 export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules, only?: TeamId): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
   const answers: StayAnswer[] = [];
