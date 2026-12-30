@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { generateFranchise, type FranchiseState } from '../../src/franchise';
-import { columnSection, storyPage } from '../../src/client/franchise/column';
-import { nameParts, storyOf, whenWords, type PersonName, type WriterDesk } from '../../src/client/franchise/column_text';
-import type { Column, Item } from '../../src/league/writer/types';
-import { fakePage, type FakeNode } from './fake_dom';
+import { generateFranchise, type FranchiseState } from '../../../src/franchise';
+import { columnSection, storyPage } from '../../../src/client/franchise/column';
+import { nameParts, storyOf, whenWords, type PersonName, type WriterDesk } from '../../../src/client/franchise/column_text';
+import type { Column, Item } from '../../../src/league/writer/types';
+import { fakePage, type FakeNode } from '../fake_dom';
 
 const people: Record<string, PersonName> = {
   a: { first: 'Dane', last: 'Ortega' }, b: { first: 'Luis', last: 'Ortega' }, c: { first: 'Cal', last: 'West' }, d: { first: 'Will', last: 'Westbrook' }, e: { first: 'Ortega', last: 'Lee' },
