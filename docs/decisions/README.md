@@ -124,6 +124,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Clock on the game screen](clock_on_the_game_screen.md): franchise games and quick play are clocked games (`runGame(..., { clocked: true })`, `FlowConfig.clocked`): `GameState.clock` is the engine'
 - [Too easy from the 2-yard line](money_goal_line.md): 2026-12-30: one habit scores four tries in five; the corner who waited past the goal line (fix built, off), and why it goes with the corner who reads runs sooner; the quick slants, still open.
 - [Clock presets](clock_presets.md): the league rulebook's Game clock rule (J, 2026-12-11): presets of quarter length and pace, with late-game windows scaled to the quarter, read by the simmed league and the screen's franchise games alike; Standard keeps the sim at 15 min and the screen at 5.
+- [The end of a game](end_of_game.md): 2026-12-30: overtime waits for a try that can decide it, a computer team behind in overtime keeps the ball, no kickoff is run back once time is gone; how often each went wrong, saved seasons, pins.
 - [Your clock](your_clock.md): from the pause menu, while calling a play, in a clocked game (franchise, quick play;
 - [Pre-snap control](pre_snap_control.md): with your play lined up (after the pick, before the snap).
 - [Quarter report](quarter_report.md): in a clocked game on the game screen (franchise, quick play), when a quarter ends (and at the final whistle, before the final card) a card "
@@ -204,3 +205,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
 - [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; off, for J to look at. What each part of the defense really goes by.
+- [Rare bodies in every draft class](rare_bodies.md): 2026-12-30, from the hidden parts list: a league's own draft classes never rolled for the five rare bodies, so they died out; now they can, at the same chance; off (it moves pins).
