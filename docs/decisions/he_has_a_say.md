@@ -2,7 +2,7 @@
 
 J, 2026-12-29: "you should get an idea of who the player is as his career progresses [...]. Agreed this impacts decisions - not on field play. And the user should be able to understand the impacts."
 
-Off as shipped: `LeagueSimConfig.stay` (`DEFAULT_STAY_CONFIG.enabled`, `src/league/mind/stay.ts`). Off, every summer and every save is what it was, bit for bit.
+On as shipped once J merges the switch-on: `LeagueSimConfig.stay` (`DEFAULT_STAY_CONFIG.enabled`, `src/league/mind/stay.ts`). A season played before it is played again without it. Off, every summer and every save is what it was, bit for bit.
 
 - **Before this,** a man the staff wanted always signed at his market price. Now he asks for less, asks for more, or leaves.
 - **What he weighs**, each a share of his market price, added up:

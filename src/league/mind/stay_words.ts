@@ -80,8 +80,8 @@ export function beforeWords(p: StayPreview, contracts: ContractConfig = DEFAULT_
     const s = shareWords(at(reason)), fact = s && moneyFact(reason, at(reason), reasonFact(reason, p.facts));
     return s && fact ? [{ reason, text: `${fact}: ${s}` }] : [];
   });
-  // Only what a person can still change, and only when it would.
-  const job = p.range.points.job.hi, act = !wanted ? null
+  // Only what a person can still change, and only when it would. Promised a job, he already counts it: starting him now adds little.
+  const job = p.facts.word?.start ? 0 : p.range.points.job.hi, act = !wanted ? null
     : job >= 0.5 ? `Starting him takes ${shareWords(p.range.points.job)!.replace(' more', '')} off what he asks.`
     : p.range.leaves === 'no' ? null : p.range.points.record.hi >= 0.5 ? 'Every win brings his price down.' : 'You can still trade him before the season ends.';
   return { headline, staff, lines: wanted ? lines : [], act };

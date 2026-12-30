@@ -61,6 +61,8 @@ import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
+import { DEALS_WORDS, openDeals } from './deals';
+import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
 import { franchiseLook } from '../game/watch3d';
@@ -133,6 +135,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
+  /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
+  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id, (next) => { edit(next, true); return state; }) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
   let cardScreen: ((id: PlayerId) => void) | null = null;
   const roster = (o2: { openPlayerId?: PlayerId; start?: RosterHomeOptions['start']; back?: () => void } = {}): void => {
@@ -140,7 +144,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool,
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: (c) => [...chartsTool(c), ...dealsTool()],
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),

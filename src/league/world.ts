@@ -29,7 +29,7 @@ import { evolveSchemes, schemeCounts } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayRules } from './mind/stay';
-import { DEFAULT_WORD_CONFIG, countWeek, countsWeeks, heldMen, holdSpots, settleVows, vowsAfterSigning, wordReader, wordTerms, type WordConfig } from './mind/word';
+import { DEFAULT_WORD_CONFIG, countWeek, countsWeeks, heldMen, holdSpots, settleVows, vowsAfterSigning, wordReader, wordRules, wordTerms } from './mind/word';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
@@ -238,12 +238,6 @@ export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' |
   const staffs = staffStep(w, cfg, base);
   // Counted on the week's own charts, so before the staffs change them for the next (mind/word.ts).
   return wordRules(cfg) && countsWeeks(w.franchise) ? (s) => { const n = countWeek(w.franchise, s); return staffs ? staffs(n) : n; } : staffs;
-}
-
-/** The promise rules a league runs under; null with either switch off (a promise counts where a man has a say). */
-export function wordRules(cfg: Pick<LeagueSimConfig, 'stay' | 'word'>): WordConfig | null {
-  const W = cfg.word ?? DEFAULT_WORD_CONFIG;
-  return W.enabled && (cfg.stay ?? DEFAULT_STAY_CONFIG).enabled ? W : null;
 }
 
 function staffStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'>, base0: UsageConfig): WeekStep | undefined {

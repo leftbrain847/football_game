@@ -11,8 +11,8 @@ import { expireContracts } from '../cap';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import type { LeagueSeason } from '../season';
 import { worldOf } from '../saved';
-import { usageConfigOf, usageModelOf, wordRules } from '../world';
-import { wordReader } from './word';
+import { usageConfigOf, usageModelOf } from '../world';
+import { wordReader, wordRules } from './word';
 import { withCharts } from '../usage/inseason';
 import { DEFAULT_STAY_CONFIG, askedPrice, stayFacts, stayRange, type KnownMind, type Range, type StayFacts, type StayRange } from './stay';
 

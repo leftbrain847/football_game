@@ -6,8 +6,8 @@
  * for the promises it kept and broke and for the men it moved on from with time left on their deals, counted the same
  * way for every team. It shows in what men ask, to stay (stay.ts) and to sign, and in who won't sign at all.
  *
- * Kept in `extra.word`, written only once a promise is made. Pure. Nothing here touches a snap or a rating. Off (as
- * shipped) nothing calls it. docs/decisions/your_word.md.
+ * Kept in `extra.word`, written only once a promise is made. Pure. Nothing here touches a snap or a rating. Off,
+ * nothing calls it. docs/decisions/your_word.md.
  */
 import { playerCareer } from '../../franchise/career/record';
 import { lastYearOf } from '../../franchise/contracts';
@@ -17,7 +17,7 @@ import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import type { LeagueSeason } from '../season';
 import { unpackTx, type Ledger } from '../transactions';
 import { withCharts } from '../usage/inseason';
-import { startersOf, type StayWord } from './stay';
+import { DEFAULT_STAY_CONFIG, startersOf, type StayConfig, type StayWord } from './stay';
 
 export interface WordConfig {
   /** The one switch. It also needs men to have a say when their deals end (`StayConfig.enabled`): that is where a promise counts. */
@@ -51,7 +51,7 @@ export interface WordConfig {
 }
 
 export const DEFAULT_WORD_CONFIG: WordConfig = {
-  enabled: false,
+  enabled: true,
   maxPerYear: 3, startShare: 0.75, minWeeks: 4,
   priorKept: 3, priorBroken: 1,
   safePoints: 6,
@@ -60,8 +60,15 @@ export const DEFAULT_WORD_CONFIG: WordConfig = {
   memoryYears: 3,
 };
 
+/** The promise rules a league runs under; null with either switch off (a promise counts where a man has a say). */
+export function wordRules(cfg: { stay?: StayConfig; word?: WordConfig }): WordConfig | null {
+  const W = cfg.word ?? DEFAULT_WORD_CONFIG;
+  return W.enabled && (cfg.stay ?? DEFAULT_STAY_CONFIG).enabled ? W : null;
+}
+
 /** `start`: he'll start next season. `safe`: he won't be traded or cut before next season is over. */
-export type PromiseKind = 'start' | 'safe';
+export const PROMISE_KINDS = ['start', 'safe'] as const;
+export type PromiseKind = (typeof PROMISE_KINDS)[number];
 /** `given`: he hasn't signed yet. `open`: he signed, the season decides. `unsettled`: he was hurt too long to say. */
 export type PromiseState = 'given' | 'open' | 'kept' | 'broken' | 'unsettled';
 

@@ -31,7 +31,7 @@ export function offerOf(p: Pick<StayPreview, 'facts' | 'range' | 'market'>, kind
   return { kind, share: alone.points.promise!, asked: { lo: askedPrice(p.market, then.total.lo, min), hi: askedPrice(p.market, then.total.hi, min) }, leaves: then.leaves };
 }
 
-export const PROMISE_TITLES: Record<PromiseKind, string> = { start: "You'll start next season", safe: "We won't trade or cut you next season" };
+export const PROMISE_TITLES: Record<PromiseKind, string> = { start: 'You’ll start next season', safe: 'We won’t trade or cut you next season' };
 
 /** Before: what it does, what keeps it, and what breaking it costs. */
 export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'range'>, read: WordRead, cfg: WordConfig = DEFAULT_WORD_CONFIG): { title: string; effect: string; believes: string; keep: string; breaks: string } {
@@ -86,3 +86,7 @@ export function nameWords(n: TeamName, cfg: WordConfig = DEFAULT_WORD_CONFIG): {
     ],
   };
 }
+
+/** Said before a trade or a cut that would break a promise. */
+export const breakWords = (name: string, v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
+  `You promised ${name}: “${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}” This breaks it. ${vowCost({ ...v, state: 'broken' }, cfg)}`;

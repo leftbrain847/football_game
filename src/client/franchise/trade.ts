@@ -9,6 +9,8 @@ import {
 } from '../../franchise';
 import { teamName } from '../../teams';
 import { leagueTradeModels, worldOf } from '../../league';
+import { vowsOf, wordRules } from '../../league/mind/word';
+import { breakWords } from '../../league/mind/word_words';
 import { add, chip, openSheet } from '../explore/dom';
 import { el } from '../ui';
 
@@ -58,6 +60,13 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     }));
     room.replaceChildren(el('span', { text: `That makes ${stays.length + 1} players (the most is ${DEFAULT_ROSTER_CONFIG.activeMax}). Pick one to release:` }), cut);
   };
+  // A man you gave your word to: said before you break it (docs/decisions/your_word.md).
+  const W = wordRules({}), vows = W ? vowsOf(state).filter((v) => v.team === me && (v.state === 'open' || v.state === 'given')) : [];
+  const broken = (): HTMLElement[] => {
+    const going = new Set([...[...offer.values()].flatMap((a) => (a.kind === 'player' ? [a.playerId] : [])), ...release]);
+    return vows.filter((v) => going.has(v.player)).map((v) => el('p', { className: 'tr-word', text: breakWords(fullName(state.players[v.player]!), v, W!) }));
+  };
+  const word = el('div', {});
   const judge = (): void => {
     const v = evaluateTrade(ctx, sides());
     const head = offer.size === 0 ? 'Add picks or players to make an offer.' : `${DECISION[v.decision] ?? v.decision} · interest ${Math.round(v.interest * 100)}%`;
@@ -65,8 +74,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     verdict.replaceChildren(el('b', { text: head }), ...(offer.size ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
     accept.disabled = offer.size === 0 || !v.accept;
     drawRoom();
+    word.replaceChildren(...broken());
   };
-  cut.addEventListener('change', () => { release = [cut.value]; });
+  cut.addEventListener('change', () => { release = [cut.value]; word.replaceChildren(...broken()); });
   const toggle = (a: Asset, b: HTMLButtonElement): void => {
     const k = assetKey(a);
     if (offer.has(k)) offer.delete(k); else offer.set(k, a);
@@ -99,6 +109,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     el('section', { className: 'tr-moves' }, [el('b', { text: 'If you move him' }), el('ul', {}, moves.map(moveRow))]),
     verdict,
     room,
+    word,
     el('div', { className: 'tr-row' }, [accept]),
     el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, picks),
     el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, mine),

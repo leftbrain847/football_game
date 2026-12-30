@@ -109,10 +109,11 @@ describe('a summer with it on', () => {
   const all = f.league.teams.flatMap((t) => answersOf(f, t.id));
 
   it('off, the summer is the one it always was, and the save holds nothing of it', () => {
-    const off = offseason(w, season), said = offseason(w, season, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...ON, enabled: false } });
+    const off = offseason(w, season, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...ON, enabled: false } });
     expect(stayBookOf(off.world.franchise)).toBeNull();
     expect(off.world.franchise.extra?.['stay']).toBeUndefined();
-    expect(JSON.stringify(said.world)).toBe(JSON.stringify(off.world));
+    // On as shipped: a league that says nothing of it is one where men have a say.
+    expect(JSON.stringify(offseason(w, season).world)).toBe(JSON.stringify(o.world));
   });
 
   it('every man who stayed signed for what he asked, and the reasons on record are his own', () => {
@@ -157,6 +158,9 @@ describe('the same again', () => {
     expect(JSON.stringify(offseason(w, newSeason(w.franchise, cfg), cfg).world)).toBe(JSON.stringify(a));
     expect(stayBookOf(a.franchise)!.year).toBe(a.franchise.clock.year);
     expect(configOfSnapshot(snapshotOf(a, cfg)).stay).toEqual(ON);
-    expect('stay' in snapshotOf(a, SMALL).config).toBe(false);
+    // A season played with it off is played again with it off, whatever the default is now.
+    const snap = snapshotOf(a, SMALL), { stay, ...before } = snap.config;
+    expect(stay!.enabled).toBe(true);
+    expect(configOfSnapshot({ ...snap, config: before }).stay!.enabled).toBe(false);
   });
 });
