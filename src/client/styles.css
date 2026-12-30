@@ -281,10 +281,10 @@ button.ui-chip::after, button.ui-tab::after { content: ''; position: absolute; i
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ui-rise { from { transform: translateY(32px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes ui-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-/* Each new page settles in. */
 /* Before the game's script has arrived (index.html, demo/index.html): the first screen drawn takes its place. */
 .boot { min-height: 100dvh; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--c-ink-2); }
 .boot b { color: var(--c-ink); font-size: 22px; }
+/* Each new page settles in. */
 #app > main { animation: ui-in var(--dur-slow) var(--ease-out); }
 /* The same page redrawn in place after a change (nav/keep.ts `stayPut`): it stays still. */
 #app > main.ui-still { animation: none; }
