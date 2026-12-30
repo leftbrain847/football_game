@@ -1,3 +1,4 @@
+import { lineUpClockPlay } from './clockPlay';
 import type { ResolvedConfig } from '../config/game';
 import { COVERAGE_TYPES, techniquesOf } from '../config/defense';
 import { nextFloat, seedRng } from '../math/rng';
@@ -96,6 +97,8 @@ export function linedUp(config: ResolvedConfig, setup: PlaySetup): Pick<PlayStat
 
 /** A fresh pre-snap state with players at their formation spots, at rest. */
 export function createPlay(config: ResolvedConfig, setup: PlaySetup): PlayState {
+  // The kneel and the spike (`sim/clockPlay.ts`): the men lined up, the call on it, and nothing to disguise.
+  if (config.clockPlays.call) { const s = lineUpClockPlay(plainPlay(config, setup), config); return { ...s, observed: [snapshot(s)] }; }
   const state = markStars(plainPlay(config, setup), config);
   const t = setup.tendencies && Object.keys(setup.tendencies).length ? setup.tendencies : null;
   const lined = disguise({ ...state, observed: [snapshot(state)], ...(t ? { tendencies: t } : {}), ...(config.formation.mirror ? { mirror: true as const } : {}) }, config);
