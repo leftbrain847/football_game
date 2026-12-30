@@ -13,6 +13,7 @@ import { ageOf, careerAges, overall } from '../../franchise/player';
 import type { Player } from '../../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
+import { DEFAULT_MENTOR_CONFIG, canTeach, teachingShare } from './mentor';
 
 export interface ImpactContext {
   /** Read his body, age, position and contract from it; never `personality`, and `devCurve`, `potential`, `traits` only when `known` allows. */
@@ -78,9 +79,26 @@ function hurtLine(c: ImpactContext, label: TraitId): string | null {
   return `${pct}% ${m > 1 ? 'more' : 'less'} likely than another man to be hurt by the same hit.`;
 }
 
+/** Overall points a year a share of growth from a teacher is worth to the usual pupil at a position. */
+export const lessonPoints = (position: Player['position'], share: number, aging: LeagueSimConfig['aging']): number => {
+  const pupil = { position, devCurve: 'standard' as const }, avg = DEFAULT_CHARACTER_CONFIG.prior.mean;
+  return growthShown(pupil, aging) * (growthRate(pupil, avg, aging, share) - growthRate(pupil, avg, aging));
+};
+
+function teachLine(c: ImpactContext, from: PersonalityKey | TraitId): string {
+  const M = c.cfg.mentor ?? DEFAULT_MENTOR_CONFIG, e = c.character.leadership, at = (share: number): number => lessonPoints(c.player.position, share, c.cfg.aging);
+  const when = canTeach(c.player, M) ? '' : `From season ${M.minSeasons} of his career: `;
+  const who = `${when ? 'y' : 'Y'}oung men at his position who aren't as good as him yet`;
+  if (from === 'mentor') { const more = at(M.label); return `${when}${who} grow another ${points(more, more)} a year faster with him on the team.`; }
+  const lo = at(teachingShare(Math.max(0, e.mean - e.sd), false, M)), hi = at(teachingShare(Math.min(100, e.mean + e.sd), false, M));
+  if (hi < SHOWN) return "Not enough of a leader to speed up anyone's growth.";
+  return `${when}${who} ${lo < SHOWN ? `may grow up to ${points(hi, hi)}` : `grow ${points(lo, hi)}`} a year faster with him on the team.`;
+}
+
 export const IMPACTS: readonly Impact[] = [
   { id: 'growth', scores: ['workEthic'], say: (c) => growthLine(c) },
   { id: 'durability', labels: ['iron_man', 'brittle'], say: (c, from) => hurtLine(c, from as TraitId) },
+  { id: 'teaching', scores: ['leadership'], labels: ['mentor'], on: () => DEFAULT_MENTOR_CONFIG.enabled, say: teachLine },
 ];
 
 const live = (list: readonly Impact[]): Impact[] => list.filter((i) => i.on?.() ?? true);
