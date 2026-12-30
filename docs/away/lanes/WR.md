@@ -166,3 +166,21 @@ Seattle went twelve years without the playoffs, lost a final 59–52, went 3–1
 **Best lines in twenty years:** "Torin Culpepper played center, so there is no number for him, except that he started all 17." "Aaron Whitlock has retired … He had 98,987 passing yards here, over 12 seasons." "'He will not be a starter by then.' That was Brinkley, in 2028. He has retired." "Oklahoma City had been 0–7. They beat Seattle 30–27."
 
 **Who do I remember after twenty years?** Whitlock, Wilder, Avila, Tillman, and Seattle itself. It passes: I know these people. What it lacks is the two biggest days of their lives.
+
+## For the guide, 01:42 PT: the drift over twenty seasons
+
+The same league (seed 2027, standard rules, 32 teams, simmed by the app's own steps). It does not level off:
+
+| Season | Points a team a game | Runs, share of calls | Yards a pass | Completions |
+| --- | --- | --- | --- | --- |
+| 2027 | 22.1 | 35% | 6.8 | 64.5% |
+| 2030 | 26.9 | 30% | 8.1 | 67.9% |
+| 2033 | 35.8 | 20% | 8.9 | 70.1% |
+| 2036 | 42.4 | 12% | 9.7 | 71.6% |
+| 2039 | 45.2 | 12% | 9.9 | 72.4% |
+| 2042 | 48.4 | 10% | 10.0 | 72.7% |
+| 2046 | 52.8 | 7% | 10.6 | 73.2% |
+
+One seed, one league. A run stays worth about 4 to 5 yards all the while, so passing gets better and nothing answers it. Anyone who sims a decade will see 72–66 finals and 12,000-yard passers. I recommend a lane of its own: a second seed first, then what the defenses learn against the pass each year. I have changed nothing.
+
+**A question for J, with the default I took:** none that hold anything up. The writer is as good as the league he writes about; from about the seventh season the league is the thing a football fan would stop at.
