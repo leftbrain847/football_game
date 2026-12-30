@@ -11,6 +11,7 @@
 - 01:22 PT | #638 merged on green; main's last finished run (8d30bc7) was green
 - 02:15 PT | this log (#639) merged on green; #625's checks finished green at 01:36
 - 02:26 PT | order of 00:45 (what uses the machines) answered below. Measured: every run created from 22:45 PT to about 02:16, 197,000 machine-seconds. Not found: a cheap way to make the engine faster
+- 04:32 PT | main's last finished full run (1ac804a, 03:49) is red for one reason: `league_run`'s setup ran past its 3 minutes, the thing #625 fixes. No other test failed. #638 is in that run and is not the cause: that league's rule (a caught lateral) is one it never skips
 
 ## What uses the machines tonight
 
@@ -36,6 +37,7 @@ What each held or merged piece is worth, from full runs tonight (ten others: mid
 
 ## For the guide
 
+- **Main is red until J approves #625.** It is green, reviewed and has no conflict. Deploys from main wait for a green run too.
 - #609 is still the biggest thing ready to shrink the queue (117 runs waiting at 02:24). It waits for J.
 - Main had only one full run finish between 00:13 and 01:15; newer merges replace the waiting one. A break on main could take an hour to show.
 
