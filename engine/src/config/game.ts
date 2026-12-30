@@ -23,6 +23,7 @@ import { DEFAULT_RATINGS, type RatingsConfig } from './ratings';
 import { DEFAULT_BODY, type BodyConfig } from './body';
 import { DEFAULT_SPECIAL_TEAMS, type SpecialTeamsConfig } from './specialTeams';
 import { DEFAULT_CLOCK, type ClockConfig } from './clock';
+import { DEFAULT_CLOCK_PLAYS, type ClockPlaysConfig } from './clockPlays';
 import { DEFAULT_SIM, type SimConfig } from './sim';
 import type { SportConfig } from './sport';
 import { DEFAULT_CUSTOM_RULES, type CustomRulesConfig } from './customRules';
@@ -59,6 +60,8 @@ export interface LayeredConfig {
   defender: DefenderControlConfig;
   specialTeams: SpecialTeamsConfig;
   clock: ClockConfig;
+  /** The kneel and the spike (`config/clockPlays.ts`): `call` is null except on such a snap. */
+  clockPlays: ClockPlaysConfig;
   /** House rules: WHEN … THEN … from a fixed catalogue (`config/customRules.ts`); empty by default. */
   customRules: CustomRulesConfig;
   /** Formation rules the play designer and the staffs hold plays to (`config/formationRules.ts`); empty = standard. The engine doesn't read it. */
@@ -100,6 +103,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   defender: DEFAULT_DEFENDER,
   specialTeams: DEFAULT_SPECIAL_TEAMS,
   clock: DEFAULT_CLOCK,
+  clockPlays: DEFAULT_CLOCK_PLAYS,
   customRules: DEFAULT_CUSTOM_RULES,
   formationRules: DEFAULT_FORMATION_RULES,
   next: DEFAULT_NEXT,
