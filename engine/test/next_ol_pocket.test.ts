@@ -141,24 +141,28 @@ describe('a pocket with a shape (next.ol)', () => {
     expect(joined).toBeGreaterThan(5);
   });
 
-  it('a blitzer you steer inside his tackle is met, as one who goes round is (he ran in untouched on the tackle\'s inside)', () => {
-    const cfg = cfgOf(true, 0, { next: { ps: { enabled: true } } });
+  it.each([['a linebacker you send', 'LB'], ['your end', 'DL']] as const)('%s, steered inside his tackle, is met (he ran in untouched)', (_who, role) => {
+    const cfg = cfgOf(true, 0, { next: { ps: { enabled: true }, du: { enabled: true } } });
     const at = { met: 0, sacks: 0, n: 0 };
     for (let seed = 1; seed <= 60; seed++) {
       let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal: 60 }), [{ type: 'callPlay', playId: 'fourVerticals' }], cfg);
-      const lb = s.disks.filter((d) => d.role === 'LB').sort((a, b) => Math.abs(a.pos.x - s.spotX) - Math.abs(b.pos.x - s.spotX))[0]!.id;
-      s = step(s, [{ type: 'controlDefender', defenderId: lb }, { type: 'lineCall', call: 'job', id: `${lb}|blitz`, dir: 0 }], cfg);
+      const off = (d: Stone): number => Math.abs(d.pos.x - s.spotX) * (role === 'LB' ? 1 : -1);
+      const me = s.disks.filter((d) => d.role === role && d.side === 'defense').sort((a, b) => off(a) - off(b))[0]!.id;
+      s = step(s, [{ type: 'controlDefender', defenderId: me }, ...(role === 'LB' ? [{ type: 'lineCall' as const, call: 'job' as const, id: `${me}|blitz`, dir: 0 as const }] : [])], cfg);
       s = step(s, [{ type: 'snap' }], cfg);
-      if (!s.line?.edges?.includes(lb)) continue;
+      if (!s.line?.edges?.includes(me)) continue;
       at.n++;
-      let met = false;
+      let met = false, late = false;
       while (s.phase === 'live' && s.ball.status === 'held' && !s.yac) {
-        const me = s.disks.find((d) => d.id === lb)!, qb = s.disks.find((d) => d.role === 'QB')!, dx = qb.pos.x - me.pos.x, dy = qb.pos.y - me.pos.y, d = Math.hypot(dx, dy) || 1;
-        s = step(s, [{ type: 'defSteer', x: dx / d, y: dy / d }], cfg);
-        met ||= !!s.line?.engagements.some((e) => e.rusherId === lb);
+        const m = s.disks.find((d) => d.id === me)!, qb = s.disks.find((d) => d.role === 'QB')!, dx = qb.pos.x - m.pos.x, dy = qb.pos.y - m.pos.y, d = Math.hypot(dx, dy) || 1;
+        // The end gets off late, 0.4 s after the snap: that is when he was missed most.
+        const go: boolean = role === 'DL' && !late && s.timeMs - s.snapTimeMs! >= 400;
+        late ||= go;
+        s = step(s, [{ type: 'defSteer', x: dx / d, y: dy / d }, ...(go ? [{ type: 'defMove' as const, move: 'getOff' as const }] : [])], cfg);
+        met ||= !!s.line?.engagements.some((e) => e.rusherId === me);
       }
       if (met) at.met++;
-      if (s.result?.reason === 'sack' && s.result.tacklerId === lb) at.sacks++;
+      if (s.result?.reason === 'sack' && s.result.tacklerId === me) at.sacks++;
     }
     expect(at.n).toBeGreaterThan(30);
     expect(at.met / at.n).toBeGreaterThan(0.8);

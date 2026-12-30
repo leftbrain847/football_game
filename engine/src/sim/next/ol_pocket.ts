@@ -90,11 +90,9 @@ function blockerFor(r: Stone, state: PlayState): Stone | undefined {
  */
 export function kickSetPoint(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
   const S = config.next.ol.pocket.set;
-  if (!pocketOn(state, config) || !isEdge(target, state)) return null;
+  if (!pocketOn(state, config) || !isEdge(target, state) || insideHim(b, target, state, config)) return null;
   if (det.hypot(target.pos.x - b.pos.x, target.pos.y - b.pos.y) <= S.punchYds) return null;
   const passer = passerOf(state);
-  const across = insideHim(b, target, state, config);
-  if (passer && across) return across;
   // His man where he's heading; still short of the line, the blocker is only getting to his set.
   const lx = target.pos.x + target.vel.x * S.leadS, ly = target.pos.y + target.vel.y * S.leadS;
   if (!passer || ly > state.losY - S.depthYds) return { x: b.home.x + sideOf(target, state.spotX) * S.outYds, y: state.losY - S.depthYds };
@@ -105,12 +103,13 @@ export function kickSetPoint(b: Stone, target: Stone, state: PlayState, config: 
 
 /**
  * A person's man on the edge isn't going round: he is coming inside his blocker, by more than the two bodies reach. Where
- * his way crosses the blocker's depth (the blocker steps in and shuts it, instead of finishing his set outside); `null`
- * while he is on his way round. An engine-run edge always goes round (`edgeRushPoint`), so only a steered man asks this.
+ * his way crosses the blocker's depth (the blocker plants and steps in to shut it, instead of finishing his set outside);
+ * `null` while he is on his way round. An engine-run edge always goes round (`edgeRushPoint`), so only a steered man asks this.
  */
-function insideHim(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
+export function insideHim(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
+  if (target.id !== state.human?.id || !pocketOn(state, config) || !isEdge(target, state)) return null;
   const ahead = target.pos.y - b.pos.y;
-  if (target.id !== state.human?.id || ahead <= 0 || target.vel.y >= 0) return null;
+  if (ahead <= 0 || target.vel.y >= 0) return null;
   const x = target.pos.x + (target.vel.x * ahead) / -target.vel.y;
   return (b.pos.x - x) * sideOf(target, state.spotX) > contactYds(b, target, config) ? { x, y: b.pos.y } : null;
 }

@@ -14,4 +14,11 @@ Next gameplay, lane DU (queue items 17 and 18, J 2026-12-23: "rivaling Madden in
 - **Strafe:** the stick's inner ring (hold V): slower, eyes on the ball, and quicker to break the other way. Past the ring he runs.
 - **Switch:** a tap takes the free man who gets to the ball first, never the one you have or one in a block; once he has gone up for a ball you are with him until it is down.
 - Decided in the build, open to change: the numbers (`engine/src/config/next/du.ts`), the d-pad showing on defense while the ball is live (it stays hidden with the feature off), the big button giving way to a tap on the pad, moves firing before the finger lifts.
-- **A blitz you steer is blocked** (2026-12-30). A linebacker told to blitz and steered straight at the passer ran in untouched: the tackle on him kicked out to the wide spot every engine-run edge goes round, and never looked inside. On 700 of their passes that was a sack 30% of the time (9% with nobody touching the controls). Over 30 games of 12 drives, the stick alone held them to 0.4 points a drive against 1.8 untouched, and nothing they called answered it. Now the tackle steps in to where your man's way crosses him: 8% sacked, 1.8 a drive. Going round, setting a move up, or beating him with one is as before.
+- **A rusher you steer inside is blocked** (2026-12-30). A linebacker told to blitz, or your end, steered straight at the passer ran in untouched: the tackle on him kicked out to the wide spot every engine-run edge goes round, and when he did turn back he curved outward first. On 700 of their passes the linebacker alone made it 30% sacks (9% with nobody touching the controls). Now the tackle plants and steps in to where your man's way crosses him. Feints (in then out, out then in) and timed moves still pay. Their points a drive, Pro, every feature on, 30 games of 12 drives (standard error 0.05 to 0.2; untouched 1.8):
+
+  | You | Before | After |
+  | --- | --- | --- |
+  | Linebacker sent, stick only | 0.4 | 1.7 |
+  | End, stick and a late get-off | 0.7 | 1.4 |
+  | End, timed rips | 0.8 | 1.3 |
+  | End, every button and a switch | 0.1 | 0.35 |
