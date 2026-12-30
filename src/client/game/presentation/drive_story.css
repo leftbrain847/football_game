@@ -1,5 +1,8 @@
 /* The drive story strips (drive_story.ts): a slim translucent lower third, the team's colour down its left edge.
-   Upright the drive strip stays under 64px, sideways under 48px (the landscape block below). The caller places them. */
+   Upright the drive strip stays under 64px, sideways under 48px (the landscape block below). The caller places them.
+   ds-stats and ds-stat are the design system's names too (ds/components.css), so they are held to the strip here: on
+   their own they squeezed every page's stat tiles into a row that spilled. ds-kicker and ds-title still reach page
+   headings, which read in capitals because of it. */
 .ds-strip { --ds-team: var(--c-ink-3); box-sizing: border-box; width: 100%; max-width: 420px; display: grid; align-items: center; column-gap: 12px; row-gap: 2px;
   padding: 5px 12px 5px 10px; border-left: 5px solid var(--ds-team); border-radius: 4px; background: rgba(7, 10, 15, 0.84);
   /* A hairline beside the colour keeps a navy or black team's edge visible. */
@@ -15,8 +18,8 @@
 .ds-drive .ds-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ds-drive .ds-title.ds-long { font-size: 14px; line-height: 20px; }
 .ds-down .ds-title { font-size: 24px; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ds-stats { display: flex; gap: 10px; }
-.ds-stat { display: flex; flex-direction: column; align-items: flex-end; }
+.ds-strip .ds-stats { display: flex; gap: 10px; }
+.ds-strip .ds-stat { display: flex; flex-direction: column; align-items: flex-end; }
 .ds-num { font-size: 21px; font-weight: var(--fw-black); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ds-unit { font-size: 9px; font-weight: var(--fw-bold); line-height: 1.2; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-ink-2); }
 .ds-detail { grid-column: 1 / -1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; line-height: 1.25; color: var(--c-ink-2); }
@@ -26,7 +29,7 @@
 /* A narrow phone upright: the long results a size down again, the numbers closer. */
 @media (max-width: 380px) {
   .ds-strip { column-gap: 8px; }
-  .ds-stats { gap: 8px; }
+  .ds-strip .ds-stats { gap: 8px; }
   .ds-drive .ds-title.ds-long { font-size: 12.5px; }
 }
 
