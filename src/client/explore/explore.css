@@ -124,6 +124,26 @@
 .xr-avg { fill: rgba(127, 127, 127, 0.14); stroke: rgba(127, 127, 127, 0.6); stroke-dasharray: 3 3; }
 .xr-him { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 2; }
 .xr-lbl { fill: var(--fg); font: 600 9.5px var(--font); }
+.xs .xc-star { display: block; width: 100%; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--c-accent-line); border-radius: var(--r-md); background: var(--c-accent-soft); text-align: left; font-size: 14px; }
+.xc-star b, .xc-star span, .xc-star i { display: block; }
+.xc-star b { font-weight: var(--fw-bold); }
+.xc-star span { margin: 2px 0 4px; }
+.xc-star i { font-style: normal; font-size: 13px; color: var(--accent); }
+.xs .xc-star.off { border-color: var(--c-line-2); background: none; }
+.xc-style { padding: 4px 0 8px; border-bottom: 1px solid var(--c-line); }
+.xc-style:last-child { border-bottom: 0; }
+.xc-style h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 8px 0 4px; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--fg); }
+.xc-style h3 span { font-size: 13px; font-weight: 400; }
+.xc-style p { margin: 4px 0; }
+.xs .xc-label { display: block; margin: -12px 0; padding: 12px 24px 12px 0; font-weight: var(--fw-bold); color: var(--accent); }
+.xc-age { display: block; width: 100%; max-width: 360px; height: auto; margin: 6px 0 2px; }
+.xc-age-up { fill: color-mix(in srgb, var(--accent) 45%, transparent); }
+.xc-age-top { fill: var(--accent); }
+.xc-age-down { fill: rgba(127, 127, 127, 0.35); }
+.xc-age-now { fill: var(--fg); }
+.xc-age-txt { fill: var(--muted); font: 600 9.5px var(--font); }
+.xc-age-txt.now { fill: var(--fg); }
+.xc-who .xc-grow { margin-top: 8px; font-size: 14px; }
 .xc-who p { margin: 4px 0; font-size: 13px; }
 .xc-who dl { display: grid; grid-template-columns: 84px 1fr; gap: 8px 10px; margin: 8px 0; }
 .xc-who dt { font-size: 13px; color: var(--muted); }

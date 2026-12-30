@@ -1,5 +1,5 @@
 /**
- * The player card: face slot, the facts, every rating (ranges where only estimated, blank where unknown), who he is
+ * The player card: face slot, the facts, his star style (star.ts), every rating (ranges where only estimated, blank where unknown), who he is
  * and what that changes (who.ts), a ratings radar, fit at every position (tap one for the reasons), players like him, and the Move to… (list him at another
  * position) / Trade for him seams.
  * Everything shown is what the user knows (estimates as ranges).
@@ -18,6 +18,7 @@ import { chip, openSheet, type Sheet } from './dom';
 import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
+import { starButton } from './star';
 import type { Standing } from './standing';
 import { teachingSection } from './teaching';
 import { paintTradeButton } from './trade_button';
@@ -179,7 +180,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   moveBtn.disabled = !mine;
   if (!mine) moveBtn.title = 'Only your own players.';
   movePanel.appendChild(moveTo(knownPlayer(t, row), () => s.close()));
-  const known = knownRatings(t, row);
+  const known = knownRatings(t, row), who = whoSection(hooks.franchise(), p, c.host), one = (n: Node | null): Node[] => (n ? [n] : []);
   return [
     el('div', { className: 'xc-head' }, [face, el('div', { className: 'xc-id' }, [
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label}${p.trainedAt ? ` (learned at ${p.trainedAt})` : ''} · ${display(t, 'team', row)} · #${p.jersey}` }),
@@ -188,14 +189,16 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
     ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),
     el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
+    ...one(starButton(hooks.franchise(), p, c.host)),
     allRatings(t, row),
-    ...((): Node[] => { const n = whoSection(hooks.franchise(), p); return n ? [n] : []; })(),
+    ...one(who),
     ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),
     ...((): Node[] => { const n = teachingSection(hooks.franchise(), p.id, 'xc-teach'); return n ? [n] : []; })(),
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
-    el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') }),
+    // A man of the franchise has his school and growth in "Who he is"; the stand-in league's have them here.
+    ...(who ? [] : [el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') })]),
   ];
 }
 
