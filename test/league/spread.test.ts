@@ -51,6 +51,18 @@ describe('who took your play', () => {
     }
   });
 
+  it('giving it to a team that had already copied it does not make it yours', () => {
+    const both = { ...books, b: [...books.b, entry({ origin: 'user', since: 2034 })] };
+    const s = playSpread('user.1', league(both), { given: { 'user.1': { whole: true, teams: { a: 2030, b: 2034, d: 2034 } } } }, rs)!;
+    expect(s.gave).toEqual(['a']);
+    expect(s.takers.map((t) => [t.team, t.still])).toEqual([['d', false], ['c', true], ['b', true], ['e', true]]);
+  });
+
+  it('given, taken back, then copied, in a save that did not keep the giving: no snap from before the copy is called its own', () => {
+    const late = { a: books.a, d: [entry({ since: 2035, from: 'a' })] };
+    expect(playSpread('user.1', league(late), {}, rs)!.takers).toEqual([{ team: 'd', season: 2035, firstRun: null, from: 'a', still: true }]);
+  });
+
   it('a team you gave it to and took it back from never took it', () => {
     const s = playSpread('user.1', league(books), { given: { 'user.1': { whole: true, teams: { a: 2030, d: 2031 } } } }, rs)!;
     expect(s.gave).toEqual(['a', 'd']);
@@ -90,10 +102,19 @@ describe('what a staff changed', () => {
     expect(edit(slants, (q) => { q.pass!.fakeRunId = 'iso'; })).toEqual(['Fakes a run first (iso)']);
     // A route kept for a man who isn't on the field is nobody's route.
     expect(edit(slants, (q) => { q.formation = { ...q.formation, receivers: ['WR', 'WR', 'RB', 'WR', 'RB'] }; q.pass!.routes.Y = go; })).toEqual(['On the field: three wide receivers, two backs (was three wide receivers, one tight end, one back)']);
+    // A quarterback drawn at a spot stands there, whatever the depth says.
+    expect(playChanges({ ...run, formation: { ...run.formation, qbSpot: { x: 3, y: 4 } } }, { ...run, formation: { ...run.formation, qbDepthYds: 1, qbSpot: { x: 3, y: 4 } } })).toEqual(['A change too small to name']);
     expect(edit(run, (q) => { q.formation = { ...q.formation, unbalanced: 1 }; })).toEqual(['A change too small to name']);
     expect(edit(run, (q) => { q.run!.side = 'weak'; })).toEqual(['Run to the other side']);
     expect(edit(run, (q) => { q.run!.runId = 'draw'; })).toEqual(['Blocked as draw, not power']);
     expect(edit(run, (q) => { q.concept = { play: 'jetSweep' }; q.run!.runId = 'sweep'; })).toHaveLength(1);
+  });
+
+  it('drawn routes crossed into a standard formation keep their names', () => {
+    const q = clone(mine, 'x');
+    delete q.pass!.perPlayer;
+    q.formation = { receivers: [...mine.formation.receivers], qbDepthYds: mine.formation.qbDepthYds };
+    expect(playChanges(mine, q)).toEqual(['The same men line up in different places']);
   });
 
   it('a drawn route is named from the side its man lines up on: the same in-breaking route reads the same on both sides', () => {
@@ -133,7 +154,23 @@ describe('what it made and who stopped it', () => {
     expect(f.defense!.epa).toBeCloseTo(-0.8);
     expect(f.defense!.rest).toBeCloseTo(0.4);
     expect(f.call).toMatchObject({ key: 'c2', sure: true });
-    expect(f.turnedTo).toMatchObject({ call: 'c2', from: 0, to: 0.5, first: 2030, last: 2031 });
+    // No other plays on record to compare with: no claim.
+    expect(f.turnedTo).toBeNull();
+  });
+
+  it('a call defenses turned to is one they turned to more than against other plays', () => {
+    const d = emptyDictionary(), mineAt = (y: number, c2: number) => [...snaps(100 - c2, 'a', 'x', 'c1', 0), ...snaps(c2, 'a', 'x', 'c2', 0)].map((s) => [y, ...s] as const);
+    const season = (y: number, c2: number, league: number): SeasonIndex => {
+      const own = mineAt(y, c2).map(([, ...s]) => s as [string, string, string, number]);
+      const idx = film(y, d, [...own, ...snaps(1000 - league, 'b', 'x', 'c1', 0), ...snaps(league, 'b', 'x', 'c2', 0)]);
+      idx.cols.type.fill(2);
+      for (let i = own.length; i < idx.rows; i++) idx.cols.program[i] = idOf(d, 'programs', 'p:other');
+      return idx;
+    };
+    const turned = (league: number) => spreadFilm('user.1', ['a'], [season(2030, 10, 100), season(2031, 50, league)], d)!.turnedTo;
+    expect(turned(120)).toMatchObject({ call: 'c2', from: 0.1, to: 0.5, first: 2030, last: 2031, others: { kind: 'pass', from: 0.1, to: 0.12 } });
+    // The whole league took it up: not an answer to this play.
+    expect(turned(500)).toBeNull();
   });
 
   it('a small gap is only the best so far; too few snaps are not named; a try is not counted', () => {
@@ -166,12 +203,13 @@ describe('who you gave it to, kept in the save', () => {
   });
 
   it('on: every team, each by its first season, through a save and a load; a play given before is not whole', () => {
-    const { s, me, other } = start(), year = s.clock.year;
+    const { s: old, me, other } = start(), year = old.clock.year, s = saveDesign({ ...old, extra: { ...old.extra, designs: { v: 1, next: 1, plays: [] } } }, forestersDesign('user.1'), on);
     const a = give(s, [me]), b = give({ ...a, clock: { ...a.clock, year: year + 2 } }, [me, other]);
     const back = JSON.parse(JSON.stringify(b)) as FranchiseState;
     expect(designsOf(back).given).toEqual({ 'user.1': { whole: true, teams: { [me]: year, [other]: year + 2 } } });
     expect(leagueProgramOf(back, designOf(back, 'user.1')!).id).toBe('user.1');
-    const late = give(give(s, [me], DEFAULT_DESIGN_BOOK), [other]);
+    // A play from before the switch: even one the league has forgotten may have been given before.
+    const late = give(old, [other]);
     expect(designsOf(late).given).toEqual({ 'user.1': { whole: false, teams: { [other]: year } } });
   });
 });

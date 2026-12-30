@@ -14,9 +14,9 @@ import { playChanges } from './play_changes';
 /** A team that took the play for its own book. */
 export interface Taker {
   team: string;
-  /** The first season it had it: the season it joined the book, or its first snap of it when that is all that is left. */
+  /** The first season it is known to have had it: the season it joined the book, or its first snap of it. */
   season: number;
-  /** Its first snap of it (season and week, from 0), or null: never run in a game on record. */
+  /** Its first snap of it (season and week, the first is 1), or null: none on record that is surely its own copy's. */
   firstRun: { season: number; week: number } | null;
   /** The team it copied it from, while its book still says. */
   from: string | null;
@@ -44,9 +44,9 @@ export interface Grown {
 
 export interface PlaySpread {
   id: string;
-  /** Teams you gave it to. */
+  /** Teams you gave it to (a team that had copied it before you did is a taker). */
   gave: string[];
-  /** Teams that took it, first to run it first (one yet to run it comes after those that have, in the season it took it). */
+  /** Teams that took it: the first to run it first, then those with no snap of it on record. */
   takers: Taker[];
   /** Teams that ran it once and no longer have it, where the save doesn't say whether you gave it to them or they took it. */
   unsure: string[];
@@ -58,23 +58,26 @@ export interface PlaySpread {
 export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'> | null, designs: Pick<DesignBook, 'given'>, rollups: readonly SeasonRollup[]): PlaySpread | null {
   const me = adapt?.lore[id];
   if (!adapt || !me?.user) return null;
-  const rec = designs.given?.[id], gave = new Set<string>(Object.keys(rec?.teams ?? {}));
-  const books = new Map(Object.values(adapt.staffs).flatMap((s) => { const e = s.book.find((x) => x.program.id === id); return e ? [[s.teamId, e] as const] : []; }));
-  // A play you gave a team stays in its book, marked as yours, until you take it back.
-  for (const [t, e] of books) if (e.origin === 'user') gave.add(t);
+  const rec = designs.given?.[id], whole = !!rec?.whole;
+  // Giving a play to a team that had copied it leaves both entries in its book.
+  const entry = (origin: 'user' | 'copied') => new Map(Object.values(adapt.staffs).flatMap((s) => { const e = s.book.find((x) => x.program.id === id && x.origin === origin); return e ? [[s.teamId, e] as const] : []; }));
+  const copied = entry('copied'), held = entry('user');
   const g = copyGraph(rollups).find((x) => x.program === `p:${id}`);
   const runs = new Map((g ? [g.first, ...g.adopters] : []).map((e, i) => [e.team, { season: e.season, week: e.week, order: i }]));
-  const takers: (Taker & { order: number })[] = [], unsure: string[] = [];
-  for (const t of [...new Set([...runs.keys(), ...books.keys()])].sort()) {
-    if (gave.has(t)) continue;
-    const e = books.get(t), r = runs.get(t);
+  const gave: string[] = [], takers: (Taker & { order: number })[] = [], unsure: string[] = [];
+  for (const t of [...new Set([...runs.keys(), ...copied.keys(), ...held.keys(), ...Object.keys(rec?.teams ?? {})])].sort()) {
+    const c = copied.get(t), r = runs.get(t), at = rec?.teams[t];
+    // Yours to it, unless it had its own before: a copy older than the giving, or a snap of it in an earlier season.
+    if ((at !== undefined || held.has(t)) && !(c && (at === undefined || c.since <= at)) && !(whole && r && at !== undefined && r.season < at)) { gave.push(t); continue; }
     // Gone from its book, and the save has no whole list of the teams you gave it to: it may have been one of them.
-    if (!e && !rec?.whole) { unsure.push(t); continue; }
-    const season = Math.min(e?.since ?? Infinity, r?.season ?? Infinity);
-    takers.push({ team: t, season, firstRun: r ? { season: r.season, week: r.week } : null, from: e?.from && e.since === season ? e.from : null, still: !!e, order: r?.order ?? Infinity });
+    if (!c && !whole) { unsure.push(t); continue; }
+    // A snap from before the copy it holds may be from a time you had given it the play.
+    const own = r && (whole || !c || r.season >= c.since) ? r : undefined;
+    const season = Math.min(c?.since ?? Infinity, own?.season ?? Infinity);
+    takers.push({ team: t, season, firstRun: own ? { season: own.season, week: own.week } : null, from: c?.from && c.since === season ? c.from : null, still: !!c || held.has(t), order: own?.order ?? Infinity });
   }
-  takers.sort((a, b) => (a.firstRun?.season ?? a.season) - (b.firstRun?.season ?? b.season) || (a.order === b.order ? 0 : a.order - b.order) || (a.team < b.team ? -1 : 1));
-  return { id, gave: [...gave].sort(), takers: takers.map(({ order: _o, ...t }) => t), unsure, grown: grownFrom(id, adapt.lore) };
+  takers.sort((a, b) => (a.order === b.order ? a.season - b.season : a.order - b.order) || (a.team < b.team ? -1 : 1));
+  return { id, gave, takers: takers.map(({ order: _o, ...t }) => t), unsure, grown: grownFrom(id, adapt.lore) };
 }
 
 function grownFrom(id: string, lore: AdaptState['lore']): Grown[] {
@@ -111,8 +114,11 @@ export interface SpreadFilm {
   /** The defense, and the call, that held it best against the rest; null: none faced it `minSnaps` times. */
   defense: Held | null;
   call: Held | null;
-  /** The call defenses turned to: the one whose share of their calls against it rose most from its first season to its last, when the rise is more than luck. */
-  turnedTo: { call: string; from: number; to: number; first: number; last: number } | null;
+  /**
+   * The call defenses turned to against it: the one whose share rose most from its first season to its last, over and
+   * above the same call's rise against the league's other plays of its kind, when that is more than luck.
+   */
+  turnedTo: { call: string; from: number; to: number; first: number; last: number; others: { kind: 'run' | 'pass'; from: number; to: number } } | null;
 }
 
 type Sum = [n: number, epa: number, squares: number];
@@ -122,12 +128,18 @@ const add = (m: Map<string, Sum>, k: string, e: number): void => { const s = m.g
 export function spreadFilm(id: string, gave: readonly string[], indexes: readonly SeasonIndex[], dict: Dictionary, cfg: SpreadConfig = DEFAULT_SPREAD_CONFIG): SpreadFilm | null {
   const pid = findId(dict, 'programs', `p:${id}`), mine = new Set(gave.map((t) => findId(dict, 'teams', t)));
   if (pid < 0) return null;
-  const sides = new Map<string, Sum>(), defs = new Map<string, Sum>(), calls = new Map<string, Sum>(), seasonCalls = new Map<number, Map<string, Sum>>();
+  const sides = new Map<string, Sum>(), defs = new Map<string, Sum>(), calls = new Map<string, Sum>(), seasonCalls = new Map<number, Map<string, Sum>>(), rest = new Map<number, [Float64Array, Float64Array]>();
   const all: Sum = [0, 0, 0];
+  let kind: 'run' | 'pass' = 'pass';
   for (const idx of [...indexes].sort((a, b) => a.season - b.season)) {
     const c = idx.cols;
+    // The other plays' calls, runs and passes apart (`PLAY_TYPES` 1 and 2).
+    const other: [Float64Array, Float64Array] = [new Float64Array(dict.calls.length), new Float64Array(dict.calls.length)];
+    rest.set(idx.season, other);
     for (let i = 0; i < idx.rows; i++) {
-      if (c.program[i] !== pid || c.down[i] === 0) continue;
+      if (c.down[i] === 0) continue;
+      if (c.program[i] !== pid) { const k = c.type[i]!; if (k === 1 || k === 2) other[k - 1]![c.call[i]!]!++; continue; }
+      kind = c.type[i] === 1 ? 'run' : 'pass';
       const e = c.epa[i]! / 100, side = mine.has(c.off[i]!) ? 'y' : 't', call = dict.calls[c.call[i]!]!;
       all[0]++; all[1] += e; all[2] += e * e;
       add(sides, side, e);
@@ -143,11 +155,11 @@ export function spreadFilm(id: string, gave: readonly string[], indexes: readonl
   return {
     seasons, yours: made('y'), theirs: made('t'),
     bySeason: seasons.map((season) => ({ season, yours: made(`y${season}`), theirs: made(`t${season}`) })),
-    defense: heldBest(defs, all, cfg), call: heldBest(calls, all, cfg), turnedTo: turnedTo(seasonCalls, cfg),
+    defense: heldBest(defs, all, cfg), call: heldBest(calls, all, cfg), turnedTo: turnedTo(seasonCalls, (y, call) => { const m = rest.get(y)![kind === 'run' ? 0 : 1]; return [m[findId(dict, 'calls', call)] ?? 0, m.reduce((a, b) => a + b, 0)]; }, kind, cfg),
   };
 }
 
-/** Whoever held it furthest under the rest, for the snaps they faced; `sure` when that is more than luck. */
+/** Whoever held it under the rest by the clearest gap (in standard errors); `sure` when that is more than luck. */
 function heldBest(by: ReadonlyMap<string, Sum>, all: Sum, cfg: SpreadConfig): Held | null {
   let best: (Held & { z: number }) | null = null;
   for (const [key, s] of [...by].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
@@ -164,17 +176,22 @@ function heldBest(by: ReadonlyMap<string, Sum>, all: Sum, cfg: SpreadConfig): He
   return held;
 }
 
-function turnedTo(by: ReadonlyMap<number, ReadonlyMap<string, Sum>>, cfg: SpreadConfig): SpreadFilm['turnedTo'] {
+function turnedTo(by: ReadonlyMap<number, ReadonlyMap<string, Sum>>, rest: (season: number, call: string) => [n: number, of: number], kind: 'run' | 'pass', cfg: SpreadConfig): SpreadFilm['turnedTo'] {
   const total = (m: ReadonlyMap<string, Sum>): number => [...m.values()].reduce((a, s) => a + s[0], 0);
   const seasons = [...by.keys()].filter((y) => total(by.get(y)!) >= cfg.minSnaps);
   const first = seasons[0], last = seasons[seasons.length - 1];
   if (first === undefined || last === undefined || first === last) return null;
   const a = by.get(first)!, b = by.get(last)!, na = total(a), nb = total(b);
-  let best: { call: string; from: number; to: number; z: number } | null = null;
+  let best: (NonNullable<SpreadFilm['turnedTo']> & { z: number }) | null = null;
   for (const call of [...b.keys()].sort()) {
-    const xa = a.get(call)?.[0] ?? 0, xb = b.get(call)![0], p = (xa + xb) / (na + nb);
-    const z = (xb / nb - xa / na) / Math.sqrt(Math.max(1e-9, p * (1 - p) * (1 / na + 1 / nb)));
-    if (!best || z > best.z) best = { call, from: xa / na, to: xb / nb, z };
+    const xa = a.get(call)?.[0] ?? 0, xb = b.get(call)![0], [ya, ma] = rest(first, call), [yb, mb] = rest(last, call);
+    if (ma < cfg.minSnaps || mb < cfg.minSnaps) continue;
+    // Each share's own error, pooled over its two seasons.
+    const p = (xa + xb) / (na + nb), q = (ya + yb) / (ma + mb), rise = xb / nb - xa / na, league = yb / mb - ya / ma;
+    const z = (rise - league) / Math.sqrt(Math.max(1e-9, p * (1 - p) * (1 / na + 1 / nb) + q * (1 - q) * (1 / ma + 1 / mb)));
+    if (rise > 0 && (!best || z > best.z)) best = { call, from: xa / na, to: xb / nb, first, last, others: { kind, from: ya / ma, to: yb / mb }, z };
   }
-  return best && best.z >= cfg.sureSe ? { call: best.call, from: best.from, to: best.to, first, last } : null;
+  if (!best || best.z < cfg.sureSe) return null;
+  const { z: _z, ...turned } = best;
+  return turned;
 }

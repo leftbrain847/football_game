@@ -5,7 +5,7 @@
  * Pure.
  */
 import { DEFAULT_GAME_CONFIG, DEFAULT_QB_SLIDES, RECEIVER_SLOTS, type ReceiverRole } from '../../../engine/src';
-import { slotsOnField } from '../adapt/concept';
+import { slotXs } from '../adapt/concept';
 import { routeType, type RouteType } from '../adapt/family';
 import { RUN_LIBRARY, conceptEntry, designSlots, type PlayProgram, type RouteGene } from '../adapt/program';
 
@@ -31,11 +31,9 @@ interface ManRoute { man: string; /** Somebody lines up there: a book can hold a
 function routesOf(p: PlayProgram, byMan: boolean): ManRoute[] {
   const slots = designSlots(p.formation), spots = p.formation.spots;
   if (byMan) return p.pass!.perPlayer!.map((r, i) => ({ man: MAN[slots?.[i] ?? 'H']!, on: true, route: r && towardSideline(r, spots?.[i]?.x) }));
-  const on: { has(s: string): boolean } = slots ? new Set<string>(slots) : slotsOnField(p, DEFAULT_GAME_CONFIG);
-  return RECEIVER_SLOTS.map((s) => {
-    const r = p.pass?.routes[s] ?? null, at = slots ? slots.indexOf(s) : -1;
-    return { man: MAN[s]!, on: on.has(s), route: r && towardSideline(r, at >= 0 ? spots?.[at]?.x : undefined) };
-  });
+  // Where the men really line up: a cross can put drawn routes into a standard formation, which holds no spots.
+  const at = slotXs(p, DEFAULT_GAME_CONFIG);
+  return RECEIVER_SLOTS.map((s) => { const r = p.pass?.routes[s] ?? null; return { man: MAN[s]!, on: at.has(s), route: r && towardSideline(r, at.get(s)) }; });
 }
 
 function routeChange(man: string, a: RouteGene | null, b: RouteGene | null): string | null {
@@ -64,7 +62,9 @@ export function playChanges(parent: PlayProgram, child: PlayProgram): string[] {
   const fa = parent.formation, fb = child.formation;
   if (!same([...fa.receivers].sort(), [...fb.receivers].sort())) say(`On the field: ${men(fb.receivers)} (was ${men(fa.receivers)})`);
   else if (!same(fa.receivers, fb.receivers) || !same(fa.spots, fb.spots)) say('The same men line up in different places');
-  if (fa.qbDepthYds !== fb.qbDepthYds) say(fb.qbDepthYds <= 1 ? 'The quarterback is under center' : `The quarterback lines up ${fb.qbDepthYds} yards back, not ${fa.qbDepthYds}`);
+  // A drawn spot for the quarterback is where he stands, whatever the depth says.
+  const da = fa.qbSpot?.y ?? fa.qbDepthYds, db = fb.qbSpot?.y ?? fb.qbDepthYds;
+  if (da !== db) say(db <= 1 && !fb.qbSpot ? 'The quarterback is under center' : `The quarterback lines up ${db} yards back, not ${da}`);
   if (parent.run && child.run) {
     if (parent.run.runId !== child.run.runId && !(cc && cc.play !== pc?.play)) say(`Blocked as ${runLabel(child.run.runId)}, not ${runLabel(parent.run.runId)}`);
     if (parent.run.side !== child.run.side) say('Run to the other side');

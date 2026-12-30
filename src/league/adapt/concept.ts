@@ -50,10 +50,15 @@ export function conceptProgram(e: PbPlayDef, id: string, name: string, receivers
 }
 
 /** The slots the men of a program line up in (the engine's own `slotsOf` on its own formation). */
-export function slotsOnField(p: PlayProgram, base: GameConfig): Set<string> {
+export const slotsOnField = (p: PlayProgram, base: GameConfig): Set<string> => new Set(slotXs(p, base).keys());
+
+/** Each slot somebody fills, and how far right of the ball its first man stands (yards; left is negative). */
+export function slotXs(p: PlayProgram, base: GameConfig): Map<string, number> {
   const rc = resolveConfig(base, compileProgram(p, 1, 0)), cx = rc.sport.field.widthYds / 2;
   const spots = generateFormation(rc, 30, cx).filter((s) => s.side === 'offense');
-  return new Set(Object.values(slotsOf({ disks: spots.map((s) => ({ ...s, home: s.pos })) as unknown as PlayState['disks'], spotX: cx })));
+  const slots = slotsOf({ disks: spots.map((s) => ({ ...s, home: s.pos })) as unknown as PlayState['disks'], spotX: cx }), out = new Map<string, number>();
+  for (const s of spots) { const at = slots[s.id]; if (at && !out.has(at)) out.set(at, s.pos.x - cx); }
+  return out;
 }
 
 /** The men a new play can't be run without: its carrier or target, the back of a run, the man an RPO reads off. */
