@@ -25,6 +25,8 @@ export interface AdIdeasConfig {
   /** Your last snaps they run back, and how many it takes for one to be run back half as often. */
   window: number;
   halfLifeSnaps: number;
+  /** The most of your wait at the line, after your last change there, that is run back. */
+  settleMs: number;
   /** Throws on film before they draw anything up. */
   minThrows: number;
   /** New ideas a break. */
@@ -36,7 +38,7 @@ export interface AdIdeasConfig {
   chooser: AdaptiveConfig;
 }
 export const DEFAULT_AD_IDEAS: AdIdeasConfig = {
-  enabled: true, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5,
+  enabled: true, window: 16, halfLifeSnaps: 8, settleMs: 4000, minThrows: 4, ideas: 8, card: 2, keep: 0.5,
   practice: DEFAULT_DEFENSE_IDEAS, chooser: DEFAULT_ADAPTIVE_CONFIG,
 };
 
@@ -46,15 +48,17 @@ interface Seen { rep: Rep; packageId: string; hit: { key: string; epa: number; y
 /**
  * What you did on a snap, as it is run back: your call and everything at the line (a hot route, a man in motion, a
  * protection) with its own timing up to the snap, then your moves in the pocket and your throw. The wait at the line
- * before the first of them is cut, and nothing after the throw is kept (`throwTick`; null: no throw, so only what came
+ * before the first of them is cut, the wait after the last of them is held to `settleTicks` (a man in motion has got
+ * where he was going; every tick waited is a tick to run each time), and nothing after the throw is kept (`throwTick`; null: no throw, so only what came
  * before the snap: the scout team plays it out). Null when no snap was pressed.
  */
-export function asRun(pressed: readonly TimedInput[], throwTick: number | null): Rep['inputs'] | null {
+export function asRun(pressed: readonly TimedInput[], throwTick: number | null, settleTicks = Infinity): Rep['inputs'] | null {
   const hike = pressed.find((p) => p.input.type === 'snap');
   if (!hike) return null;
   const kept = pressed.filter((p) => p.tick <= (throwTick ?? hike.tick)), line = kept.filter((p) => p.tick < hike.tick && p.input.type !== 'callPlay');
   const from = line.length ? line[0]!.tick : hike.tick;
-  return kept.map((p) => ({ tick: Math.max(0, p.tick - from), input: p.input }));
+  const idle = line.length ? Math.max(0, hike.tick - line[line.length - 1]!.tick - settleTicks) : 0;
+  return kept.map((p) => ({ tick: Math.max(0, p.tick - from - (p.tick >= hike.tick ? idle : 0)), input: p.input }));
 }
 
 export class AdIdeas {
@@ -80,7 +84,7 @@ export class AdIdeas {
     // Your throw is run back as you threw it; anything else (a run, a sack) by the scout team's own passer and carrier.
     const layer: DeepPartial<LayeredConfig> = { yac: { carrier: { control: 'auto' } }, ...(thrown ? {} : { qb: { policy: DEFAULT_GAME_CONFIG.qb.policy } }) };
     const scout = (c: ResolvedConfig): ResolvedConfig => deepMerge(c, layer as DeepPartial<ResolvedConfig>);
-    let inputs = asRun(pressed, thrown?.type === 'throw' ? Math.round(thrown.timeMs / snap) : null);
+    let inputs = asRun(pressed, thrown?.type === 'throw' ? Math.round(thrown.timeMs / snap) : null, Math.round(this.cfg.settleMs / snap));
     if (!inputs) {
       inputs = [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
       if (thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });

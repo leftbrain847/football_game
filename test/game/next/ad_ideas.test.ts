@@ -56,6 +56,9 @@ describe('your snap, run back', () => {
   it('the wait at the line is cut, and nothing after the throw is kept', () => {
     const p = [{ tick: 0, input: { type: 'callPlay' as const, playId: 'slants' } }, { tick: 90, input: { type: 'setRoute' as const, diskId: 'o2', routeId: 'go' } }, { tick: 100, input: { type: 'snap' as const } }, { tick: 120, input: { type: 'throw' as const, receiverId: 'o2' } }, { tick: 150, input: { type: 'steer' as const, x: 1, y: 0 } }];
     expect(asRun(p, 120)!.map((x) => [x.tick, x.input.type])).toEqual([[0, 'callPlay'], [0, 'setRoute'], [10, 'snap'], [30, 'throw']]);
+    // Ninety ticks of thinking after a hot route is held to what it is given.
+    const slow = p.map((x) => (x.tick >= 100 ? { ...x, tick: x.tick + 80 } : x));
+    expect(asRun(slow, 200, 30)!.map((x) => x.tick)).toEqual([0, 0, 30, 50]);
     expect(asRun(p, null)!.map((x) => x.input.type)).toEqual(['callPlay', 'setRoute', 'snap']);
     expect(asRun([], null)).toBeNull();
   });
