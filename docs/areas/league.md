@@ -7,6 +7,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/league/`
 - `src/client/league/`
 - `sims/`
+- A rule change can be tried on its review (`src/league/rule_trial.ts` pure, `src/client/league/rule_trial.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): 24 games under each rulebook, same teams and seeds, engine callers; a count is told only past 3 of its own standard errors. Kicks aren't counted: a league box keeps none.
 
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
@@ -16,7 +17,6 @@ Read this before working in this area; update it in every PR that changes the ar
 - Coach dials set back to standard give each staff its own style again (`shapeStaffs`'s `was`, from `leagueStyle`, 2026-12-30, [decision](../decisions/sandbox.md)).
 - `withCharts` (`usage/inseason.ts`) leaves out men no longer on the team; `store/charts.ts` puts the season's chart into the file before an edit (2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - A file can hold its league before its first draft ends (rules, practice games): `worldOf` (`src/league/saved.ts`) signs any rostered man with no deal (`contracted`, 2026-12-30), as `newWorld` does. Before, the class drafted then had none and most walked after a year.
-- A rule change can be tried on its review (`src/league/rule_trial.ts` pure, `src/client/league/rule_trial.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): 24 games under each rulebook, same teams and seeds, engine callers; a count is told only past 3 of its own standard errors. Kicks aren't counted: a league box keeps none.
 - Player shapes reach draft classes only, a new franchise's first rookie class included; `reshapeNow` (off unless passed, `applySetup` too) does everyone (J, 2026-12-30, [decision](../decisions/sandbox.md)). `extra.reshaped` (`sandbox/memory.ts`) keeps what a shape added to each man: reshape through `reshapePlayers`, never `reshapePlayer` on somebody already in the league, or the way back is lost. `guessed` on it: a league bent before the record, read by `adopted`.
 - Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
 
