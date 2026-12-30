@@ -175,7 +175,9 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
         turns: [{ when: asked, kind, asks, answer: how ? { when, how, by: [f.id] } : null }],
       } as unknown as Story;
       n++;
-      out.push({ on, week: { ...week, facts: later ? [] : week.facts, seed: n, book: { stories: [story], table: [{ story: story.id, why, facts: later ? [] : [f.id], since: when }] } } });
+      // Every third man who goes was here before the writer was: his first season is not in the paper's files.
+      const unseen = closed && n % 3 === 0 ? his.find((x) => x.kind === 'player_season')?.id : undefined;
+      out.push({ on, week: { ...week, ...(unseen ? { past: (week.past ?? []).filter((x) => x.id !== unseen) } : {}), facts: later ? [] : week.facts, seed: n, book: { stories: [story], table: [{ story: story.id, why, facts: later ? [] : [f.id], since: when }] } } });
     }
   }
   // Men who line up together, and the end of it.

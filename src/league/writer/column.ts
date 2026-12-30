@@ -254,10 +254,12 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   /** What a man did here, when his story ends: his seasons added up, and his best day. */
   const summing = (id: PlayerId, lead: Fact): Said[] => {
     const his = all.filter((f) => f.players[0] === id && f.data['name'] !== undefined && f.when.week > 0), years = his.filter((f) => f.kind === 'player_season' && Number(f.data['n']) > 0).sort((a, b) => a.when.year - b.when.year);
-    const st = years.at(-1)?.data['st'], same_ = years.filter((f) => f.data['st'] === st), over = (f: Fact): number => Number(f.data['n']) / (DEFAULT_PAIR_CONFIG.marks[f.data['st'] as StatKey] ?? Infinity);
+    const st = years.at(-1)?.data['st'], over = (f: Fact): number => Number(f.data['n']) / (DEFAULT_PAIR_CONFIG.marks[f.data['st'] as StatKey] ?? Infinity);
     const day = his.filter((f) => f.kind === 'big_game').sort((a, b) => over(b) - over(a) || (a.id < b.id ? -1 : 1))[0], out: Said[] = [];
-    const sum = same_.length ? say(lead, 'story.sum', 'also', false, { sumSeasons: same_.length, sumN: same_.reduce((a, f) => a + Number(f.data['n']), 0), sumSt: st }) : null;
-    if (sum) out.push({ ...sum, facts: same_.map((f) => f.id) });
+    // Every year he was here, the ones he sat or played another position included; how many are said only when none is missing.
+    const rows = his.filter((f) => f.kind === 'player_season'), since = lead.data['joined'], whole = typeof since === 'number' && rows.length === new Set(rows.map((f) => f.when.year)).size && rows.length === Math.max(...rows.map((f) => f.when.year)) - since + 1;
+    const sum = st !== undefined ? say(lead, 'story.sum', 'also', false, { ...(whole ? { sumSeasons: rows.length } : {}), sumN: rows.reduce((a, f) => a + Number(f.data['st'] === st ? f.data['n'] : f.data[String(st)] ?? 0), 0), sumSt: st }) : null;
+    if (sum) out.push({ ...sum, facts: rows.map((f) => f.id) });
     const best = day && over(day) > 1 ? say(lead, 'story.day', 'also', false, { dayN: day.data['n'], daySt: day.data['st'], dayYear: day.when.year, dayVs: day.data['vsName'] }) : null;
     if (best) out.push({ ...best, facts: [day!.id] });
     const titles = say(lead, 'story.titles', 'also', false);

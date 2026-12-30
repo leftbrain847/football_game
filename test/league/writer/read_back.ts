@@ -318,7 +318,10 @@ export const STORIES: Rule[] = [
   rule('has done it again$|was no accident$', (_, c) => answer(c, 'did_it_again')),
   rule('has not come again$|stands alone$', (_, c) => answer(c, 'one_year')),
   rule('started together N seasons in a row$', (g, c) => c.story?.kind === 'the_line' && n(g) === new Set(c.story.beats.map((id) => Number(/\d{4}/.exec(id)![0])).filter((y) => y <= c.story!.opened.year)).size),
-  rule('^In N seasons? here he had M |^He had M .+ here, over N seasons?$', (g, c) => { const f = c.cited.filter((x) => x.kind === 'player_season' && x.players[0] === man(c)!.players[0] && num(x, 'n') > 0).sort((a, b) => a.when.year - b.when.year), st = f.at(-1) && d(f.at(-1), 'st'), his = f.filter((x) => d(x, 'st') === st); return his.length === n(g) && his.reduce((a, x) => a + num(x, 'n'), 0) === m(g); }),
+  rule('^In N seasons? here he had M |^He had M .+ here, over N seasons?$|^He had M (?!.* over ).+ here$', (g, c) => {
+    const his = c.cited.filter((x) => x.kind === 'player_season' && x.players[0] === man(c)!.players[0]).sort((a, b) => a.when.year - b.when.year), st = String(d(his.filter((x) => num(x, 'n') > 0).at(-1), 'st'));
+    return (!g['n'] || his.length === n(g)) && his.reduce((a, x) => a + (d(x, 'st') === st ? num(x, 'n') : Number(d(x, st)) || 0), 0) === m(g);
+  }),
   rule('^(?:His best day was N .+, against (?<v>.+) in (?<y>\\d{4})|The day to remember is (?<y>\\d{4}), against (?<v>.+): N .+)$', (g, c) => c.cited.some((f) => f.kind === 'big_game' && num(f, 'n') === n(g) && f.when.year === value(g['y']!) && d(f, 'vsName') === g['v'])),
   rule('^He won N titles? here$|^There were N titles? in it$', (g, c) => num(of(c, 'retired'), 'titles') === n(g)),
   rule('^.+ last started a game here in (?<y>\\d{4})$', (g, c) => Math.max(...c.cited.filter((f) => f.kind === 'player_season' && num(f, 'starts') > 0).map((f) => f.when.year)) === value(g['y']!)),
