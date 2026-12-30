@@ -165,8 +165,8 @@ describe('a summer with it on', () => {
 describe('would he start on most teams', () => {
   const f = smallFranchise(), src = { franchise: f, season: f.clock.year, records: {}, starters: DEFAULT_LEAGUE_SIM_CONFIG.trades.starters }, facts = stayFacts(src, f.clock.year + 1), m = marketOf(f);
   const qbs = Object.entries(f.rosters).map(([t, r]) => ({ t, best: r.active.map((id) => f.players[id]!).filter((p) => p.position === 'QB').sort((a, b) => overall(b) - overall(a))[0]! })).sort((a, b) => overall(b.best) - overall(a.best));
-  it('only a man better than the starter on more than half of them', () => {
-    expect(qbs.map((q) => facts(q.best, q.t, m).wouldStart)).toEqual(qbs.map((q) => qbs.filter((o) => overall(q.best) > overall(o.best)).length > qbs.length / 2));
+  it('only a man as good as the starter on more than half of them, his own included', () => {
+    expect(qbs.map((q) => facts(q.best, q.t, m).wouldStart)).toEqual(qbs.map((q) => qbs.filter((o) => overall(q.best) >= overall(o.best)).length > qbs.length / 2));
     expect(facts(qbs.at(-1)!.best, qbs.at(-1)!.t, m)).toMatchObject({ starts: true, wouldStart: false });
   });
   it('a part-time starter’s job counts neither way', () => {

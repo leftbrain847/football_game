@@ -76,7 +76,7 @@ export interface StayFacts {
   won: number; lost: number; tied: number;
   /** First in a spot on offense or defense, or the kicker or punter. */
   starts: boolean;
-  /** Better than the last starter at his position on more than half the teams (or a part-time starter here: his job counts neither way). */
+  /** As good as the last starter at his position on more than half the teams (or a part-time starter here: his job counts neither way). */
   wouldStart: boolean;
   age: number;
   /** His place at his position, 0 to 1. */
@@ -220,7 +220,8 @@ export function stayFacts(src: StaySource, year: number): (p: Player, team: Team
   };
   const better = (p: Player, market: Market): boolean => {
     const at = barsFor(market).get(p.position) ?? [], mine = (market.worth ?? overall)(p);
-    return at.filter((v) => mine > v).length > at.length / 2;
+    // As good as the last starter there: on his own team that can be him, and it counts.
+    return at.filter((v) => mine >= v).length > at.length / 2;
   };
   return (p, team, market) => {
     const r = src.records[team] ?? { w: 0, l: 0, t: 0 }, pct = percentileOf(market, p);

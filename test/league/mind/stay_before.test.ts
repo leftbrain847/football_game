@@ -23,6 +23,14 @@ describe('before', () => {
     expect(rows.length).toBeGreaterThan(5);
   });
 
+  it('counts the games his team still has, by the week the season is in', () => {
+    const at = (week: number): number => stayPreview(state, team, { ...season, week }, () => ({}), ON)[0]!.gamesLeft;
+    expect(at(0)).toBe(ON.schedule.gamesPerSeason);
+    expect(at(10)).toBe(season.schedule.games.filter((g) => g.week > 10 && [g.home, g.away].includes(team)).length);
+    expect(at(10)).toBeLessThan(at(0));
+    expect(at(ON.calendar.regularSeasonWeeks)).toBe(0);
+  });
+
   it('knowing him exactly, it says what he does if the summer came today', () => {
     const facts = stayFacts({ franchise: world.franchise, careers: world.careers, ledger: world.ledger, season: season.year, records: season.records, starters: ON.trades.starters }, season.year + 1);
     const did = new Map(expireContracts(world.franchise, season.year + 1, ON.contracts, undefined, undefined, { cfg: ON.stay, facts }).answers!.filter((a) => a.team === team).map((a) => [a.player, a]));
@@ -51,15 +59,16 @@ describe('a league some summers old', () => {
     return { ...s, week: 18 };
   };
   let w = world;
-  const lived = new Map<string, { team: string; years: number }>(), first = new Set(Object.keys(world.franchise.players));
+  const lived = new Map<string, { team: string; years: number }>();
   const live = (): void => { for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) { const l = lived.get(id); lived.set(id, { team: t, years: l?.team === t ? l.years + 1 : 1 }); } };
-  const said: { player: string; years: number; real: number; first: boolean }[] = [], rows: { before: StayPreview; real: number; first: boolean }[] = [];
+  const vets = new Set(Object.values(world.franchise.players).filter((p) => p.experience > 0).map((p) => p.id));
+  const said: { player: string; years: number; real: number; year: number; vet: boolean }[] = [], rows: { before: StayPreview; real: number }[] = [];
   for (let y = 0; y < 7; y++) {
     live();
     const s = played(w), at = franchiseOf(w, team), real = new Map([...lived].map(([id, l]) => [id, l.years]));
-    if (y > 3) for (const t of w.franchise.league.teams.slice(0, 8)) for (const before of stayPreview({ ...at, userTeamId: t.id }, t.id, s, () => ({}), ON)) rows.push({ before, real: real.get(before.player)!, first: first.has(before.player) });
+    if (y > 3) for (const t of w.franchise.league.teams.slice(0, 8)) for (const before of stayPreview({ ...at, userTeamId: t.id }, t.id, s, () => ({}), ON)) rows.push({ before, real: real.get(before.player)! });
     w = afterSeason(w, s, ON, ON);
-    for (const t of w.franchise.league.teams) for (const a of answersOf(w.franchise, t.id)) said.push({ player: a.player, years: a.years, real: real.get(a.player)!, first: first.has(a.player) });
+    for (const t of w.franchise.league.teams) for (const a of answersOf(w.franchise, t.id)) said.push({ player: a.player, years: a.years, real: real.get(a.player)!, year: y + 1, vet: vets.has(a.player) });
   }
 
   it('says a man’s seasons here as they were, before and after, and nothing where it can’t know', () => {
@@ -70,7 +79,10 @@ describe('a league some summers old', () => {
     expect(after.filter((a) => a.years !== a.real).map((a) => [a.player, a.years, a.real])).toEqual([]);
     // Long stays are among them (his career, past the moves the league keeps), and men of the league's first roster are not called new.
     expect(after.some((a) => a.years >= 5)).toBe(true);
-    expect(said.filter((a) => a.first && a.real === 1 && a.years).length).toBeLessThan(said.filter((a) => a.first && a.real === 1).length / 2);
+    // A man already a pro when the league began, here ever since: how long is not known, so nothing is stated, his second year included.
+    const founders = said.filter((a) => a.vet && a.real === a.year);
+    expect(founders.length).toBeGreaterThan(100);
+    expect(founders.filter((a) => a.years)).toEqual([]);
   });
 
   it('never quotes a price past the most any team pays', () => {
@@ -98,6 +110,9 @@ describe('the words', () => {
     expect(w.headline).toBe('Might leave. If not, would ask $8.4M to $9.2M a season');
     expect(w.lines.map((l) => l.text)).toEqual(['Sits here, and would start on most teams: 5% to 8% more', 'Has only been here a season: 4% to 6% more', 'Your record is 4-13: 3% to 5% more', 'How much money matters to him: 2% less to 2% more']);
     expect(w.act).toBe('If he is your starter when the season ends, 5% to 8% comes off what he asks.');
+    // `age` is his age in the new deal's first season.
+    const late = beforeWords({ ...preview, facts: { ...preview.facts, age: 32 }, range: { ...preview.range, points: { ...preview.range.points, late: { lo: 2, hi: 3 } } } });
+    expect(late.lines.map((l) => l.text)).toContain('He will be 32, with few seasons left to win: 2% to 3% more');
     // Nothing about winning once the games that count are played, and nothing to do once the season is over.
     const noJob = { ...preview, range: { ...preview.range, points: { ...preview.range.points, job: { lo: 0, hi: 0 } } } };
     expect(beforeWords(noJob).act).toBe('Every win brings his price down.');
