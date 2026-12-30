@@ -19,6 +19,7 @@ import {
   simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId, type Position,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
+import { contracted } from '../../league/saved';
 import { teamName } from '../../teams';
 import { openCard } from '../explore/card';
 import { add, chip, input, openSheet } from '../explore/dom';
@@ -210,7 +211,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
       busy = false;
       if (isDraftDone(draft()) && o.complete) { status.textContent = 'Draft complete.'; o.complete(state); return; }
       if (isDraftDone(draft())) {
-        const done = finishDraft(state);
+        const done = contracted(finishDraft(state)); // every man drafted gets his deal
         status.textContent = 'Draft complete. Setting rosters…';
         void o.save(done).catch(() => undefined).finally(() => o.onDone(done));
         return;

@@ -90,7 +90,8 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
   const broke = new Map<string, number>(), beaten = new Set<string>();
   for (const e of events) {
     switch (e.type) {
-      case 'throw': if (qb) add(qb, 'pa'); break;
+      // A spike is an incomplete pass in the book; a kneel is a run of his (below: a run with no handoff).
+      case 'throw': case 'spike': if (qb) add(qb, 'pa'); break;
       case 'catch': add(e.receiverId, 'rc'); add(qb, 'pc'); carrier = catcher = e.receiverId; start = 'catch'; break;
       case 'handoff': add(e.toId, 'ra'); carrier = e.toId; start = 'run'; break;
       case 'directSnap': add(e.toId, 'ra'); carrier = e.toId; start = 'run'; break;
