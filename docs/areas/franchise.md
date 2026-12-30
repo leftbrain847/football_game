@@ -20,6 +20,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/bridge` (used by game_screen, league)
 - `src/franchise/explore` (used by client_shell, league)
 - `src/franchise/positions` (used by game_screen, league)
+- The trade sheet says what a trade does to your team (`src/franchise/trade/impact.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): made on a copy, read with the depth chart's and the cap's own functions. `executeTrade` never starts the man you get; the sheet's checkbox does (`lineupAfter`: fill what the trade emptied, start him, fill what that emptied, never his spot).
 - `src/franchise/season` (used by game_screen, league)
 - `src/client/depth/layout` (used by client_shell)
 - `src/client/franchise/career` (used by league)
