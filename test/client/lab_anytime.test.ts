@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../src/franchise';
-import { labHeadlines, rulesKey, type LabResult } from '../../src/league/lab';
+import { DEFAULT_LAB_CONFIG, labHeadlines, rulesKey, type LabResult } from '../../src/league/lab';
 import { withStudy } from '../../src/league/lab/setup';
 import { leagueFor, withLeague } from '../../src/league/saved';
 import { withRules } from '../../src/league/rulebook';
@@ -94,5 +94,11 @@ describe('the rules lab on Design, at any time', () => {
       expect(last.buttons().map((b) => b.textContent)).toEqual([LAB_ANYTIME.words.open]);
       expect(labAt({ state: rules }).lab!.here.epa).toBe(0.4);
     } finally { page.restore(); }
+  });
+
+  it('the downs each kind of play is on are the ones the report names', () => {
+    const { plays, situations, snaps } = DEFAULT_LAB_CONFIG, downs = (type: string): number[] => [...new Set(Array.from({ length: snaps }, (_, i) => i).filter((i) => plays[i % plays.length]!.type === type).map((i) => situations[i % situations.length]!.down))].sort();
+    expect({ screen: downs('screen'), deep: downs('deep'), playAction: downs('playAction') }).toEqual({ screen: [3], deep: [1], playAction: [2] });
+    for (const t of ['run', 'short', 'medium']) expect(downs(t)).toEqual([1, 2, 3]);
   });
 });

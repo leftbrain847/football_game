@@ -12,7 +12,7 @@ import { button } from '../ds/components';
 import { returnTo } from '../nav/keep';
 import { toast } from '../kit';
 import { el } from '../ui';
-import { openLabReport } from './report';
+import { LAB_DOWNS, openLabReport } from './report';
 import { labPair } from './run';
 import './lab.css';
 
@@ -88,13 +88,13 @@ export function labCard(o: { from: () => Parameters<typeof labAt>[0]; league: bo
         // Left while it ran: what it found is kept for the next visit.
         if (!root.isConnected) return;
         if (open) report(pair, bent); else draw();
-      } catch (e) { toast((e as Error).message, 'bad', 5000); if (root.isConnected) draw(); }
+      } catch (e) { if (root.isConnected) { toast((e as Error).message, 'bad', 5000); draw(); } }
     };
     const go = button(lab ? W.open : W.run, () => { if (lab) report(lab, bent); else void run(true); }, 'secondary');
     root.replaceChildren(
       el('h3', { text: W.title }),
       el('p', { text: W.intro(o.league) }),
-      ...(heads.length ? [el('ul', { className: 'lab-heads' }, heads.map((t) => el('li', { text: t })))] : lab || !bent ? [el('p', { className: 'lab-note', text: bent ? W.calm : W.standard })] : []),
+      ...(heads.length ? [el('ul', { className: 'lab-heads' }, heads.map((t) => el('li', { text: t }))), el('p', { className: 'lab-note', text: LAB_DOWNS })] : lab || !bent ? [el('p', { className: 'lab-note', text: bent ? W.calm : W.standard })] : []),
       ...(o.league ? [el('p', { className: 'lab-note', text: W.average })] : []),
       go, bar, status,
     );

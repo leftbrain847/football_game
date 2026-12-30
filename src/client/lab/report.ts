@@ -11,6 +11,9 @@ import { chartBox } from '../viz/box';
 import { barList, type BarItem } from '../viz/charts';
 import './lab.css';
 
+/** Which downs the lab plays its kinds on (`DEFAULT_LAB_CONFIG`: 15 plays against 6 situations in step; held by a test). */
+export const LAB_DOWNS = 'Screens are played only on third down, deep passes on first and play action on second, so a rule about downs shows most in those.';
+
 /** Here and standard as pairs of bars (here in the first palette slot, standard in the second). */
 function paired(rows: readonly LabRow[], label: string): HTMLElement {
   const items: BarItem[] = rows.flatMap((r) => [
@@ -40,9 +43,9 @@ export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boole
       statTile({ label: 'Snaps', value: here.snaps, note: `played ${parts} times (each group strong and weak): ${parts * here.snaps} snaps` }),
     ]),
     heads.length ? section({ title: 'What the lab found' }, [el('ul', { className: 'lab-heads' }, heads.map((h) => el('li', { text: h })))])
-      : el('p', { className: 'lab-note', text: bent ? 'Nothing moved far from the standard game.' : 'These are the standard rules: the lab shows how the standard game plays.' }),
+      : el('p', { className: 'lab-note', text: bent ? 'Nothing moved far from the standard game.' : 'The rulebook, house rules and physics are the standard ones: the lab shows how the standard game plays.' }),
     section({ title: 'What each position group is worth', sub: 'EPA a snap the group adds going from weak to strong, everyone else average. Defense: the offense’s EPA it takes away.' }, [legend(), paired(groups, 'Position group worth, these rules against standard')]),
-    section({ title: 'What’s working on offense', sub: 'EPA a snap by kind of play, average teams. Each kind is played on only some downs (screens on third), so a rule about downs shows most in those.' }, [legend(), paired(types, 'EPA a snap by kind of play, these rules against standard')]),
+    section({ title: 'What’s working on offense', sub: `EPA a snap by kind of play, average teams. ${LAB_DOWNS}` }, [legend(), paired(types, 'EPA a snap by kind of play, these rules against standard')]),
     ...(staffs ? [section({ title: 'How the staffs read it', sub: 'Each staff’s draft board moves by this much (some staffs trust the lab more than others).' }, [
       el('ul', { className: 'lab-prefs' }, groups.map((g) => el('li', { className: g.pref > 0 ? 'up' : g.pref < 0 ? 'down' : '' }, [
         el('span', { text: g.label }),
