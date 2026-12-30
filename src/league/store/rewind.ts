@@ -221,7 +221,7 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
  * Anything not listed here counts as a change to the games.
  * If any sim, AI, offseason or draft code ever reads one of these (or `career.follow`), take it out of here.
  */
-const NOT_GAMES = ['explore', 'watch', WRITER_KEY] as const;
+export const NOT_GAMES = ['explore', 'watch', WRITER_KEY] as const;
 
 /** A check of everything in the world a game, the sim or the offseason reads (`checkOf` minus `NOT_GAMES` and follows). */
 export function gameCheckOf(w: LeagueWorld): number {
