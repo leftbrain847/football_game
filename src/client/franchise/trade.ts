@@ -31,7 +31,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const { state } = o, me = state.userTeamId, p = state.players[o.playerId];
   const them = state.league.teams.find((t) => state.rosters[t.id]?.active.includes(o.playerId) || state.rosters[t.id]?.practice.includes(o.playerId));
   if (!me || !p || !them) return;
-  // The other team weighs the offer as its staff weighs its own trades: with its film's points for each man (one worth), and its style as it calls plays.
+  // The other team weighs the offer as its staff weighs its own trades: with its film's points for each man (one worth). Its style is the one it calls.
   const cfg = DEFAULT_TRADE_CONFIG, ctx = tradeContext(atSeasonClock(state), cfg, sheetTradeModels(state)), offer = new Map<string, Asset>(), deadline = tradeDeadline(state, cfg);
   const s = openSheet(o.host, `Trade for ${fullName(p)}`);
   const worth = playerValueTo(ctx, them.id, p.id);

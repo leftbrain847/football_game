@@ -29,7 +29,8 @@ export function calledSchemes(season: Records | null, last: Pick<SeasonSummary, 
   const put = (t: TeamId, run: number, league: number, which: CalledScheme['season']): void => {
     out[t] = { scheme: run - league >= cfg.gapPct ? 'power' : league - run >= cfg.gapPct ? 'spread' : 'balanced', run, league, season: which };
   };
-  const then = Object.entries(last?.records ?? {});
+  // A team whose every game the person played has no calls on record: 0% says nothing.
+  const then = Object.entries(last?.records ?? {}).filter(([, r]) => r[5] > 0);
   if (then.length) {
     const league = then.reduce((a, [, r]) => a + r[5], 0) / then.length;
     for (const [t, r] of then) put(t, r[5], league, 'last');

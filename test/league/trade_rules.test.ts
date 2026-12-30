@@ -56,6 +56,10 @@ describe('the style a team trades by', () => {
     expect(early[ids[1]!]!.scheme).toBe('balanced');
     expect(early[ids[3]!]).toMatchObject({ scheme: 'power', season: 'last' });
     expect(calledSchemes(null, null)).toEqual({});
+    // Every game of a team's played by the person: no calls, so no style, and the league's share is the others'.
+    const none = calledSchemes(null, { records: { ...last.records, [ids[0]!]: [0, 0, 0, 0, 0, 0], [ids[3]!]: [0, 0, 0, 0, 0, 45] } });
+    expect(none[ids[0]!]).toBeUndefined();
+    expect(none[ids[1]!]).toMatchObject({ scheme: 'balanced', league: 45 });
   });
 
   it('says the numbers it was counted from', () => {
