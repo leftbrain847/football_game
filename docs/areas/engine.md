@@ -22,11 +22,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `engine/src/sim/moves` (used by game_screen)
 
 ## Current state
-<<<<<<< HEAD
 - **The edge on a run outside** (2026-12-30; [decision](../decisions/money_runs.md); `next.rf.alley.corners` and `.hip`, both **off**, `sim/next/rf2_alley.ts`): the corner read it about 0.6 s after the safety, and the safety aimed where a flat ball would cross him (the sideline), so a toss held flat paid +0.65 a snap. Person's carriers only, as the rest of the alley.
-=======
 - **The kneel and the spike** (2026-12-30, [decision](../decisions/kneel_and_spike.md); `sim/clockPlay.ts`, `config/clockPlays.ts`): lay `clockPlaySnap(kind, config).layer` last on a snap's config and that snap is the clock play (nobody moves, no roll). `clockPlays.call` is null on every other snap. Events `kneel`, `spike`; end reasons the same.
->>>>>>> origin/main
 - `landingOf` (`sim/next/ad_learn.ts`, 2026-12-29, [decision](../decisions/defenses_learn.md)) marks where a throw was aimed, toward the offense's strong side; `AdSnap.landing` keeps it. Nothing in the engine reads it.
 - **Every play ends** (2026-12-29, `sim/timeUp.ts`): `playCapMs` is the longest a play runs from the snap (`sim.maxPlayDurationMs`, then `yac.maxMs` or as long again, whichever is longer: 23 s as shipped). At it a pass in the air is incomplete (reason `timeout`), a lateral is dead where it is, a carrier is whistled down, a loose ball is fallen on. `runPlay` runs exactly that long, so a snapped play always comes back finished; before, a league game stopped with `applyPlay needs a finished play` when throws hung (throw speed 5 yd/s or less, gravity near 0.02). It is asked once, last in the tick (`timeUpTick`), so a catch or a fumble on that very tick ends too. A play that ran longer moves: on `main` a person's late input could carry a slow-ball play past 23 s to a result.
 - House rules can ask for a move **that caused** a broken tackle (`moveBeat`, 2026-12-28, [decision](../decisions/trait_practice.md)); `PlaySoFar.beat` is kept only where a rule asks.
