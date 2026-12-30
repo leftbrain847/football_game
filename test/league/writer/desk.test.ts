@@ -116,6 +116,9 @@ describe('the writer at his desk', () => {
     const book = putYear({ kind: 'writer', v: 1, team, years: [], mind: {} }, addToYear(emptyYear(2030, team), ['p1', 'p2'].flatMap((id) => [about(id, 'big_game'), about(id, 'first_start')])));
     const left = trimBook(book, 2030 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, new Set(), new Set(['p1']));
     expect(factsOf(left).map((f) => `${f.players[0]} ${f.kind}`)).toEqual(['p1 big_game', 'p1 first_start', 'p2 first_start']);
+    // A line printed years later about a man long gone keeps what it stands on.
+    const later = putYear(book, addToYear(emptyYear(2032, team), [], { when: { year: 2032, week: 1 }, headline: { text: 'He had', facts: [`${team}.2030.1.big_game.p2`], players: ['p2'] }, items: [] }));
+    expect(factsOf(trimBook(later, 2030 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, new Set(), new Set())).map((f) => `${f.players[0]} ${f.kind}`)).toEqual(['p1 first_start', 'p2 big_game', 'p2 first_start']);
     expect(trimBook(left, 2031 + DEFAULT_MEMORY_CONFIG.trimAt[0]!, new Set(), new Set())).toBe(left);
   });
 
