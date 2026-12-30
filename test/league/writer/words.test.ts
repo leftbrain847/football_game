@@ -111,6 +111,28 @@ describe("the writer's words", () => {
     }
   });
 
+  it('never says "He" of a man when another was the last one named, nor tells one game twice', () => {
+    for (const { p, columns } of books) for (const c of columns) for (const i of c.items) {
+      const facts = i.facts.map((id) => p.facts.get(id)!), him = facts.find((f) => f.data['name'] && f.players[0] === i.players[0]);
+      const last = (name: unknown): string => String(name).split(' ').slice(1).join(' ');
+      if (him && !i.take && !i.thread) for (const m of i.text.matchAll(/(?<=[.] )He /g)) for (const f of facts) for (const k of ['from', 'to', 'for']) {
+        const other = f.data[k];
+        if (typeof other !== 'string' || !other.includes(' ')) continue;
+        const before = i.text.slice(0, m.index);
+        expect(before.lastIndexOf(last(other)), i.text).toBeLessThanOrEqual(before.lastIndexOf(last(him.data['name'])));
+      }
+      const again = facts.find((f) => f.kind === 'rematch');
+      if (again) expect(facts.some((f) => f.kind === 'game' && f.when.year === again.data['year'] && f.when.week > 100 && f.data['vs'] === again.data['vs']), i.text).toBe(false);
+    }
+  });
+
+  it('puts no two halves of a season over a line that does not tell them', () => {
+    for (const { columns } of books) for (const c of columns) {
+      const halves = /^([\d–]+), then ([\d–]+)$/.exec(c.headline.text);
+      if (halves) for (const half of halves.slice(1)) expect(c.items[0]!.text).toContain(half);
+    }
+  });
+
   it('uses no phrase twice in nearby weeks', () => {
     for (const { used } of books) for (const [id, ns] of used) ns.forEach((n, i) => { if (i) expect(n - ns[i - 1]!, id).toBeGreaterThan(DEFAULT_COLUMN_CONFIG.gap); });
   });

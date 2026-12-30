@@ -15,7 +15,7 @@ import { DOUBTS } from './takes';
 import type { Mention, Story } from './threads';
 import type { Column, Fact, Item, Take, When } from './types';
 import { DEFAULT_PAIR_CONFIG, pairsOf, type Pairs } from './pairs';
-import { nameOf, PHRASES, record, slotsOf, type Phrase, type Place, type Raw } from './words';
+import { lastOf, nameOf, PHRASES, record, slotsOf, type Phrase, type Place, type Raw } from './words';
 import { YEARS } from './words_years';
 
 const BANK: readonly Phrase[] = [...PHRASES, ...YEARS];
@@ -312,6 +312,14 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     return out;
   };
 
+  /** Would "He" be read as him? Not when another man was the last one named ("Jonas Wickham had been. He was pick 5"). */
+  const heIsHim = (f: Fact, text: string, facts: readonly string[]): boolean => {
+    const at = (name: unknown): number => (typeof name === 'string' && name.includes(' ') ? text.lastIndexOf(lastOf(name)) : -1), own = at(f.data['name']);
+    return !facts.some((id) => ['from', 'to', 'for'].some((k) => { const other = byId.get(id)!.data[k]; return other !== f.data['name'] && at(other) > own; }));
+  };
+  /** Last year's playoff game with them, when the item has told it already as the last time they met. */
+  const sameGame = (f: Fact, facts: readonly string[]): boolean => f.kind === 'rematch' && facts.some((id) => { const g = byId.get(id)!; return g.kind === 'game' && g.when.year === f.data['year'] && g.when.week > 100 && g.data['vs'] === f.data['vs']; });
+
   /** A subject told: its first fact in full, then one more thing about him or the game, then (when due) how he came. */
   const tell = (s: Subject): Item | null => {
     if (s.take) return s.take.settled ? ownUp(s.take) : opinion(s.take);
@@ -337,7 +345,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     // Then what else there is, the heaviest first: the playoffs before a run of wins.
     if (lead && !alone && !s.story) for (const f of open) {
       if (parts.length >= (items.length ? 2 : 3)) break;
-      if (f === lead || f.kind === lead.kind) continue;
+      if (f === lead || f.kind === lead.kind || sameGame(f, facts) || (s.who && !heIsHim(lead, parts.join(' '), facts))) continue;
       const text = say(f, f.kind, 'also', false);
       if (!text) continue;
       two = true;
@@ -352,7 +360,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
       return { text: parts.join(' '), facts: [...new Set(facts)], ...(more || s.mention!.why === 'closed' ? { thread: s.story.id } : {}), players: s.who ? [s.who] : [] };
     }
     if (items.length && !two && s.weight < cfg.single) return null;
-    if (s.who && !alone && parts.length === 1 && !FRESH.has(lead.kind)) {
+    if (s.who && !alone && parts.length === 1 && !FRESH.has(lead.kind) && heIsHim(lead, parts[0]!, facts)) {
       const text = say(lead, String(lead.data['how']), 'past', false);
       if (text !== null) { parts.push(text.text); facts.push(...text.facts); }
     }
@@ -367,7 +375,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (s.story && !s.facts.length) return with_(say(factOf(s.story.beats), s.mention!.why === 'closed' ? 'story.faded' : s.mention!.why === 'back' ? `story.back.${s.story.asks}` : `story.opened.${s.story.kind}`, 'headline', false));
     for (const f of [...s.facts].sort((a, b) => b.weight - a.weight)) {
       if (!item.facts.includes(f.id)) continue;
-      const text = say(f, f.kind, 'headline', false);
+      const text = say(f, f.kind, 'headline', false, { under: item.text });
       if (text !== null) return { text: text.text, facts: text.facts, players: item.players };
     }
     return null;

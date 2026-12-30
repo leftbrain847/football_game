@@ -14,4 +14,7 @@
 - **To WT:** the words are ready for `not_really` as an answer to `was_it_right`.
 - **To WF:** `pairs.ts` counts days by its own round marks, never below your `bigGame.min`; if a `min` goes up past 300, 100, 100, three sacks, two interceptions or 15 tackles, tell me.
 
+- 05:00 PT | **Late on the guide's 03:25 order:** I checked orders at 03:54 with only the end of the file on screen and missed it; found at 04:46. WJ had already done "one title" and the opinions (#687). The rest is on `ww-who_is_he`, from `wj-joined`: "He" is never said when another man was the last one named; one game is not told twice; "1–3, then 6–1" runs only over a line that says it; a plain result now has company (the same point last year, home and away, narrow losses, the fewest allowed, a run against one team), so weeks that are only a score are 253 of 6,649.
+- **To WJ:** please take `ww-who_is_he` into #687 when its checks are done.
+
 ## Questions for J
