@@ -10,7 +10,7 @@ import { seasonView } from '../../league/myseason';
 import { characterIn } from '../../league/mind/know';
 import { answersOf, stayBookOf, type KnownMind, type Range } from '../../league/mind/stay';
 import { previewing, type StayPreview } from '../../league/mind/stay_before';
-import { BEFORE_NOTE, afterWords, beforeWords, type StayLine, type StayWords } from '../../league/mind/stay_words';
+import { BEFORE_NOTE, BLIND_NOTE, afterWords, beforeWords, type StayLine, type StayWords } from '../../league/mind/stay_words';
 import { sheet } from '../kit';
 import { el } from '../ui';
 
@@ -18,7 +18,7 @@ export const DEALS_WORDS = {
   tool: 'Deals ending',
   title: (year: number): string => `Deals ending after ${year}`,
   wanted: 'Your staff will likely want them back', gone: 'Your staff will likely let them go', last: (year: number): string => `What they said before ${year}`,
-  none: 'No deals end this season.', wait: 'Running the summer ahead',
+  none: 'No deals end this season.', wait: 'Running the summer ahead', failed: 'The look ahead couldn’t be worked out.',
 };
 
 /** What you know of him, as the range his score is likely in (one sd either side). */
@@ -41,17 +41,18 @@ export function openDeals(state: FranchiseState, team: TeamId): void {
   };
   const part = (title: string, items: HTMLElement[]): HTMLElement | null => (items.length ? el('section', { className: 'dl-part' }, [el('h3', { text: `${title} (${items.length})` }), el('ul', { className: 'dl-list' }, items)]) : null);
   const said = answersOf(state, team).map((a) => { const w = afterWords(a); return man(a.player, w.headline, [reasons(w.lines)]); });
-  const sh = sheet(DEALS_WORDS.title(season.year)), ahead = el('div', {}, [el('p', { className: 'ui-note', text: `${DEALS_WORDS.wait}…` })]), last = book ? part(DEALS_WORDS.last(book.year), said) : null;
+  let open = true;
+  const sh = sheet(DEALS_WORDS.title(season.year), () => { open = false; }), ahead = el('div', {}, [el('p', { className: 'ui-note', text: `${DEALS_WORDS.wait}…` })]), last = book ? part(DEALS_WORDS.last(book.year), said) : null;
   sh.body.replaceChildren(el('div', { className: 'dl' }, [ahead, ...(last ? [last] : [])]));
   const show = (rows: StayPreview[]): void => {
     const all = rows.map((r) => ({ r, w: beforeWords(r) }));
     ahead.replaceChildren(...[
-      el('p', { className: 'ui-note', text: rows.length ? BEFORE_NOTE : DEALS_WORDS.none }),
+      el('p', { className: 'ui-note', text: rows.length ? `${BEFORE_NOTE}${rows.some((r) => r.blind) ? ` ${BLIND_NOTE}` : ''}` : DEALS_WORDS.none }),
       part(DEALS_WORDS.wanted, all.filter((x) => x.w.likely).map(before)), part(DEALS_WORDS.gone, all.filter((x) => !x.w.likely).map(before)),
     ].filter((x): x is HTMLElement => !!x));
   };
   // A league aged a step, so the sheet is up at once and stays alive; closed, the work stops.
   const run = previewing(state, team, season, (id) => knownMind(state, id));
-  const step = (): void => { if (!ahead.isConnected) return; const x = run.next(); if (x.done) show(x.value); else setTimeout(step); };
+  const step = (): void => { if (!open) return; try { const x = run.next(); if (x.done) show(x.value); else setTimeout(step); } catch (e) { ahead.replaceChildren(el('p', { className: 'ui-note', text: `${DEALS_WORDS.failed} ${e instanceof Error ? e.message : String(e)}` })); } };
   setTimeout(step);
 }

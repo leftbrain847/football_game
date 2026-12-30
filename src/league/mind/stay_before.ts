@@ -35,6 +35,8 @@ export interface StayPreview {
   /** Regular-season games his team still has (the ones his record counts), and whether the season is still on. */
   gamesLeft: number;
   open: boolean;
+  /** Staffs learn from film and have none yet: their eye may still move his price more than the range shows. */
+  blind: boolean;
 }
 
 /** How the look ahead is worked out. */
@@ -71,12 +73,12 @@ const middle = (xs: number[], tail: number): Range | null => {
 /**
  * The summer to come, run many times under dice that are not the game's own: everyone ages (`developAll`), some retire,
  * the rest of the season is won and lost, and the staff and the man settle it (`expireContracts`). His hidden scores are
- * drawn from what you know of him, never read. What it leaves out: depth chart changes, and before the first game, the season's film.
+ * drawn from what you know of him, never read. What it leaves out: depth chart changes, and in a league's very first weeks, film nobody has seen the like of.
  */
-function* summers(w: LeagueWorld, f: FranchiseState, team: TeamId, season: PreviewSeason, known: (id: PlayerId) => KnownMind, gamesLeft: number, cfg: LeagueSimConfig, how: typeof LOOK_AHEAD): Generator<void, { runs: { gone: Set<PlayerId>; answers: StayAnswer[] }[] }, void> {
+function* summers(w: LeagueWorld, f: FranchiseState, team: TeamId, season: PreviewSeason, known: (id: PlayerId) => KnownMind, gamesLeft: number, eye: ReturnType<typeof worthIn>, cfg: LeagueSimConfig, how: typeof LOOK_AHEAD): Generator<void, { runs: { gone: Set<PlayerId>; answers: StayAnswer[] }[] }, void> {
   const year = season.year + 1, C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, S = cfg.stay ?? DEFAULT_STAY_CONFIG, r = f.rosters[team]!, ids = [...r.active, ...r.practice, ...r.reserve];
   const facts = stayFacts({ franchise: f, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
-  const { worth, worthTo, drift } = worthIn(w, f, season, gamesLeft, cfg), minds = new Map(ids.map((id) => [id, known(id)]));
+  const { worth, worthTo, drift } = eye, minds = new Map(ids.map((id) => [id, known(id)]));
   const at: FranchiseState = { ...f, clock: { year, phase: 'offseason', week: 0 } }, now = season.records[team] ?? { w: 0, l: 0, t: 0 }, n = now.w + now.l + now.t;
   const p = (now.w + now.t / 2 + how.evenGames) / (n + 2 * how.evenGames), runs: { gone: Set<PlayerId>; answers: StayAnswer[] }[] = [];
   for (let i = 0; i < how.leagues; i++) {
@@ -110,16 +112,18 @@ type PreviewSeason = Pick<LeagueSeason, 'year' | 'records' | 'charts' | 'schedul
 /**
  * The worth the summer reads: what staffs make of their film once this season's, as far as it has gone, is added to it.
  * `drift`: how far the rest of the season's film may still move a man at a position (one sd): as far as the games so far
- * have moved the men there, by the square root of the games. Nothing before a game is played.
+ * have moved the men there, by the square root of the games. Before a game is played, as far as film moves the men there
+ * in all: a season's worth of it is still to come. `blind`: staffs learn from film and there is none at all yet, so
+ * how far it will move him can't be said.
  */
-function worthIn(w: LeagueWorld, f: FranchiseState, season: PreviewSeason, gamesLeft: number, cfg: LeagueSimConfig): { worth?: WorthFn; worthTo?: (t: TeamId, p: Player) => number; drift: (pos: Position) => number } {
+function worthIn(w: LeagueWorld, f: FranchiseState, season: PreviewSeason, gamesLeft: number, cfg: LeagueSimConfig): { worth?: WorthFn; worthTo?: (t: TeamId, p: Player) => number; drift: (pos: Position) => number; blind: boolean } {
   const model = (x: LeagueWorld): UsageModel | null => { const m = x.adapt && x.usage ? usageModelOf(x, usageConfigOf(cfg)) : null; return m && m.seasons > 0 ? m : null; };
   const film = !!w.adapt && DEFAULT_USAGE_CONFIG.enabled && season.week > 0, m = model(film ? { ...w, usage: learnUsage(w.usage, season.tape.usage, f, f) } : w);
-  if (!m) return { drift: () => 0 };
-  const before = model(w)?.worth ?? overall, moved = new Map<Position, number[]>(), sd = new Map<Position, number>(), games = Object.values(season.records).reduce((a, x) => a + x.w + x.l + x.t, 0) / Math.max(1, Object.keys(season.records).length);
-  if (film && games > 0) for (const r of Object.values(f.rosters)) for (const id of r.active) { const p = f.players[id]!; moved.set(p.position, [...(moved.get(p.position) ?? []), m.worth(p) - before(p)]); }
-  for (const [pos, xs] of moved) { const mean = xs.reduce((a, b) => a + b, 0) / xs.length; sd.set(pos, Math.sqrt((xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length) * (gamesLeft / games))); }
-  return { worth: m.worth, ...(m.cfg.oneWorth.enabled ? { worthTo: (t: TeamId, p: Player): number => m.worthTo(t, p) } : {}), drift: (pos) => sd.get(pos) ?? 0 };
+  if (!m) return { drift: () => 0, blind: !!w.adapt && DEFAULT_USAGE_CONFIG.enabled };
+  const played = film && Object.values(season.records).some((x) => x.w + x.l + x.t > 0), before = (played ? model(w)?.worth : undefined) ?? overall, moved = new Map<Position, number[]>(), sd = new Map<Position, number>(), games = Object.values(season.records).reduce((a, x) => a + x.w + x.l + x.t, 0) / Math.max(1, Object.keys(season.records).length);
+  for (const r of Object.values(f.rosters)) for (const id of r.active) { const p = f.players[id]!; moved.set(p.position, [...(moved.get(p.position) ?? []), m.worth(p) - before(p)]); }
+  for (const [pos, xs] of moved) { const mean = xs.reduce((a, b) => a + b, 0) / xs.length; sd.set(pos, Math.sqrt((xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length) * (played ? gamesLeft / games : 1))); }
+  return { worth: m.worth, ...(m.cfg.oneWorth.enabled ? { worthTo: (t: TeamId, p: Player): number => m.worthTo(t, p) } : {}), drift: (pos) => sd.get(pos) ?? 0, blind: false };
 }
 
 /** The men of `team` whose deals end after this season, the staff's best first. `season`: the season so far. */
@@ -134,9 +138,11 @@ export function* previewing(state: FranchiseState, team: TeamId, season: Preview
   const r = f.rosters[team];
   if (!r) return [];
   const gamesLeft = season.schedule.games.filter((g) => g.week > season.week && (g.home === team || g.away === team)).length;
-  const { worth, worthTo } = worthIn(w, f, season, gamesLeft, cfg), market = marketOf(f, worth), mine = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(team, p as Player) }) : market;
+  const eye = worthIn(w, f, season, gamesLeft, cfg), { worth, worthTo } = eye;
+  yield;
+  const market = marketOf(f, worth), mine = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(team, p as Player) }) : market;
   const facts = stayFacts({ franchise: f, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
-  const { runs } = yield* summers(w, f, team, season, known, gamesLeft, cfg, how);
+  const { runs } = yield* summers(w, f, team, season, known, gamesLeft, eye, cfg, how);
   const practice = new Set(r.practice), value = (p: Player): number => (worthTo ? worthTo(team, p) : worth ? worth(p) : overall(p));
   return [...r.active, ...r.practice, ...r.reserve].map((id) => f.players[id]!).filter((p) => !p.contract || lastYearOf(p.contract) < year)
     .sort((a, b) => value(b) - value(a) || (a.id < b.id ? -1 : 1))
@@ -148,6 +154,6 @@ export function* previewing(state: FranchiseState, team: TeamId, season: Preview
         retires: retires / runs.length, letGo: (runs.length - retires - said.length) / runs.length, leaves: of('left'), noRoom: of('noRoom'),
         asked: middle(stays.map((a) => a.asked), how.tail), share: middle(stays.map((a) => (100 * a.asked) / a.market - 100), how.tail),
       };
-      return { player: p.id, facts: fact, range: stayRange(fact, known(p.id), S), odds, staff, gamesLeft, open: season.champion === null };
+      return { player: p.id, facts: fact, range: stayRange(fact, known(p.id), S), odds, staff, gamesLeft, open: season.champion === null, blind: eye.blind };
     });
 }
