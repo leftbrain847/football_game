@@ -72,6 +72,9 @@ describe('who took your play', () => {
     expect(s.gave).toEqual(['a']);
     expect(s.unsure).toEqual(['d']);
     expect(s.firstSure).toBe(false);
+    // The same week, a later game: no surer.
+    const tie = [rollup(2030, [['a', 0]]), rollup(2032, [['c', 2], ['d', 2]])];
+    expect(playSpread('user.1', league(books), { given: { 'user.1': { whole: false, teams: { a: 2030 } } } }, tie)).toMatchObject({ unsure: ['d'], firstSure: false });
     expect(playSpread('user.1', league(books), { given: { 'user.1': { whole: true, teams: { a: 2030 } } } }, rs)!.firstSure).toBe(true);
   });
 

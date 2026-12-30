@@ -53,7 +53,7 @@ export interface PlaySpread {
   takers: Taker[];
   /** Teams that ran it once and no longer have it, where the save doesn't say whether you gave it to them or they took it. */
   unsure: string[];
-  /** No team in `unsure` ran it before the first taker did: the first is surely the first. */
+  /** No team in `unsure` ran it by the week the first taker did: whoever ran it that week was surely among the first. */
   firstSure: boolean;
   /** Every play grown from it, nearest first, then oldest. */
   grown: Grown[];
@@ -84,7 +84,8 @@ export function playSpread(id: string, adapt: Pick<AdaptState, 'staffs' | 'lore'
     takers.push({ team: t, season, firstRun: own ? { season: own.season, week: own.week } : null, from: c?.from && c.since === season ? c.from : null, still: !!c || held.has(t), order: own?.order ?? Infinity });
   }
   takers.sort((a, b) => (a.order === b.order ? a.season - b.season : a.order - b.order) || (a.team < b.team ? -1 : 1));
-  const first = takers[0]?.order ?? Infinity, firstSure = unsure.every((t) => (runs.get(t)?.order ?? Infinity) > first);
+  const first = takers[0]?.firstRun, later = (r?: { season: number; week: number }): boolean => !first || !r || r.season > first.season || (r.season === first.season && r.week > first.week);
+  const firstSure = unsure.every((t) => later(runs.get(t)));
   return { id, firstSure, gave, takers: takers.map(({ order: _o, ...t }) => t), unsure, grown: grownFrom(id, adapt.lore) };
 }
 

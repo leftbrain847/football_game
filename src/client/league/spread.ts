@@ -20,7 +20,7 @@ export const SPREAD_UI = {
 };
 
 /** How the page's names read: a team's name, a play's name as a link, your own team's id. */
-export interface SpreadNames { team: (id: string) => string; play: (id: string, name: string) => HTMLElement; you: string | null; call: (key: string) => string; /** A play's points added a play over its life, when it has enough snaps. */ worth: (id: string) => number | null }
+export interface SpreadNames { team: (id: string) => string; play: (id: string, name: string) => HTMLElement; you: string | null; call: (key: string) => string; /** A play's snaps over its life and its points added a play, when it has enough of them. */ worth: (id: string) => { epa: number; snaps: number } | null }
 
 const pts = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
 const plural = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
@@ -33,8 +33,12 @@ const whenShort = (r: { season: number; week: number }): string => (r.week >= PL
 export function firstWords(s: PlaySpread, n: Pick<SpreadNames, 'team'>): string {
   const first = s.takers[0];
   if (!first) return s.unsure.length ? `${plural(s.unsure.length, 'other team')} ran it once. None has it now.` : 'No other team is on record with it yet.';
-  // A team the record is unsure of ran it earlier: this one took it, but may not have been the first.
-  if (first.firstRun && !s.firstSure) return `${n.team(first.team)} took it, and first ran it ${when(first.firstRun)}.`;
+  // Teams that ran it first in the same week were first together: the week is as fine as "first" goes.
+  const same = first.firstRun ? s.takers.filter((t) => t.firstRun?.season === first.firstRun!.season && t.firstRun.week === first.firstRun!.week) : [];
+  const names = same.length > 2 ? `${same.length} teams` : same.map((t) => n.team(t.team)).join(' and ');
+  // A team the record is unsure of ran it by then: these took it, but may not have been the first.
+  if (first.firstRun && !s.firstSure) return `${names} took it, and first ran it ${when(first.firstRun)}.`;
+  if (first.firstRun && same.length > 1) return `${names} were the first to take it into a game, ${same.length > 2 ? 'all' : 'both'} ${when(first.firstRun)}.`;
   return first.firstRun ? `${n.team(first.team)} was the first to take it into a game, ${when(first.firstRun)}.` : `${n.team(first.team)} took it for ${first.season}.`;
 }
 
@@ -55,7 +59,7 @@ const takerSub = (t: Taker, n: SpreadNames): string => [
 const grownSub = (g: Grown, n: SpreadNames): string => [
   `${g.by === null ? 'A staff' : n.team(g.by)}, ${g.born}`,
   g.died !== null ? `gone since ${g.died}` : `${plural(g.teams, 'team')} now`,
-  ...((w) => (w === null ? [] : [`${pts(w)} a play`]))(n.worth(g.id)),
+  ...((w) => (w === null ? [] : [`${pts(w.epa)} a play over ${plural(w.snaps, 'snap')}`]))(n.worth(g.id)),
 ].join(' · ');
 
 /** Who has stopped it, in words: an answer only when the gap is more than luck. */
@@ -78,11 +82,22 @@ const row = (lead: Node[], title: Node, line: string, more: string[] = []): HTML
   el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title' }, [title]), el('span', { className: 'ui-row-sub', text: line }), ...more.map((x) => el('span', { className: 'lg-change', text: x }))]),
 ]);
 
+/** A taker's place: teams that first ran it in the same week share one. */
+const rankOf = (all: readonly Taker[], t: Taker): number => 1 + all.findIndex((x) => x === t || (!!x.firstRun && x.firstRun.season === t.firstRun?.season && x.firstRun.week === t.firstRun.week));
+
+/** Years in words: "2027, 2029 and 2032–2036". */
+export function yearWords(years: readonly number[]): string {
+  const runs: [number, number][] = [];
+  for (const y of [...years].sort((a, b) => a - b)) { const l = runs[runs.length - 1]; if (l && y === l[1] + 1) l[1] = y; else runs.push([y, y]); }
+  const w = runs.map(([a, b]) => (a === b ? String(a) : b === a + 1 ? `${a}, ${b}` : `${a}–${b}`));
+  return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : (w[0] ?? '');
+}
+
 /** The names and dates: everything the story knows before the film is read. */
 export function spreadStory(s: PlaySpread, n: SpreadNames): HTMLElement[] {
   const out: HTMLElement[] = [el('p', { className: 'lg-lead', text: firstWords(s, n) }), note(spreadWords(s))];
   if (s.takers.length) {
-    out.push(list(s.takers.slice(0, SPREAD_UI.takers).map((t, i) => row([el('span', { className: 'lg-rank', text: String(i + 1) })], el('span', { text: n.team(t.team) }), takerSub(t, n)))));
+    out.push(list(s.takers.slice(0, SPREAD_UI.takers).map((t) => row([el('span', { className: 'lg-rank', text: String(rankOf(s.takers, t)) })], el('span', { text: n.team(t.team) }), takerSub(t, n)))));
     if (s.takers.length > SPREAD_UI.takers) out.push(note(`And ${s.takers.length - SPREAD_UI.takers} more, in its family tree below.`));
   }
   if (s.unsure.length && s.takers.length) out.push(note(`Also ran it once: ${s.unsure.map(n.team).join(', ')}. The record doesn't say if they took it or you gave it to them.`));
@@ -99,10 +114,21 @@ export function spreadStory(s: PlaySpread, n: SpreadNames): HTMLElement[] {
   return out;
 }
 
+/** What the table counts and what it leaves out, by year. */
+function tableNotes(f: SpreadFilm, told: readonly number[], gone: readonly number[], cfg: SpreadConfig): string[] {
+  const rest = f.bySeason.filter((x) => !told.includes(x.season));
+  const few = rest.filter((x) => x.yours.epa === null && x.theirs.epa === null).map((x) => x.season), older = rest.map((x) => x.season).filter((y) => !few.includes(y));
+  return [
+    `Points added a play, playoffs included. Under ${cfg.minSnaps} snaps is too few to say.`,
+    ...(rest.length ? [`"In all" also counts ${[...(older.length ? [yearWords(older)] : []), ...(few.length ? [`${yearWords(few)} (too few snaps to list)`] : [])].join(', and ')}.`] : []),
+    ...(gone.length ? [`Not counted: ${yearWords(gone)}. ${gone.length === 1 ? 'Its' : 'Their'} plays are not on this device.`] : []),
+  ];
+}
+
 const made = (m: Made): string => (m.epa !== null ? pts(m.epa) : '–');
 
-/** What it makes and who stopped it. `seasons`: every season it was run (a line says when some have no film left). */
-export function spreadFilmView(s: PlaySpread, f: SpreadFilm | null, n: SpreadNames, seasons: readonly number[], cfg: SpreadConfig = DEFAULT_SPREAD_CONFIG): HTMLElement[] {
+/** What it makes and who stopped it. `seasons`: every season it was run; `read`: the seasons whose plays are on the device (a line names those left out). */
+export function spreadFilmView(s: PlaySpread, f: SpreadFilm | null, n: SpreadNames, seasons: readonly number[], read: readonly number[], cfg: SpreadConfig = DEFAULT_SPREAD_CONFIG): HTMLElement[] {
   if (!f) return [note(seasons.length ? 'The plays from the seasons it was run are no longer on this device, so how it did can\'t be counted.' : 'No finished season with it is on this device yet.')];
   const yours = s.gave.length === 1 ? (s.gave[0] === n.you ? 'Your team' : n.team(s.gave[0]!)) : 'Your teams';
   const th = (text: string): HTMLElement => el('th', { className: text ? 'n' : '', text });
@@ -110,14 +136,14 @@ export function spreadFilmView(s: PlaySpread, f: SpreadFilm | null, n: SpreadNam
     el('td', { className: 'lg-team', text: label }),
     ...[a, b].map((m) => el('td', { className: 'n' }, [el('b', { className: 'lg-wl', text: made(m) }), ...(m.snaps ? [el('span', { className: 'lg-dim', text: ` ${plural(m.snaps, 'snap')}` })] : [])])),
   ]);
-  const gone = seasons.length - f.seasons.length, told = f.bySeason.filter((x) => x.yours.epa !== null || x.theirs.epa !== null).slice(-SPREAD_UI.seasons);
+  const gone = seasons.filter((y) => !read.includes(y)), told = f.bySeason.filter((x) => x.yours.epa !== null || x.theirs.epa !== null).slice(-SPREAD_UI.seasons);
   return [
     sub('How it does'),
     el('div', { className: 'ui-table-wrap' }, [el('table', { className: 'ui-table lg-table' }, [
       el('thead', {}, [el('tr', {}, [th(''), th(yours), th('Others')])]),
       el('tbody', {}, [...told.map((x) => line(String(x.season), x.yours, x.theirs)), line('In all', f.yours, f.theirs)]),
     ])]),
-    note(`Points added a play. Under ${cfg.minSnaps} snaps is too few to say.${gone > 0 ? ` ${plural(gone, 'season')} it was run in ${gone === 1 ? 'is' : 'are'} no longer on this device.` : ''}`),
+    ...tableNotes(f, told.map((x) => x.season), gone, cfg).map(note),
     sub('Who found the answer'),
     ...answerWords(f, n, cfg).map((x) => el('p', { text: x })),
   ];

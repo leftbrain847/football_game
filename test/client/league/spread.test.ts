@@ -1,15 +1,15 @@
 /** "Where it went" on a drawn play's page (src/client/league/spread.ts): what it says, and that it never says more than the count does. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { answerWords, firstWords, SPREAD_UI, spreadFilmView, spreadStory, spreadWords, type SpreadNames } from '../../../src/client/league/spread';
+import { answerWords, firstWords, SPREAD_UI, spreadFilmView, spreadStory, spreadWords, yearWords, type SpreadNames } from '../../../src/client/league/spread';
 import type { Grown, PlaySpread, SpreadFilm, Taker } from '../../../src/league/insight';
-import { fakePage } from '../fake_dom';
+import { fakePage, type FakeNode } from '../fake_dom';
 
 let page: ReturnType<typeof fakePage>;
 beforeEach(() => { page = fakePage(); });
 afterEach(() => page.restore());
 
 const names: SpreadNames = {
-  team: (id) => id.toUpperCase(), call: (k) => `call ${k}`, you: 'me', worth: (id) => (id === 'g1' ? 0.421 : null),
+  team: (id) => id.toUpperCase(), call: (k) => `call ${k}`, you: 'me', worth: (id) => (id === 'g1' ? { epa: 0.421, snaps: 1310 } : null),
   play: (_id, name) => { const e = document.createElement('button'); e.textContent = name; return e; },
 };
 const taker = (team: string, o: Partial<Taker> = {}): Taker => ({ team, season: 2030, firstRun: { season: 2030, week: 4 }, from: null, still: true, ...o });
@@ -29,6 +29,21 @@ describe('where your play went', () => {
     expect(firstWords(story(), names)).toBe('No other team is on record with it yet.');
   });
 
+  it('teams that first ran it in the same week were first together, and share a place', () => {
+    const w4 = [taker('b'), taker('c')], later = taker('d', { firstRun: { season: 2030, week: 5 } });
+    expect(firstWords(story({ takers: [...w4, later] }), names)).toBe('B and C were the first to take it into a game, both in week 4 of 2030.');
+    expect(firstWords(story({ takers: [...w4, taker('e'), later] }), names)).toBe('3 teams were the first to take it into a game, all in week 4 of 2030.');
+    expect(firstWords(story({ takers: w4, unsure: ['x'], firstSure: false }), names)).toBe('B and C took it, and first ran it in week 4 of 2030.');
+    const ranks = spreadStory(story({ takers: [...w4, later, taker('e', { firstRun: null }), taker('f', { firstRun: null })] }), names).flatMap((e) => (e as unknown as FakeNode).byClass('lg-rank')).map((e) => e.textContent);
+    expect(ranks).toEqual(['1', '1', '3', '4', '5']);
+  });
+
+  it('years in words', () => {
+    expect(yearWords([2027])).toBe('2027');
+    expect(yearWords([2035, 2027, 2029, 2032, 2033, 2034, 2036])).toBe('2027, 2029 and 2032–2036');
+    expect(yearWords([2030, 2031])).toBe('2030, 2031');
+  });
+
   it('how many took it and how many still have it', () => {
     const gone = { still: false };
     expect(spreadWords(story({ takers: [taker('b')] }))).toBe('1 team on record took it. It still has it.');
@@ -42,7 +57,7 @@ describe('where your play went', () => {
     const many = [grown('g0'), grown('g1', { peakTeams: 9, teams: 9 }), grown('g2', { parent: 'g1', steps: 2, by: 'me', peakTeams: 5, changes: [] }), grown('g3'), grown('g4')];
     const t = text(spreadStory(story({ takers: [taker('b', { from: 'me' })], grown: many }), names));
     expect(t.indexOf('Play g1')).toBeLessThan(t.indexOf('Play g2'));
-    expect(t).toContain('B, 2031 · 9 teams now · +0.42 a play');
+    expect(t).toContain('B, 2031 · 9 teams now · +0.42 a play over 1,310 snaps');
     expect(t).toContain('ME, 2031 · 1 team now · grew from Play g1');
     expect(t).toContain('Nothing changed but the name');
     expect(t).toContain('Week 4, 2030 · from ME');
@@ -63,11 +78,16 @@ describe('where your play went', () => {
   });
 
   it('the table: a side with too few snaps shows none of its points; seasons no longer on the device are said', () => {
-    const t = text(spreadFilmView(story(), film(), names, [2029, 2030]));
+    const t = text(spreadFilmView(story(), film(), names, [2029, 2030], [2030]));
     expect(t).toContain('Your team');
     expect(t).toContain('+0.20 40 snaps– 3 snaps');
-    expect(t).toContain('1 season it was run in is no longer on this device.');
-    expect(text(spreadFilmView(story(), null, names, []))).toBe('No finished season with it is on this device yet.');
-    expect(text(spreadFilmView(story(), null, names, [2029]))).toMatch(/no longer on this device/);
+    expect(t).toContain('Not counted: 2029. Its plays are not on this device.');
+    expect(t).not.toContain('"In all" also counts');
+    // Seasons in the total that the table doesn't list are named.
+    const s = (season: number, n: number, epa: number | null) => ({ season, yours: { snaps: n, epa }, theirs: { snaps: 0, epa: null } });
+    const many = film({ seasons: [2020, 2021, 2022], bySeason: [s(2019, 40, 0.1), s(2020, 4, null), ...[2021, 2022, 2023, 2024, 2025, 2026].map((y) => s(y, 30, 0.1)), s(2027, 2, null)] });
+    expect(text(spreadFilmView(story(), many, names, [], []))).toContain('"In all" also counts 2019, and 2020 and 2027 (too few snaps to list).');
+    expect(text(spreadFilmView(story(), null, names, [], []))).toBe('No finished season with it is on this device yet.');
+    expect(text(spreadFilmView(story(), null, names, [2029], []))).toMatch(/no longer on this device/);
   });
 });

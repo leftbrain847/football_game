@@ -410,16 +410,18 @@ export function openLeague(o: LeagueScreenOptions): void {
     const names = el('div', {}, [el('p', { className: 'ui-note', text: 'Reading who ran it…' })]), film = el('div', {});
     const src = source(), s = o.state();
     if (src) void insightSource(src).then(async (from) => {
-      const seasons = from.rollups().filter((x) => x.programTeams[`p:${id}`]).map((x) => x.season);
+      // Every season it was run, by the plays kept here or by the league's history (which outlives them).
+      const seasons = [...new Set([...from.rollups().filter((x) => x.programTeams[`p:${id}`]).map((x) => x.season), ...src.history.filter((h) => (h.tape.plays[id]?.[0] ?? 0) > 0).map((h) => h.year)])].sort((a, b) => a - b);
       const story = playSpread(id, leagueOf(s)?.adapt ?? null, designsOf(s), from.rollups());
       if (!story) { names.replaceChildren(); return; }
       const n: SpreadNames = {
         team: (t) => from.vocabulary.team(t).name, call: from.vocabulary.call, you: s.userTeamId,
-        play: (pid, name) => playName(name, openPlay(pid, back)), worth: (pid) => loreRow(src, pid)?.epa ?? null,
+        play: (pid, name) => playName(name, openPlay(pid, back)), worth: (pid) => { const x = loreRow(src, pid); return x && x.epa !== null ? { epa: x.epa, snaps: x.snaps } : null; },
       };
       names.replaceChildren(...spreadStory(story, n));
       if (seasons.length) film.replaceChildren(el('p', { className: 'ui-note', text: 'Reading its film…' }));
-      film.replaceChildren(...spreadFilmView(story, spreadFilm(id, story.gave, await indexesFor(from, seasons), from.dictionary()), n, seasons));
+      const indexes = await indexesFor(from, seasons);
+      film.replaceChildren(...spreadFilmView(story, spreadFilm(id, story.gave, indexes, from.dictionary()), n, seasons, indexes.map((x) => x.season)));
     }).catch((e: unknown) => film.replaceChildren(el('p', { className: 'ui-note', text: `Its film couldn't be read: ${e instanceof Error ? e.message : String(e)}` })));
     const box = section('Where it went', names, film);
     box.classList.add('lg-went');

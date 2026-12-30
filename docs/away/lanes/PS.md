@@ -7,6 +7,8 @@
 - 03:28 PT | #655 merged: the counting, off.
 - 03:30 PT | "Add to playbook" fix opened from `ps2-one_copy`: pressing it again doubled the play in the books of teams that had copied it, and set your own staff's practice of it back to the start.
 - 03:30 PT | The screen, off, opened from `ps2-spread_page` and held for J. Pictures (private): https://claude.ai/artifact/62NoXLnebFtfesruRDAtnr
+- 04:35 PT | #684 and #685: only red is the slow setup of `league_run.test.ts` (fix: #625, held for J). One comment on each, no re-run.
+- 08:05 PT | Order of 06:50 done on #685: teams that first ran the play in the same week share the place and the headline; the table names every season its total counts but does not list, and any it could not count; each grown play's points come with their snaps. Pictures refreshed.
 
 ## Questions for J
 
