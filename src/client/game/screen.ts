@@ -288,7 +288,7 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
-import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duSwipe, duWords } from '../../game/next/du_pad';
+import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duOnWord, duPress, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
@@ -1867,7 +1867,7 @@ export function runGame(
   // Your defender (src/game/next/du_pad.ts): the d-pad on defense. The fingers off the stick: whether each has made its move, or acted as it landed.
   const DU = DEFAULT_DU_PAD;
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
-  const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; fired: boolean; acted: boolean }>();
+  const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; arm: { way: PadArm; move: string } | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
   // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
   const duAction = (): DefenderAction | null => (duRushCue(yourMan(), cfg()) ? 'rushMove' : defenderAction(yourMan(), cfg()));
@@ -5143,15 +5143,17 @@ export function runGame(
         steerTouch = e.pointerId;
         thumb = defenseDial(p, c, T);
         sendSteer();
-      } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves))) {
-        const onPad = within(p, padCentre(), PL.radiusPx.moves);
+      } else if (duOn() && camTouch?.id !== e.pointerId && (e.pointerType !== 'mouse' || within(p, padCentre(), PL.radiusPx.moves) || duOnWord(p, padCentre(), duChoices(yourMan(), cfg(), DU)))) {
+        const words = duChoices(yourMan(), cfg(), DU);
+        const onPad = within(p, padCentre(), PL.radiusPx.moves) || duOnWord(p, padCentre(), words);
         // Nothing to choose between: the action goes as the finger lands, as the big button's did.
         // The first moments of a rush, a tap is off the ball at once; the same finger can still swipe a move.
         const off = onPad && canGo();
         if (off) getOff();
-        const now1 = off || (onPad && !duRushCue(yourMan(), cfg()) && Object.keys(duChoices(yourMan(), cfg(), DU)).length === 0);
+        const now1 = off || (onPad && !duRushCue(yourMan(), cfg()) && Object.keys(words).length === 0);
         if (now1 && !off) defAct();
-        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), fired: false, acted: now1 });
+        const way = onPad ? duPress(p, padCentre(), words) : null;
+        duTouches.set(e.pointerId, { start: { ...p }, onPad, action: duAction(), arm: way && { way, move: words[way]!.move }, fired: false, acted: now1 });
       } else if (e.pointerType === 'mouse') mouseSteer = fieldAt(p);
       return;
     }
@@ -5411,6 +5413,8 @@ export function runGame(
       if (way) return duWay(way);
       // On the pad any lift that wasn't a swipe is the one-button play, however slow, if it is still the play it landed
       // on (a thumb waiting for the ring never dives because he came free); off it only a tap switches.
+      // A press on an arm is the word that was on it as the finger landed, if it still says that.
+      if (du.arm && !du.acted) return void (duChoices(yourMan(), cfg(), DU)[du.arm.way]?.move === du.arm.move && duWay(du.arm.way));
       if (du.onPad) return void (!du.acted && du.action !== null && duAction() === du.action && defAct());
       if (t && now - t.at <= T.tapMaxMs && t.moved <= T.tapMaxMovePx) switchNearest();
       return;
