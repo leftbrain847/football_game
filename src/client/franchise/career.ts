@@ -6,6 +6,7 @@ import {
   addLines, ageOf, careerOf, careerTotals, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
+import { hurtLine } from '../../league/myseason/hurt';
 import { leagueOf } from '../../league/saved';
 import { graderSection } from '../nfldata/grade';
 import { facePortrait } from '../faces';
@@ -101,6 +102,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
         el('span', { className: 'ui-kicker', text: bio[0]! }),
         el('h1', { text: fullName(p) }),
         ...bio.slice(1).map((t) => el('p', { text: t })),
+        ...((out) => (out ? [el('p', { className: 'cr-hurt', text: out })] : []))(hurtLine(state, id)),
       ]),
     ]),
     // His production as the Roster Grader grades it (the role he played), when a season's plays are on this device.
