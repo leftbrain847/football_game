@@ -246,3 +246,8 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wp-table .wp-name { text-align: left; }
 .wp-table td.wp-link { color: var(--c-ink); text-decoration: underline; cursor: pointer; }
 button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
+
+/* Where a play you drew went (spread.ts): the headline, and what a staff changed in a play grown from it. */
+.lg-lead { font-size: var(--fs-md); font-weight: var(--fw-bold); }
+.lg-change { font-size: var(--fs-sm); line-height: 1.4; color: var(--c-ink); }
+.lg-sec h4.lg-sub-label { margin-top: var(--sp-5); }
