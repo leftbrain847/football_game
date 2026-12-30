@@ -87,7 +87,7 @@ export function gridQuad(g: any, n: number): any {
 
 let kitReady = false;
 /** Register the football kit's marking style (its presets come in as JSON imports: nothing is fetched). */
-function footballKit(): void {
+export function footballKit(): void {
   if (kitReady) return;
   useKit({ name: 'football', fields: { styles: { gridiron } }, schema });
   kitReady = true;

@@ -1,0 +1,6 @@
+/* The dev page's own strip over the title screen (dev/office.ts). */
+.dev-office { position: fixed; z-index: 90; left: 8px; right: 8px; top: calc(env(safe-area-inset-top, 0px) + 6px); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; border-radius: 12px; background: rgba(5, 7, 10, 0.82); color: #fff; font: 600 12px/1.3 system-ui, sans-serif; }
+.dev-office button { min-height: 36px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 9px; background: transparent; color: #fff; font: inherit; }
+.dev-office button.on { background: #f5c644; color: #111; }
+.dev-office p { flex: 1 1 100%; margin: 0; }
+.dev-office.small > :not(.dev-hide):not(p) { display: none; }

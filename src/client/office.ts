@@ -3,8 +3,12 @@
  * office"): a corner office high over a city late in the day, two walls of glass meeting at a column. Drawn here as
  * SVG shapes and coloured in office.css (the glass is the top of the picture, where the menu leaves it open; the floor runs down behind the menu): no images, nothing from elsewhere, classes only (the CSP forbids inline
  * styles). Decorative. Everything that places a shape is in `OFFICE`.
+ *
+ * Since 2026-12-29 (J) this drawing is the still: 3d_engine's live office (office_live.ts) loads after the menu shows
+ * and fades in over it, and it stays for good where the 3D can't run.
  */
-import { officeTv } from './office_tv';
+import type { OfficeLive } from './office_live';
+import { OFFICE_TV, deviceReels, drawnTv, runOfficeTv, type TvReel } from './office_tv';
 import { h, mount, type Attrs, type SvgNode } from './teams/svg';
 import { el } from './ui';
 import './office.css';
@@ -146,7 +150,34 @@ function desk(o = OFFICE): SvgNode[] {
   ];
 }
 
-export function officeBackdrop(): HTMLElement {
+/** Where the backdrop gets what it doesn't draw itself (dev/office.ts swaps these). */
+export const OFFICE_SOURCES = {
+  /** The live office's code waits this long after the menu shows (ms): the menu never waits for it. */
+  startMs: 80,
+  live: () => import('./office_live'),
+  /** The reels the TV counts and plays. */
+  reels: deviceReels as () => Promise<TvReel[]>,
+  /** The player's clock, which lights the room. */
+  now: () => new Date(),
+};
+
+const lessMotion = (): boolean => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+const after = (ms: number): Promise<void> => new Promise((r) => { window.setTimeout(r, ms); });
+
+/** The live office in `box`, or null when it can't run (or the title screen was left first): the drawing stays. */
+async function goLive(box: HTMLElement, still: boolean, from: typeof OFFICE_SOURCES): Promise<OfficeLive | null> {
+  await after(from.startMs);
+  try {
+    if (!box.isConnected) return null;
+    const { startOfficeLive } = await from.live();
+    return box.isConnected ? await startOfficeLive(box, { still, now: from.now }) : null;
+  } catch (e) {
+    if (box.isConnected) console.warn('the office stays drawn', e);
+    return null;
+  }
+}
+
+export function officeBackdrop(from = OFFICE_SOURCES): HTMLElement {
   const o = OFFICE;
   const scene = s('svg', 'office-scene', { viewBox: `0 0 ${o.w} ${o.h}`, preserveAspectRatio: 'none', focusable: 'false' }, [
     s('rect', 'of-sky', { x: 0, y: 0, width: o.w, height: o.h }),
@@ -158,8 +189,12 @@ export function officeBackdrop(): HTMLElement {
     ...room(o),
     ...desk(o),
   ]);
-  // The TV hangs in the right wall, over the picture and under the shade (office_tv.ts: there only with enough reels).
-  const b = el('div', { className: 'title-backdrop office' }, [el('div', { className: 'office-frame' }, [mount(scene) as unknown as HTMLElement, officeTv()]), el('div', { className: 'title-shade office-shade' })]);
+  // Back to front: the TV's field (out of sight), the drawing with its own TV, the live office over it, the shade.
+  const feed = el('div', { className: 'office-tv-feed' }), box = el('div', { className: 'office-live' }), drawn = drawnTv();
+  const b = el('div', { className: 'title-backdrop office' }, [feed, el('div', { className: 'office-frame' }, [mount(scene) as unknown as HTMLElement, drawn.tv]), box, el('div', { className: 'title-shade office-shade' })]);
   b.setAttribute('aria-hidden', 'true');
+  const still = lessMotion(), live = goLive(box, still, from);
+  void after(OFFICE_TV.startMs).then(() => (b.isConnected ? runOfficeTv({ live, feed, drawn: drawn.set, reels: from.reels, still }) : undefined))
+    .catch((e: unknown) => console.warn('the office TV stayed off', e));
   return b;
 }

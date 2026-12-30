@@ -106,6 +106,31 @@ declare module '3d_engine/kits/football/camera.js' {
 declare module '3d_engine/kits/football/schema.js' {
   export const schema: Record<string, unknown>;
 }
+/** The front office behind the title screen: a room, the city outside it and a television, lit by the hour (kits/office/). */
+declare module '3d_engine/kits/office/index.js' {
+  import type { Device } from '3d_engine/index.js';
+  export const OFFICE: { dpr: Record<Device, number>; tv: { bright: number; fps: number } & Record<string, unknown> } & Record<string, unknown>;
+  export interface Office {
+    readonly scene: any; readonly camera: any;
+    /** The city outside: `ready` is false while its picture is drawn again (the start, a new screen shape). */
+    readonly view: { readonly ready: boolean };
+    /** False until the first full picture is up. */
+    readonly ready: boolean;
+    resize(w: number, h: number): void;
+    setTime(when: Date | number | string, force?: boolean): boolean;
+    update(dt: number): void;
+    still(on: boolean): void;
+    lean(x: number, y: number): void;
+    hangTv(on?: boolean): void;
+    readonly tv: boolean;
+    tvPicture(source: HTMLCanvasElement | null): void;
+    tvFrame(now?: boolean): boolean;
+    dispose(): void;
+  }
+  export function createOffice(o: { engine: { buildStadium: unknown; buildField: unknown }; renderer: unknown; device?: Device; fieldSpec?: unknown }): Office;
+  /** One still picture for the television: a field from the stands. */
+  export function drawTvStill(canvas: HTMLCanvasElement, t?: number): HTMLCanvasElement;
+}
 declare module '3d_engine/kits/football/presets/*.json' {
   const spec: Record<string, unknown>;
   export default spec;
