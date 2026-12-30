@@ -106,7 +106,7 @@ The first 48 games (three weeks) of a 32-team league's first season, league seed
 | Test | What it does | With the shipped 24 games | Its limit | With one |
 | --- | --- | --- | --- | --- |
 | `test/league/lab.test.ts` "applies rules, physics and house rules from season 1…" | one `startYear` of a new 32-team league, reads its rules | about 50 s | 30 s | passes |
-| `test/league/clock_presets.test.ts` "the simmed league and the screen play one clock…" | one `startYear` a clock preset on a new 32-team league, reads its clock | about 260 s | 30 s | 15 s |
+| `test/league/clock_presets.test.ts` "the simmed league and the screen play one clock…" | one `startYear` a clock preset on a new 32-team league, reads its clock | about 260 s | 30 s | 15 s (2026-12-30: `clock_presets.test.ts` plays one practice game for all its settings, about 4 s; [faster checks](faster_checks.md).) |
 | `test/franchise/league_run.test.ts` "the cheap config (`jobBase`) is the run's…" | one `startYear` a clock preset on a small league, equal to `jobBase` | about 416 s | 90 s | 17 s |
 
 The third also hands `jobBase` the file as the screen has it when it opens a game, its rules learned and kept (`learningRules`, what `learnFirst` runs): `jobBase` only reads the file's table, so on a file that never learned a preset's rules it is the film alone and not the run's.
