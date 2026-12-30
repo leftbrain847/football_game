@@ -287,7 +287,6 @@ details.dl-yours:not([open]) > summary.dl-row::after { content: 'Open'; }
 .dl > div > .mv-room + .ui-note { margin-top: var(--sp-3); }
 .mv-room > div { align-content: start; }
 
-
 /* Coaches (coach.ts): yours introduced, and the one across the field. */
 .co-meet { margin: var(--sp-3) 0; }
 .co-title { margin: 0 0 var(--sp-1); font-size: 1rem; }
