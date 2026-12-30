@@ -47,7 +47,7 @@ export function playFacts(play: PlayState, config: ResolvedConfig, events: reado
   const f: PlayFacts = {
     lateral: false, lateralCaught: false, droppedLateral: r?.reason === 'lateralDropped', forwardPass: false, backwardPass: false,
     caughtBy: [], catchBehindLine: false, run: play.call.type === 'run', scramble: false, sack: r?.kind === 'sack' || (r?.kind === 'fumbleLost' && r.reason === 'sack'), brokenTackle: false,
-    moves: [], movesBeat: [], incomplete: false, throwaway: r?.reason === 'throwaway', fumble: false, fumbleLost: r?.kind === 'fumbleLost',
+    moves: [], movesBeat: [], incomplete: false, throwaway: r?.reason === 'throwaway' || r?.reason === 'spike', fumble: false, fumbleLost: r?.kind === 'fumbleLost',
     interception: r?.kind === 'defenderWins', touchdown: !!r && r.outcome === config.sport.outcomeMapping.receiverWinsInGoal,
     outOfBounds: r?.reason === 'outOfBounds', gained: 0, carrier: null, tackler: roleOf(r?.tacklerId),
   };
