@@ -27,6 +27,8 @@ import type { RotLine } from './usage/record';
 import { learnedRotation } from './usage/model';
 import { withCharts, type DepthChange } from './usage/inseason';
 import type { DepthChart } from '../franchise/types';
+import { deskGame } from './writer/desk';
+import type { WriterDesk } from './writer/store';
 
 /**
  * An adaptive league's staffs for a season: each team's staff, last season's play mixes, the league's expected-points
@@ -191,10 +193,12 @@ export interface LeagueSeason {
    * here (so in its checkpoint). Every game of the season is played on the table it gives. Absent: the switch is off.
    */
   ep?: SeasonBoot;
+  /** The writer's year in progress (./writer/desk.ts), when one covers the person's team. No game reads it. */
+  writer?: WriterDesk;
 }
 
-/** What a host runs after each finished regular-season week (world.ts `weekStep`: an adaptive league's in-season depth charts). */
-export type WeekStep = (s: LeagueSeason) => LeagueSeason;
+/** What a host runs after each finished regular-season week (world.ts `weekStep`: an adaptive league's in-season depth charts, the writer's week). `before`: the season as the week began. */
+export type WeekStep = (s: LeagueSeason, before: LeagueSeason) => LeagueSeason;
 
 const emptyRecord = (): TeamRecord => ({ w: 0, l: 0, t: 0, pf: 0, pa: 0, div: [0, 0, 0], conf: [0, 0, 0], run: 0, pass: 0 });
 
@@ -272,7 +276,7 @@ export function applyWeek(state: FranchiseState, s: LeagueSeason, results: reado
 export function playWeek(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, coaching?: Coaching, learnBase?: Record<PlayerId, Tendencies>, step?: WeekStep): LeagueSeason {
   const ctx = withFilm({ franchise: state, game: cfg.game, ...(coaching ? { coaching } : {}), ...(learnBase ? { learnBase } : {}) }, s);
   const next = applyWeek(state, s, weekJobs(state, s).map((j) => playJob(ctx, j)));
-  return step ? step(next) : next;
+  return step ? step(next, s) : next;
 }
 
 const pct = (r: TeamRecord): number => { const n = r.w + r.l + r.t; return n ? (r.w + r.t / 2) / n : 0; };
@@ -362,6 +366,7 @@ export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: League
         // A playoff game is a week for both teams' hurt (teams on a bye don't tick: their next game is still ahead).
         const week = s.schedule.weeks + round;
         cur = { ...cur, injuries: [...tickInjuries(cur.injuries, new Set([h, a]), false), ...fromGame(result.injuries, s.year, week, rounds - round)], ...(result.learned ? { learned: addRecords(cur.learned ?? {}, result.learned) } : {}) };
+        cur = deskGame(cur, g, result.box);
       }
       // Reseed: survivors keep their original order.
       alive = field.filter((id) => p.sit.includes(id) || won.includes(id));

@@ -1,6 +1,7 @@
 /**
  * A pool of league sim workers (sim.worker.ts, made by sim_worker_url.ts): a week's games are dealt to whichever worker is free, results come
- * back in job order. A worker is a module file from the app's own origin (no blob or data URL: the CSP is 'self').
+ * back in job order. A worker is a module file from the app's own origin (no blob or data URL: the CSP is 'self'); in the
+ * one-page build, which has no files beside it, it starts from a blob of the code the page carries.
  * Any failure (no Worker, a worker that won't load or throws) rejects what's in flight and marks the pool broken; the
  * caller then carries on on the main thread (sim.ts).
  */
@@ -91,7 +92,8 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
       busy.delete(i);
       const r = e.data, slot = waiting.get(r.id);
       waiting.delete(r.id);
-      if (r.type === 'error') { fail(new Error(r.message)); return; }
+      // The job that threw is out of `waiting` already: tell it too, or its caller waits forever.
+      if (r.type === 'error') { const e = new Error(r.message); slot?.fail(e); fail(e); return; }
       slot?.ok(r);
       pump();
     };
