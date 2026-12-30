@@ -76,7 +76,7 @@ function saidGame(g: GameSimConfig): GameSimConfig {
     ...g,
     ingame: { ...(g.ingame ?? DEFAULT_INGAME_CONFIG) },
     lineCheck: { ...lc, from: [...lc.from], to: [...lc.to] },
-    late: { ...late, playFirst: { ...late.playFirst } },
+    late: { ...late, playFirst: { ...late.playFirst }, ...(late.clockPlays ? { clockPlays: { ...late.clockPlays } } : {}) },
     conditions: { ...(g.conditions ?? DEFAULT_CONDITIONS_CONFIG) },
     kicking: { ...(g.kicking ?? DEFAULT_KICKING_CONFIG) },
     oneEp: { ...one, bootstrap: { ...one.bootstrap }, fit: { ...one.fit } },

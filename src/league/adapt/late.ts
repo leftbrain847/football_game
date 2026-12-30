@@ -20,10 +20,13 @@
  *   a drill: the clock rule's tempo and timeouts only.
  * - A play the clock picked is kept off the play film staffs learn from (match.ts), as its kicks are off the fourth-down film.
  *
- * Not here, because the engine has neither play: the kneel and the spike. Pure: the same game, the same answer.
+ * - The kneel and the spike (`LateConfig.clockPlays`, absent: off; docs/decisions/kneel_and_spike.md): a team ahead kneels once
+ *   kneeling alone runs the game out, and one out of timeouts with time for a kick and nothing else spikes the ball for it.
+ *
+ * Pure: the same game, the same answer.
  */
 import {
-  aoClockFactor, aoKickNow, aoMode, aoNoPunt, aiSnapSeconds, fieldGoalDistance, kickChance, secondsLeftInGame, secondsLeftInHalf,
+  afterPlay, aoClockFactor, aoKickNow, aoMode, aoNoPunt, aiSnapSeconds, beforeSnap, callTimeout, fieldGoalDistance, kickChance, secondsLeftInGame, secondsLeftInHalf,
   type AoPlay, type AoView, type GameClock, type Kicker, type ResolvedConfig, type SeriesState,
 } from '../../../engine/src';
 import type { NextAoConfig } from '../../../engine/src/config/next/ao';
@@ -43,7 +46,18 @@ export interface LateConfig {
    * and stops the clock after it (the drill's timeout); the kick comes on the next step.
    */
   playFirst: { kickSeconds: number };
+  /** The kneel and the spike for an AI offense. Absent (a game logged before them): neither. */
+  clockPlays?: LateClockPlays;
 }
+export interface LateClockPlays {
+  enabled: boolean;
+  /** Before halftime (backed up, not in a drill): it kneels only when this many kneels end the half. In the second half, with a lead, as many as it has downs. */
+  halfKneels: number;
+  /** A spike needs this many seconds on the clock, or there is none left for the kick: under it the kick goes at once. */
+  spikeSeconds: number;
+}
+/** Off as shipped (its switch-on moves goldens). */
+export const DEFAULT_LATE_CLOCK_PLAYS: LateClockPlays = { enabled: false, halfKneels: 1, spikeSeconds: 3 };
 /** Defaults: on; one more play when a timeout and 6 + 2 seconds are left (so at 8 or 9 seconds; under that it kicks). */
 export const DEFAULT_LATE_CONFIG: LateConfig = { enabled: true, playFirst: { kickSeconds: 2 } };
 
@@ -106,4 +120,54 @@ export function lateSnapSeconds(series: Readonly<SeriesState>, clock: Readonly<G
   if (lateHurries(mode)) return Math.min(A.hurrySeconds, most);
   if (mode === 'milk') return Math.min(A.milkSeconds, most);
   return secondHalf ? aiSnapSeconds(series as SeriesState, clock as GameClock, cfg) : Math.min(A.normalSeconds, most);
+}
+
+/**
+ * How many kneels from this snap end the half (the game, in the second), or null if they can't before the downs run out,
+ * would back up into the end zone, or a stop leaves time. Played out on the engine's own clock, with the defense calling
+ * every timeout it has left.
+ */
+export function kneelsToEnd(series: Readonly<SeriesState>, clock: Readonly<GameClock>, cfg: ResolvedConfig): number | null {
+  const half = Math.ceil(cfg.clock.quarters / 2), over = (c: GameClock): boolean => c.phase === 'final' || (clock.quarter <= half && c.quarter > half) || (clock.quarter <= cfg.clock.quarters && c.quarter > cfg.clock.quarters);
+  const back = cfg.clockPlays.depthYds, offense = series.drive.offense, defense = offense === 0 ? 1 : 0, downs = cfg.sport.series.downsPerSeries;
+  let s = series as SeriesState, c = clock as GameClock;
+  for (let n = 1; ; n++) {
+    const d = s.drive, last = d.down >= downs;
+    if (d.yardsToGoal + back >= cfg.sport.field.lengthYds) return null;
+    const after: SeriesState = { ...s, plays: s.plays + 1, drive: { ...d, offense: last ? defense : offense, down: d.down + 1, distance: d.distance + back, yardsToGoal: d.yardsToGoal + back } };
+    c = afterPlay(s, after, c, { playSeconds: cfg.clockPlays.seconds.kneel, stop: last ? 'possession' : null }, cfg);
+    if (over(c)) return n;
+    // On the last down only a clock already at nothing ends it.
+    if (last && c.secondsLeft > 0) return null;
+    if (c.running && c.secondsLeft > 0) c = callTimeout(c, defense, cfg);
+    const g = beforeSnap(after, c, Math.min(clock.quarter > half ? cfg.clock.ai.milkSeconds : cfg.clock.ai.normalSeconds, Math.max(0, c.playClock - 1)), cfg);
+    if (over(g.clock)) return n;
+    if (last) return null;
+    s = g.series;
+    c = g.clock;
+  }
+}
+
+/** The offense takes a knee: ahead in the second half with kneeling enough to win it, or backed up with the first half's last seconds to use. */
+export function lateKneel(series: Readonly<SeriesState>, clock: Readonly<GameClock>, v: AoView, mode: LateMode | null, late: LateConfig, cfg: ResolvedConfig): boolean {
+  const L = late.clockPlays;
+  if (!L?.enabled || !v.clock || lateHurries(mode)) return false;
+  if (v.clock.secondHalf ? v.lead <= 0 : v.clock.half > cfg.next.ao.twoMinute.withinSeconds) return false;
+  const n = kneelsToEnd(series, clock, cfg);
+  return n !== null && (v.clock.secondHalf || n <= L.halfKneels);
+}
+
+/**
+ * Out of timeouts and in range, with no time for another play and a hurried snap after it: the points now. `spike` first
+ * when the clock is running (it takes a down and a second, and the kick comes with the clock stopped), else the `kick`.
+ * Null: neither. The same kicks as `lateKick` (likely enough, and three points help), seen a play sooner.
+ */
+export function lateSetUpKick(v: AoView, clock: Readonly<GameClock>, lastDown: boolean, late: LateConfig, cfg: ResolvedConfig, kicker: Kicker): 'spike' | 'kick' | null {
+  const L = late.clockPlays, k = v.clock, c = cfg.next.ao;
+  if (!L?.enabled || !k || k.timeouts > 0 || k.half <= 0 || k.half > c.twoMinute.playSeconds + cfg.clock.ai.hurrySeconds + late.playFirst.kickSeconds) return null;
+  // `aoKickNow` at the last second it looks at: its odds and its scores, whatever the seconds.
+  if (!lateKick({ ...v, clock: { ...k, half: Math.min(k.half, c.endOfHalf.goalSeconds) } }, cfg, kicker, c)) return null;
+  // At the goal line the engine's rule plays for the touchdown until its own last seconds.
+  if (v.yardsToGoal <= c.endOfHalf.goalYds && k.half > c.endOfHalf.goalSeconds) return null;
+  return clock.running && !lastDown && k.half >= L.spikeSeconds ? 'spike' : 'kick';
 }

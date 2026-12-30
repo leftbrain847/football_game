@@ -10,3 +10,15 @@ J's queue, 2026-12-29 (lane KN): "Add both: a person calls them, computer teams 
 - **The clock:** a kneel takes 2 s of game time and the clock runs on; a spike takes 1 s and stops it. Both numbers are judged, not measured (`clockPlays.seconds`): nothing in the repo times one. Three kneels and the 40-second play clock run off about two minutes, as in football.
 - **The stats:** a kneel is the passer's run for -1; a spike is an incomplete pass (an attempt).
 - **House rules** see a kneel as a run and a spike as a pass thrown away.
+
+## Computer teams (league games, off as shipped)
+
+`LateConfig.clockPlays` (`src/league/adapt/late.ts`; absent or `enabled: false`: the league before, bit for bit). Every rule reads the clock and the score as they stand; nothing is learned, and it says so, like the rest of the end of a half ([league_checks](league_checks.md)).
+
+- **Kneeling out a win:** ahead in the second half, a team kneels as soon as kneeling alone runs the game out (`kneelsToEnd`: the kneels played out on the engine's own clock, with the two-minute warning and the defense calling every timeout it has). So a team that starts kneeling never gives the ball back. It never kneels into a safety.
+- **Before halftime:** backed up and in no drill, it kneels when one kneel ends the half (`halfKneels`).
+- **The spike:** out of timeouts, a kick it wants in range (the engine's own test: likely enough, and three points help), and no time for another play and a hurried snap after it (`playSeconds` 6 + `hurrySeconds` 8 + `kickSeconds` 2 = 16 s). Clock running: spike, then kick. Clock stopped, last down, or under 3 seconds: kick at once. The sooner kick is a change of its own: before, a team with 10 to 16 seconds and no timeouts ran a play, was tackled in bounds and watched the half end.
+- **In this game a spike is worth no more than the kick it sets up.** A kicking team can kick with the clock running here (in football it needs time to run on), so the spike costs a second and a down and buys nothing the kick at once would not. It is there because it is football. The points are in the sooner kick.
+- **House rules:** with any rule on, the kneel is played and ruled on first; if a rule would fire on it, no team kneels there.
+- **On no film:** neither is anybody's play, so no staff learns from it; the box score, the log and the replay have it. Its row's play id is `kneel` or `spike` (an engine play, no program).
+- **A person's own:** `SnapOverride.clockPlay` on his ball, whatever the switch.

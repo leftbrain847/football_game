@@ -477,6 +477,9 @@ export function describePlay(result: PlayResult, outcome: SeriesOutcome, yards: 
     return p ? shortName(p) : null;
   };
   const yours = (id: string | null): boolean => !!names.you && id === names.you;
+  // The kneel and the spike (docs/decisions/kneel_and_spike.md) say what they are; on the last down the ball going over is the news.
+  if (outcome === 'continue' && result.reason === 'kneel') return { headline: 'Takes a knee', detail: gain };
+  if (outcome === 'continue' && result.reason === 'spike') return { headline: 'Spiked it', detail: 'The clock stops' };
   const run = result.kind === 'run';
   // The weather's part, only when the engine counted that it decided the play (src/game/next/wx_weather.ts): first in the detail.
   const sky = weatherBlurb(result.weather), skyFirst = (rest: string): string => [sky, rest].filter(Boolean).join(' · ');

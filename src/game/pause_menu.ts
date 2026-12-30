@@ -140,8 +140,8 @@ export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string
   const thrown = at('tt') >= 0 || at('target') >= 0, carried = at('carrier') >= 0;
   // A called pass nobody ever carried: one that fell, a sack, or a ball he threw away or held too long. (A run the
   // passer keeps logs no carrier either: it is told by its yards.)
-  const dropped = !carried && outcome !== 'interception' && (p.kind === 'program' ? p.program.kind : known?.type) === 'pass';
-  const gain = (thrown && !carried && outcome !== 'interception') ? 'Incomplete' : dropped ? (at('yards') < 0 ? `Sacked, loss of ${Math.max(1, -y)}` : 'No throw') : y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
+  const dropped = !carried && outcome !== 'interception' && (p.kind === 'program' ? p.program.kind : p.id === 'spike' ? 'pass' : known?.type) === 'pass';
+  const gain = (thrown && !carried && outcome !== 'interception') ? 'Incomplete' : dropped ? (at('yards') < 0 ? `Sacked, loss of ${Math.max(1, -y)}` : p.kind === 'engine' && p.id === 'spike' ? 'Incomplete, clock stopped' : 'No throw') : y > 0 ? `Gain of ${y}` : y < 0 ? `Loss of ${-y}` : 'No gain';
   const result = outcome === 'touchdown' ? `Touchdown, ${y} yards` : outcome === 'interception' ? 'Intercepted' : outcome === 'fumbleLost' ? 'Fumble lost' : outcome === 'safety' ? 'Safety' : outcome === 'turnoverOnDowns' ? `${gain} · turnover on downs` : outcome === 'firstDown' ? `${gain} · 1st down` : gain;
   return { row: i, offense, situation: `${who} · ${downAndDistance(at('down'), at('distance'), at('yardsToGoal'))} · ${where}`, text: `${name} · ${result}`, big: outcome !== 'continue' && outcome !== 'firstDown', replay };
 }
