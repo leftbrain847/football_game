@@ -37,7 +37,7 @@ export interface MemoryConfig {
 export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
   trimAt: [3, 8],
   keepWeight: 0.6,
-  keepKinds: ['game', 'season', 'champion', 'drafted', 'first_start', 'old_team', 'retired'],
+  keepKinds: ['game', 'season', 'playoffs', 'champion', 'drafted', 'first_start', 'old_team', 'retired'],
   keepWhileHere: ['signed', 'traded_for', 'kept', 'big_game', 'player_season'],
   marks: 4,
   bytesPerYear: 30_000,

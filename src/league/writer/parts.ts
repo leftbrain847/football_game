@@ -32,22 +32,28 @@ function told(x: Setting, when: When, facts: readonly Fact[], now: readonly Fact
   return { facts, mind: { ...x.mind, stories, takes: { takes: ran, through }, press }, column };
 }
 
+/** The men he still has a question open about, wherever they are now: what becomes of them is told. */
+function watched(m: WriterMind): PlayerId[] {
+  const stories = storiesIn(m).stories.filter((s) => !s.closed).flatMap((s) => [...(s.player ? [s.player] : []), ...s.men]);
+  return [...new Set([...stories, ...takesIn(m).takes.flatMap((t) => (t.about && !t.settled ? [t.about] : []))])];
+}
+
 export const WRITER_PARTS: WriterParts = {
   week({ before, after, marks, was, ...x }) {
     const earlier = marks.find((m) => m.week === after.week - DEFAULT_FACTS_CONFIG.usage.games);
-    return told(x, { year: after.year, week: after.week }, weekFacts({ world: x.world, team: x.team, before, after, past: x.past, ...(earlier ? { earlier } : {}), ...(was ? { was } : {}) }));
+    return told(x, { year: after.year, week: after.week }, weekFacts({ world: x.world, team: x.team, before, after, past: x.past, watch: watched(x.mind), ...(earlier ? { earlier } : {}), ...(was ? { was } : {}) }));
   },
   playoff({ season, game, box, ...x }) {
-    const facts = playoffFacts({ world: x.world, team: x.team, season, game, box, past: x.past });
+    const facts = playoffFacts({ world: x.world, team: x.team, season, game, box, past: x.past, watch: watched(x.mind) });
     // The final is the year's last week: it is told together with the year (`season`), in one piece.
     return game.round === season.rounds ? { facts } : told(x, { year: season.year, week: PLAYOFF_WEEK + game.round }, facts);
   },
   season({ season, ...x }) {
-    const facts = seasonFacts({ world: x.world, team: x.team, season, past: x.past }), when: When = { year: season.year, week: PLAYOFF_WEEK + season.rounds };
+    const facts = seasonFacts({ world: x.world, team: x.team, season, past: x.past, watch: watched(x.mind) }), when: When = { year: season.year, week: PLAYOFF_WEEK + season.rounds };
     return told(x, when, facts, [...x.past.filter((f) => f.when.year === when.year && f.when.week === when.week), ...facts]);
   },
   offseason({ before, season, ...x }) {
-    return told(x, { year: x.world.franchise.clock.year, week: 0 }, offseasonFacts({ before, season, after: x.world, team: x.team, past: x.past }), undefined, teamIds(x.world.franchise, x.team));
+    return told(x, { year: x.world.franchise.clock.year, week: 0 }, offseasonFacts({ before, season, after: x.world, team: x.team, past: x.past, watch: watched(x.mind) }), undefined, teamIds(x.world.franchise, x.team));
   },
   needs(mind) {
     const out = factsNeeded(storiesIn(mind));
