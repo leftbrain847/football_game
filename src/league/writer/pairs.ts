@@ -96,7 +96,7 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     const of = (x: Fact): number => (x.data['st'] === f.data['st'] ? n(x, 'n') : n(x, String(f.data['st'])));
     const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS), f].filter((x) => of(x) >= mark);
     const high = such.filter((x) => x !== f).sort((a, b) => of(b) - of(a))[0];
-    if (whole && high && of(high) < of(f)) put({ yearHigh: of(high) }, [high]);
+    if (whole && games.length > cfg.highAfter && high && of(high) < of(f)) put({ yearHigh: of(high) }, [high]);
     if (whole && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
       const theirs = such.map((x) => games.find((g) => g.when.week === x.when.week)).filter((g): g is Fact => !!g);
       if (theirs.length === such.length) put({ times: such.length, mark, timesWon: theirs.filter((g) => g.data['won'] === true).length }, [...such, ...theirs]);

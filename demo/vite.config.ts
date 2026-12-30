@@ -13,11 +13,12 @@ export default defineConfig({
   base: './',
   mode: 'demo',
   plugins: [gzInline(), THREE_URL_FREE, thirdPartyNotices({ target: 'demo' })],
-  // One page, no files beside it: no League sim, Explore scan, rules lab or Roster Grader worker files (all run on the page).
+  // One page, no files beside it: no Explore scan, rules lab or Roster Grader worker files (they
+  // run on the page). The League sim's worker is carried inside the page (sim_worker_url.inline.ts).
   resolve: {
     alias: [
       ENGINE_3D,
-      { find: /^\.\/sim_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/league/sim_worker_url.none.ts', import.meta.url).pathname) },
+      { find: /^\.\/sim_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/league/sim_worker_url.inline.ts', import.meta.url).pathname) },
       { find: /^\.\/scan_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/insight/scan_worker_url.none.ts', import.meta.url).pathname) },
       { find: /^\.\/lab_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/lab/lab_worker_url.none.ts', import.meta.url).pathname) },
       { find: /^\.\/nfldata_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/nfldata/nfldata_worker_url.none.ts', import.meta.url).pathname) },
@@ -25,6 +26,8 @@ export default defineConfig({
   },
   // The player body and motion binaries are assets (as in vite.config.ts), inlined into the page like everything else.
   assetsInclude: ['**/*.bin'],
+  // The League sim's worker, as in vite.config.ts.
+  worker: { format: 'es' },
   // Which commit this page was built from (src/client/build_stamp.ts shows it).
   define: { __BUILD_STAMP__: JSON.stringify(buildStamp()), ...(config.mode === 'solo' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('play') } : {}) },
   build: {

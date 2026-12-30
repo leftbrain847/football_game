@@ -3,22 +3,16 @@
  * link leaves it, so it opens anywhere and forever, and prints. Names and text go in as text (escaped): a team can be
  * called anything. Pure.
  */
-import { weekName, type Book } from './book';
-import type { Item, When } from './types';
+import { dateKey, paragraphs, type Book } from './book';
+import type { Item } from './types';
 
 export interface BookFileOptions {
   /** Whose column it is ("By …"). */
   writer: string;
-  /** A year's playoff rounds, 0 when not known (`roundsOf`). */
-  rounds: (year: number) => number;
 }
 
 const SAFE: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const text = (s: string): string => s.replace(/[&<>"']/g, (c) => SAFE[c]!);
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** A column's date line: "Week 5", "The final", "Before the season". */
-export const dateLine = (when: When, rounds: number): string => cap(weekName(when.week, rounds));
 
 const STYLE = `
 :root{color-scheme:light dark;--paper:#faf8f3;--ink:#1d1b18;--soft:#6b665d;--line:#ddd7ca}
@@ -43,7 +37,7 @@ p{margin:0 0 .8em}
 @media print{body{font-size:11.5pt}.cover{padding:30vh 0 0}nav{break-after:page}section{break-before:page;padding-top:0}article{break-inside:avoid}}
 `;
 
-const para = (xs: readonly Item[]): string => (xs.length ? `<p class="turn">${xs.map((x) => text(x.text)).join(' ')}</p>` : '');
+const para = (xs: readonly Item[]): string => paragraphs(xs).map((x) => `<p class="turn">${text(x)}</p>`).join('');
 
 /** The whole book as one web page. */
 export function bookHtml(book: Book, o: BookFileOptions): string {
@@ -52,7 +46,7 @@ export function bookHtml(book: Book, o: BookFileOptions): string {
   const contents = book.chapters.map((c) => `<li><a href="#y${c.year}"><span>${c.year}</span>${text(c.title)}</a></li>`).join('');
   const chapters = book.chapters.map((c) => [
     `<section id="y${c.year}"><h2><span>${c.year}</span>${text(c.title)}</h2>`, para(c.opening),
-    ...c.columns.map((x) => `<article><p class="date">${text(dateLine(x.when, o.rounds(c.year)))}</p><h3>${text(x.headline.text)}</h3>${x.items.map((i) => `<p>${text(i.text)}</p>`).join('')}</article>`),
+    ...c.columns.map((x) => `<article><p class="date">${text(book.dates[dateKey(x.when)] ?? '')}</p><h3>${text(x.headline.text)}</h3>${x.items.map((i) => `<p>${text(i.text)}</p>`).join('')}</article>`),
     c.closing.length ? `<article>${para(c.closing)}</article>` : '', '</section>',
   ].join('')).join('\n');
   return `<!doctype html>
