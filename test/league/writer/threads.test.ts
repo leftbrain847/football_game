@@ -23,11 +23,11 @@ const longStory = (): void => {
   fact(2030, 0, 'drafted', 'a', { round: 6, pick: 190, pos: 'LB', age: 22 });
   season(2030, 'a', 0, 22); season(2031, 'a', 0, 23); season(2032, 'a', 0.1, 24);
   fact(2033, 3, 'first_start', 'a', { slot: 'MLB' });
-  season(2033, 'a', 0.9, 25); season(2034, 'a', 1, 26, { st: 'tk', n: 120 });
+  season(2033, 'a', 0.9, 25); season(2034, 'a', 1, 26, { st: 'cy', n: 1200 });
   fact(2035, 6, 'injury', 'a', { seasonEnding: true });
   season(2035, 'a', 0.3, 27);
   fact(2036, 1, 'return', 'a', { missed: 11 });
-  season(2036, 'a', 1, 28, { st: 'tk', n: 110 });
+  season(2036, 'a', 1, 28, { st: 'cy', n: 1100 });
   season(2037, 'a', 1, 29);
   fact(2038, 0, 'kept', 'a', { years: 3, age: 30, seasons: 8 });
   season(2038, 'a', 1, 30); season(2039, 'a', 0.9, 31);
@@ -95,7 +95,7 @@ describe('stories over years', () => {
       season(2030, 'q', 0.3, 29, { pos: 'QB', games: 5, starts: 5 });
       season(2031, 'q', 0.7, 30, { pos: 'QB' });
     });
-    expect(path(one(b, 'q'))).toEqual(['comeback:what_next=?']);
+    expect(path(one(b, 'q'))).toEqual(['comeback:is_he_the_same=same', 'comeback:what_next=?']);
     expect(one(b, 'q').beats[0]).toBe('2030.6.injury.q');
   });
 
@@ -108,6 +108,21 @@ describe('stories over years', () => {
     expect(deal([1])).toEqual(['one_that_stayed:was_it_right=?']);
     expect(deal([1, 1])[0]).toBe('one_that_stayed:was_it_right=right');
     expect(deal([0.2, 0.1])[0]).toBe('one_that_stayed:was_it_right=wrong');
+    // He kept the job and did half of what he used to.
+    const faded = book(() => {
+      season(2030, 'v', 1, 28, { rank: 1, st: 'ry', n: 1700, pos: 'RB' });
+      fact(2031, 0, 'kept', 'v', { years: 3, age: 29, apy: 21000 });
+      for (const y of [2031, 2032]) season(y, 'v', 1, y - 2002, { st: 'ry', n: 800, pos: 'RB' });
+    });
+    expect(path(one(faded, 'v'))[0]).toBe('one_that_stayed:was_it_right=wrong');
+    // Let go before it had run: judged on the season there was.
+    const short = book(() => {
+      season(2030, 'v', 1, 30, { rank: 3 });
+      fact(2031, 0, 'kept', 'v', { years: 3, age: 31, apy: 9000 });
+      season(2031, 'v', 0.1, 31);
+      fact(2032, 0, 'left', 'v', { way: 'released' });
+    });
+    expect(path(one(short, 'v'))).toEqual(['one_that_stayed:was_it_right=wrong']);
   });
 
   it('picks up the same story when a man it followed comes back', () => {
@@ -122,13 +137,44 @@ describe('stories over years', () => {
     expect(one(b, 'a').kind).toBe('came_home');
   });
 
+  it('follows him down when he loses the job, and up again', () => {
+    const b = book(() => {
+      fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
+      season(2030, 'a', 1, 22); season(2031, 'a', 1, 23); season(2032, 'a', 0, 24); season(2033, 'a', 1, 25);
+    });
+    expect(path(one(b, 'a'))).toEqual(['late_pick:can_he_keep_it=kept_it', 'lost_the_job:will_he_get_it_back=got_it_back', 'lost_the_job:what_next=?']);
+  });
+
+  it('keeps his better days and doubled marks, not every one', () => {
+    const b = book(() => {
+      fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
+      season(2030, 'a', 1, 22);
+      [200, 180, 210, 205].forEach((n, i) => fact(2031, i + 1, 'big_game', 'a', { st: 'ry', n }));
+      [1000, 1500, 2000].forEach((n, i) => fact(2031, i + 6, 'milestone', 'a', { st: 'ry', n }));
+    });
+    expect(one(b, 'a').beats.filter((id) => id.startsWith('2031'))).toEqual(['2031.1.big_game.a', '2031.3.big_game.a', '2031.6.milestone.a', '2031.8.milestone.a']);
+  });
+
+  it('closes a story when the spring roster comes out without him, and forgets the others', () => {
+    const b = book(() => {
+      fact(2030, 0, 'drafted', 'a', { round: 7, pick: 220 });
+      fact(2030, 0, 'signed', 'z', { age: 27 });
+      season(2030, 'a', 1, 22);
+      fact(2031, 0, 'roster', ['someone', 'else'], {}, 0);
+    });
+    expect(one(b, 'a').closed).toEqual({ when: { year: 2031, week: 0 }, how: 'left' });
+    expect(path(one(b, 'a'))).toEqual(['late_pick:can_he_keep_it=never']);
+    expect(Object.keys(b.men)).toEqual([]);
+  });
+
   it('follows a line that stays together, and says when it breaks up', () => {
     const line = (to: number): void => { for (let y = 2030; y <= to; y++) for (const id of ['l1', 'l2', 'l3']) season(y, id, 1, 25, { pos: 'OG' }); };
-    const b = book(() => line(2032)), s = b.stories.find((x) => x.kind === 'the_line')!;
+    const b = book(() => line(2034)), s = b.stories.find((x) => x.kind === 'the_line')!;
     expect(s.men).toEqual(['l1', 'l2', 'l3']);
-    expect(s.opened.year).toBe(2032);
-    const after = book(() => { line(2033); fact(2034, 0, 'left', 'l2', { way: 'expired' }); }).stories.find((x) => x.kind === 'the_line')!;
-    expect(after.closed).toEqual({ when: { year: 2034, week: 0 }, how: 'broken_up' });
+    expect(s.opened.year).toBe(2034);
+    const after = book(() => { line(2035); fact(2036, 0, 'left', 'l2', { way: 'expired' }); }).stories.find((x) => x.kind === 'the_line')!;
+    expect(after.closed).toEqual({ when: { year: 2036, week: 0 }, how: 'broken_up' });
+    expect(after.men).toEqual(['l1', 'l2', 'l3']);
   });
 
   it('keeps to a few: no more than its limits, however many men have a case', () => {
@@ -159,7 +205,7 @@ describe('stories over years', () => {
     expect(said[0]).toEqual([2030, END, 'opened']);
     const back = said.slice(1);
     expect(back.length).toBeGreaterThan(0);
-    expect(back.length).toBeLessThanOrEqual(2);
+    expect(back.length).toBe(1);
     expect(back.every((x) => x[2] === 'back')).toBe(true);
   });
 
