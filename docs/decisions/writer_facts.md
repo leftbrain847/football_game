@@ -14,9 +14,9 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `streak` | week | `won` `n` `over` (true: it just ended) |
 | `first_place` | week | `place` `was` `took` (in the division) |
 | `rematch` | week | the playoff game against them last year: `vs` `year` `round` `us` `them` |
-| `playoffs` | last week | `made` `seed` `place` `w` `l` `t` |
+| `playoffs` | last week | `made` `seed` `place` `w` `l` `t`; `before` (seasons the league had played), `lastPlayoffs` and `lastTitle` (the years before this one; absent: never) |
 | `champion` | the final | `vs` `us` `them` `titles`; `players` are the starters |
-| `season` | the final's week | `w` `l` `t` `pf` `pa` `place` `playoffs` `seed` `champion` `lostRound` `rounds`, last year's `pw` `pl` `pt`; `before` = seasons the league has played, `best` / `worst` = more or fewer wins than all of them |
+| `season` | the final's week | `w` `l` `t` `pf` `pa` `place` `playoffs` `seed` `champion` `lostRound` `rounds`, last year's `pw` `pl` `pt`; `before` `lastPlayoffs` `lastTitle` as above; `best` / `worst` = more or fewer wins than every season before |
 | `drafted` | week 0 | `origin` `starts` (first on the opening chart) `active` |
 | `signed` | week 0, or the week the person did it | `apy` (thousands) `years` `starts` `rookie` `undrafted` `from` `fromName` `back` (he was here last) |
 | `kept` | week 0 | signed again when his deal was up: `apy` `years` `starts`, last season's `started` of `of` games |
@@ -31,9 +31,9 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `split` | last week | a season in two halves: `w1` `l1` `t1`, then `w2` `l2` `t2`; `better` (the second) |
 | `first_start` | week | first on the chart and played, never before in his career: `slot` `years` in the league, `games` before it, `vs` |
 | `stand_in` | week | a backup starts for a hurt man: `slot` `for` `vs` |
-| `big_game` | week, playoffs | one a man a game: the number furthest over its mark leads (`st` stat key, `n`, `bar` the mark), with all his others under their own keys (`ra` `ry` `rt` …); `rank` and `next` (the best anyone else did) in the league that week, `had` (days over that mark before, here), `best` (only when his whole career was watched), `vs`. The further past the mark, the more it weighs |
+| `big_game` | week, playoffs | one a man a game: the number furthest over its mark leads (`st` stat key, `n`, `bar` the mark), with all his others under their own keys (`ra` `ry` `rt` …); `rank` and `next` (the best anyone else did) in the league that week (not in the playoffs), `usual` (what he averages a game: this season, with last season's while it is young), `had` (days over that mark before, here), `best` (only when his whole career was watched), `vs`. It weighs by its place in the league that week and by how far past his usual it is, so a star's ordinary day isn't news |
 | `poor_game` | week, playoffs | `st` `n` `vs` |
-| `first_touchdown`, `milestone` | week | `st`, `n` (career mark), `vs`; only men whose whole career the league has |
+| `first_touchdown`, `milestone` | week | `st`, `n` (career mark; the first and every fifth weigh most), `vs`; only men whose whole career the league has |
 | `check_in` | half way | a man signed or kept this year: `stayed` `apy` `years` `games` `starts`, his stats, the team's record |
 | `old_team` | week | a starter's first game against a team he played for: `vs` `us` `them` |
 | `injury` | week, playoffs | `what` (`torn_ACL` reads "torn ACL") `weeks` or `seasonEnding`, `vs` |
