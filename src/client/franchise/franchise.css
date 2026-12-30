@@ -260,3 +260,16 @@ details[open] > summary.dl-row::after { content: 'Close'; }
 body.shell .dk-bar { bottom: calc(var(--nav-h) + var(--safe-b)); }
 .se .se-actions .ds-btn.se-wide { flex-basis: 100%; }
 .fr-hub > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Your offseason (summer.ts) */
+.so-sum { margin: 0 0 var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink); }
+.so-part h3 { margin: var(--sp-5) 0 var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink); }
+.so-part ul { margin: 0; padding: 0; list-style: none; }
+.so-part li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-line); }
+.so-pos { font-size: var(--fs-xs); color: var(--c-ink-3); }
+.so-who { display: grid; font-size: var(--fs-sm); color: var(--c-ink-2); }
+.so-who b { color: var(--c-ink); font-weight: var(--fw-semi); }
+.so-ovr { font-variant-numeric: tabular-nums; font-weight: var(--fw-semi); color: var(--c-ink); }
+.so-more summary { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--tap); margin-top: var(--sp-2); border: 1px solid var(--c-line-2); border-radius: var(--r-pill); background: var(--c-surface-2); font-size: var(--fs-sm); font-weight: var(--fw-semi); color: var(--c-ink); cursor: pointer; list-style: none; }
+.so-more summary::-webkit-details-marker { display: none; }
+.so-more summary::after { content: '▾'; color: var(--c-ink-3); }
+.so-more[open] summary { display: none; }
