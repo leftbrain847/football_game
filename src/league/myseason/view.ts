@@ -13,6 +13,12 @@ import { seasonDraftOf, type SeasonDraft } from './draft';
 
 export type SeasonStage = 'preseason' | 'season' | 'playoffs' | 'offseason';
 
+/**
+ * What a season part played has next, in words: "week 7 next", then "playoffs", then "over" (its offseason is
+ * what is left). One place, so every screen that says it says the same.
+ */
+export const nextInSeason = (s: Pick<LeagueSeason, 'champion' | 'week' | 'schedule'>): string => (s.champion !== null ? 'over' : regularSeasonOver(s as LeagueSeason) ? 'playoffs' : `week ${s.week + 1} next`);
+
 export interface SeasonView {
   year: number;
   stage: SeasonStage;
