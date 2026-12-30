@@ -27,6 +27,8 @@ export interface ColumnConfig {
   words: number;
   /** A phrase can't come back until this many columns have passed. */
   gap: number;
+  /** Under the first item, one fact by itself is a box score: it needs this much weight to run (docs/decisions/the_writer_read.md). */
+  single: number;
   /** A subject lighter than this isn't worth a line of its own, unless there is nothing else. */
   floor: number;
   /** Taken off a plain game's weight, so what a man did in it leads. */
@@ -43,7 +45,7 @@ export interface ColumnConfig {
   told: number;
 }
 
-export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, gap: 12, floor: 0.36, score: 0.25, story: 0.25, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.55, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
+export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, gap: 12, floor: 0.36, single: 0.6, score: 0.25, story: 0.25, take: { made: 0.45, settled: 0.75 }, worth: { check_in: 0.55, lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
   again: 0.1, told: 20 };
 
 /** What the writer remembers of what was printed: when each phrase was last used, when each point was last made about each man (`id:point`), and who the last column named. */
@@ -75,14 +77,16 @@ export function fill(p: Phrase, f: Fact | null, city: string, full: boolean, pai
   const slots = slotsOf(f, city, full, { ...pairs.raw, ...extra });
   if ((p.when && !p.when(slots.raw)) || [...p.text.matchAll(HOLE)].some((m) => slots.text(m[1]!) === null)) return null;
   const joined = [...new Set(readsOf(p, slots.raw).flatMap((k) => pairs.from[k] ?? []))].filter((id) => id !== f?.id);
-  return { text: tidy(p.text.replace(HOLE, (_, k: string) => slots.text(k)!)), facts: [...(f ? [f.id] : []), ...joined], pairs: joined.length > 0 || p.join === true, alone: p.alone === true };
+  return { text: tidy(p.text.replace(HOLE, (_, k: string) => slots.text(k)!)), facts: [...(f ? [f.id] : []), ...joined], pairs: p.join === true || readsOf(p, slots.raw).some((k) => pairs.from[k] && !SCORE_ONLY.has(k)) ? 2 : joined.length ? 1 : 0, alone: p.alone === true };
 }
 
 const wordsIn = (s: string): number => s.split(/\s+/).filter(Boolean).length;
 /** The small repairs a filled-in phrase needs: "a 8–2" and the capital that starts a sentence ("St. Louis" starts none). */
 const tidy = (s: string): string => s.replace(/\b([Aa]) (?=(?:8|11|18)(?!\d)|8\d|[aeiou])/g, '$1n ').replace(/(^|(?<!\bSt)[.?] )([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
-/** Words, the facts under them, whether they put two things together, and whether nothing may follow them. */
-interface Said { text: string; facts: string[]; pairs: boolean; alone: boolean }
+/** Words, the facts under them, how much they put together (2: two things worth knowing, 1: only the score beside it, 0: one fact), and whether nothing may follow them. */
+interface Said { text: string; facts: string[]; pairs: 0 | 1 | 2; alone: boolean }
+/** Values that only place a day in its game: not a second fact worth a line. */
+const SCORE_ONLY = new Set(['gHi', 'gLo', 'gWon', 'gTie', 'home']);
 /** Phrases that give the week's score away. */
 const SCORES = /\{(?:result|hi|gHi|us)\}/;
 /** The values a phrase stands on: its slots, and what its condition looks at. */
@@ -162,7 +166,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (!fits.length) return null;
     // Two facts together say more than one, so a phrase that joins goes first; then the least lately used.
     const order = (p: Phrase): number => deriveSeed(w.seed, 'writer', w.when.year, w.when.week, p.id);
-    const { p, text } = fits.sort((a, b) => Number(b.text.pairs) - Number(a.text.pairs) || (used[a.p.id] ?? 0) - (used[b.p.id] ?? 0) || order(a.p) - order(b.p))[0]!;
+    const { p, text } = fits.sort((a, b) => b.text.pairs - a.text.pairs || (used[a.p.id] ?? 0) - (used[b.p.id] ?? 0) || order(a.p) - order(b.p))[0]!;
     used[p.id] = now;
     const k = point(p);
     if (k) told[k] = now;
@@ -254,7 +258,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const parts: string[] = [], facts: string[] = [];
     // The story says how he came; the news before it needn't.
     if (s.story && s.who) told[`${s.who}:came`] = now;
-    let lead: Fact | undefined, alone = false;
+    let lead: Fact | undefined, alone = false, two = false;
     for (const f of s.facts) {
       if (lead && f.kind === lead.kind) continue;
       // Two men and one job: told once, by whoever came first.
@@ -265,6 +269,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
       if (text === null) continue;
       parts.push(text.text);
       facts.push(...text.facts);
+      two ||= text.pairs === 2 || lead !== undefined;
       if (lead || text.alone) { lead ??= f; alone = text.alone; break; }
       lead = f;
     }
@@ -272,7 +277,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (lead && !alone && parts.length === 1) for (const f of s.facts) {
       if (f === lead || f.kind === lead.kind || !RIDES.has(f.kind)) continue;
       const text = say(f, f.kind, 'also', false);
-      if (text !== null) { parts.push(text.text); facts.push(...text.facts); break; }
+      if (text !== null) { parts.push(text.text); facts.push(...text.facts); two = true; break; }
     }
     if (!lead) return null;
     if (s.story) {
@@ -281,6 +286,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
       if (s.who && s.mention!.why === 'closed') for (const x of summing(s.who, lead)) { parts.push(x.text); facts.push(...x.facts); }
       return { text: parts.join(' '), facts: [...new Set(facts)], ...(more || s.mention!.why === 'closed' ? { thread: s.story.id } : {}), players: s.who ? [s.who] : [] };
     }
+    if (items.length && !two && s.weight < cfg.single) return null;
     if (s.who && !alone && parts.length === 1 && !FRESH.has(lead.kind)) {
       const text = say(lead, String(lead.data['how']), 'past', false);
       if (text !== null) { parts.push(text.text); facts.push(...text.facts); }

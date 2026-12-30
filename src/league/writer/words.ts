@@ -173,7 +173,7 @@ const POINTS: Readonly<Record<string, string>> = {
 };
 /** Dry the first time, a tic by the third: about two seasons apart, and more. */
 const RESTS = new Set([
-  'big_game/headline/lost/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/every/0', 'player_season/item/paid_little/0', 'player_season/item/up/1',
+  'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/every/0', 'player_season/item/paid_little/0', 'player_season/item/up/1',
   'kept/item/stat/1', 'streak/also/loss/2', 'season/item/odd/0', 'injury/item/twice/0', 'drafted/item/late/1',
 ]);
 const ALONE = new Set(['game/split_so_far', 'game/high', 'game/high_them', 'game/met_said', 'game/met_said_lost', 'game/met_turned', 'game/met_turned_lost']);
@@ -197,6 +197,9 @@ const close = upTo('margin', 3), wide = from('margin', 21);
 
 /** The score is already in this column (it rode on a man's line). */
 const unsaid = not(yes('said'));
+
+/** The record isn't last year's over again. */
+const changed: Is = (r) => ['w', 'l', 't'].some((k) => r[k] !== r[`p${k}`]);
 
 const TEAM: Phrase[] = [
   // A game beside another one: the line worth having. (`met`: the last time these two played.)
@@ -295,11 +298,13 @@ const TEAM: Phrase[] = [
   ...say('playoffs', 'also', 'out', ['There are no playoffs this year.', 'That is the end of the season, {place} in the division.'], no('made')),
   ...say('season', 'headline', 'any', ['{rec}, all told', 'The year was {rec}']),
   ...say('season', 'headline', 'split', ['{splitA}, then {splitB}'], has('splitA')),
-  ...say('season', 'headline', 'prior', ['{prior} last year, {rec} this one', 'From {prior} to {rec}'], has('pw')),
+  ...say('season', 'headline', 'prior', ['{prior} last year, {rec} this one', 'From {prior} to {rec}'], all(has('pw'), changed)),
+  ...say('season', 'headline', 'same', ['{rec}, again'], all(has('pw'), not(changed))),
   ...say('season', 'item', 'any', ['{team} went {rec} and finished {place} in the division.', 'Over the year {team} scored {pf} points and allowed {pa}. The record was {rec}.']),
   ...say('season', 'item', 'odd', ['{team} was outscored over the year, {pa} to {pf}, and went {rec} anyway.'], (r) => n(r, 'pf') < n(r, 'pa') && n(r, 'w') > n(r, 'l')),
   ...say('season', 'item', 'unlucky', ['{team} outscored the people it played, {pf} to {pa}, and went {rec}.'], (r) => n(r, 'pf') > n(r, 'pa') && n(r, 'w') < n(r, 'l')),
-  ...say('season', 'item', 'prior', ['{team} went {rec}. The year before it was {prior}.', 'Last year was {prior}. This one was {rec}, {place} in the division.'], has('pw')),
+  ...say('season', 'item', 'prior', ['{team} went {rec}. The year before it was {prior}.', 'Last year was {prior}. This one was {rec}, {place} in the division.'], all(has('pw'), changed)),
+  ...say('season', 'item', 'same', ['{team} went {rec}, the same as last year.'], all(has('pw'), not(changed))),
   ...say('season', 'item', 'best', ['{team} went {rec}. None of the {before} seasons before it had as many wins.'], all(yes('best'), from('before', 3))),
   ...say('season', 'item', 'worst', ['{team} went {rec}. All {before} seasons before it had more wins.'], all(yes('worst'), from('before', 3))),
 ];
@@ -393,6 +398,9 @@ const MEN: Phrase[] = [
 
   // Games: the man first, the score as a clause.
   ...say('big_game', 'headline', 'any', ['{last}, {n} {units}', '{last} {did}', '{n} {units} for {last}', '{last} and {n} {units}', '{last}: {n} {units}']),
+  ...say('big_game', 'headline', 'where', ['{last} {did} {at}', '{n} {units} {at}', '{last} {at}: {n} {units}']),
+  ...say('big_game', 'headline', 'huge', ['The {last} game', '{n} {units}, one man'], (r) => n(r, 'n') >= 2.5 * n(r, 'bar')),
+  ...say('big_game', 'headline', 'far', ['{last}, and nobody close'], all(is('rank', 1), (r) => n(r, 'n') >= 1.5 * n(r, 'next'), is('st', 'py', 'ry', 'cy'))),
   ...say('big_game', 'headline', 'best', ['The most {last} has had'], yes('best')),
   ...say('big_game', 'headline', 'lost', ['{last} {did}, and lost'], all(no('gWon'), no('gTie'))),
   ...say('big_game', 'item', 'game', ['{name} {day} {at}, {result}.', '{at}, {name} {day}. It was {result}.', '{name}, the {pos}, {day} {at}, {result}.', '{name} {day}. The game was {result} {at}.']),
