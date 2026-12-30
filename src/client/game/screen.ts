@@ -288,6 +288,7 @@ import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duOnWord
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
+import { nextHelp } from '../../game/next/next_help';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
@@ -670,7 +671,9 @@ export function runGame(
     helpAt = hold();
     const line = nextHas(nextGame, 'ps') && !tut && !drillRun ? [lineHelp(coarse)] : [];
     const sheet = controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl, placement: placementOn() });
-    hud.showHelp([...(cfg().next.du.enabled ? duHelp(sheet, coarse) : sheet), ...line], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    const full = nextHelp(cfg().next.du.enabled ? duHelp(sheet, coarse) : sheet, cfg(), { touch: coarse, twoSpeed: pace.stick, side: controlsSide, fakes: !tut });
+    // Calls at the line come right after the rest of what you do before the snap.
+    hud.showHelp([...full.slice(0, 1), ...line, ...full.slice(1)], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
