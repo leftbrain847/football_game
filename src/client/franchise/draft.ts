@@ -15,7 +15,7 @@
  * Logic lives in src/franchise/draft; this screen only calls it.
  */
 import {
-  availablePlayers, changePosition, roomListed, DEFAULT_DRAFT_CONFIG, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
+  availablePlayers, changePosition, roomListed, DEFAULT_DRAFT_CONFIG, DEFAULT_ROSTER_CONFIG, draftCuts, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
   simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId, type Position,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
@@ -44,6 +44,16 @@ export const DRAFT_UI = {
    * 29-year-old prospects. Your picks in this draft are always listed.
    */
   showMine: false,
+};
+
+/** The room's words for what a tap does beyond the obvious. */
+export const DRAFT_WORDS = {
+  sim: 'Round, Picks and To end make your picks too.',
+  cuts: (keep: number): string => `You keep ${keep} when the draft ends. With the picks you have now:`,
+  none: (keep: number): string => `You keep ${keep} when the draft ends. Nobody would be cut yet.`,
+  picks: (n: number): string => `${n} of your picks`,
+  released: 'Released',
+  practice: 'To the practice squad',
 };
 
 export interface DraftRoomOptions {
@@ -338,6 +348,23 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
       : el('p', { className: 'muted', text: 'No picks yet.' }));
   }
 
+  /** Who goes when the draft ends, worked out by the draft's own cut (`draftCuts`). */
+  function cutLines(): HTMLElement[] {
+    if (!me || draft().kind !== 'rookie') return [];
+    const c = draftCuts(state, me), keep = DEFAULT_ROSTER_CONFIG.activeMax;
+    // Your picks are counted, not named: which of them would go tells more than the league knows of them (known.ts).
+    const picked = new Set(picksOf(draft(), me).map((p) => p.playerId));
+    const names = (ids: readonly PlayerId[]): string => {
+      const mine = ids.filter((id) => picked.has(id)).length;
+      return [...ids.filter((id) => !picked.has(id)).map((id) => { const p = state.players[id]!; return `${p.position} ${p.firstName[0] ?? ''}. ${p.lastName}`; }), ...(mine ? [DRAFT_WORDS.picks(mine)] : [])].join(', ');
+    };
+    if (!c.released.length && !c.practice.length) return [el('p', { className: 'dr-tm-sum', text: DRAFT_WORDS.none(keep) })];
+    return [el('p', { className: 'dr-tm-sum', text: DRAFT_WORDS.cuts(keep) }), el('ul', { className: 'dr-cuts' }, [
+      ...(c.released.length ? [el('li', { text: `${DRAFT_WORDS.released}: ${names(c.released)}` })] : []),
+      ...(c.practice.length ? [el('li', { text: `${DRAFT_WORDS.practice}: ${names(c.practice)}` })] : []),
+    ])];
+  }
+
   /**
    * Your team: the active roster by position with this draft's picks, and what is short (the same need marks the AI
    * boards use). Tap a player for his card; it swipes through this list.
@@ -359,6 +386,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     const line = needsLine(needs);
     add(s.body,
       el('p', { className: 'dr-tm-sum', text: `${state.rosters[me]?.active.length ?? 0} on the roster, ${picked.length} drafted. ${line || 'No position short.'}` }),
+      ...cutLines(),
       el('div', { className: 'dr-tm' }, needs.map((n) => el('section', { className: `dr-tm-g ${n.level}` }, [
         el('header', {}, [
           el('b', { text: n.position }),
@@ -404,6 +432,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
       el('span', { className: 'dr-n' }, [nInput, el('button', { text: 'Picks', onClick: () => act((s) => simPicks(s, simN()), `Simming ${simN()} picks…`) })]),
       el('button', { text: 'To end', onClick: () => act(simRest, 'Simming the rest of the draft…') }),
     ]),
+    ...(me ? [el('p', { className: 'dr-simnote', text: DRAFT_WORDS.sim })] : []),
     status,
     el('div', { className: 'xp-search' }, [search]),
     chips,
