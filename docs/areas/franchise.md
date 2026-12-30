@@ -76,6 +76,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - A screen redrawn in place with its scroll kept (Move to…, a trade accepted) uses client_shell's `restoreScreen(captureView())`, not bare `restoreView`, so leaving the screen cancels the restore (nav/keep.ts).
 - The hub's `change` carries the year in progress on with every edit (`carryYear`, not while the sim runs): any change applies from the next game, never to games already played (J, 2026-12-11, docs/decisions/played_games_stay.md). The League rules tile says "from the next game".
 - `yearNow` builds a `startYear`/`resumeYear` (~35–60 ms in node for a 32-team league): call it once per game, not per frame.
+- `toggleFollow` counts only men still in the league towards `maxFollowed`; the follow list may hold retired men (2026-12-30).
 - Mirror the sim, not the screen: `yearNow` does what the sim does at its start, `carryYear` then `usableCheckpoint`. A change to the world (a chart edit, a rule, a followed player while the sim ran: openSeason gets the raw state) goes on from the next game under the world as it is now. If the sim's resume rule changes, change `yearNow` with it.
 - In the run, team 0 is the job's home team: for an away game pass `seat: 1` with `run`, and anything you read straight from the run (`view()`, `finish()`, its log) is home first.
 - `moveOutlook` returns null at his home position (which can differ from the listed one): callers must not `!` it per position.

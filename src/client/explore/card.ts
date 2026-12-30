@@ -19,6 +19,7 @@ import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
 import type { Standing } from './standing';
+import { teachingSection } from './teaching';
 import { paintTradeButton } from './trade_button';
 
 export interface CardContext {
@@ -191,6 +192,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
     movePanel,
     allRatings(t, row),
     ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),
+    ...((): Node[] => { const n = teachingSection(hooks.franchise(), p.id, 'xc-teach'); return n ? [n] : []; })(),
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
