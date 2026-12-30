@@ -4,6 +4,9 @@ import * as vec from '../../engine/src/math/vec';
 import * as engine from '../../engine/src';
 import { fastTestModules } from '../../tools/fast_test_modules';
 
+/** What vitest calls a file's exports inside it. */
+declare const __vite_ssr_exports__: unknown;
+
 const runsIn = (testing: boolean, command: 'serve' | 'build'): boolean => (fastTestModules(testing).apply as (c: object, e: object) => boolean)({}, { command, mode: 'test' });
 
 describe('modules in tests', () => {
@@ -18,6 +21,12 @@ describe('modules in tests', () => {
     const run = (id: string) => (fastTestModules(true).transform as (c: string, id: string) => { code: string } | null)('export const a = 1;', id);
     expect(run('/repo/src/a.ts')!.code.startsWith('export const a = 1;\n')).toBe(true);
     expect([run('/repo/node_modules/x/a.ts'), run('/repo/src/a.css'), run('/repo/src/a.bin?inline')]).toEqual([null, null, null]);
+  });
+
+  it('the name it uses is still vitest\'s own: renamed there, the tests would go slow again and nothing would say so', () => {
+    const { code } = (fastTestModules(true).transform as (c: string, id: string) => { code: string })('', '/repo/src/a.ts');
+    expect(code).toContain('__vite_ssr_exports__');
+    expect(typeof __vite_ssr_exports__).toBe('object');
   });
 
   it('a module\'s names are its own, and one replaced by a test is seen through it', () => {

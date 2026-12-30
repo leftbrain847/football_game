@@ -1,8 +1,9 @@
 /**
  * Tests run the same code faster (docs/decisions/faster_checks.md). Vitest rewrites every imported name into a lookup on
  * the other file's exports object, and Node keeps that object in its slow form, so the engine's inner loops spent about
- * a quarter of their time looking up names. An object that has been used as a prototype is one Node makes quick to read:
- * each file, once run, uses its own exports as one and throws the result away. The exports themselves are not touched:
+ * a quarter of their time looking up names. An object that has been used as a prototype is one Node can make quick to
+ * read (files that only pass on other files' names mostly stay slow): each file, once run, uses its own exports as one
+ * and throws the result away. The exports themselves are not touched:
  * the same names, the same live values, and a test can still replace one. Tests only: `serve` leaves the builds alone,
  * and VITEST the dev server.
  */
