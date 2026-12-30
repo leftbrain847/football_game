@@ -154,7 +154,7 @@ export function evaluateTrade(ctx: TradeContext, t: TradeSides, roster: RosterCo
     else {
       const r = pickEquivalent(ctx, t.teamId, gap);
       const hint = r ? ` Add about a ${ordinal(r)}-round pick's worth.` : ' The gap is bigger than any single pick.';
-      reasons.push({ code: decision === 'counter' ? 'short' : 'lowball', text: `${decision === 'counter' ? 'Close, but not enough.' : 'Not close.'}${hint}`, effect: 'down' });
+      reasons.push({ code: decision === 'counter' ? 'short' : 'lowball', text: `${decision === 'counter' ? 'Not enough yet.' : 'Not close.'}${hint}`, effect: 'down' });
     }
   }
   return { teamId: t.teamId, decision, accept, interest: round1(interest * 100) / 100, valueIn: round1(valueIn), valueOut: round1(valueOut), needed: round1(needed), gap: round1(gap), incoming, outgoing, blockers, reasons };

@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/franchise/`
 - `src/client/depth/`
 
+- `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. No screen shows it yet.
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
 - Who is hurt this week comes from `hurtNow`/`teamHurt` (`src/league/myseason/hurt.ts`), never from `Player.injury` (last year's leftovers in season); the depth chart shows it and must not store it (2026-12-30, [decision](../decisions/injuries_and_rotation.md)).
 - `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).
@@ -20,6 +21,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/bridge` (used by game_screen, league)
 - `src/franchise/explore` (used by client_shell, league)
 - `src/franchise/positions` (used by game_screen, league)
+- The trade sheet says what a trade does to your team (`src/franchise/trade/impact.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): made on a copy, read with the depth chart's and the cap's own functions. `executeTrade` never starts the man you get; the sheet's checkbox does (`lineupAfter`: fill what the trade emptied, start him, fill what that emptied, never his spot).
 - `src/franchise/season` (used by game_screen, league)
 - `src/client/depth/layout` (used by client_shell)
 - `src/client/franchise/career` (used by league)
