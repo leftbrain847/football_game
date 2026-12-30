@@ -66,7 +66,8 @@ describe('the writer’s facts', () => {
 
   it('name the man they are about, on the team they say', () => {
     for (const f of [...facts.values()].flat()) {
-      if (!f.players.length) continue;
+      // A title belongs to every starter; the rest are about one man.
+      if (!f.players.length || f.kind === 'champion') continue;
       const y = f.when.week === 0 ? years.find((x) => x.season.year === f.when.year - 1)! : yearOf(f);
       const w = f.when.week === 0 && f.kind !== 'retired' && f.kind !== 'left' ? y.end : y.start, p = w.franchise.players[f.players[0]!]!;
       expect(f.data['name']).toBe(fullName(p));
