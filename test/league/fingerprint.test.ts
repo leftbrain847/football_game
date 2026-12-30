@@ -116,7 +116,8 @@ const EXPECTED = {
   // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (2076100a…).
   // long: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): as games, and its seasons are played with records. Ablation = the same returns 9f893323….
   // long: computer teams kneel and spike by the clock (see games above).
-  long: '2720401bc96c32ae24511a72844270a3',
+  // long: the end-of-game fixes (J approved #666, 2026-12-30; docs/decisions/end_of_game.md): its two seasons have overtime games. Ablation = the three defaults off returns 2720401b…; plays, inputs, games and the stamp did not move.
+  long: 'ce62b84b1e150eec5681625aee3c7300',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
