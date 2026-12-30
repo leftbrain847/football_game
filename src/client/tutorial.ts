@@ -3,16 +3,14 @@
  * The first open goes straight into it; finishing or skipping it marks it done; "Learn to play" on the title screen
  * replays it any time.
  */
-import { generateLeague } from '../teams';
 import { BUILD_WORDS } from './build_stamp';
 import { DEFAULT_TUTORIAL, drillsFor, firstScreen, markTutorialDone, type KeyValueStore, type TutorialConfig } from '../game';
 import { runGame } from './game/screen';
 import { loadNext } from './game/next/panel';
 import { loadPace } from './pace';
-import { EDITOR } from './teams/editor';
 import { stadiumBackdrop } from './stadium';
 import { el, render } from './ui';
-import { leagueRosters } from './game/pick';
+import { leagueRosters, quickLeague } from './game/pick';
 import { lineupOf, ratingMapOf, type FranchiseState } from '../franchise';
 import type { PlayerSource } from './test_setup';
 
@@ -59,7 +57,7 @@ const storage = (): KeyValueStore | null => {
 
 /** Run the tutorial; afterwards `onMenu` (Skip) or `onPlay` (the end card's Play). */
 export function startTutorial(onMenu: () => void, onPlay: () => void, config: TutorialConfig = DEFAULT_TUTORIAL): void {
-  const teams = generateLeague(EDITOR.leagueSeed).teams;
+  const teams = quickLeague().teams;
   const [home, away] = [teams[0], teams[1]];
   if (!home || !away) return onMenu();
   runGame(home, away, onMenu, {
