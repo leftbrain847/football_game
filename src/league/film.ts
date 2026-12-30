@@ -2,9 +2,10 @@
  * How long the league keeps each season's full film (`SeasonSummary.tape`). The newest seasons keep all of it; older
  * ones keep what the League screens read from them: each play's season line (snaps, yards, successes, touchdowns,
  * turnovers, points added: the Plays charts, play of the year, the lore) and how many teams ran each play
- * (`runBy`). Per-team, matchup, situation, carrier and expected-points tables go: the staffs learn only from the
- * season just played (its `LeagueSeason.tape`, never the history), and nothing else reads an old season's. In a
- * 32-team league that takes a season's summary from about 42 KB to about 10 KB. Pure, no imports at run time (the
+ * (`runBy`), and its snaps by the sky they were played under (`skies`, about ten short lines). Per-team, matchup,
+ * situation, carrier and expected-points tables go: the staffs learn only from the season just played (its
+ * `LeagueSeason.tape`, never the history), and nothing else reads an old season's. In a 32-team league that takes a
+ * season's summary from about 42 KB to about 10 KB. Pure, no imports at run time (the
  * franchise save's migration uses it too).
  */
 import type { Tape, TapeLine } from './match';
@@ -29,11 +30,11 @@ export function runByOf(t: Pick<Tape, 'teams'>): Record<string, number> {
   return out;
 }
 
-/** An old season's film: the play lines and who ran them. Already slim: unchanged. */
+/** An old season's film: the play lines, who ran them and the weather's lines. Already slim: unchanged. */
 export function slimFilm<T extends FilmOf>(h: T): T {
   if (h.runBy) return h;
   const plays: Record<string, TapeLine> = h.tape.plays ?? {};
-  return { ...h, runBy: runByOf(h.tape), tape: { plays, defense: {}, carriers: {}, teams: {}, matchups: {}, sits: {}, defSits: {}, ep: {} } };
+  return { ...h, runBy: runByOf(h.tape), tape: { plays, defense: {}, carriers: {}, teams: {}, matchups: {}, sits: {}, defSits: {}, ep: {}, ...(h.tape.skies ? { skies: h.tape.skies } : {}) } };
 }
 
 /** The history with every season but the newest `keep` slimmed. */

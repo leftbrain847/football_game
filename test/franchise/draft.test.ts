@@ -1,7 +1,7 @@
 /** The draft: start modes, order, AI boards and needs, the person's picks, sims, finishing, and saving mid-draft. */
 import { describe, expect, it } from 'vitest';
 import {
-  availablePlayers, DEFAULT_DRAFT_CONFIG, DEFAULT_ROSTER_CONFIG, draftErrors, draftOf, finishDraft, generateFranchise, makePick, onTheClock, picksOf,
+  availablePlayers, DEFAULT_DRAFT_CONFIG, DEFAULT_ROSTER_CONFIG, draftCuts, draftErrors, draftOf, finishDraft, generateFranchise, makePick, onTheClock, picksOf,
   POSITIONS, readSave, releasePlayer, rosterIssues, simPicks, simRest, simRound, simToUserPick, startDraft, startFranchise, suggestPick,
   tradeContext, validateFranchise, writeSave, type FranchiseState,
 } from '../../src/franchise';
@@ -131,6 +131,29 @@ describe('finishing', () => {
       const nums = [...r.active, ...r.practice].map((id) => s.players[id]!.jersey);
       expect(new Set(nums).size).toBe(nums.length);
     }
+  });
+
+  it('who goes when the draft ends is known before it does: the same men, team by team', () => {
+    const done = finishDraft(PRE_DONE);
+    let gone = 0;
+    for (const t of PRE_DONE.league.teams) {
+      const c = draftCuts(PRE_DONE, t.id), was = PRE_DONE.rosters[t.id]!, r = done.rosters[t.id]!;
+      const had = [...was.active, ...was.practice, ...picksOf(draftOf(PRE_DONE)!, t.id).map((p) => p.playerId)];
+      expect([...c.released].sort()).toEqual(had.filter((id) => !r.active.includes(id) && !r.practice.includes(id)).sort());
+      expect([...c.practice].sort()).toEqual(r.practice.filter((id) => !was.practice.includes(id)).sort());
+      gone += c.released.length;
+    }
+    expect(gone).toBeGreaterThan(0);
+    expect(draftCuts(FULL_DONE, ME)).toEqual({ practice: [], released: [] });
+    expect(draftCuts(PRE, ME).released).toEqual([]); // no picks yet: 53 men stay
+  });
+
+  it('who goes passes over a man his team gave its word to, as the cut does', () => {
+    const d = draftOf(PRE_DONE)!, first = draftCuts(PRE_DONE, ME), man = [...first.released, ...first.practice][0]!;
+    const held: FranchiseState = { ...PRE_DONE, extra: { ...PRE_DONE.extra, draft: { ...d, hold: [man] } } }, c = draftCuts(held, ME), r = finishDraft(held).rosters[ME]!;
+    expect([...c.released, ...c.practice]).not.toContain(man);
+    expect(r.active).toContain(man);
+    expect([...c.practice].sort()).toEqual(r.practice.filter((id) => !PRE_DONE.rosters[ME]!.practice.includes(id)).sort());
   });
 
   it('full draft: every team has a legal, complete roster and a full depth chart', () => {

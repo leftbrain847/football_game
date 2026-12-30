@@ -16,6 +16,7 @@ import { growthRate, growthShown } from '../develop';
 import { DEFAULT_STAY_CONFIG, stayPoints, type StayFacts } from './stay';
 import { shareWords } from './stay_words';
 import { DEFAULT_WORD_CONFIG, belief, wordRules } from './word';
+import { DEFAULT_MENTOR_CONFIG, canTeach, teachingShare } from './mentor';
 
 export interface ImpactContext {
   /** Read his body, age, position and contract from it; never `personality`, and `devCurve`, `potential`, `traits` only when `known` allows. */
@@ -103,11 +104,29 @@ function wordLine(c: ImpactContext): string | null {
   return size ? `Promised he won't be traded or cut, he asks ${size}, if you have no record of breaking your word.` : null;
 }
 
+/** Overall points a year a share of growth from a teacher is worth to the usual pupil at a position. */
+export const lessonPoints = (position: Player['position'], share: number, aging: LeagueSimConfig['aging']): number => {
+  const pupil = { position, devCurve: 'standard' as const }, avg = DEFAULT_CHARACTER_CONFIG.prior.mean;
+  return growthShown(pupil, aging) * (growthRate(pupil, avg, aging, share) - growthRate(pupil, avg, aging));
+};
+
+function teachLine(c: ImpactContext, from: PersonalityKey | TraitId): string {
+  const M = c.cfg.mentor ?? DEFAULT_MENTOR_CONFIG, e = c.character.leadership, at = (share: number): number => lessonPoints(c.player.position, share, c.cfg.aging);
+  const when = canTeach(c.player, M) ? '' : `From season ${M.minSeasons} of his career: `;
+  const who = `${when ? 'y' : 'Y'}oung men at his position who aren't as good as him yet`;
+  if (from === 'mentor') { const more = at(M.label); return `${when}${who} grow another ${points(more, more)} a year faster with him on the team, unless someone there teaches better.`; }
+  const lo = at(teachingShare(Math.max(0, e.mean - e.sd), false, M)), hi = at(teachingShare(Math.min(100, e.mean + e.sd), false, M));
+  const labelled = (c.known ? c.known.traits ?? [] : c.player.traits).includes('mentor');
+  if (hi < SHOWN) return labelled ? 'His leadership adds nothing to what he teaches.' : "Not enough of a leader to speed up anyone's growth.";
+  return `${when}${who} ${lo < SHOWN ? `may grow up to ${points(hi, hi)}` : `grow ${points(lo, hi)}`} a year faster with him on the team, unless someone there teaches better.`;
+}
+
 export const IMPACTS: readonly Impact[] = [
   { id: 'growth', scores: ['workEthic'], say: (c) => growthLine(c) },
   { id: 'stay', scores: ['loyalty', 'ambition'], on: () => DEFAULT_STAY_CONFIG.enabled, say: (c, from) => stayLine(c, from as PersonalityKey) },
   { id: 'word', scores: ['loyalty'], on: () => wordRules({}) !== null, say: (c) => wordLine(c) },
   { id: 'durability', labels: ['iron_man', 'brittle'], say: (c, from) => hurtLine(c, from as TraitId) },
+  { id: 'teaching', scores: ['leadership'], labels: ['mentor'], on: () => DEFAULT_MENTOR_CONFIG.enabled, say: teachLine },
 ];
 
 const live = (list: readonly Impact[]): Impact[] => list.filter((i) => i.on?.() ?? true);

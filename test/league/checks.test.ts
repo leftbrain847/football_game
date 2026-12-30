@@ -325,9 +325,9 @@ describe('a league game with the checks on', () => {
         // Its staff's own draw from its own film, as the league before made it.
         expect(mine.snap.playId).toBe(callProgram(pair[off0].staff, mine.series.drive, v0.base, mine.snap.setup.seed * 13).entry.program.id);
         if (p.kind === 'snap' && p.snap.playId !== mine.snap.playId) checkedSteps++;
-        // A person's snap across from it (his defensive call) is the screen's to check: the league does not.
+        // A person's snap across from it (his defensive call) is the screen's to check: the league does not. A kneel or a spike is the clock's, not a check.
         const def = off0 === 0 ? 1 : 0, his = run.peek({ team: def, defense: mine.snap.defense })!;
-        if (his.kind === 'snap' && lateMode(lateView(his.series, his.clock, v0.config), AO) === null) expect(his.snap.playId).toBe(mine.snap.playId);
+        if (his.kind === 'snap' && !his.snap.config.clockPlays.call && lateMode(lateView(his.series, his.clock, v0.config), AO) === null) expect(his.snap.playId).toBe(mine.snap.playId);
       }
       if (run.step().done) break;
     }
