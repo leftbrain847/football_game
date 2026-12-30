@@ -14,6 +14,7 @@
  * A new file gets its own place in the plays store (`extra.plays`, chunks.ts `PlaysLineage`): its seasons from the
  * rewind point on are its own; the ones before are read from the file it came from.
  */
+import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
 import { PHONE_KEY } from '../../franchise/trade/calls';
 import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
@@ -216,14 +217,15 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
 
 /**
  * Keys of the franchise's `extra` no game, sim or offseason reads, so an edit to them alone leaves the year's games
- * as they were: the explorer's saved views, the draft watchlist (the person's own list; the AI never reads it), the
- * writer's book (../writer/store.ts: he only reports), the trade call last answered (franchise/trade/calls.ts).
+ * as they were: the explorer's saved views, the draft watchlist (the person's own list; the AI never reads it), who
+ * he interviewed (franchise/mind/interviews.ts: only what he knows of a man), the writer's book (../writer/store.ts:
+ * he only reports), the trade call last answered (franchise/trade/calls.ts).
  * Followed players (`career.follow`) too: they only pick which snaps a season keeps, whose moments are written and
  * whose story is kept when he retires (`LeagueWorld.kept`).
  * Anything not listed here counts as a change to the games.
  * If any sim, AI, offseason or draft code ever reads one of these (or `career.follow`), take it out of here.
  */
-export const NOT_GAMES = ['explore', 'watch', WRITER_KEY, PHONE_KEY] as const;
+export const NOT_GAMES = ['explore', 'watch', INTERVIEWS_KEY, WRITER_KEY, PHONE_KEY] as const;
 
 /** A check of everything in the world a game, the sim or the offseason reads (`checkOf` minus `NOT_GAMES` and follows). */
 export function gameCheckOf(w: LeagueWorld): number {

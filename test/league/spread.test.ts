@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SPREAD_CONFIG } from '../../src/league/spread_config';
 import { designsOf, giveDesign, franchiseOf, newDesignId, newWorld, saveDesign } from '../../src/league';
 import { DEFAULT_DESIGN_BOOK, leagueProgramOf, designOf, type DesignBookConfig } from '../../src/league/designs';
-import { playChanges, playSpread, spreadFilm } from '../../src/league/insight';
+import { playChanges, playSpread, spreadFilm, spreadLine } from '../../src/league/insight';
 import { programOf } from '../../src/league/adapt/design';
 import { baseBook, type PlayProgram } from '../../src/league/adapt/program';
 import type { AdaptState, PlayLore } from '../../src/league/adapt/learn';
@@ -57,6 +57,9 @@ describe('who took your play', () => {
     const s = playSpread('user.1', league(both), { given: { 'user.1': { whole: true, teams: { a: 2030, b: 2034, d: 2034 } } } }, rs)!;
     expect(s.gave).toEqual(['a']);
     expect(s.takers.map((t) => [t.team, t.still])).toEqual([['d', false], ['c', true], ['b', true], ['e', true]]);
+    // As `giveDesign` leaves it now: one entry, yours, that says who it was copied from.
+    const one = { ...books, b: [entry({ origin: 'user', since: 2032, from: 'a' })] };
+    expect(playSpread('user.1', league(one), {}, rs)!.takers.map((t) => t.team)).toContain('b');
   });
 
   it('given, taken back, then copied, in a save that did not keep the giving: no snap from before the copy is called its own', () => {
@@ -69,6 +72,9 @@ describe('who took your play', () => {
     expect(s.gave).toEqual(['a']);
     expect(s.unsure).toEqual(['d']);
     expect(s.firstSure).toBe(false);
+    // The same week, a later game: no surer.
+    const tie = [rollup(2030, [['a', 0]]), rollup(2032, [['c', 2], ['d', 2]])];
+    expect(playSpread('user.1', league(books), { given: { 'user.1': { whole: false, teams: { a: 2030 } } } }, tie)).toMatchObject({ unsure: ['d'], firstSure: false });
     expect(playSpread('user.1', league(books), { given: { 'user.1': { whole: true, teams: { a: 2030 } } } }, rs)!.firstSure).toBe(true);
   });
 
@@ -76,6 +82,16 @@ describe('who took your play', () => {
     const s = playSpread('user.1', league(books), { given: { 'user.1': { whole: true, teams: { a: 2030, d: 2031 } } } }, rs)!;
     expect(s.gave).toEqual(['a', 'd']);
     expect(s.takers.map((t) => t.team)).toEqual(['c', 'b', 'e']);
+  });
+
+  it('the news after a sim: teams that ran it for the first time in those seasons, and no line when none did', () => {
+    const given = { 'user.1': { whole: true, teams: { a: 2030 } } }, words = { team: (t: string) => ({ name: t.toUpperCase(), abbr: t }) };
+    const at = (from: number, to: number) => spreadLine(league(books), { given }, rs, { from, to }, words);
+    expect(at(2031, 2031)).toMatchObject({ text: 'D took your play Hand-drawn Foresters and ran it for the first time.', target: { k: 'play', id: 'user.1' } });
+    expect(at(2031, 2032)!.text).toMatch(/^D and 2 other teams took your play/);
+    expect(at(2030, 2030)).toBeNull();
+    expect(at(2033, 2040)).toBeNull();
+    expect(spreadLine(null, {}, rs, { from: 2030, to: 2040 }, words)).toBeNull();
   });
 
   it('only your own plays have this story', () => {
