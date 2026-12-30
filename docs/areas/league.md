@@ -13,6 +13,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
 - `withCharts` (`usage/inseason.ts`) leaves out men no longer on the team; `store/charts.ts` puts the season's chart into the file before an edit (2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - A file can hold its league before its first draft ends (rules, practice games): `worldOf` (`src/league/saved.ts`) signs any rostered man with no deal (`contracted`, 2026-12-30), as `newWorld` does. Before, the class drafted then had none and most walked after a year.
+- A rule change can be tried on its review (`src/league/rule_trial.ts` pure, `src/client/league/rule_trial.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): 24 games under each rulebook, same teams and seeds, engine callers; a count is told only past 3 of its own standard errors. Kicks aren't counted: a league box keeps none.
 - Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
 
 ## Contract with other areas
