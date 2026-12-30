@@ -54,7 +54,9 @@ Branch prefix `kn-`. The engine has neither play. Add both: a person calls them 
 
 ## FC: Faster checks
 
-Branch prefix `fc-`. J picked this. Start with `test/franchise/league_run.test.ts`: its setup went past its 3-minute limit four times on 2026-12-29 (#600's merge, #602, #604, #605). Measure what the setup spends its time on and remove the waste without asserting less. Then the next slowest files, and the time from push to green (docs/decisions/faster_checks.md). Never touch a time limit, never drop or weaken an assertion, never change what is tested. Every PR that edits a test file or CI is built, independently reviewed, green and HELD for J with one plain line; stack the next on it. Speeding up product code the tests call is not held if goldens stand.
+Branch prefix `fc-`. J picked this. Start with `test/franchise/league_run.test.ts`: its setup went past its 3-minute limit four times on 2026-12-29 (#600's merge, #602, #604, #605). Measure what the setup spends its time on and remove the waste without asserting less. Then the next slowest files, and the time from push to green (docs/decisions/faster_checks.md). Never touch a time limit, never drop or weaken an assertion, never change what is tested. PR #607 (the guide's) already makes a pull request run only the tests it can reach: don't redo it, build on it. Next biggest: the runners themselves (each spends time on `npm ci`; a notes-only change still starts 15), and splitting src/league's hub files so a change to one part stops reaching 394 test files.
+
+Every PR that edits a test file or CI is built, independently reviewed, green and HELD for J with one plain line; stack the next on it. Speeding up product code the tests call is not held if goldens stand.
 
 ## B1: Break the game: throwing
 
@@ -83,3 +85,44 @@ Branch prefix `cf-`. The game finds its best plays and cuts vertical clips of 6 
 - Find the cause before fixing. A bug gets its own small PR. A football trade is not a bug: write it down and leave it.
 - Never write a rule against one play, and never tune a number to a count or a test.
 - Write finds in your lane log as you go: what the person does, what it makes, the cause, fixed or not. Zero real finds is an honest result.
+
+## The second wave: what M1, M2, M3, M4, SC, PS, FT and WJ share
+
+- J, 2026-12-29: "queue up the on hold shit to go if you run out of stuff to build" and "Queue up more to launch when the current ones finish - I'm on a 5 hour flight". They start between 01:00 and 02:15 PT.
+- On personality J said: "you should get an idea of who the player is as his career progresses - including a good chunk of it given pre-draft. Agreed this impacts decisions - not on field play. And the user should be able to understand the impacts."
+- So: who a man is changes choices only, never a snap or a rating used in one. Every effect is shown in plain words before and after, with its real size worked out from the code. Counted, never invented. The same rules for every team, the user's included.
+- Switches ship off and change nothing bit for bit while off; screens are held for J with phone screenshots; old saves load.
+- The first wave keeps its files: WP owns the Team page, IM owns impact words elsewhere, the W lanes own `src/league/writer/`. Ask in your log before you touch them.
+- Read what is on main first: a first-wave lane may already have built part of yours.
+
+## M1: Who he is
+
+Branch prefix `m1-`. `src/franchise/mind/character.ts`: what you know of each man's five scores (work ethic, composure, leadership, loyalty, ambition). A big first look before the draft, one more each season, sharper on your own team, near certain after about three seasons, never leaking the true number (reuse `fold` in `src/franchise/scouting/estimate.ts`). Words hedged by how sure you are. Show it on the player card (`src/client/explore/card.ts`) and on draft prospects. Impacts must be honest: today only work ethic does anything (growth, `src/league/develop.ts`), and only Iron man and Brittle of the labels. One list of impacts the other M lanes add to.
+
+## M2: He has a say
+
+Branch prefix `m2-`. `src/league/mind/stay.ts`: when a contract ends, he weighs true facts (years here, record, whether he starts, age, value, loyalty, ambition) and asks for less, more, or leaves. Give each reason its share and a preview while there is time to act. Wire into `expireContracts` (`src/league/cap.ts`) behind a switch that ships off. Measure the league on against off: money, turnover, parity.
+
+## M3: Your word and reputation
+
+Branch prefix `m3-`. Builds on M1 and M2; if they aren't on main, start on their branches' shapes and say so. Promises you can make ("you'll start", "we won't trade you"), settled by facts, not feelings: kept ones buy patience or a discount, broken ones cost. Reputation comes only from what you did and shows in who signs and what they ask. The effect is shown before you promise and after it settles.
+
+## M4: Passing down and what he leaves
+
+Branch prefix `m4-`. A good older man speeds the offseason growth of young men at his position: wire the Mentor label and leadership, both of which do nothing today. Never on-field play. When he goes: who he taught, his number, perhaps a coaching job. If a man you follow retires, keep his story (today it is deleted).
+
+## SC: They're studying you
+
+Branch prefix `sc-`. J liked this and has not locked it: build it off, held. Before a game, the opponent's staff report on YOU: your real habits counted from the snaps you played (calls by down, favourite man, sides, how long you hold it), and only what their defense really does about it. If they don't act on a habit, don't say they will.
+
+## PS: Your play spreads
+
+Branch prefix `ps2-`. J liked this and has not locked it: build it off, held. When other teams run a play you drew: who took it first, how it changed, how it does, who found the answer. Use the lineage and lore the league already keeps (`AdaptState.lore`, the family tree in `src/client/insight/people.ts`), and bring it out of the bottom of the play's page.
+
+## FT: First ten minutes and slow phones
+
+Branch prefix `ft-`. Script a new player from a cleared browser: title, tutorial, first game, first season. List dead ends, confusing words and waits, ranked. Then load time and stutter with the browser slowed to a cheap phone. Fix what is plainly broken; hold new looks. Files other lanes own: report to them in your log.
+
+## WJ: The writer, joined up
+
+Branch prefix `wj-`. When the W lanes have landed or stalled: join facts, stories, opinions, words, page and book end to end behind the one switch, play and sim ten seasons and more, read all of it, fix the seams. One held PR with the whole thing on a phone. Don't redo a lane's work while it is still moving; order of merging is yours to suggest in your log.

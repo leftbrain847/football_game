@@ -1,0 +1,945 @@
+{
+ "checked": "2026-12-29",
+ "sections": [
+  {
+   "id": "fix-first",
+   "title": "The game says one thing and does another",
+   "rec": "Fix all of these before surfacing anything new. Each one misleads you today, and most are small.",
+   "items": [
+    {
+     "id": "depth-ignored",
+     "status": "wrong",
+     "name": "Your depth chart can be ignored all season",
+     "what": "From week 3 the coaching staff may change one starter a week. After that, the season plays its own copy of your chart and ignores your later edits, pins included.",
+     "where": "Team > Depth chart shows your version, not the one being played.",
+     "rec": "Make your edit win. Add a line on Team: \"Coach started X over Y. Undo or pin.\"",
+     "tonight": "",
+     "code": "src/league/usage/inseason.ts, src/league/season.ts"
+    },
+    {
+     "id": "difficulty-text",
+     "status": "wrong",
+     "name": "Settings is wrong about difficulty",
+     "what": "It says league games are never affected. Every franchise snap you play yourself does use your level, and the default, Pro, helps you half a step.",
+     "where": "Settings > Difficulty",
+     "rec": "Correct the sentence, and list what each level changes.",
+     "tonight": "IM",
+     "code": "src/client/difficulty.ts, src/client/game/screen.ts"
+    },
+    {
+     "id": "fourth-down",
+     "status": "wrong",
+     "name": "You don't decide fourth down in franchise games",
+     "what": "Your staff picks punt, kick or go. Quick games let you choose; franchise games don't, and nothing tells you.",
+     "where": "Franchise game, 4th down",
+     "rec": "Show \"Your staff says punt\" with all three buttons, so you can overrule it.",
+     "tonight": "",
+     "code": "src/game/league_game.ts"
+    },
+    {
+     "id": "move-learning",
+     "status": "wrong",
+     "name": "A player you move only learns in games you play",
+     "what": "He needs 600 snaps at the new spot. Simmed games add none, so ten simmed seasons teach him nothing.",
+     "where": "Player card > Move to",
+     "rec": "Count simmed snaps too, and show \"240 of 600 snaps at RB\".",
+     "tonight": "",
+     "code": "src/franchise/career/record.ts, src/client/franchise/season.ts"
+    },
+    {
+     "id": "injuries-hidden",
+     "status": "wrong",
+     "name": "The depth chart doesn't show who is hurt this season",
+     "what": "The game sits injured players, but the chart only marks injuries left over from last year.",
+     "where": "Team > Depth chart",
+     "rec": "Show this week's injuries on Team, the chart and the player card.",
+     "tonight": "",
+     "code": "src/league/world.ts, src/client/depth/screen.ts"
+    },
+    {
+     "id": "cap-trades",
+     "status": "wrong",
+     "name": "Your trades ignore the salary cap, then the bill comes",
+     "what": "Your trades are never checked against the $255M cap. In the offseason the computer cuts your players until you fit.",
+     "where": "Player card > Trade for him",
+     "rec": "Show \"Cap after this trade\" and warn when you go over.",
+     "tonight": "",
+     "code": "src/league/cap.ts, src/client/franchise/trade.ts"
+    },
+    {
+     "id": "scheme-label",
+     "status": "wrong",
+     "name": "\"Fits their power run scheme\" is made up",
+     "what": "Trades give each team a random style label that moves prices by -10% to +20%. It has no link to what that team runs.",
+     "where": "Reasons on the trade sheet",
+     "rec": "Work the label out from what the team really calls.",
+     "tonight": "",
+     "code": "src/franchise/trade/models.ts"
+    },
+    {
+     "id": "exhibition-teaches",
+     "status": "wrong",
+     "name": "Exhibitions change how your team is coached",
+     "what": "Snaps you play go into your staff's film, exhibitions included, and it calls more of what worked. The screen only mentions careers.",
+     "where": "Play > Exhibition",
+     "rec": "Say so on the screen, and show \"Your coach learned: more slants on 3rd and medium\" after a game.",
+     "tonight": "",
+     "code": "src/league/livefilm.ts"
+    },
+    {
+     "id": "field-design",
+     "status": "wrong",
+     "name": "Your logo and stadium never reach the field",
+     "what": "The team editor lets you design a logo, roof, turf and end-zone words. The 3D game uses only your main colors.",
+     "where": "Team editor",
+     "rec": "Put the real logo at midfield and on helmets first. Hide the settings that do nothing until they work.",
+     "tonight": "",
+     "code": "src/client/game/stage.ts, src/client/faces/plan.ts"
+    },
+    {
+     "id": "preview-class",
+     "status": "wrong",
+     "name": "\"Sample players\" are a real future draft class",
+     "what": "Preview next draft class shows real names, speed and ratings from a class your league will draft later.",
+     "where": "Design > Rules > Players > Sample players",
+     "rec": "Use made-up samples there. It's a cheat nobody knows they're using.",
+     "tonight": "",
+     "code": "src/client/sandbox/index.ts, src/league/offseason.ts"
+    }
+   ]
+  },
+  {
+   "id": "who",
+   "title": "Who your players are",
+   "rec": "Show what already works on the player card (growth, stars, habits). Hide any label that does nothing until it does.",
+   "items": [
+    {
+     "id": "personality",
+     "status": "part",
+     "name": "Every player has five personality scores",
+     "what": "Work ethic, composure, leadership, loyalty and ambition. Only work ethic does anything: a hard worker grows about 3.7 points a year, a lazy one 2.3.",
+     "where": "Nowhere",
+     "rec": "You learn who he is over his career, and it shapes his decisions, never his play.",
+     "tonight": "M1, M2",
+     "code": "src/franchise/config.ts, src/league/develop.ts"
+    },
+    {
+     "id": "traits",
+     "status": "part",
+     "name": "Six of the eight player labels do nothing",
+     "what": "Brittle and Iron man change injury odds. Film room, Big stage, Streaky, Mentor, Showman and Quiet pro change nothing. About a third of players in a test league carried one of those.",
+     "where": "The last grey line of a player card",
+     "rec": "Make labels tappable, with what each really does. Hide the empty ones until they work.",
+     "tonight": "M1, M4",
+     "code": "src/franchise/config.ts, src/league/injury.ts"
+    },
+    {
+     "id": "stars",
+     "status": "works",
+     "name": "Seven star styles bend the rules",
+     "what": "Up to two players a side. A Burner is 8% faster, a Power back can't be stopped by one tackler once rolling, a Hammer stops runners dead.",
+     "where": "A small gold tag before the snap",
+     "rec": "Put the style and its one-line rule on the player card. Add a page of all seven and how to beat them.",
+     "tonight": "",
+     "code": "engine/src/config/next/st.ts"
+    },
+    {
+     "id": "growth-types",
+     "status": "works",
+     "name": "Four growth types decide a career",
+     "what": "Early bloomers peak at 24, standard 26, late 28, built to last 27 with a slow fade. Quarterbacks run four years later, running backs two years earlier.",
+     "where": "One bare word on the player card",
+     "rec": "Write it out: \"Late bloomer: peaks at 28, fades from 32\", with a small age bar.",
+     "tonight": "",
+     "code": "src/franchise/config.ts"
+    },
+    {
+     "id": "snaps-no-growth",
+     "status": "dead",
+     "name": "Playing a rookie doesn't make him better",
+     "what": "Growth depends on age, type, work ethic, ceiling and luck. A rule for growing with snaps was written and never connected.",
+     "where": "Nowhere",
+     "rec": "Connect it for young players. Everyone will expect it.",
+     "tonight": "",
+     "code": "src/franchise/fit/fit.ts, src/league/develop.ts"
+    },
+    {
+     "id": "habits",
+     "status": "works",
+     "name": "Every player learns his own habits",
+     "what": "The league remembers which moves each man tried and what they earned, and he leans toward what worked.",
+     "where": "Nowhere",
+     "rec": "A line on his career page: \"Spins more than most backs, because it works for him.\"",
+     "tonight": "",
+     "code": "src/league/match.ts, src/league/world.ts"
+    },
+    {
+     "id": "freaks",
+     "status": "part",
+     "name": "Freak athletes die out",
+     "what": "Five rare body types exist, like a 255 lb end with a back's speed. New leagues have them (17 in a test league); three later draft classes had none.",
+     "where": "Nowhere marks them",
+     "rec": "Give every draft class the same small chance. Note \"Rare body\" after his first season.",
+     "tonight": "",
+     "code": "src/franchise/outliers.ts, src/franchise/draft/class.ts"
+    },
+    {
+     "id": "follow",
+     "status": "part",
+     "name": "A player you follow vanishes when he retires",
+     "what": "Unless he makes the hall of fame, his follow and his whole story are deleted.",
+     "where": "Team > Following",
+     "rec": "Keep every followed player's story for good, with a retirement card.",
+     "tonight": "M4",
+     "code": "src/league/offseason.ts, src/league/world.ts"
+    },
+    {
+     "id": "follow-perks",
+     "status": "works",
+     "name": "Following a player does more than bookmark him",
+     "what": "He gets milestone call-outs in games, and his best simmed plays are saved.",
+     "where": "The Follow chip on his card",
+     "rec": "Say so the first time you follow someone.",
+     "tonight": "",
+     "code": "src/franchise/career/milestones.ts, src/league/warehouse/keep.ts"
+    },
+    {
+     "id": "height",
+     "status": "off",
+     "name": "Height barely matters for normal-sized players",
+     "what": "Reach, jump balls, batted passes and leverage from height are all set to zero. It still counts a little on high throws and dives.",
+     "where": "Design > Sandbox has the dials",
+     "rec": "Turn on a small, standard strength. People will draft for height.",
+     "tonight": "",
+     "code": "engine/src/config/height.ts"
+    },
+    {
+     "id": "jumping",
+     "status": "part",
+     "name": "The Jumping rating only affects hurdles",
+     "what": "A high-jumping receiver gets nothing for it on jump balls, and neither does a defender going for the pick.",
+     "where": "The ratings list",
+     "rec": "Use it when either man goes up for the ball.",
+     "tonight": "",
+     "code": "engine/src/config/moves.ts, engine/src/config/ratings.ts"
+    },
+    {
+     "id": "lefty",
+     "status": "dead",
+     "name": "Left-handed players are only a letter in a table",
+     "what": "About 1 in 10. A lefty quarterback throws and rolls out like everyone else.",
+     "where": "Roster > Columns > Hand / foot",
+     "rec": "Mirror his throw and his easier rollout side.",
+     "tonight": "",
+     "code": "src/franchise/generate.ts"
+    },
+    {
+     "id": "faces",
+     "status": "works",
+     "name": "Faces age",
+     "what": "Lines, receding hair, and grey from the mid-30s.",
+     "where": "Any portrait",
+     "rec": "Rookie and current portraits side by side on his career page.",
+     "tonight": "",
+     "code": "src/franchise/faces.ts"
+    }
+   ]
+  },
+  {
+   "id": "staff",
+   "title": "What your staff does without asking",
+   "rec": "Tell you what they did, then let you say no. An offseason recap with a veto covers most of this section.",
+   "items": [
+    {
+     "id": "offseason",
+     "status": "works",
+     "name": "The computer runs your offseason",
+     "what": "It re-signs or drops your players, signs free agents, may trade one of yours away and cuts to the cap, without a question.",
+     "where": "One line under the sim buttons on Team",
+     "rec": "A recap: \"Lost 4, signed 6, traded 1\", with a veto on re-signings and trades.",
+     "tonight": "M2",
+     "code": "src/league/world.ts, src/league/cap.ts, src/league/offseason.ts"
+    },
+    {
+     "id": "pin",
+     "status": "part",
+     "name": "Pinning protects a player, but not from everything",
+     "what": "A pinned man can't be traded or cut for the cap. He can still walk when his contract ends, or be cut right after the draft.",
+     "where": "Team > Depth chart > tap a player",
+     "rec": "Rename it \"Pin and protect\" and close both gaps.",
+     "tonight": "",
+     "code": "src/league/cap.ts, src/franchise/draft/draft.ts"
+    },
+    {
+     "id": "coach-personality",
+     "status": "works",
+     "name": "Your coach has a personality",
+     "what": "Every staff has its own run lean, trust in film, curiosity and copycat streak. It decides how many plays they invent.",
+     "where": "Roster > Teams > tap a team > The staff",
+     "rec": "Introduce him when a franchise starts, and put the rival's coach on the matchup card.",
+     "tonight": "",
+     "code": "src/league/adapt/learn.ts, src/league/adapt/staff.ts"
+    },
+    {
+     "id": "coach-dials",
+     "status": "part",
+     "name": "Some coach traits you set never show up",
+     "what": "You can change seven traits across the league. Four of them don't appear on any team's page.",
+     "where": "Design > Rules > Coaches",
+     "rec": "Show all seven on the staff card.",
+     "tonight": "",
+     "code": "src/league/sandbox/coaches.ts"
+    },
+    {
+     "id": "position-tries",
+     "status": "works",
+     "name": "Teams try players at new positions on their own",
+     "what": "A 35% chance each offseason that a team moves a backup somewhere new. He can win the job.",
+     "where": "A line in a past season's depth chart changes",
+     "rec": "A \"Position experiments\" feed: who moved, why, how it went. This is the Cartavious story happening by itself.",
+     "tonight": "",
+     "code": "src/league/usage/config.ts, src/league/usage/depth.ts"
+    },
+    {
+     "id": "rival-charts",
+     "status": "works",
+     "name": "You can edit every rival's depth chart",
+     "what": "The team name at the top is a menu. You can bench their quarterback, and it saves.",
+     "where": "Team > Depth chart > tap the team name",
+     "rec": "View-only by default, with a \"Commissioner: edit\" switch.",
+     "tonight": "",
+     "code": "src/client/depth/screen.ts"
+    },
+    {
+     "id": "kick-roles",
+     "status": "dead",
+     "name": "Three depth chart spots do nothing",
+     "what": "Holder, long snapper and second kick returner. No play reads who you picked.",
+     "where": "Team > Depth chart > FG, Punt, KR",
+     "rec": "Remove the three spots.",
+     "tonight": "",
+     "code": "src/franchise/chart/config.ts, src/franchise/bridge.ts"
+    },
+    {
+     "id": "practice-squad",
+     "status": "part",
+     "name": "The practice squad is a dead end",
+     "what": "Up to 16 players nobody can call up. Injured reserve exists, but nobody is ever put on it, and there are no signings in season.",
+     "where": "Nowhere",
+     "rec": "Add \"Call up\" and \"Injured reserve\" to the player card.",
+     "tonight": "",
+     "code": "src/franchise/config.ts, src/league/offseason.ts"
+    }
+   ]
+  },
+  {
+   "id": "deals",
+   "title": "Trades, the draft and scouting",
+   "rec": "Bring the scouting department back small: ten interviews a year. It gives you who a player is before the draft, which you asked for.",
+   "items": [
+    {
+     "id": "scouting",
+     "status": "off",
+     "name": "A whole scouting department was never connected",
+     "what": "Scouts with salaries and biases, a budget, interviews, medicals, true and false rumors, a media draft board.",
+     "where": "Nowhere",
+     "rec": "Start with ten interviews a year that reveal character and growth type.",
+     "tonight": "M1 (part)",
+     "code": "src/franchise/scouting/season.ts, src/franchise/scouting/config.ts"
+    },
+    {
+     "id": "truth-edge",
+     "status": "works",
+     "name": "You see the truth; rivals don't",
+     "what": "Your ratings are exact. Rivals are off by 1 to 3 points on ability and 3 to 10 on potential. That's your main trading edge.",
+     "where": "Hinted at in trade reasons",
+     "rec": "One line on the trade sheet: \"They rate him 71. You know he's 76.\"",
+     "tonight": "",
+     "code": "src/franchise/trade/models.ts"
+    },
+    {
+     "id": "one-way-trades",
+     "status": "works",
+     "name": "Trades only go one way",
+     "what": "You can ask for one player. You can't ask for a pick, or shop one of your own men. Nobody ever calls you.",
+     "where": "Player card > Trade for him",
+     "rec": "Add \"Shop him\": who wants him and what they'd give. The rules underneath already handle it.",
+     "tonight": "",
+     "code": "src/client/franchise/trade.ts, src/franchise/trade/evaluate.ts"
+    },
+    {
+     "id": "deadline",
+     "status": "dead",
+     "name": "The trade deadline never happens",
+     "what": "Week 9 is written in, but the season calendar never leaves preseason, so you can trade any week.",
+     "where": "Nowhere",
+     "rec": "Make it real, and show the date on the trade sheet.",
+     "tonight": "",
+     "code": "src/franchise/trade/context.ts, src/league/world.ts"
+    },
+    {
+     "id": "backstories",
+     "status": "dead",
+     "name": "Draft backstories are written, then thrown away",
+     "what": "Walk-on, team captain, two-sport athlete. The effects stay with him; the story is deleted when he joins the league.",
+     "where": "Nowhere",
+     "rec": "Keep one line on his draft card and career page. The writer can use it.",
+     "tonight": "M1 (part)",
+     "code": "src/franchise/scouting/prospects.ts, src/league/offseason.ts"
+    },
+    {
+     "id": "college-level",
+     "status": "works",
+     "name": "A small school makes his numbers look better",
+     "what": "A lower-division prospect's skill numbers start 8 points high and are twice as shaky.",
+     "where": "His school's name, with no level",
+     "rec": "Show \"Lower division: numbers run high\".",
+     "tonight": "",
+     "code": "src/franchise/scouting/config.ts, src/franchise/draft/known.ts"
+    }
+   ]
+  },
+  {
+   "id": "offense",
+   "title": "On the field with the ball",
+   "rec": "One idea covers most of this: keep a hint on screen until you've used the move once, not only for your first three plays. Then add drills.",
+   "items": [
+    {
+     "id": "throwaway",
+     "status": "part",
+     "name": "You can't throw it away on a phone",
+     "what": "Only a keyboard key does it. On touch you take the sack.",
+     "where": "Keyboard X",
+     "rec": "Tap behind the passer, or past the sideline, to throw it away.",
+     "tonight": "",
+     "code": "src/game/controls.ts, src/game/tap_throw.ts"
+    },
+    {
+     "id": "move-energy",
+     "status": "works",
+     "name": "Runner moves use energy you can't see",
+     "what": "A juke costs 22%, a truck 30%. After about four quick ones they start failing, with no reason shown.",
+     "where": "Nowhere",
+     "rec": "A thin ring at his feet that drains.",
+     "tonight": "",
+     "code": "engine/src/config/moves.ts, engine/src/sim/moves.ts"
+    },
+    {
+     "id": "line-calls",
+     "status": "works",
+     "name": "You can change the play by touching players",
+     "what": "Flick a receiver for a new route, a back to keep him blocking, the line to slide it. Tap a linebacker to name the blitzer.",
+     "where": "Before the snap; listed at the bottom of Controls",
+     "rec": "A drill, and a line after the play saying if you named the right man.",
+     "tonight": "",
+     "code": "src/game/next/ps_controls.ts, engine/src/config/next/ps.ts"
+    },
+    {
+     "id": "hard-count",
+     "status": "works",
+     "name": "The hard count almost never works",
+     "what": "Tap your quarterback before the snap. A whole front jumps about 6 to 8% of the time, and if nobody bites, rushers win 15% more often.",
+     "where": "Before a pass snap",
+     "rec": "Pay 5 yards for a jump and better odds on 3rd and short. Or cut it.",
+     "tonight": "",
+     "code": "engine/src/config/next/ps.ts"
+    },
+    {
+     "id": "pump-fake",
+     "status": "works",
+     "name": "There's a pump fake",
+     "what": "Press a direction on the d-pad while you hold the ball. A zone defender bites 55% of the time.",
+     "where": "After the snap on a pass",
+     "rec": "Add it to the Controls sheet and the drills.",
+     "tonight": "",
+     "code": "src/game/next/qb_pump.ts, engine/src/config/next/qb.ts"
+    },
+    {
+     "id": "look-off",
+     "status": "works",
+     "name": "Your quarterback's shoulders move the defense",
+     "what": "Drift one way and zone defenders lean up to 4 yards with you. Then throw back.",
+     "where": "One phrase deep in Settings",
+     "rec": "A \"look him off\" drill, and a word on screen when it worked.",
+     "tonight": "",
+     "code": "engine/src/sim/next/cv_eyes.ts"
+    },
+    {
+     "id": "feet",
+     "status": "works",
+     "name": "Your feet decide where a throw misses",
+     "what": "Backing up makes it sail. Throwing across your body drops it short. Standing still helps.",
+     "where": "A quiet coach's note after some throws",
+     "rec": "Name the cause on every bad miss.",
+     "tonight": "",
+     "code": "engine/src/config/next/qb.ts"
+    },
+    {
+     "id": "placement",
+     "status": "works",
+     "name": "You can place the ball around a receiver",
+     "what": "Press his dot and drag before letting go: ahead of him, or behind his shoulder.",
+     "where": "Listed in the Controls sheet",
+     "rec": "Make it a drill.",
+     "tonight": "",
+     "code": "src/game/next/placement_drag.ts"
+    },
+    {
+     "id": "air-catch",
+     "status": "works",
+     "name": "You choose how a pass is caught",
+     "what": "While it's in the air: up to go get it, down to secure it, sideways to catch on the run.",
+     "where": "The d-pad, during the flight",
+     "rec": "Add \"While it's in the air\" to the Controls sheet.",
+     "tonight": "",
+     "code": "src/game/next/ct_pad.ts"
+    },
+    {
+     "id": "runner-tricks",
+     "status": "works",
+     "name": "Four runner tricks nobody is told about",
+     "what": "Freeze a man by slowing then bursting, chain moves, save a stumble, dive for the line. A dive makes a fumble 5 times likelier.",
+     "where": "Some are in New moves",
+     "rec": "Add all four to the Controls sheet, with the dive's risk.",
+     "tonight": "",
+     "code": "engine/src/config/next/bc.ts"
+    },
+    {
+     "id": "kick-meter",
+     "status": "works",
+     "name": "The kicking meter has hidden rules",
+     "what": "A better kicker's aim sways half as much. A punt near the sideline halves the return. Behind late, you can try an onside kick (9%).",
+     "where": "Any kick you strike",
+     "rec": "Name the kicker and his accuracy, and shade the sideline zones.",
+     "tonight": "",
+     "code": "src/game/next/ki_meter.ts, engine/src/config/next/ki.ts"
+    },
+    {
+     "id": "realism-sliders",
+     "status": "part",
+     "name": "Five test sliders shape every run you make",
+     "what": "They're on in your games and not in simmed ones, so your running numbers aren't like the league's.",
+     "where": "In a game: pause > Settings > Run realism (test)",
+     "rec": "Pick final values, use them everywhere, remove the sliders.",
+     "tonight": "",
+     "code": "src/game/run_realism.ts"
+    },
+    {
+     "id": "burst",
+     "status": "dead",
+     "name": "A speed burst no control can reach",
+     "what": "25% faster for 0.9 seconds. Nothing triggers it.",
+     "where": "Nowhere",
+     "rec": "Cut it.",
+     "tonight": "",
+     "code": "engine/src/config/moves.ts"
+    }
+   ]
+  },
+  {
+   "id": "defense",
+   "title": "Defense, weather and tired legs",
+   "rec": "Add one defense lesson to Learn to play. Then label the energy bar and show the forecast.",
+   "items": [
+    {
+     "id": "def-moves",
+     "status": "works",
+     "name": "Your defender has a deep set of moves",
+     "what": "Swim, rip, bull, spin, a timed big hit that can knock the ball loose, hands up, pick or swat.",
+     "where": "D-pad swipes; full list in Controls",
+     "rec": "A lesson: beat a block, then hit, then pick.",
+     "tonight": "",
+     "code": "src/game/next/du_pad.ts"
+    },
+    {
+     "id": "def-jobs",
+     "status": "works",
+     "name": "You can give any defender a job",
+     "what": "Before their snap, flick a man forward to blitz, back to drop, sideways to cover the flat.",
+     "where": "Lined up on defense",
+     "rec": "Leave a short label over a man you've given a job.",
+     "tonight": "",
+     "code": "src/game/next/ps_controls.ts"
+    },
+    {
+     "id": "def-learns",
+     "status": "works",
+     "name": "The defense learns your habits during a game",
+     "what": "It remembers your last 40 calls and beats your favorite up to 65% of the time. You can bait it with runs, then go deep.",
+     "where": "One line of text before your snap",
+     "rec": "Its own badge: \"They expect: run.\"",
+     "tonight": "SC (part)",
+     "code": "engine/src/config/next/ad_learn.ts"
+    },
+    {
+     "id": "def-draws",
+     "status": "off",
+     "name": "Defenses that draw up answers to you",
+     "what": "Between drives they design new looks against the throws that hurt them, and practice them. Fourth-quarter yards on sideline deep balls fell from 12.8 a snap to 11.7.",
+     "where": "Nowhere",
+     "rec": "Turn it on. It's built, tested and waiting on you: say \"merge 605\".",
+     "tonight": "Waiting on you",
+     "code": "src/game/next/ad_ideas.ts"
+    },
+    {
+     "id": "def-jump",
+     "status": "off",
+     "name": "Computer defenders never jump for a pass",
+     "what": "You can time a leap; the other 21 can't.",
+     "where": "Nowhere",
+     "rec": "Test it on. It changes results, so you'd see the numbers first.",
+     "tonight": "",
+     "code": "engine/src/config/next/du.ts"
+    },
+    {
+     "id": "weather",
+     "status": "works",
+     "name": "About 4 games in 10 have weather",
+     "what": "Rain makes fumbles 90% likelier, wind pushes throws, heat tires men up to 60% faster.",
+     "where": "One line at the play picker",
+     "rec": "Forecast on the schedule and the pre-game card, and a wind arrow on the field.",
+     "tonight": "",
+     "code": "engine/src/config/next/wx_weather.ts"
+    },
+    {
+     "id": "fatigue",
+     "status": "works",
+     "name": "Tempo tires people",
+     "what": "A huddle gives back 4.5% energy, hurry-up 2.2%, a timeout 10%. A spent man loses 7% speed. Cornerbacks go first.",
+     "where": "An unlabeled bar over tired men",
+     "rec": "Say it where you choose: \"Hurry-up: both teams rest half as much.\"",
+     "tonight": "",
+     "code": "engine/src/config/next/wx_stamina.ts"
+    },
+    {
+     "id": "cameras",
+     "status": "works",
+     "name": "Two defense cameras and a mini-map are hidden",
+     "what": "Also three saved views of your own.",
+     "where": "In a game: pause > Settings",
+     "rec": "Offer \"Behind the defense\" the first time someone defends.",
+     "tonight": "",
+     "code": "src/game/defense_camera.ts, src/game/custom_views.ts"
+    }
+   ]
+  },
+  {
+   "id": "coaches",
+   "title": "What coaches learn",
+   "rec": "This is the best part of the game and almost none of it is visible. Start with the two meters: how surprised defenses are by a play, and how well your team knows it.",
+   "items": [
+    {
+     "id": "surprise",
+     "status": "works",
+     "name": "New plays get a surprise bonus that wears off",
+     "what": "A defense that's never seen a play reacts up to 35% slower. Once it's on film, up to 35% faster. Break-even is about 40 snaps.",
+     "where": "Nowhere",
+     "rec": "A meter on each play, from Surprise to Solved, and a tag in the play picker.",
+     "tonight": "",
+     "code": "src/league/adapt/staff.ts"
+    },
+    {
+     "id": "execution",
+     "status": "works",
+     "name": "Teams run new plays badly at first",
+     "what": "A play you draw starts at 50%: routes wander and run 5% slow. It improves with practice, so it looks worse in games than in Test it.",
+     "where": "Nowhere",
+     "rec": "Show \"Your team knows this play: 50%\".",
+     "tonight": "",
+     "code": "src/league/adapt/learn.ts, src/league/designs.ts"
+    },
+    {
+     "id": "in-game",
+     "status": "part",
+     "name": "Coaches adjust during a game and nobody sees it",
+     "what": "They shift calls based on yours and switch plays at the line. The game counts it and never shows you.",
+     "where": "Nowhere",
+     "rec": "Two lines in the quarter report: \"They changed 6 calls because of what you ran.\"",
+     "tonight": "",
+     "code": "src/league/adapt/ingame.ts, src/league/match.ts"
+    },
+    {
+     "id": "fourth-odds",
+     "status": "part",
+     "name": "Fourth-down calls use the league's own win odds",
+     "what": "It also marks close calls, and nothing uses the mark.",
+     "where": "Nowhere",
+     "rec": "\"Go 54%, kick 53%, punt 48%: a toss-up.\" Goes well with letting you decide.",
+     "tonight": "",
+     "code": "src/league/adapt/decisions.ts"
+    },
+    {
+     "id": "rule-reset",
+     "status": "works",
+     "name": "Any rule change makes coaches forget 85% of last year",
+     "what": "Normally they keep half. Even changing the clock counts as a new game.",
+     "where": "Design > Rules, review step: \"counts for less\"",
+     "rec": "State the number, and don't count clock-only changes.",
+     "tonight": "",
+     "code": "src/league/adapt/learn.ts"
+    },
+    {
+     "id": "scheme-drift",
+     "status": "works",
+     "name": "Defensive styles drift and get copied",
+     "what": "Each offseason, defenses move toward what held up. Weaker ones may copy a top-four defense.",
+     "where": "Roster > All time > Seasons and staffs",
+     "rec": "A line in the season notes: who moved, and who they copied.",
+     "tonight": "",
+     "code": "src/league/adapt/scheme.ts"
+    },
+    {
+     "id": "def-teams",
+     "status": "off",
+     "name": "Teams inventing their own defenses",
+     "what": "Offenses invent plays every year; defenses don't. It's built, but in testing 416 ideas were tried and none was good enough to keep.",
+     "where": "Nowhere",
+     "rec": "Leave it off until the ideas are better.",
+     "tonight": "",
+     "code": "src/league/adapt/defense_ideas.ts"
+    }
+   ]
+  },
+  {
+   "id": "plays",
+   "title": "Plays you draw",
+   "rec": "Give your designs a life you can follow: who runs them, who copied them, who stopped them.",
+   "items": [
+    {
+     "id": "play-spread",
+     "status": "works",
+     "name": "Your plays can spread across the league",
+     "what": "Other teams can copy a play you drew and grow new ones from it. Nothing tells you when they do.",
+     "where": "Design > Plays > Add to playbook",
+     "rec": "A \"Your plays in the league\" card on Team.",
+     "tonight": "PS",
+     "code": "src/league/designs.ts, src/client/designer/host.ts"
+    },
+    {
+     "id": "family-tree",
+     "status": "works",
+     "name": "Every play has a family tree",
+     "what": "Who invented it, what it grew from, who copied it first and when it died.",
+     "where": "League > Plays > a play, at the very bottom",
+     "rec": "Move it to the top of the page.",
+     "tonight": "PS",
+     "code": "src/client/insight/people.ts"
+    },
+    {
+     "id": "def-one",
+     "status": "part",
+     "name": "Only one of your defenses per package gets used",
+     "what": "You can keep 12. Your staff always plays the first one for that package; the rest never run.",
+     "where": "Design > Defenses, \"in your book\"",
+     "rec": "Rotate them by results. Until then, label the ones that never play.",
+     "tonight": "",
+     "code": "src/league/adapt/defense_book.ts"
+    },
+    {
+     "id": "def-copied",
+     "status": "part",
+     "name": "Rivals copy your defenses without checking they work",
+     "what": "They only look at whether it was used enough. Nothing shows you it happened.",
+     "where": "Nowhere",
+     "rec": "A history page like plays have, and make rivals look at results.",
+     "tonight": "",
+     "code": "src/league/adapt/defense_book.ts"
+    },
+    {
+     "id": "run-it",
+     "status": "works",
+     "name": "You can practice any play, from either side",
+     "what": "Run it or defend it, as often as you like.",
+     "where": "League > Plays > a play > Play rep",
+     "rec": "Put \"Run it\" beside \"Test it\" in the designer.",
+     "tonight": "",
+     "code": "src/client/league/screen.ts"
+    },
+    {
+     "id": "formations",
+     "status": "part",
+     "name": "Formations have inventors too",
+     "what": "The game groups line-ups and knows who used one first. Who copied it is worked out but never shown.",
+     "where": "Film > Search > Watch > Package",
+     "rec": "A Formations list beside League > Plays.",
+     "tonight": "",
+     "code": "src/league/filmroom/packages.ts"
+    }
+   ]
+  },
+  {
+   "id": "answers",
+   "title": "Answers the league keeps to itself",
+   "rec": "This is your north star: change something, see what it did. The answers are already saved. Show the first two and it becomes real.",
+   "items": [
+    {
+     "id": "rule-answer",
+     "status": "part",
+     "name": "What teams learned from your house rule",
+     "what": "They practice it before the season and work out which sizes and skills it rewards. You see a progress bar, never the answer.",
+     "where": "\"Teams are practicing: N%\"",
+     "rec": "A card after practice: \"Teams found: jumping is worth more at RB.\"",
+     "tonight": "IM (part)",
+     "code": "src/league/usage/model.ts, src/client/league/learn.ts"
+    },
+    {
+     "id": "bodies",
+     "status": "dead",
+     "name": "Fifty years of bodies, saved and not shown",
+     "what": "Average height, weight, speed and strength of starters at every position, every season.",
+     "where": "Only running back weight, in one challenge",
+     "rec": "A position picker on League > Trends > Bodies, with your rule changes marked.",
+     "tonight": "",
+     "code": "src/league/history.ts, src/client/insight/trends.ts"
+    },
+    {
+     "id": "what-pays",
+     "status": "works",
+     "name": "\"What pays\" measures which skills really win",
+     "what": "It replays 480 snaps with every skill nudged up and down. After that, each offseason takes longer.",
+     "where": "Roster > What pays > Measure this league",
+     "rec": "Offer it after a rule change, and say it slows later sims.",
+     "tonight": "",
+     "code": "src/client/league/what_pays.ts"
+    },
+    {
+     "id": "pays-history",
+     "status": "dead",
+     "name": "Thirty years of \"what pays\" is saved, never charted",
+     "what": "You could watch speed at running back rise in value year by year.",
+     "where": "Nowhere",
+     "rec": "Tap a skill to see its value by season.",
+     "tonight": "",
+     "code": "src/league/adjusted/model.ts"
+    },
+    {
+     "id": "rules-lab",
+     "status": "works",
+     "name": "The rules lab disappears after the draft",
+     "what": "It shows which plays and positions your rules make more valuable.",
+     "where": "League setup or the draft room > What's working",
+     "rec": "Keep it on Design > Rules all the time.",
+     "tonight": "",
+     "code": "src/client/lab/setup.ts"
+    },
+    {
+     "id": "rewind",
+     "status": "works",
+     "name": "Go back in time and compare two histories",
+     "what": "Start a new file from any past season, then see both side by side.",
+     "where": "League > Go back in time",
+     "rec": "Offer it on a rule change: \"Try this from 2031 and compare.\"",
+     "tonight": "",
+     "code": "src/client/insight/whatif.ts, src/client/plays/rewind.ts"
+    },
+    {
+     "id": "weather-record",
+     "status": "dead",
+     "name": "What weather did to the league",
+     "what": "Recorded every season. Nothing reads it.",
+     "where": "Nowhere",
+     "rec": "A \"By weather\" table on the season page.",
+     "tonight": "",
+     "code": "src/league/match.ts"
+    },
+    {
+     "id": "settled",
+     "status": "part",
+     "name": "Has football settled?",
+     "what": "A test that says if one idea has taken over for ten years, or nothing new has worked for twenty.",
+     "where": "Nowhere in the game",
+     "rec": "A card on League > Story after 20 seasons.",
+     "tonight": "",
+     "code": "src/league/longrun/verdict.ts"
+    },
+    {
+     "id": "extreme",
+     "status": "works",
+     "name": "Truly extreme players are allowed",
+     "what": "Up to about 1,000 lb and past 8 feet. By default they only arrive with the next draft, so it looks broken.",
+     "where": "Design > Rules > Players",
+     "rec": "After saving: \"Your first giants arrive in the 2032 draft\", with a button to reshape everyone now.",
+     "tonight": "",
+     "code": "src/league/sandbox/config.ts"
+    },
+    {
+     "id": "formation-rules",
+     "status": "works",
+     "name": "You can let anyone catch",
+     "what": "The rulebook can drop seven on the line, allow several men in motion or ban direct snaps.",
+     "where": "Design > Rules > Rulebook, at the bottom",
+     "rec": "Two presets: \"Anyone can catch\" and \"No formation rules\".",
+     "tonight": "",
+     "code": "src/league/rulebook.ts"
+    }
+   ]
+  },
+  {
+   "id": "no-door",
+   "title": "Finished, with no way in",
+   "rec": "Bring Daily Drive back, since it's the quickest thing to play and share. Cut what's truly dead.",
+   "items": [
+    {
+     "id": "daily-drive",
+     "status": "off",
+     "name": "Daily Drive",
+     "what": "One drive a day, the same for everyone, with a streak and a share button. Off the menu since December 22.",
+     "where": "Nowhere",
+     "rec": "Put it back beside the Daily Gauntlet.",
+     "tonight": "",
+     "code": "src/client/daily.ts, src/client/menu.ts"
+    },
+    {
+     "id": "season-gauntlet",
+     "status": "off",
+     "name": "Season Gauntlet",
+     "what": "Draft five players, then survive five seasons of bent rules.",
+     "where": "Nowhere",
+     "rec": "Add a Daily / Season switch at the top of the Gauntlet.",
+     "tonight": "",
+     "code": "src/client/gauntlet/season.ts"
+    },
+    {
+     "id": "office-tv",
+     "status": "works",
+     "name": "A TV appears in the office after five saved reels",
+     "what": "It loops your own clips.",
+     "where": "Title screen",
+     "rec": "Mention it when you save a reel: \"2 more and the office gets a TV.\"",
+     "tonight": "",
+     "code": "src/client/office_tv.ts"
+    },
+    {
+     "id": "crowd",
+     "status": "works",
+     "name": "The crowd roots for the home team",
+     "what": "It goes quiet when they have the ball and chants for the defense on 3rd down.",
+     "where": "Sound during a game",
+     "rec": "Leave it. It's a nice thing to notice.",
+     "tonight": "",
+     "code": "src/game/feel/crowd.ts"
+    },
+    {
+     "id": "star-list",
+     "status": "dead",
+     "name": "A \"starred plays\" list with no star button",
+     "what": "Left over from before reels.",
+     "where": "Nowhere",
+     "rec": "Cut it.",
+     "tonight": "",
+     "code": "src/league/warehouse/rollup.ts"
+    },
+    {
+     "id": "zone-slide",
+     "status": "dead",
+     "name": "An old zone-defense setting that never works",
+     "what": "A bug in a rule the newer coverage replaced.",
+     "where": "Nowhere",
+     "rec": "Cut it.",
+     "tonight": "",
+     "code": "engine/src/policies/coverageDefense.ts"
+    }
+   ]
+  }
+ ]
+}
