@@ -13,6 +13,7 @@ First load; Building your team; Getting the league ready (card, before a game); 
 - 13:55 PT | #725 open. A third fresh reviewer: the coaches' tip was early for a new league, and the tip in League setup sat half under its buttons. Fixed.
 - 14:40 PT | a fourth found that a tap on the card could press the button hidden under it and sim the season. The card now keeps those taps, and the page scrolls clear of it. A fifth: pass.
 - 15:00 PT | the league rule trial (#668) came in with no tip: added.
+- 15:05 PT | green. Main had moved meanwhile: the coaches' page was redrawn (the tip still holds, its check now reads the new page) and a phone can throw the ball away (a new tip). One more round of checks for that.
 - Found, not mine: the call-outs in a game you play in the playoffs count a career without that postseason's earlier games (`src/client/franchise/milestones.ts` never reads `checkpoint.bracket.results`; `src/client/tips/followed.ts` `countsOf` does).
 
 ## Questions for J

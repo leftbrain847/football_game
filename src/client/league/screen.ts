@@ -5,7 +5,7 @@
  * in Film, rules in Design, simming on Team. Everything here comes from src/league/almanac.ts; this file only lays it
  * out. Text goes in as text; charts are SVG trees (draw.ts) with classes for colour (league.css).
  */
-import { leagueOf, seasonRows, seasonPage, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
+import { leagueOf, seasonRows, seasonPage, loreRow, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { statWords } from '../franchise/career';
@@ -19,6 +19,7 @@ import { playViews } from './playview';
 import { playName, playRowOf, type OpenPlay } from './play_link';
 import { stackGo, stackOf } from '../nav/view_state';
 import { loadPlayRecord } from './play_record';
+import { spreadFilmView, spreadStory, type SpreadNames } from './spread';
 import { startPlayRep } from './play_rep';
 import { playsStore } from '../plays/store';
 import { reelShelf } from '../plays/reels';
@@ -27,7 +28,10 @@ import { lineageOf, worldKey } from '../../league/store/chunks';
 import type { SimHost } from './job';
 import { leagueSim } from './job_app';
 import { leagueSource, mountTop, originalSource, type Nav, type NavMemo, type Route } from '../insight';
-import { branchOf, type ChangeTarget } from '../../league/insight';
+import { branchOf, playSpread, spreadFilm, type ChangeTarget } from '../../league/insight';
+import { designsOf } from '../../league/designs';
+import { DEFAULT_SPREAD_CONFIG } from '../../league/spread_config';
+import { indexesFor } from '../insight/data';
 import type { InsightSource } from '../../league/insight';
 import { franchiseLook } from '../game/watch3d';
 import { followedLines } from '../tips/followed';
@@ -169,7 +173,12 @@ export function openLeague(o: LeagueScreenOptions): void {
     return insight.src;
   }
   /** A What changed line: its evidence page in Story (the front page under it, so Back lands on Story). */
-  const openChange = (t: ChangeTarget | Route): void => { insightAt = stackGo(stackOf<Route>({ k: 'story' }), t, null); tab = 'story'; home(); };
+  const openChange = (t: ChangeTarget | Route): void => {
+    // A play you drew: its own page, which tells where it went.
+    const go = DEFAULT_SPREAD_CONFIG.enabled && t.k === 'play' ? openPlay(t.id, toHome('story')) : null;
+    if (go) { go(); return; }
+    insightAt = stackGo(stackOf<Route>({ k: 'story' }), t, null); tab = 'story'; home();
+  };
 
   /** Story or Trends: the insight section at that page, its other pages under it. */
   function insightTab(src: AlmanacSource, page: 'story' | 'trends'): HTMLElement {
@@ -382,6 +391,7 @@ export function openLeague(o: LeagueScreenOptions): void {
       el('div', { className: 'ui-stats lg-head-stats' }, [
         stat('Snaps', num(r.snaps)), stat('Per play', r.epa !== null ? pts(r.epa) : '–'), stat('Teams now', r.died !== null ? '0' : num(r.teams)),
       ]),
+      ...(DEFAULT_SPREAD_CONFIG.enabled && r.user ? [whereItWent(r.id, returnTo(here))] : []),
       ...(views ? [
         section('The play', views.still, el('p', { className: 'ui-note', text: r.kind === 'run' ? 'The back\'s path from the formation it lines up in.' : 'Every route from the formation it lines up in.' })),
         section('One snap of it', views.film),
@@ -395,6 +405,29 @@ export function openLeague(o: LeagueScreenOptions): void {
         : el('p', { className: 'ui-note', text: 'Too few snaps in any one season to say.' })),
       el('p', { className: 'lg-foot' }, [el('button', { className: 'ghost lg-small-btn', text: 'Its family tree and who copied it ›', onClick: tree })]),
     );
+  }
+
+  /** Where a play you drew went (./spread.ts): the names from the books and the record, then the film, as each is read. */
+  function whereItWent(id: string, back: () => void): HTMLElement {
+    const names = el('div', {}, [el('p', { className: 'ui-note', text: 'Reading who ran it…' })]), film = el('div', {});
+    const src = source(), s = o.state();
+    if (src) void insightSource(src).then(async (from) => {
+      // Every season it was run, by the plays kept here or by the league's history (which outlives them).
+      const seasons = [...new Set([...from.rollups().filter((x) => x.programTeams[`p:${id}`]).map((x) => x.season), ...src.history.filter((h) => (h.tape.plays[id]?.[0] ?? 0) > 0).map((h) => h.year)])].sort((a, b) => a - b);
+      const story = playSpread(id, leagueOf(s)?.adapt ?? null, designsOf(s), from.rollups());
+      if (!story) { names.replaceChildren(); return; }
+      const n: SpreadNames = {
+        team: (t) => from.vocabulary.team(t).name, call: from.vocabulary.call, you: s.userTeamId,
+        play: (pid, name) => playName(name, openPlay(pid, back)), worth: (pid) => { const x = loreRow(src, pid); return x && x.epa !== null ? { epa: x.epa, snaps: x.snaps } : null; },
+      };
+      names.replaceChildren(...spreadStory(story, n));
+      if (seasons.length) film.replaceChildren(el('p', { className: 'ui-note', text: 'Reading its film…' }));
+      const indexes = await indexesFor(from, seasons);
+      film.replaceChildren(...spreadFilmView(story, spreadFilm(id, story.gave, indexes, from.dictionary()), n, seasons, indexes.map((x) => x.season)));
+    }).catch((e: unknown) => film.replaceChildren(el('p', { className: 'ui-note', text: `Its film couldn't be read: ${e instanceof Error ? e.message : String(e)}` })));
+    const box = section('Where it went', names, film);
+    box.classList.add('lg-went');
+    return box;
   }
 
   // --- hall of fame (a retired player's page; the list is in Roster) -------------------------------------------------

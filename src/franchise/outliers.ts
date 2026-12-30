@@ -11,8 +11,8 @@ import { overallOf } from './ratings';
 import { deriveSeed } from './seeds';
 import type { Player } from './types';
 
-/** An inclusive range; the outlier gets a uniform draw in it. */
-export interface Range { min: number; max: number }
+/** An inclusive range; the outlier gets a uniform draw in it. `under`: what makes it rare is being this low, not this high (`rareBodyOf`). */
+export interface Range { min: number; max: number; under?: true }
 
 export interface OutlierArchetype {
   /** Positions the archetype can appear at. */
@@ -51,7 +51,7 @@ export const DEFAULT_OUTLIER_CONFIG: OutlierConfig = {
     freakEdge: { positions: ['TE', 'DE'], chance: 0.01, weightLb: { min: 255, max: 272 }, ratings: { speed: { min: 86, max: 90 }, acceleration: { min: 85, max: 90 } } },
     /** A tiny back with elite agility and balance. */
     scatBack: {
-      positions: ['RB'], chance: 0.01, heightIn: { min: 64, max: 67 }, weightLb: { min: 172, max: 188 },
+      positions: ['RB'], chance: 0.01, heightIn: { min: 64, max: 67, under: true }, weightLb: { min: 172, max: 188, under: true },
       ratings: { agility: { min: 94, max: 98 }, acceleration: { min: 93, max: 97 }, elusiveness: { min: 92, max: 97 }, ballSecurity: { min: 84, max: 92 } },
     },
     /** A giant receiver who still runs. */
@@ -62,7 +62,7 @@ export const DEFAULT_OUTLIER_CONFIG: OutlierConfig = {
     /** A lineman with linebacker speed. */
     fastLineman: { positions: ['OT', 'OG', 'C', 'DT'], chance: 0.01, ratings: { speed: { min: 72, max: 78 }, acceleration: { min: 76, max: 82 }, agility: { min: 68, max: 74 } } },
     /** A cannon and no accuracy. */
-    cannonArm: { positions: ['QB'], chance: 0.01, ratings: { throwPower: { min: 96, max: 99 }, throwAccuracy: { min: 52, max: 64 } } },
+    cannonArm: { positions: ['QB'], chance: 0.01, ratings: { throwPower: { min: 96, max: 99 }, throwAccuracy: { min: 52, max: 64, under: true } } },
   },
   limits: {
     heightIn: { min: 64, max: 82 },
@@ -71,6 +71,16 @@ export const DEFAULT_OUTLIER_CONFIG: OutlierConfig = {
     ratingCap: 99,
   },
 };
+
+/**
+ * Rare bodies in the league's own draft classes (`addScoutingClass`, src/league/offseason.ts): a class rolls the same
+ * archetypes at the same chance a new league's players do. Off: only a new league has them, and they age out.
+ */
+export interface FreakClassConfig {
+  enabled: boolean;
+  outliers: OutlierConfig;
+}
+export const DEFAULT_FREAK_CLASS_CONFIG: FreakClassConfig = { enabled: false, outliers: DEFAULT_OUTLIER_CONFIG };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const draw = (rand: () => number, r: Range): number => Math.round(r.min + rand() * (r.max - r.min));
@@ -105,4 +115,21 @@ export function applyOutlier<P extends Pick<Player, 'id' | 'position' | 'heightI
 export function maybeOutlier<P extends Pick<Player, 'id' | 'position' | 'heightIn' | 'weightLb' | 'ratings' | 'potential'>>(seed: number, p: P, cfg: OutlierConfig = DEFAULT_OUTLIER_CONFIG): P {
   const id = rollOutlier(seed, p, cfg);
   return id ? applyOutlier(seed, p, id, cfg) : p;
+}
+
+/**
+ * The archetype this man's body and ratings are today, or null for an ordinary one: every number the archetype sets at
+ * least its range's low end, or at most its high end where the range says `under`. Read off the man himself,
+ * not off his seed, so it is as true of a man who grew into it, and stops being true when age takes the speed away.
+ */
+export function rareBodyOf(p: Pick<Player, 'position' | 'trainedAt' | 'heightIn' | 'weightLb' | 'ratings'>, cfg: OutlierConfig = DEFAULT_OUTLIER_CONFIG): string | null {
+  const pos = p.trainedAt ?? p.position;
+  const past = (v: number, r: Range): boolean => (r.under ? v <= r.max : v >= r.min);
+  for (const [id, a] of Object.entries(cfg.archetypes)) {
+    if (!a.positions.includes(pos)) continue;
+    if (a.heightIn && !past(p.heightIn, a.heightIn)) continue;
+    if (a.weightLb && !past(p.weightLb, a.weightLb)) continue;
+    if ((Object.entries(a.ratings) as [RatingKey, Range][]).every(([k, r]) => past(p.ratings[k], r))) return id;
+  }
+  return null;
 }

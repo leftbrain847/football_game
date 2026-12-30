@@ -91,8 +91,10 @@ describe('the scout report on you', () => {
   });
 
   it('promises nothing they don’t do', () => {
-    const r = scoutReport([passes.game], cfg, true, names, ON)!;
+    const r = scoutReport([passes.game], cfg, true, names, ON, false)!;
     expect(r.items.find((i) => i.id === 'hold')).toMatchObject({ acts: false, does: 'Their defense does nothing about it.' });
+    // Once they practice between drives (`DEFAULT_AD_IDEAS.enabled`) the time you throw is read, and the report says so.
+    expect(scoutReport([passes.game], cfg, true, names, ON, true)!.items.find((i) => i.id === 'hold')).toMatchObject({ acts: true, does: SCOUT_WORDS.practiced });
     expect(r.notes[0]).toBe(SCOUT_WORDS.fresh);
     // Smarter defense off, in your settings or in the game: habits still counted, nothing done about any.
     for (const x of [scoutReport([passes.game], cfg, false, names, ON)!, scoutReport([passes.game], resolveConfig(base), true, names, ON)!]) {

@@ -30,6 +30,7 @@ export const TIPS: readonly Tip[] = [
   { id: 'look_off', next: 'cv', text: 'Zone defenders follow your passer’s shoulders. Move one way to pull them over, then throw the other way.', where: 'With the ball, before you throw' },
   { id: 'set_feet', next: 'qb', text: 'Set your feet to throw your best ball. Backing up makes it sail, and throwing back across your run drops it short.', where: 'With the ball, before you throw' },
   { id: 'place_ball', next: 'qb', touch: true, tapThrow: true, text: 'Press a receiver’s glowing dot, drag a little and let go. The ball goes ahead of him, or behind him, the way you dragged.', where: 'When you throw' },
+  { id: 'throw_away', touch: true, tapThrow: true, text: 'Nobody open? Quickly tap the open grass behind your quarterback to throw the ball away before you are sacked.', where: 'With the ball, before you throw' },
   { id: 'catch_call', next: 'ct', touch: true, text: 'Swipe the d-pad to say how he catches it: up to go get it, down to hold on, sideways to keep running.', where: 'While your pass is in the air' },
   { id: 'move_energy', text: 'Every juke, spin and truck costs your runner energy. When he runs low, his moves work less well.', where: 'Running with the ball' },
   { id: 'protect_ball', touch: true, text: 'Flick down to cover up the ball. He runs a little slower, and he is much less likely to fumble.', where: 'Running with the ball' },

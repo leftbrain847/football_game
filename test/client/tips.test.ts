@@ -17,6 +17,7 @@ import { ENERGY_BAR } from '../../src/game/next/energy_bar';
 import { DEFAULT_PUMP_CONTROL } from '../../src/game/next/qb_pump';
 import { PLACEMENT_HELP } from '../../src/game/next/placement_drag';
 import { DEFAULT_LINE_CONTROLS, flickKeeps, jobOf } from '../../src/game/next/ps_controls';
+import { tapsAway } from '../../src/game/tap_throw';
 import { STAR_WORDS, starTags } from '../../src/game/next/st';
 import { duRing } from '../../src/client/game/next/du_draw';
 import { DEFENSE_CAMERA_CHOICE } from '../../src/client/game/defense_camera';
@@ -30,7 +31,7 @@ import { DEFAULT_MILESTONE_CONFIG } from '../../src/franchise';
 import { DEFAULT_TRADE_CONFIG } from '../../src/franchise/trade/config';
 import { DEFAULT_SCOUT_MODEL } from '../../src/franchise/trade/models';
 import { HOUSE_FORMATION_RULES } from '../../src/league/adapt/legality/rules';
-import { STYLE_WORDS } from '../../src/league/almanac';
+import { coachTraits } from '../../src/league/adapt/coach';
 import { RULEBOOK } from '../../src/league/rulebook';
 import { limitsOf } from '../../src/league/sandbox';
 import { holdMs } from '../../src/client/tips/wait';
@@ -54,6 +55,7 @@ const CHECKS: Record<string, () => void> = {
   look_off: () => { expect(cfg.next.cv.enabled).toBe(true); expect(DEFAULT_NEXT_CV.eyes.enabled).toBe(true); expect(DEFAULT_NEXT_CV.eyes.leanYds).toBeGreaterThan(0); },
   set_feet: () => { const B = DEFAULT_NEXT_QB.body; expect(B.setBonus).toBeGreaterThan(0); expect(B.backFoot.longPerYdPerS).toBeGreaterThan(0); expect(B.across.shortPerYdPerS).toBeGreaterThan(0); },
   place_ball: () => { expect(cfg.next.qb.enabled).toBe(true); expect(PLACEMENT_HELP.how).toMatch(/drag a little and let go: ahead of his run leads him, behind it/); },
+  throw_away: () => { const qb = { x: 26, y: 20 }; expect(tapsAway({ x: 0, y: 0 }, [], { x: 26, y: 15 }, qb, 53)).toBe(true); expect(tapsAway({ x: 0, y: 0 }, [], { x: 26, y: 30 }, qb, 53)).toBe(false); says(CALLS, "away ? { type: 'throwAway' }"); },
   catch_call: () => { expect([catchWay('up'), catchWay('down'), catchWay('left'), catchWay('right')]).toEqual(['high', 'secure', 'run', 'run']); says(CALLS, 'catchWay('); expect(DEFAULT_CATCH_PAD.words.high).toBe('Go up'); expect(cfg.next.ct.enabled).toBe(true); },
   move_energy: () => { for (const m of ['juke', 'spin', 'truck'] as const) expect(cfg.moves.moves[m].cost).toBeGreaterThan(0); expect(cfg.moves.stamina.regenPerS).toBeLessThan(0.2); },
   protect_ball: () => { const P = cfg.moves.moves.protect; expect(P.fumbleFactor).toBeLessThan(0.5); expect(P.speedScale).toBeLessThan(1); expect(P.speedScale).toBeGreaterThan(0.85); const g = classifyGesture([0, 30, 60, 90].map((y, i) => ({ x: 100, y: 100 + y, at: i * 40 })), 180, 12, DEFAULT_MOVE_CONTROLS.gestures); expect(g).toMatchObject({ kind: 'move', move: 'protect' }); },
@@ -69,7 +71,7 @@ const CHECKS: Record<string, () => void> = {
   follow: () => { expect(Object.keys(DEFAULT_MILESTONE_CONFIG.marks).length).toBeGreaterThan(5); says('src/client/explore/card.ts', "'Follow'"); says('src/client/franchise/season.ts', 'milestones: miles'); says('src/client/franchise/hub.ts', 'milestones: miles'); },
   pin: () => { tab('Team'); says('src/client/depth/screen.ts', 'Pin him here'); says('src/league/cap.ts', 'cands = all.filter((id) => !pinned.has(id)'); says('src/client/franchise/hub.ts', "tile('Depth chart'"); },
   true_ratings: () => { expect(DEFAULT_TRADE_CONFIG.scout.current.min).toBeGreaterThan(0); says('src/client/explore/card.ts', "text: 'Trade for him'"); const read = DEFAULT_SCOUT_MODEL.read({ seed: 5 } as never, 'aaa', { id: 'p1' } as never, false, DEFAULT_TRADE_CONFIG); expect(Math.abs(read.current)).toBeGreaterThan(0); },
-  coach_style: () => { expect(SECTIONS.map((s) => s.label)).toContain('Teams'); expect(STYLE_WORDS.copycat.length).toBe(3); says('src/client/roster/teams_view.ts', "text: 'The staff'", 'r.words.map'); },
+  coach_style: () => { expect(SECTIONS.map((s) => s.label)).toContain('Teams'); const his = coachTraits({ runLean: 0, trust: 1, curiosity: 0.5, copycat: 0.5 }).map((x) => x.id); expect(his).toContain('runLean'); expect(his).toContain('copycat'); says('src/client/roster/teams_view.ts', "text: 'The staff'", 'traitLines(coachTraits('); },
   what_pays: () => { tab('Roster'); expect(SECTIONS.map((s) => s.label)).toContain('What pays'); says('src/client/league/what_pays.ts', "measure: 'Measure this league'"); },
   go_back: () => { tab('League'); says('src/client/league/screen.ts', "text: '⟲ Go back in time'"); says('src/client/plays/rewind_screen.ts', "text: 'This file is unchanged.'"); },
   play_rep: () => { says('src/client/league/screen.ts', "{ id: 'plays', label: 'Plays' }", "section('Play rep'", "'Run it ▸'", "'Defend it ▸'"); },

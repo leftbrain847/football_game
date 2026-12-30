@@ -16,6 +16,7 @@
 import {
   carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
+import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
 import { teamName, type TeamSpec } from '../../teams';
 import {
   draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, teamHurt, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
@@ -31,11 +32,15 @@ import type { Warehouse } from '../../league/playlog';
 import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { franchiseMilestones } from './milestones';
+import { DEFAULT_SCOUT_CONFIG, scoutSnapOf, withScouted, type ScoutSnap } from '../../game/scout_report';
+import { scoutButton, scoutOf, scoutPage } from './scout';
 import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
 import type { LeagueSeason } from '../../league/season';
 import { el, render } from '../ui';
 import { page, toast } from '../kit';
+import { returnTo } from '../nav/keep';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
+import { rivalCoachRow } from './coach';
 import { openDraftRoom } from './draft';
 import { openSummer } from './summer';
 import { withChartInForce } from '../../league/store/charts';
@@ -52,7 +57,7 @@ export const SEASON_UI = {
 };
 
 /**
- * How the offseason's draft room is kept in the file: its picks and whether the last is in, its watchlist, and a
+ * How the offseason's draft room is kept in the file: its picks and whether the last is in, its watchlist and interviews, and a
  * card's Move to… in the room (one of your players listed at another position) done again on the file
  * (`carryRelists`), which the offseason runs on from. `last` (the room as last kept) moves on as soon as the file
  * has the change (the hub's save changes it at once, before it is stored), so moving him back before that store
@@ -62,9 +67,9 @@ export function draftRoomKeep(room: FranchiseState, year: number, o: Pick<Season
   let last = room;
   return (s, done) => {
     const d = seasonDraftFrom(s, year);
-    // The watchlist lives in the file as ever (the room's ☆).
-    const now = carryRelists(last, s, o.state()), watch = s.extra?.['watch'];
-    const next = withSeasonDraft(watch === undefined ? now : { ...now, extra: { ...now.extra, watch } }, { ...d, done: done && d.done });
+    // The watchlist lives in the file as ever (the room's ☆), and so do the interviews held here.
+    const now = carryRelists(last, s, o.state()), own = Object.fromEntries(['watch', INTERVIEWS_KEY].flatMap((k) => { const v = s.extra?.[k]; return v === undefined ? [] : [[k, v]]; }));
+    const next = withSeasonDraft(Object.keys(own).length ? { ...now, extra: { ...now.extra, ...own } } : now, { ...d, done: done && d.done });
     const prev = last;
     last = s;
     return o.save(next).catch((e: unknown) => { if (last === s) last = prev; throw e; });
@@ -172,6 +177,8 @@ export function openSeason(o: SeasonScreenOptions): void {
     let finished = false;
     // Careers as the game begins: milestone captions on the field, and the career marks it writes.
     const miles = franchiseMilestones(state);
+    // Your snaps as their sideline saw them, for the next staff's report on you (./scout.ts; off: none kept).
+    const scouted: ScoutSnap[] = [];
     /** Save the finished game once: into the season (its result), careers, and your staff's film of your snaps. */
     const keep = (g: PlayedGame, log: Warehouse | null): void => {
       if (finished) return;
@@ -180,7 +187,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box: g.box, key: g.key, start: miles.start });
       // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are (your team in the log: `seat`).
       const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, seat, gameBase)) : recorded;
-      void o.save(withPlayed(filmed, g)).catch((e: Error) => toast(e.message, 'bad'));
+      void o.save(withPlayed(withScouted(filmed, { year: g.year, week: g.week, snaps: scouted }), g)).catch((e: Error) => toast(e.message, 'bad'));
     };
     runGame(teamOf(me), teamOf(opp), () => {
       // Left before the final whistle (you confirmed): the rest of a run is simmed and saved like any finished game.
@@ -211,6 +218,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       coach: yourCoachOf(state, me, opp),
       ...(epOf(state) ? { ep: epOf(state)! } : {}),
       milestones: miles,
+      ...(DEFAULT_SCOUT_CONFIG.enabled ? { onYourSnap: (end, events, np, playId) => { const s = scoutSnapOf(end, events, np, playId); if (s) scouted.push(s); } } : {}),
       // The pause menu's Save to team depth chart (after its confirm): this game's order becomes your chart from the
       // next game (this one already plays it), with the moments a chart edit writes.
       saveDepth: async (orders) => { const now = withChartInForce(o.state(), me), next = withSlotOrders(now, me, orders); await o.save(noteRoleChanges(now, next, [me])); },
@@ -279,6 +287,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     } else if (v.mine) {
       const job = v.mine, opp = job.home === me ? job.away : job.home, home = job.home === me, done = playedFor(v.played, job);
       kids.push(el('span', { className: 'ds-kicker', text: weekLabel(job.week ?? v.season.week + 1) }), el('h2', { className: 'se-what', text: `${home ? 'vs' : 'at'} ${teamName(teamOf(opp))}` }), el('p', { className: 'ui-note', text: `${abbr(opp)} ${recordWords(v.season.records[opp])} · you ${recordWords(rec)}` }));
+      if (!done) kids.push(rivalCoachRow(o.state(), opp, abbr(opp)));
       if (done) {
         const [h, a] = done.score, us = home ? h : a, them = home ? a : h;
         kids.push(el('p', { className: 'se-final', text: `Final: ${us > them ? 'W' : us < them ? 'L' : 'T'} ${us}–${them}` }));
@@ -287,6 +296,8 @@ export function openSeason(o: SeasonScreenOptions): void {
         actions.push(button('Play ▸', () => play(v, job), 'primary'));
         if (v.stage === 'playoffs') actions.push(button('Sim my game', () => run({ myGame: true, skip: gameKey(job), draft: true }, year)));
         else actions.push(button('Sim week', () => run({ week: (job.week ?? 0) + 1 }, year)), button('Sim to my next game', () => run({ myGame: true, skip: gameKey(job), draft: true }, year)));
+        const scout = scoutButton(scoutOf(o.state(), job, me), (r) => { render(scoutPage(r, { them: teamName(teamOf(opp)), week: weekLabel(job.week ?? v.season.week + 1), back: returnTo(draw) })); window.scrollTo(0, 0); });
+        if (scout) actions.push(scout);
       }
       actions.push(button('Sim to end of season', () => run({ draft: true }, year), 'quiet'));
     } else if (v.stage === 'playoffs') {
