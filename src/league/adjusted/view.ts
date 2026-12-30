@@ -86,7 +86,9 @@ export function paysWeights(pos: Position, weights: Weights, cfg: AdjustedConfig
 }
 
 /** One season of an attribute's worth: as the page read it that season, in overall points a point. `clear`: it stood clear of noise. */
-export interface PayYear { year: number; points: number; error: number; clear: boolean; /** The rules changed since the season before it here: the reading starts over. */ fresh: boolean }
+export interface PayYear { year: number; points: number; error: number; clear: boolean; /**
+ * The first reading under other rules than the one before it: it starts over. A season is measured in the offseason
+ * before it, so a rule changed after that shows a year later here than in the league's history. */ fresh: boolean }
 
 /**
  * An attribute's worth at a position, season by season, each as `weightsOf` reads it as of that season (that season and
@@ -97,7 +99,8 @@ export function payHistory(state: AdjustedState | null | undefined, pos: Positio
   let before: string | null = null;
   for (const s of state?.seasons ?? []) {
     const m = weightsOf(state, s.year, cfg)?.by[pos]?.[key];
-    if (m) out.push({ year: s.year, points: cfg.pointsPerEpa * m.w, error: cfg.pointsPerEpa * m.se, clear: m.clear > 0, fresh: before !== null && before !== s.key });
+    if (!m) continue;
+    out.push({ year: s.year, points: cfg.pointsPerEpa * m.w, error: cfg.pointsPerEpa * m.se, clear: m.clear > 0, fresh: before !== null && before !== s.key });
     before = s.key;
   }
   return out;

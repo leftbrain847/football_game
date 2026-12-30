@@ -162,6 +162,9 @@ describe('adjusted overall: kept by season and by rules', () => {
     const now = paysWeights('RB', weightsOf(s)!);
     expect(h[2]!.points).toBe(now.weights.find((w) => w.key === 'speed')!.points);
     expect(h[2]!.error).toBe(now.weights.find((w) => w.key === 'speed')!.error);
+    // A season with no reading of it doesn't swallow the change: the next reading carries the mark.
+    const gap = stateOf(season(2026, 'a', { 'RB:speed': [0.009, 0.001] }), { ...season(2027, 'b', {}), w: {}, se: {} }, season(2028, 'b', { 'RB:speed': [0.004, 0.002] }));
+    expect(payHistory(gap, 'RB', 'speed').map((x) => [x.year, x.fresh])).toEqual([[2026, false], [2028, true]]);
     expect(payHistory(undefined, 'RB', 'speed')).toEqual([]);
     expect(payHistory(s, 'K', 'speed')).toEqual([]);
   });

@@ -41,7 +41,7 @@ export const WHAT_PAYS_WORDS = {
   history: (label: string, pos: string): string => `${label} at ${pos}, season by season`,
   /** Under the chart: what a point of it is. */
   chart: `Overall points one more point is worth, with one error shaded each side: it counts only once it stands ${DEFAULT_ADJUSTED_CONFIG.minZ} errors from zero. Each season is read with up to ${DEFAULT_ADJUSTED_CONFIG.pool - 1} before it under the same rules.`,
-  changed: 'Dashed lines: the rules changed, and the reading started over.',
+  changed: 'A dashed line is the first season measured under new rules: the reading starts over there.',
   once: 'Measured for one season so far. It is measured again every offseason, and the chart fills in from there.',
 };
 
@@ -58,7 +58,7 @@ const cell = (tag: 'td' | 'th', text: string, className = ''): HTMLElement => el
 export function payChart(h: readonly PayYear[], label: string, pos: string): HTMLElement {
   const W = WHAT_PAYS_WORDS, box = el('div', { className: 'wp-hist' }, [el('h4', { className: 'wp-h', text: W.history(label, pos) })]);
   if (h.length < 2) { box.appendChild(el('p', { className: 'muted wp-note', text: W.once })); return box; }
-  const marks = h.filter((x) => x.fresh).map((x) => ({ x: x.year, label: `${x.year}: the rules changed` }));
+  const marks = h.filter((x) => x.fresh).map((x) => ({ x: x.year, label: `${x.year}: first measured under new rules` }));
   box.appendChild(chartBox((w) => lineChart({ seasons: h.map((x) => x.year), series: [{ label, slot: 1, values: h.map((x) => x.points) }], error: h.map((x) => x.error), fmt: (v) => signed(v, 2), label: W.history(label, pos), zero: true, markers: marks }, w, WHAT_PAYS_UI.chart)));
   box.appendChild(el('p', { className: 'muted wp-note', text: `${W.chart}${marks.length ? ` ${W.changed}` : ''}` }));
   return box;

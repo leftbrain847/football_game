@@ -36,7 +36,7 @@ export const BODIES_UI = {
   slot: 4,
   words: {
     title: 'What a starter looks like',
-    note: 'Every team’s starters, averaged each season. Speed and strength are ratings.',
+    note: 'The first man at every spot on every team, kick returners included, averaged each season. Speed and strength are ratings.',
     rules: 'Rule changes',
     all: 'Every position',
   },
@@ -58,9 +58,9 @@ export function starterBodies(nav: Nav, pos: Position | undefined, marks: Marker
   const b = bodyHistory(history, at), rc = ruleChanges(nav.src.seasonLines());
   const picker = el('div', { className: 'ins-chips ins-body-pos' }, positions.map((p) => { const c = chip(p, p === at, () => open(p)); c.setAttribute('aria-label', POSITION_SPECS[p].label); return c; }));
   const charts = BODIES_UI.measures.map((m) => {
-    const values = b.by[m.id], seen = values.filter((v): v is number => v !== null), last = seen[seen.length - 1];
+    const values = b.by[m.id], seen = values.filter((v): v is number => v !== null), last = values[values.length - 1] ?? null;
     return el('div', { className: 'ins-small' }, [
-      el('div', { className: 'ins-small-head' }, [el('span', { text: m.label }), el('b', { text: last === undefined ? '–' : m.fmt(last) })]),
+      el('div', { className: 'ins-small-head' }, [el('span', { text: m.label }), el('b', { text: last === null ? '–' : m.fmt(last) })]),
       chartBox((w) => lineChart({ seasons: b.seasons, series: [{ label: m.label, slot: BODIES_UI.slot, values }], fmt: m.fmt, label: `${m.label} of starting ${POSITION_SPECS[at].label.toLowerCase()}s by season`, markers: marks, ...scaleOf(seen, m.span) }, w, BODIES_UI.chart), { onPick: (i) => { const s = b.seasons[i]; if (s !== undefined) pickSeason(s); } }),
     ]);
   });
