@@ -192,7 +192,9 @@ export function yearsHere(src: Pick<StaySource, 'ledger' | 'careers' | 'season'>
     for (const [y, t] of elsewhere.get(id) ?? []) if (t !== team) from = Math.max(from, y + 1);
     if (from > -Infinity) return { years: Math.max(1, src.season - from + 1), atLeast: false };
     const c = src.careers?.[id], one = !!c && c.teams.every((t) => t === team);
-    return one ? { years: Math.max(kept.size, c.seasons), atLeast: false } : { years: kept.size, atLeast: true };
+    // More seasons in the league than it has seen of him: he was here (or somewhere) before its records began.
+    const before = one && (src.franchise?.players[id]?.experience ?? c.seasons) > c.seasons;
+    return one ? { years: Math.max(kept.size, c.seasons), atLeast: before } : { years: kept.size, atLeast: true };
   };
 }
 

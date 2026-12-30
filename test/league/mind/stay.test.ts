@@ -127,7 +127,8 @@ describe('a summer with it on', () => {
     }
     const facts = stayFacts({ franchise: w.franchise, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
     const one = signed[0]!, m = facts(w.franchise.players[one.player]!, one.team, marketOf(w.franchise));
-    expect(m.years).toBe(1);
+    // A new league: nobody's years before it are known, so nobody is called a newcomer.
+    expect([m.years, m.atLeast]).toEqual([1, true]);
   });
 
   it('a man who chose to leave is not back with that team this summer', () => {
