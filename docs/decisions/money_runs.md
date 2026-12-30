@@ -26,6 +26,7 @@ J, 2026-12-29 (away run, lane B2): break the game on the ground, find the cause 
   | inside zone, outside zone, sweep, an ordinary toss | | under 0.02 | under 0.02 | under 0.04 |
 
   Against the defense that learns, fourth quarter (12 games): the toss held 1.5 seconds +0.16 to -0.28, held 0.9 seconds +0.75 to +0.38, the sweep +0.74 to +0.16.
+- **From the left hash** (every row above is from midfield): the toss held 1.5 seconds +0.70 to +0.15, held 0.9 seconds with the best moves +0.58 to +0.53.
 - **What's left:** the toss cut up after 0.9 seconds still pays about +0.4 to +0.5. Most of that is the next section.
 - Like the rest of the alley both are only against a carrier a person steers (`personOnly`), so league and watched games do not move.
 

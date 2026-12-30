@@ -137,6 +137,9 @@ function wide(side: 1 | -1, room: number): Script {
   };
 }
 
+/** The way the run is called, whichever sideline is nearer; on anything else, toward the nearer one. */
+const playSide = (s: PlayState, c: Stone, config: ResolvedConfig): 1 | -1 => (s.call.type === 'run' ? s.call.dir : c.pos.x > config.sport.field.widthYds / 2 ? 1 : -1);
+
 function first(how: string, ms: number, then = 'daylight'): Script {
   const after = CARRIERS[then]!();
   let from: number | null = null;
@@ -145,7 +148,7 @@ function first(how: string, ms: number, then = 'daylight'): Script {
     if (s.timeMs - from >= ms) return [...after(s, config), { type: 'pace', share: 1 }];
     if (how === 'stand') return [steer({ x: 0, y: 1 }), { type: 'pace', share: 0 }];
     const c = carrierOf(s)!;
-    return [steer(how === 'back' ? { x: 0, y: -1 } : { x: (how === 'away' ? -1 : 1) * (c.pos.x > config.sport.field.widthYds / 2 ? 1 : -1), y: 0 })];
+    return [steer(how === 'back' ? { x: 0, y: -1 } : { x: (how === 'away' ? -1 : 1) * playSide(s, c, config), y: 0 })];
   };
 }
 
