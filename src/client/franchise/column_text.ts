@@ -22,11 +22,11 @@ export interface WriterPage {
   /** Everything in print for this team, oldest first. The last is the one on the Team page. */
   columns: readonly Column[];
   /** The stories followed; `turns` are the questions each has asked, when they are kept. */
-  threads: readonly DeskThread[];
+  threads: readonly PageThread[];
   /** A man's name as the columns write it (he may have left the league); null: not known. */
   nameOf: (id: PlayerId) => PersonName | null;
 }
-export type DeskThread = Thread & { turns?: readonly Turn[] };
+export type PageThread = Thread & { turns?: readonly Turn[] };
 export interface PersonName { first: string; last: string }
 
 /** A stretch of an item's words; `player` when it is his name. */

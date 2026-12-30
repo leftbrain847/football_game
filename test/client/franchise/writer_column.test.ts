@@ -4,6 +4,8 @@ import { columnSection, storyPage } from '../../../src/client/franchise/column';
 import { nameParts, storyOf, whenWords, type PersonName, type WriterPage } from '../../../src/client/franchise/column_text';
 import type { Turn } from '../../../src/league/writer/threads';
 import type { Column, Item } from '../../../src/league/writer/types';
+import { addToYear, bookOf, emptyYear, putYear, withBook, withWriter } from '../../../src/league/writer';
+import { writerPage, WRITER_NAME } from '../../../src/client/franchise/writer_page';
 import { fakePage, type FakeNode } from '../fake_dom';
 
 const people: Record<string, PersonName> = {
@@ -93,5 +95,23 @@ describe('the page', () => {
     expect(root.textContent).not.toContain('His numbers');
     // His own name isn't a link on his own page; the other man's is.
     expect(root.byClass('wr-name').map((b) => b.textContent)).toEqual(['Dane Ortega']);
+  });
+});
+
+describe('what the franchise keeps', () => {
+  const f0 = generateFranchise(3, { league: { conferences: 1, divisionsPerConference: 1, teamsPerDivision: 2 } });
+  const f = withWriter({ ...f0, userTeamId: f0.league.teams[0]!.id }, true), team = f.userTeamId!, me = f.rosters[team]!.active[0]!, book = bookOf(f)!;
+  const story = { id: 's', kind: 'late_pick', player: me, opened: { year: 2030, week: 0 }, beats: [], asks: '', closed: null, turns: [], men: [me], said: null, owed: null };
+  const kept = withBook(f, { ...putYear(book, addToYear(emptyYear(2030, team), [], col(2030, 3, item('A headline', [me])))), mind: { stories: { stories: [story] } } });
+  it('comes back as it was printed, with the stories followed', () => {
+    const p = writerPage(kept, { enabled: true })!;
+    expect(p.writer).toBe(WRITER_NAME);
+    expect(p.columns.map((c) => c.headline.text)).toEqual(['A headline']);
+    expect(p.threads.map((t) => t.player)).toEqual([me]);
+    expect(p.nameOf(me)).toEqual({ first: f.players[me]!.firstName, last: f.players[me]!.lastName });
+  });
+  it('off, as shipped, nothing is read, whatever the file holds', () => {
+    expect(writerPage(kept)).toBeNull();
+    expect(writerPage(f0, { enabled: true })).toBeNull();
   });
 });

@@ -4,6 +4,7 @@
 - 23:59 PT | the column and a man's story drawn from the contract with a stand-in for the writer; the Team page isn't wired yet (waits for WS's switch).
 - 00:05 PT | the Team page and a man's story are joined to one place, `src/client/franchise/writer_page.ts`, empty until WS's store exists; draft PR open. Walked on a 390 px phone screen: Back returns to where each page was left.
 - 00:25 PT | #615 green, held. Added: a man's page now shows the questions his story asked and how the seasons answered them (WT's `turns`), the one still open, and how he left. A "The book" link beside the writer's name, for WB: `columnSection(desk, open, book)`; joined in `hub.ts` when `openBook` is on main.
+- 00:35 PT | joined to WS's `readWriter` on `wp-joined` (stacked on #629; goes into #615 when that merges). It shows columns as soon as the parts write them.
 - **To WS:** `threads` should be WT's `book.stories` as they are, `turns` included.
 - **To WS:** I will call one function from `store.ts` with the franchise state and expect the columns and threads for the user's team. Any name is fine: say it in your log.
 
@@ -22,4 +23,4 @@ Names in the words are found from `Item.players`: write a man's full name the fi
 
 ## Questions for J
 
-None yet.
+1. What is the writer called? Taken: Ruth Dombrowski, one writer for every franchise (`WRITER_NAME` in `src/client/franchise/writer_page.ts`). Recommend one fixed, made-up name: one person covers the team for decades, so the name should never change. **WB, WO, WR:** please use the same one.
