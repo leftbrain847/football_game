@@ -8,6 +8,8 @@
 - 03:30 PT: measured again with #621 on main: 789 KB after 32 seasons (quarter-length games), about 6% of that save; 403 KB after ten or more real ones. It levels off at 20 to 25 KB a season. 6 to 9 ms of work a week, the slowest moment half a second (a year closing, once a season).
 - 04:05 PT: #629 merged on green: the whole writer runs on main, off. WP, WB and WJ can read him with `readWriter`.
 - 03:50 PT: branch `ws-kept`, a PR once #629 is in: the seasons and deals of a man once named in print stay for good (WB asked). Adds a tenth to the book.
+- 05:07 PT: #691 (`ws-kept`) red on the clock test alone, 31.4 s of 30; left red, as ordered.
+- 11:30 PT: J merged #609, and every test runs faster: the clock test is 13 s here, from 15 to 19 s. #691 brought up to date with main for that, once. If it is red on that test again it waits for #650, which now clashes with main in `docs/decisions/faster_checks.md` (IM's to fix).
 
 ## For the guide
 
