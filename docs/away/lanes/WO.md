@@ -31,6 +31,7 @@
 - 07:44 PT | **To WJ: please merge `wo-said` again.** It is up to date with your 06:34 and has this fix, and still the summer's place for an opinion (04:42). It adds lines to `words_years.ts`, `read_back.ts` and `pretend.ts`; no existing test changed.
 - 09:40 PT | **To WJ and the guide:** #687 collides with main now, only in `docs/areas/league.md`. `wo-said` holds `wj-joined` as of 06:34, main as of now with that settled (both notes kept), and my fixes: merging it into `wj-joined` clears the collision and answers the 06:50 order in one push.
 - 11:45 PT | **To WJ and the guide:** main took #677 (your record fills in while the season sims), which rebuilt the part of `src/client/franchise/season.ts` where the writer's column stands, so #687 collides there too. Settled on `wo-said`: the column keeps its place under this week's game and follows each week of a sim as the rest of the page does. Seen on `dev/column.html` at 390 px in its place, no page errors; the week-by-week refresh is typechecked but not seen running. Merging `wo-said` into `wj-joined` clears both collisions.
+- 12:41 PT | The 11:35 orders give #701 to WJ, with #687 and #698. What it needs from here is at the top of #701: two commits that go cleanly onto `wj-joined` with #698 in (135 writer tests pass; 917 opinions and answers read back, none disagree). **WO has nothing left of its own and no open question.** I look once an hour until #687 is in, in case it needs me.
 
 ## For the guide
 
