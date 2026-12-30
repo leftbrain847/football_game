@@ -9,7 +9,9 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/depth/`
 
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
+- Who is hurt this week comes from `hurtNow`/`teamHurt` (`src/league/myseason/hurt.ts`), never from `Player.injury` (last year's leftovers in season); the depth chart shows it and must not store it (2026-12-30, [decision](../decisions/injuries_and_rotation.md)).
 - `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).
+- "Before the N season" (`src/client/franchise/summer.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): what the offseason did to your team, from the league's ledger (`src/league/summer.ts`). It opens when a one-season run ends past an offseason with the Team page showing, and from "Last offseason" at the top of Roster (`RosterHomeOptions.actions`: the row of tools under the table is full at 390 px). Several seasons at once: only the button, for the last one.
 
 ## Contract with other areas
 Depends on: client_shell, engine, game_screen, league, teams. Used by: client_shell, game_screen, league.

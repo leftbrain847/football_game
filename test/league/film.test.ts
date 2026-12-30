@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { generateFranchise, migrateFranchise, readSave, writeSave, type FranchiseState } from '../../src/franchise';
 import {
   DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_TAPE_SEASONS, SLIM_BUDGET, franchiseOf, leagueOf, newWorld, playTrend, playsOfTheYear, simYears, slimFilm, teamsRan, trimFilm,
-  type LeagueSimConfig, type LeagueWorld,
+  type LeagueSimConfig, type LeagueWorld, type Tape,
 } from '../../src/league';
 import { SMALL } from './fixtures';
 import { quickLearn } from './quick_learn';
@@ -49,6 +49,16 @@ describe('old seasons keep a slim film', () => {
     expect(once[once.length - 1]).toEqual(full.history[full.history.length - 1]);
     expect(trimFilm(once, 0)).toEqual(once);
     expect(slimFilm(once[0]!)).toBe(once[0]);
+  });
+
+  it('an old season keeps what it was played under: every sky\'s snaps, as counted', () => {
+    const h = full.history[0]!, skies = { 'clear|run': [900, 4000, 400, 20, 8, -1200], 'rain|pass': [300, 1900, 120, 9, 12, -2400] } satisfies NonNullable<Tape['skies']>;
+    const slim = slimFilm({ ...h, tape: { ...h.tape, skies } });
+    expect(slim.tape.skies).toEqual(skies);
+    expect(slim.tape.teams).toEqual({});
+    // A season with no weather on record gets none.
+    const { skies: _none, ...dry } = h.tape;
+    expect('skies' in slimFilm({ ...h, tape: dry }).tape).toBe(false);
   });
 
   it('a slim season fits its budget (SLIM_BUDGET) and is a fraction of a full one', () => {
