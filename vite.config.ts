@@ -6,6 +6,7 @@ import { buildStamp } from './tools/build_stamp.mjs';
 import { thirdPartyNotices } from './licences/notices.mjs';
 import { gzInline } from './tools/gz_inline.mjs';
 import EvenRunners from './tools/test_shards/sequencer';
+import { fastTestModules } from './tools/test_shards/fast_modules';
 
 // Friends build: served at /<id>/ on the shared hostname. Play build: bundled into the app, relative paths.
 const play = process.env.VITE_TARGET === 'play';
@@ -29,7 +30,7 @@ export const THREE_URL_FREE = {
 
 export default defineConfig({
   // Licence gate + THIRD_PARTY_NOTICES.txt from what the bundle really contains (licences/notices.mjs).
-  plugins: [gzInline(), THREE_URL_FREE, thirdPartyNotices({ target: play ? 'play' : 'friends' })],
+  plugins: [gzInline(), THREE_URL_FREE, thirdPartyNotices({ target: play ? 'play' : 'friends' }), fastTestModules()],
   resolve: { alias: [ENGINE_3D] },
   // Which commit this page was built from (src/client/build_stamp.ts shows it).
   define: { __BUILD_STAMP__: JSON.stringify(buildStamp()) },

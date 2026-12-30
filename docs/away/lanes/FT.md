@@ -9,6 +9,8 @@
 
 - 04:05 PT | #665 merged. #677 green and waiting for J; #688, held: the page says it is loading. This PR is `ft-learn_ahead`; `ft-play_names` follows when #681 is in.
 
+- 11:15 PT | J merged #625, #670, #677 and #688. Merged earlier by this lane: #664, #665, #681, #694. Last one open: this, #690.
+
 ## What a new player hits, worst first
 
 | | What happens | Now |
@@ -35,4 +37,4 @@
 
 ## Questions for J
 
-- #670, #677 and #688: merge? I recommend all three. Default: held.
+None.

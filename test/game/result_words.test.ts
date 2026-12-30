@@ -70,6 +70,11 @@ describe('the play-by-play', () => {
     // The card's own name, not one made from its id ("Pa boot").
     const boot = { ...wh, programs: wh.programs.map(() => ({ kind: 'engine' as const, id: 'paBoot' })) };
     expect(playByPlay(boot, ['HOM', 'AWY'], () => false, { listMax: 1 })[0]!.text).toContain('Play-action boot · ');
+    // The new plays too (they are not in the engine's own list), and a sack on one is told as a sack.
+    const screens = { ...wh, programs: wh.programs.map(() => ({ kind: 'engine' as const, id: 'rbScreen' })) };
+    const told = playByPlay(screens, ['HOM', 'AWY'], () => false, { listMax: Infinity });
+    expect(told.every((l) => l.text.startsWith('Back screen · '))).toBe(true);
+    expect(told.filter((l) => l.text.includes('Sacked')).length).toBe(sacks);
     // A run the passer keeps logs no carrier: its yards, never a sack or a throw.
     const kept = { ...wh, programs: wh.programs.map(() => ({ kind: 'engine' as const, id: 'insideZone' })), plays: wh.plays.map((r) => r.map((v, k) => (k === COL.carrier || k === COL.target || k === COL.tt ? -1 : v))) };
     for (const l of playByPlay(kept, ['HOM', 'AWY'], () => false, { listMax: Infinity })) expect(l.text).not.toMatch(/Sacked|No throw|Incomplete/);

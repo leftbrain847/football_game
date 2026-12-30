@@ -10,7 +10,7 @@ import {
 import type { NextPlay } from '../../../src/game';
 
 /** Which defender you take before the snap: the default linebacker, the widest lineman, the widest corner, ... */
-export type Man = 'mike' | 'edge' | 'tackle' | 'outside' | 'corner' | 'nickel' | 'safety';
+export type Man = 'mike' | 'edge' | 'edgeRight' | 'backerRight' | 'tackle' | 'outside' | 'corner' | 'nickel' | 'safety';
 export interface Defending {
   man: Man;
   /** Told to him, or to the front, at the line, every snap. */
@@ -29,7 +29,11 @@ export interface Defending {
    * passer and the first man in his way (12 yards deep, over the ball). `inOut`, `outIn`: a rusher who shows one way
    * until he is `turnYds` from the line, then breaks the other. `shadow`: on one receiver.
    */
-  feet: 'ai' | 'ball' | 'cut' | 'late' | 'spy' | 'rob' | 'inOut' | 'outIn' | 'shadow';
+  feet: 'ai' | 'ball' | 'cut' | 'late' | 'spy' | 'rob' | 'inOut' | 'outIn' | 'shadow' | 'wide';
+  /** `wide`: a rusher who steps inside (or, `feintAt` 'ball', at the passer) for `feintMs`, then runs to a spot `wideYds` outside where he lined up and level with the passer, then at the passer. */
+  wideYds?: number;
+  feintMs?: number;
+  feintAt?: 'in' | 'ball';
   turnYds?: number;
   /** `shadow`: he stays on this receiver, `offYds` toward the passer from him (less than 0: over the top). */
   slot?: ReceiverSlot;
@@ -58,6 +62,7 @@ const wobbleOf = (of: number) => (seed: number, k: number): number => {
 export function manFor(m: Man, s: PlayState): string | null {
   const off = (d: Stone): number => Math.abs(d.pos.x - s.spotX), d = s.disks.filter((x) => x.side === 'defense');
   const of = (role: string, sort: (a: Stone, b: Stone) => number): string | undefined => d.filter((x) => x.role === role).sort((a, b) => sort(a, b) || (a.id < b.id ? -1 : 1))[0]?.id;
+  if (m === 'edgeRight' || m === 'backerRight') return d.filter((x) => x.role === (m === 'edgeRight' ? 'DL' : 'LB')).sort((a, b) => b.pos.x - a.pos.x || (a.id < b.id ? -1 : 1))[0]?.id ?? null;
   const wide = (a: Stone, b: Stone): number => off(b) - off(a), near = (a: Stone, b: Stone): number => off(a) - off(b);
   return (m === 'mike' ? of('LB', near) : m === 'outside' ? of('LB', wide) : m === 'edge' ? of('DL', wide) : m === 'tackle' ? of('DL', near) : m === 'safety' ? of('S', near) : m === 'nickel' ? of('CB', near) : of('CB', wide)) ?? of('LB', near) ?? null;
 }
@@ -112,6 +117,12 @@ export function defending(p: Defending, seed: number): (s: PlayState, c: Resolve
           slots ??= slotsOf(s);
           const r = s.disks.find((d) => slots![d.id] === p.slot), u = r && unit(has.pos.x - r.pos.x, has.pos.y - r.pos.y);
           at = r && u ? { x: r.pos.x + r.vel.x * 0.25 + u.x * (p.offYds ?? 1.5), y: r.pos.y + r.vel.y * 0.25 + u.y * (p.offYds ?? 1.5) } : null;
+        }
+        if (!run && p.feet === 'wide') {
+          const side = me.home.x < s.spotX ? -1 : 1;
+          turned ||= me.pos.y <= has.pos.y + 1.5;
+          if (since < (p.feintMs ?? 0)) { if (p.feintAt !== 'ball') at = { x: me.pos.x - side * 3, y: me.pos.y }; }
+          else if (!turned) at = { x: me.home.x + side * (p.wideYds ?? 0), y: has.pos.y + 1 };
         }
         if (!run && p.feet === 'rob') at = { x: s.spotX, y: s.losY + 12 };
       }

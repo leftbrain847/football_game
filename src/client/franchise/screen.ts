@@ -14,7 +14,7 @@ import { el, render } from '../ui';
 import { openDraftRoom } from './draft';
 import { draftRoomReport, openLeagueSetup } from '../lab/setup';
 import { phaseWord, showHub } from './hub';
-import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend } from './store';
+import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend, type SlotEntry } from './store';
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { pageHeader, section, skeleton } from '../ds/components';
 import { dropAhead, learnAhead } from '../league/learn';
@@ -40,6 +40,9 @@ function loading(title: string, sub: string): Promise<void> {
   return new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
 }
 
+/** Where a saved franchise is: "2027 Preseason", or the week a season part played is at, as its own page says. */
+export const slotWhen = (e: SlotEntry): string => (e.next ? `${e.meta.year} season · ${e.next}` : `${e.meta.year} ${phaseWord(e.meta.phase)}`);
+
 /** The save slots. */
 export async function showFranchises(onExit: () => void): Promise<void> {
   // No franchise open: the first bar (shell/routes.ts), where League is this list.
@@ -50,7 +53,7 @@ export async function showFranchises(onExit: () => void): Promise<void> {
   const b = await saves(), list = await listSlots(b);
   const where = b.kind === 'memory' ? 'This browser can’t keep saves. Export your franchise to keep it.' : b.kind === 'localstorage' ? 'Saved in this browser, which has room for a slot or two.' : 'Saved on this device.';
   const slots = list.map((e) => {
-    const sub = [e.meta.teamName && e.meta.teamName !== e.meta.name ? e.meta.teamName : '', `${e.meta.year} ${phaseWord(e.meta.phase)}`].filter(Boolean).join(' · ');
+    const sub = [e.meta.teamName && e.meta.teamName !== e.meta.name ? e.meta.teamName : '', slotWhen(e)].filter(Boolean).join(' · ');
     const load = el('button', { className: 'fr-slot-load', onClick: () => void (async () => { await loading(`Opening ${e.meta.name}`, 'Reading the save: rosters, history and the league.'); const r = await loadFranchise(b, e.slot); if (r.ok) showHome(r.state, e.slot, onExit, r.notes); else { await showFranchises(onExit); toast(r.error, 'bad', 5000); } })() }, [
       el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text: e.meta.name }), el('span', { className: 'ui-row-sub', text: sub })]),
       el('span', { className: 'fr-slot-go', text: 'Continue ›' }),

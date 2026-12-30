@@ -81,6 +81,9 @@ export function setLeagueRosters(s: FranchiseState): void {
   leagueFranchise = s;
 }
 
+/** Asked before a quick game is left part-way (Leave was one tap, and the game was gone). */
+const LEAVE_QUICK = 'Leave the game? Quick games aren’t saved, so this one ends here.';
+
 /** Pick both teams, then play. League teams field their rosters (ratings, names, numbers); your own teams play neutral. `onExit` goes back to the menu. */
 export function startGameFlow(onExit: () => void): void {
   // The real players load while the teams are picked (src/client/game/screen.ts).
@@ -94,7 +97,7 @@ export function startGameFlow(onExit: () => void): void {
         setFaceSource(null);
         const bent = rules === 'adjusted' ? { layer: exhibitionLayer(storage()) } : {};
         // Your library's plays that are legal under the rules picked go in your play picker.
-        runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), ...bent, designs: quickDesigns(storage(), bent.layer), clocked: true });
+        runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), ...bent, designs: quickDesigns(storage(), bent.layer), clocked: true, leaveWarning: () => LEAVE_QUICK });
       });
     }, () => startGameFlow(onExit));
     // The league's players are made while you look for an opponent, not on the tap that starts the game.
