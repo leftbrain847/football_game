@@ -7,6 +7,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/franchise/`
 - `src/client/franchise/`
 - `src/client/depth/`
+- Career page (`src/client/franchise/career.ts`, 2026-12-30, [decision](../decisions/player_card_parts.md)): his background line, his Habit (league area's `habitOf`), and his rookie face beside today's from 32 (`CAREER_UI.thenAndNow`).
 
 - A prospect's story lines (`scouting/prospects.ts`) are read again years later by the league area's `storyOf`: a change to the draws or the words there changes men already in a league.
 - `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. No screen shows it yet.

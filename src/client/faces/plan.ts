@@ -52,13 +52,14 @@ export function kitUniform(u: Uniform, team: Pick<TeamSpec, 'abbreviation' | 'pa
 
 /**
  * The job for a player in a franchise, or null if he isn't in it. A retired player the league remembers (its
- * hall of fame, or one you followed) is no longer in the franchise and keeps his face as it was in his last season, in his last team's uniform.
+ * hall of fame, or one you followed) is no longer in the franchise and keeps his face as it was in his last season, in his last team's uniform. `rookie`: a man still in it
+ * as he was in his first season, in the colours of the team that drafted him.
  */
-export function faceJob(state: FranchiseState, playerId: PlayerId): FaceJob | null {
+export function faceJob(state: FranchiseState, playerId: PlayerId, rookie = false): FaceJob | null {
   const p = state.players[playerId]; if (!p) return hallJob(state, playerId);
-  const teamId = teamOfPlayer(state, playerId), team = teamId ? state.league.teams.find((t) => t.id === teamId) ?? null : null;
+  const year = state.clock.year - (rookie ? p.experience : 0), teamId = (rookie && p.draft?.teamId) || teamOfPlayer(state, playerId), team = teamId ? state.league.teams.find((t) => t.id === teamId) ?? null : null;
   return {
-    playerId, face: faceOf(state, p), body: FACE_BUILD[p.position], number: p.jersey,
+    playerId, face: faceOf({ seed: state.seed, clock: { ...state.clock, year } }, p), body: FACE_BUILD[p.position], number: p.jersey,
     team: team ? { primary: team.palette.primary, secondary: team.palette.secondary } : FACE_UI.neutral,
     uniform: team ? kitUniform(resolveUniform(team, 'home'), team) : null,
     uniformKey: team ? `${team.id}:${team.version}` : 'none',
