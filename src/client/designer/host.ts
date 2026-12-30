@@ -11,7 +11,7 @@ import type { FranchiseState } from '../../franchise';
 import {
   benchedDesigns, defenseBookEntries, defenseDesignsOf, defenseViolationsOf, deleteDesign, designsOf, giveDefenseDesign,
   giveDesign, leagueOf, leagueProgramOf, leagueRulesOf, legalityOf, newDefenseDesign, newDefenseDesignId, newDesign,
-  newDesignId, programOf, saveDesign, takeBack, takeBackDefenseDesign, teamsWith, tryProgram,
+  newDesignId, programOf, saveDesign, takeBack, packagesPlayed, takeBackDefenseDesign, teamsBehind, teamsWith, tryProgram,
   type DefenseDesign, type PlayDesign, type Tryout,
 } from '../../league';
 import { teamName } from '../../teams';
@@ -24,6 +24,13 @@ import { exhibitionLayer } from '../sandbox/store';
 import type { KeyValue } from '../teams/store';
 import { el } from '../ui';
 import { forBook } from './defense';
+
+/** "In 2 playbooks. They run it as it was before your last change: add it again to update them." */
+export function playbookWords(teams: number, behind: number): string {
+  if (!teams) return 'In no playbook yet.';
+  const it = teams === 1 ? 'That team runs' : behind === teams ? 'They run' : `${behind} of them run${behind === 1 ? 's' : ''}`;
+  return `In ${teams} playbook${teams === 1 ? '' : 's'}.${behind ? ` ${it} it as it was before your last change: add it again to update ${behind === 1 ? 'it' : 'them'}.` : ''} Deleting it here leaves it in ${teams === 1 ? 'that playbook' : 'those playbooks'}.`;
+}
 
 export const HOST_WORDS = {
   busy: 'The league is simming: stop it on Team to change its designs.',
@@ -56,8 +63,8 @@ export interface PlayHost {
   /** The rules it's judged by. */
   rules(): GameConfig;
   tryOut(d: PlayDesign): Tryout;
-  /** A franchise: put it in teams' books. `changed` redraws the editor. Absent: saving is all there is. */
-  give?: { teams(id: string): number; open(d: PlayDesign, changed: () => void): void };
+  /** A franchise: put it in teams' books (`behind`: how many run it as it was before the last edit). `changed` redraws the editor. Absent: saving is all there is. */
+  give?: { teams(id: string): number; behind(d: PlayDesign): number; open(d: PlayDesign, changed: () => void): void };
   /** A franchise: copies to and from the device library. */
   library?: { openAdd(added: () => void): void; keep(d: PlayDesign): void };
   /** A franchise: the play's pages in the League section. */
@@ -169,7 +176,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
     remove: (id) => { if (!locked(o)) persist(deleteDesign(o.state(), id)); },
     rules: () => leagueRulesOf(o.state()),
     tryOut: (d) => { const s = o.state(); return tryProgram(leagueProgramOf(s, d), leagueOf(s)?.rules ?? {}); },
-    give: { teams: (id) => teamsWith(o.state(), id).length, open: giveSheet },
+    give: { teams: (id) => teamsWith(o.state(), id).length, behind: (d) => teamsBehind(o.state(), d).length, open: giveSheet },
     library: {
       openAdd: (added) => librarySheet(loadLibrary(storage()).plays, (d) => `${d.kind === 'run' ? 'Run' : 'Pass'} · ${d.name || 'New play'}`, (d) => legalityOf(d, leagueRulesOf(o.state())), (d) => {
         if (locked(o)) return false;
@@ -219,15 +226,27 @@ export function devicePlayHost(store: KeyValue | null): PlayHost {
   };
 }
 
+/** How often a defense in your book is used: "plays on every nickel and dime call, yours too". */
+export function playedOnWords(on: readonly string[], packs: readonly { id: string; label: string }[]): string {
+  if (!on.length) return 'never plays: another defense in your book comes first';
+  if (on.length === packs.length) return 'plays on every defense your team calls, yours too';
+  const names = on.map((id) => packs.find((p) => p.id === id)?.label ?? id);
+  return `plays on every ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}` : names[0]!} call, yours too`;
+}
+
 export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
   const storage = (): KeyValue | null => (o.storage !== undefined ? o.storage : deviceStorage());
   const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId) : []; };
   return {
     get owner() { return o.state().league.name; },
     heading: 'Your defenses',
-    empty: { title: 'No defense in your book', body: 'Place the eleven, give them jobs, and your staff plays it.' },
+    empty: { title: 'No defense in your book', body: 'Place the eleven and give them jobs. In the book, it plays every time your team calls a defense it fits, your own calls too.' },
     rules: () => leagueRulesOf(o.state()),
-    designs: () => book().map((e) => ({ design: e.design, note: `${defenseViolationsOf(e.design, leagueRulesOf(o.state())).length ? 'Not legal under today\'s rules' : 'Legal'} · in your book` })),
+    designs: () => {
+      const rules = leagueRulesOf(o.state()), entries = book(), packs = rules.formation.defensePackages;
+      const plays = packagesPlayed({ defenseBook: [...entries] }, packs.map((p) => p.id));
+      return entries.map((e) => ({ design: e.design, note: `${defenseViolationsOf(e.design, rules).length ? 'Not legal under today\'s rules, so it isn’t played' : `Legal · ${playedOnWords(plays[e.design.id] ?? [], packs)}`}` }));
+    },
     create: (name) => {
       if (o.busy?.()) return { reason: HOST_WORDS.busy };
       const n = newDefenseDesignId(o.state());
