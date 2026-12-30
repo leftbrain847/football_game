@@ -1,4 +1,5 @@
 import type { OffenseRole } from '../config/disk';
+import { DEFAULT_FORMATION } from '../config/formation';
 import type { ResolvedConfig } from '../config/game';
 import type { PlayPoint, RunPlayDef } from '../config/run';
 import { clamp, distance } from '../math/vec';
@@ -224,14 +225,15 @@ function directSnap(state: PlayState, play: RunPlayDef, designed: Stone, config:
 }
 
 /**
- * A direct snap to a man further from the ball than a passer stands (`next.pb.farSnap`): it is in the air for the extra
+ * A direct snap to a man further from the ball than a passer usually stands (`next.pb.farSnap`; the standard depth, not where
+ * this formation put its passer, who may be split out wide): it is in the air for the extra
  * distance at a toss's speed (`yac.lateral.speedYdsPerS`), everyone sees it, and he has it when it arrives (`snapArrives`).
  * `null`: near enough that it is there at once, as any snap is.
  */
 function farSnap(state: PlayState, designed: Stone, config: ResolvedConfig): PlayState | null {
   if (!config.next.pb.enabled || !config.next.pb.farSnap) return null;
   const from = { x: state.spotX, y: state.losY }, tick = config.sim.tickMs;
-  const extra = distance(from, designed.pos) - config.formation.qbDepthYds;
+  const extra = distance(from, designed.pos) - DEFAULT_FORMATION.qbDepthYds;
   const ms = Math.floor((1000 * Math.max(0, extra)) / config.yac.lateral.speedYdsPerS / tick) * tick;
   if (ms === 0) return null;
   const to = { ...designed.pos }, now = state.timeMs;

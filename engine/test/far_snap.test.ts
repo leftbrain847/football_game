@@ -6,7 +6,7 @@ import { slotsOf } from '../src/sim/playbook';
 import { SETUP, feed, fullConfig, play } from './helpers';
 
 const direct = EXTRA_RUN_PLAYS.find((r) => r.directSnap)!;
-const cfg = (farSnap?: boolean): ResolvedConfig => fullConfig({ run: { carrierRoles: ['RB', 'WR', 'TE', 'QB'], plays: [...DEFAULT_GAME_CONFIG.run.plays, direct] }, next: { rf: { enabled: true }, pb: { enabled: true, ...(farSnap === undefined ? {} : { farSnap }) } } });
+const cfg = (farSnap?: boolean, qbSpot?: { x: number; y: number }): ResolvedConfig => fullConfig({ ...(qbSpot ? { formation: { qbDepthYds: qbSpot.y, qbSpot } } : {}), run: { carrierRoles: ['RB', 'WR', 'TE', 'QB'], plays: [...DEFAULT_GAME_CONFIG.run.plays, direct] }, next: { rf: { enabled: true }, pb: { enabled: true, ...(farSnap === undefined ? {} : { farSnap }) } } });
 const plain = cfg(), on = cfg(true);
 
 /** The play tick by tick, handed to the man in `slot` (null: the back). */
@@ -31,6 +31,13 @@ describe('a direct snap to a man lined up wide', () => {
       expect(b.states.map((s) => s.disks)).toEqual(a.states.map((s) => s.disks));
       expect(b.states.at(-1)!.result).toEqual(a.states.at(-1)!.result);
     }
+  });
+
+  it('where the passer is lined up does not matter: split out wide he costs the back nothing, and deep he saves nobody the wait', () => {
+    const split = { x: 16, y: 1 }, deep = { x: 0.6, y: 14 };
+    expect(snapped(cfg(true, split), null).states.at(-1)!.result).toEqual(snapped(cfg(false, split), null).states.at(-1)!.result);
+    const wait = (c: ResolvedConfig): number => { const r = snapped(c, 'X'); return has(r).timeMs - r.states.find((s) => s.phase === 'live')!.timeMs; };
+    expect(wait(cfg(true, deep))).toBe(wait(on));
   });
 
   it('to a split receiver it is in the air for the distance, then his; he is credited with the run', () => {

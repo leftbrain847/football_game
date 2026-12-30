@@ -14,5 +14,5 @@ J, 2026-12-29 (away run, lane B2): break the game on the ground. Trick plays are
 
   Points are expected points a snap, each ± 0.05 to 0.13.
 - **Cause, two parts.** A direct snap put the ball in its man's hands on the first tick however far off he stood. And the secondary waits before it believes a run (up to 1.3 seconds), which is right for a handoff behind the line and wrong for a ball everyone just watched fly to a man out wide.
-- **The fix** (`next.pb.farSnap`, **off** until its switch-on): the snap is in the air for the distance past where a passer stands, at the speed a toss already has (`yac.lateral.speedYdsPerS`): about 0.8 seconds to an outside receiver, 0.3 to the slot, nothing to a back. When it gets there nobody is still reading run or pass. No new number. He is still credited with a run.
+- **The fix** (`next.pb.farSnap`, **off** until its switch-on): the snap is in the air for the distance past where a passer usually stands (5 yards, wherever this formation puts its own), at the speed a toss already has (`yac.lateral.speedYdsPerS`): about 0.8 seconds to an outside receiver, 0.3 to the slot, nothing to a back. When it gets there nobody is still reading run or pass. No new number. He is still credited with a run.
 - It is under New plays, so it is logged with each snap and an old play still replays as it was played.
