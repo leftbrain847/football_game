@@ -10,5 +10,5 @@ J, 2026-12-29: one writer, "stories followed over years. I care less about the p
 - **His character is three small things**, drawn from the franchise's seed and kept for good: the age he starts to worry at (later for a quarterback or a kicker, sooner for a back, as the league's own ageing is), how long he waits on a young man, and which kinds of question interest him. It never touches how a take is settled.
 - **It only reads facts.** Nothing in the game reads a take.
 - **Tried and dropped** (2026-12-30): "this older starter has slipped and won't last the year". Wrong 26 times of 26 in a 32-team season: staffs keep a slipping starter.
-- **How often he is right** (2026-12-30, seven seasons, 32 teams, six writers each): about two in three, from even on records and draft picks to nine in ten on a fading star. What he claims was set on half the teams and checked on the other half; no claim is there to be safe.
+- **How often he is right** (2026-12-30, nine seasons, 32 teams, six writers each): about two in three, from even on records and draft picks to nine in ten on a fading star. What he claims was set on half the teams and checked on the other half; no claim is there to be safe.
 - **Also dropped:** "in the league's top ten within two years" for a young starter. Wrong nine times in ten; he now says the man will beat this year's number, which is about even.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TAKE_CONFIG, DOUBTS, noTakes, onlyPrinted, ownUp, takeRecord, takesThrough, temperOf, type TakeConfig, type TakeState } from '../../../src/league/writer/takes';
 import type { Column, Fact, Take, When } from '../../../src/league/writer/types';
+import { FACTS_FIXTURE } from './facts_fixture';
 
 /** Hand-made facts in the shapes of docs/decisions/writer_facts.md. */
 const ME = 'me', MAN = 'p000001', END = 104, SEED = 5;
@@ -186,5 +187,35 @@ describe('owning up', () => {
 
   it('counts his record', () => {
     expect(takeRecord([take, { ...take, settled: null }, { ...take, settled: { ...take.settled!, right: true } }])).toEqual({ right: 1, wrong: 1, open: 1 });
+  });
+});
+
+describe('on real seasons', () => {
+  const real = Object.entries(FACTS_FIXTURE).flatMap(([team, facts]) => [1, 2, 3, 4, 5].map((seed) => ({ team, facts, seed, takes: takesThrough(noTakes(), facts, at(2099, 0), team, seed).takes })));
+
+  it('finds things to say, and settles some of them', () => {
+    for (const r of real) expect(r.takes.length, `${r.team} ${r.seed}`).toBeGreaterThan(1);
+    expect(real.flatMap((r) => r.takes).some((t) => t.settled)).toBe(true);
+  });
+
+  it('stands every take on facts from before it, and every verdict on facts from after', () => {
+    for (const { facts, takes } of real) {
+      const byId = new Map(facts.map((f) => [f.id, f]));
+      const order = (w: When): number => w.year * 1000 + w.week;
+      for (const t of takes) {
+        expect(t.because.length).toBeGreaterThan(0);
+        for (const id of t.because) expect(order(byId.get(id)!.when)).toBeLessThanOrEqual(order(t.made));
+        if (t.about) expect(byId.get(t.because[0]!)!.players[0]).toBe(t.about);
+        for (const id of t.settled?.by ?? []) expect(order(byId.get(id)!.when)).toBeGreaterThan(order(t.made));
+      }
+    }
+  });
+
+  it('says the same a season at a time', () => {
+    for (const { team, facts, seed, takes } of real) {
+      let s: TakeState = noTakes();
+      for (const y of [2027, 2028, 2029, 2030]) s = takesThrough(s, facts, at(y, END), team, seed);
+      expect(s.takes).toEqual(takes);
+    }
   });
 });
