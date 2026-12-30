@@ -25,7 +25,7 @@ import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
 import { addMoments } from '../franchise/career/record';
 import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
-import { evolveSchemes, schemeCounts } from './adapt/scheme';
+import { evolveSchemes, schemeCounts, type SchemeMove } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayRules } from './mind/stay';
@@ -380,9 +380,9 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg, x.practice ? { practice: new Map(x.practice) } : {});
     // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
     const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
-    const staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller);
+    const moves: SchemeMove[] = [], staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller, moves);
     world = { ...world, adapt: { ...a.adapt, staffs } };
-    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller) };
+    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
   }
   // Each player's decision record takes the season's games; players who left the league leave it.
   const tendencies = recordsAfter(w.tendencies ?? {}, season.learned, world.franchise.players);

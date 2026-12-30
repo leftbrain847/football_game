@@ -36,6 +36,7 @@ import type { LeagueSeason } from '../../league/season';
 import { el, render } from '../ui';
 import { page, toast } from '../kit';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
+import { rivalCoachRow } from './coach';
 import { openDraftRoom } from './draft';
 import { withChartInForce } from '../../league/store/charts';
 import { checkpointIn } from '../../league/store/rewind';
@@ -269,6 +270,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     } else if (v.mine) {
       const job = v.mine, opp = job.home === me ? job.away : job.home, home = job.home === me, done = playedFor(v.played, job);
       kids.push(el('span', { className: 'ds-kicker', text: weekLabel(job.week ?? v.season.week + 1) }), el('h2', { className: 'se-what', text: `${home ? 'vs' : 'at'} ${teamName(teamOf(opp))}` }), el('p', { className: 'ui-note', text: `${abbr(opp)} ${recordWords(v.season.records[opp])} · you ${recordWords(rec)}` }));
+      if (!done) kids.push(rivalCoachRow(o.state(), opp, abbr(opp)));
       if (done) {
         const [h, a] = done.score, us = home ? h : a, them = home ? a : h;
         kids.push(el('p', { className: 'se-final', text: `Final: ${us > them ? 'W' : us < them ? 'L' : 'T'} ${us}–${them}` }));
