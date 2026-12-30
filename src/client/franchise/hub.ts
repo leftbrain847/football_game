@@ -73,8 +73,11 @@ import { franchiseLook } from '../game/watch3d';
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
 
+/** Positions with no plays or numbers of their own to call out or keep: blockers and kickers. */
+const UNSUNG: readonly string[] = ['OT', 'OG', 'C', 'K', 'P'];
 /** What following a man does, said when you follow your first (nobody else is followed yet), and how long it stays up. */
-export const followWords = (name: string): string => `Following ${name}. Games call out his milestones, sims keep his best plays, and his story is on Team.`;
+export const followWords = (name: string, position: string): string =>
+  (UNSUNG.includes(position) ? `Following ${name}. His story is on Team.` : `Following ${name}. Games call out his milestones, sims keep some of his best plays, and his story is on Team.`);
 const FOLLOW_TOAST_MS = 7000;
 
 export interface HubOptions {
@@ -139,7 +142,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     else followEdits.set(id, !isFollowed(state, id));
     const first = careerOf(state).follow.length === 0;
     change(toggleFollow(state, id), !simming());
-    if (first && isFollowed(state, id)) toast(followWords(fullName(state.players[id]!)), 'plain', FOLLOW_TOAST_MS);
+    if (first && isFollowed(state, id)) toast(followWords(fullName(state.players[id]!), state.players[id]!.position), 'plain', FOLLOW_TOAST_MS);
   } };
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
