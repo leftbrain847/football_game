@@ -152,6 +152,14 @@ describe('a summer with it on', () => {
     expect(answersOf(after, a.team).find((x) => x.player === a.player)!.points.job).toBeGreaterThan(0);
   });
 
+  it('rosters are as full as without it: a team has a turn to fill the place of each man who left', () => {
+    const off = offseason(w, season, { ...cfg, stay: { ...ON, enabled: false } }).world.franchise, size = (x: typeof f): number => Object.values(x.rosters).reduce((a, r) => a + r.active.length, 0);
+    const left = all.filter((a) => a.outcome === 'left').length;
+    expect(left).toBeGreaterThan(5);
+    expect(size(f)).toBeGreaterThan(size(off) - left / 2);
+    for (const r of Object.values(f.rosters)) expect(r.active.length).toBeLessThanOrEqual(53);
+  });
+
   it('every team is still under the cap with every man under contract', () => {
     for (const t of f.league.teams) expect(payroll(f, t.id, year), t.id).toBeLessThanOrEqual(C.cap);
     for (const r of Object.values(f.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) {
