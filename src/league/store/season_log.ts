@@ -14,6 +14,7 @@ import { DEFAULT_LATE_CONFIG } from '../adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
 import { DEFAULT_ONE_EP } from '../adapt/ep_table';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../usage/config';
+import { DEFAULT_MENTOR_CONFIG } from '../mind/mentor';
 import { DEFAULT_STAY_CONFIG } from '../mind/stay';
 import { DEFAULT_WORD_CONFIG } from '../mind/word';
 import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
@@ -92,7 +93,7 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
     // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
-    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}), ...((config.word ?? DEFAULT_WORD_CONFIG).enabled ? { word: { ...(config.word ?? DEFAULT_WORD_CONFIG) } } : {}) },
+    config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}), ...((config.word ?? DEFAULT_WORD_CONFIG).enabled ? { word: { ...(config.word ?? DEFAULT_WORD_CONFIG) } } : {}), ...((config.mentor ?? DEFAULT_MENTOR_CONFIG).enabled ? { mentor: { ...(config.mentor ?? DEFAULT_MENTOR_CONFIG) } } : {}) },
     engineDefaults: engineDefaultsNow(),
   };
 }
@@ -135,10 +136,11 @@ const engineDefaultsNow = () => ({
  */
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
-  // A man's say when his deal ends, and promises, are written only when on, so a snapshot without them was played with them off.
+  // A man's say when his deal ends, promises, and teaching (mind/mentor.ts) are written only when on, so a snapshot without them was played with them off.
   const wasOff = {
     ...(snap.config.stay || !DEFAULT_STAY_CONFIG.enabled ? {} : { stay: { ...DEFAULT_STAY_CONFIG, enabled: false } }),
     ...(snap.config.word || !DEFAULT_WORD_CONFIG.enabled ? {} : { word: { ...DEFAULT_WORD_CONFIG, enabled: false } }),
+    ...(snap.config.mentor || !DEFAULT_MENTOR_CONFIG.enabled ? {} : { mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: false } }),
   };
   const config: LeagueSimConfig = Object.keys(wasOff).length ? { ...snap.config, ...wasOff } : snap.config;
   // Each engine switch as it stood then, laid over where today's default differs and its overrides say nothing.
