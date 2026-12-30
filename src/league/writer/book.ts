@@ -4,7 +4,8 @@
  * playoff scores, leaders) or on what the writer printed; where neither has anything to say, nothing is said. A
  * chapter never looks ahead, so it reads the same however many follow it. Pure and deterministic.
  */
-import type { PlayerId, TeamId } from '../../franchise/types';
+import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
+import { teamName } from '../../teams';
 import { roundLabel } from '../almanac';
 import type { SeasonSummary } from '../history';
 import { columnsOf, counted, filesOf, followed, itemsOf as all, LEADER_WORDS, manOfTheYear, mostNamed, nth, say, summer, word } from './book_people';
@@ -315,4 +316,26 @@ export function writeBook(src: BookSource, cfg: BookConfig = DEFAULT_BOOK_CONFIG
   const over = (c: Column): boolean => c.when.week > 100 && !src.seasons.some((s) => s.year === c.when.year) && all(c).some((i) => i.facts.some((id) => src.facts[id]?.kind === 'season'));
   const dates = Object.fromEntries(chapters.flatMap((c) => c.columns).map((c) => [dateKey(c.when), cap(over(c) ? 'after the season' : weekName(c.when, src.seasons, src.team))]));
   return { team: src.title, chapters, facts, dates };
+}
+
+/** What the writer's record holds, as `readWriter` gives it (src/league/writer/read.ts). `mind`: each part's own memory. */
+export interface BookRecord {
+  team: TeamId;
+  columns: readonly Column[];
+  facts: readonly Fact[];
+  mind: Readonly<Record<string, unknown>>;
+  short: readonly number[];
+  nameOf(id: PlayerId): { first: string; last: string } | null;
+}
+
+/** The book of a franchise: the writer's record beside the league's history. It opens with the first year he wrote in. */
+export function bookFrom(r: BookRecord, league: FranchiseState['league'], seasons: readonly BookSeason[], cfg: BookConfig = DEFAULT_BOOK_CONFIG): Book {
+  const memory = <T>(part: string, key: string): T[] => { const m = r.mind[part] as Record<string, unknown> | undefined; return Array.isArray(m?.[key]) ? (m[key] as T[]) : []; };
+  const names: Record<PlayerId, string> = {}, us = league.teams.find((t) => t.id === r.team);
+  for (const id of new Set(r.columns.flatMap(all).flatMap((i) => i.players))) { const n = r.nameOf(id); if (n) names[id] = `${n.first} ${n.last}`.trim(); }
+  const years = r.columns.map((c) => c.when.year);
+  return writeBook({
+    team: r.team, title: us ? teamName(us) : '', teams: shortNames(league.teams), seasons, columns: r.columns, facts: Object.fromEntries(r.facts.map((f) => [f.id, f])),
+    threads: memory('stories', 'stories'), takes: memory('takes', 'takes'), names, short: new Set(r.short), ...(years.length ? { from: Math.min(...years) } : {}),
+  }, cfg);
 }

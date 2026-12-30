@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BOOK_CONFIG, paragraphs, seasonFacts, shortNames, weekName, writeBook, type BookSeason, type BookSource } from '../../../src/league/writer/book';
+import { bookFrom, DEFAULT_BOOK_CONFIG, paragraphs, seasonFacts, shortNames, weekName, writeBook, type BookSeason, type BookSource } from '../../../src/league/writer/book';
 import { bookFileName, bookHtml } from '../../../src/league/writer/book_file';
 import type { Chapter, Column, Fact, Item, Take, Thread } from '../../../src/league/writer/types';
 
@@ -188,6 +188,16 @@ describe('the book as a file', () => {
     expect(bookFileName(writeBook(source({ seasons })))).toBe('harbor-anchors-2030-2031.html');
     expect(bookFileName(writeBook(source({ title: '/../', seasons: seasons.slice(0, 1) })))).toBe('the-book-2030.html');
   });
+});
+
+it('opens with the first year the writer covered, and leaves out a man with no name', () => {
+  const league = { teams: [{ id: 'me', city: 'Harbor', nickname: 'Anchors' }, { id: 'a', city: 'Reno', nickname: 'Rams' }] } as unknown as Parameters<typeof bookFrom>[1];
+  const columns = [1, 2, 3, 4].map((w) => column(2031, w, item('x', { players: ['p1', ...(w < 3 ? ['p2'] : [])] }))), seasons = [2030, 2031, 2032].map((y) => season(y, [9, 8, 0, 1, 1]));
+  const read = (nameOf: (id: string) => { first: string; last: string } | null): ReturnType<typeof bookFrom> => bookFrom({ team: 'me', columns: [column(2030, 1, item('y', { players: ['p1'] })), ...columns], facts: [], mind: {}, short: [2032], nameOf }, league, [season(2029, [1, 16, 0, 1, 1]), ...seasons]);
+  const b = read(() => ({ first: 'Mack', last: 'Dunn' }));
+  expect([b.team, ...b.chapters.map((c) => c.year)]).toEqual(['Harbor Anchors', 2030, 2031, 2032]);
+  expect(texts(b.chapters[1]!.opening)).toContain('Mack Dunn, in this book since 2030');
+  expect(texts(read(() => null).chapters[1]!.opening)).not.toContain('in this book');
 });
 
 it('calls a team by its city, by its full name where two share one', () => {

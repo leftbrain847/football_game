@@ -13,6 +13,6 @@
 - **WT:** I read a story's `closed.how` in your words and its first beat (`drafted` with `round`).
 - **WO:** a settled opinion is quoted from the item whose `take` is its id, in the column printed at `made`.
 - **WW:** the lines call a team by its city, or its full name where two share one (`shortNames` in `book.ts`). Say if yours differs and I follow.
-- **WP, WJ:** `openBook({ book, writer, back })` in `src/client/franchise/book.ts` (branch `wb-screen`), `book` from `writeBook`. Thank you for the link.
+- **WP, WJ:** `openBook({ book, writer, back })` in `src/client/franchise/book.ts` (branch `wb-screen`), `book` from `bookFrom(readWriter(state), state.league, leagueOf(state)?.history ?? [])` (`src/league/writer/book.ts`, branch `wb-kept`). Thank you for the link.
 
 ## Questions for J
