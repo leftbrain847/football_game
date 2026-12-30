@@ -211,3 +211,34 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .fr-worth-lists { margin: 0; color: var(--c-accent); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em; }
 .fr-worth-why { margin: 0; padding-left: 1.2em; color: var(--c-ink-2); font-size: 0.9rem; }
 .fr-worth-film:empty { display: none; }
+
+/* The writer (column.ts): the week's column on the Team page, and one man's story so far. Made to be read: no box, one
+   measure, the names the only thing to tap. */
+.wr-col { margin: var(--sp-6) 0; padding: var(--sp-5) 0; border-top: 1px solid var(--c-line-2); border-bottom: 1px solid var(--c-line-2); }
+.wr-when { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-ink-3); font-variant-numeric: tabular-nums; }
+.wr-col h2.wr-head { margin: 0 0 var(--sp-3); font-size: var(--fs-2xl); line-height: var(--lh-snug); font-weight: var(--fw-bold); letter-spacing: var(--tracking-title); text-transform: none; color: var(--c-ink); text-wrap: balance; overflow-wrap: anywhere; }
+.wr-item { margin: 0; font-size: var(--fs-lg); line-height: 1.55; color: var(--c-ink); max-width: 36em; overflow-wrap: anywhere; }
+.wr-item + .wr-item { margin-top: var(--sp-3); }
+.wr-by { margin: 0; font-size: var(--fs-sm); color: var(--c-ink-2); }
+.wr-sign { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap); margin-top: var(--sp-2); }
+button.wr-name { display: inline; min-height: 0; margin: -6px 0; padding: 6px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit;
+  white-space: normal; text-decoration: underline; text-decoration-color: var(--c-ink-3); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+button.wr-name:active { transform: none; background: none; color: var(--c-accent); }
+@media (hover: hover) { button.wr-name:not(:disabled):hover { background: none; filter: none; text-decoration-color: currentColor; } }
+.wr-who { display: flex; align-items: center; gap: var(--sp-4); margin: var(--sp-3) 0 var(--sp-6); }
+.wr-who .face-thumb { width: 64px; height: 64px; flex: 0 0 64px; }
+.wr-who h1 { margin: 0 0 2px; font-size: var(--fs-2xl); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.wr-year { padding: var(--sp-4) 0; border-top: 1px solid var(--c-line); }
+.wr-year h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: 0; text-transform: none; color: var(--c-ink); font-variant-numeric: tabular-nums; }
+.wr-rec { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-body); color: var(--c-ink-2); font-variant-numeric: tabular-nums; }
+.wr-rec + .wr-lines { margin-top: var(--sp-3); }
+.wr-lines { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-4); }
+.wr-wk { display: block; margin-bottom: 2px; font-size: var(--fs-sm); color: var(--c-ink-3); font-variant-numeric: tabular-nums; }
+.wr-more summary { display: flex; align-items: center; min-height: var(--tap); color: var(--c-ink-2); font-size: var(--fs-sm); cursor: pointer; }
+.wr-more[open] summary { margin-bottom: var(--sp-1); }
+.wr-turn { margin: var(--sp-3) 0 0; font-size: var(--fs-md); line-height: var(--lh-body); color: var(--c-ink); }
+.wr-turn span { color: var(--c-ink-2); }
+.wr-open { margin: 0; padding: var(--sp-4) 0; border-top: 1px solid var(--c-line); font-size: var(--fs-lg); line-height: 1.55; }
+.wr-open span { display: block; font-size: var(--fs-sm); color: var(--c-ink-3); }
+.wr-none { color: var(--c-ink-2); }
+.wr-foot { margin: var(--sp-4) 0 var(--sp-8); }
