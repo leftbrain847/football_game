@@ -47,19 +47,27 @@ const EXPECTED: Record<string, [string, string]> = {
   // docs/decisions/carrier_own_moves.md). Five standard results moved by the new record in `learned` alone; `standard full
   // length` and `standard kicks run back` play the Next features, so repeats count too; the five adaptive ones are played
   // with records. Ablation = both defaults back under the previous stamp returns every previous pin.
-  'standard 1': ['0bffff4d8b4fbc75:8635', 'e7bb50bd52123c9d:32229'],
-  'standard 2': ['198fe9850d69ab52:8991', '20b16073de07f2d1:32067'],
-  'standard 3': ['fbf0e24144b9fdde:9280', '7bcce2df48b8baca:31948'],
-  'standard full length': ['5201b8391a9031b0:17191', '3d7d1ddad051bb1c:104189'],
-  'standard overtime': ['98dda496cd3a2f7f:12529', '3fcb94b531bec3ca:39481'],
+  // The kneel and the spike for computer teams (J approved #673, 2026-12-30, docs/decisions/kneel_and_spike.md): two results moved, the two
+  // fixtures on the league's default config (`standard full length`, `standard kicks run back`); every other result stands,
+  // its log moved with the stamp alone (byte counts unchanged). Ablation = `clockPlays` left out of the default under the previous stamp
+  // returns every previous pin (with `enabled: false` the results return too; the log's header then says the switch is off, so that one log differs).
+  // The end-of-game fixes (J approved #666, 2026-12-30, docs/decisions/end_of_game.md). The five adaptive games moved, results
+  // and logs: the league they are played in is simmed for a year first, and a team there was behind in overtime and punted
+  // (`fourthDown.overtimeLastBall`). The other two fixes move none. The seven standard ones stand, logs too. Ablation = that
+  // default off returns every one.
+  'standard 1': ['0bffff4d8b4fbc75:8635', '1439542e7171996c:32229'],
+  'standard 2': ['198fe9850d69ab52:8991', '23040c10c822590c:32067'],
+  'standard 3': ['fbf0e24144b9fdde:9280', 'a4f7535245e66cff:31948'],
+  'standard full length': ['e3b2442f358505ab:17150', '7b7118c547324cae:104650'],
+  'standard overtime': ['98dda496cd3a2f7f:12529', '25cf5dfe1f80c124:39481'],
   // New with the `return` kind of play (2026-12-29): kicks run back, stated on.
-  'standard kicks run back': ['c44061c0c24f264b:12878', 'cf8d986e95310fa9:55120'],
-  'standard xfl + house rule': ['2a12566a72d9820e:12486', 'fbe7c3bb295b6e7a:41030'],
-  'adaptive 0': ['48136f205e1f942e:13974', '56c197115cfee95b:41056'],
-  'adaptive 1': ['3eb192796982f2f3:15638', '537d5d574debbc09:45906'],
-  'adaptive 2': ['ae3e37c88817c81d:13303', '0722ec0242c335c0:39840'],
-  'adaptive 3': ['d947bff216175334:13000', '99f01e5b0ca71b9c:39672'],
-  'adaptive injuries + rotation': ['187b69cd50b717e3:23044', '29c03e5818b12c1f:62081'],
+  'standard kicks run back': ['1d2fef0060215cea:13034', 'f47afc5e4c79c771:55313'],
+  'standard xfl + house rule': ['2a12566a72d9820e:12486', 'e49511de75796a30:41030'],
+  'adaptive 0': ['126232a2c3d187c7:13670', '2b17ab861c3071a5:41811'],
+  'adaptive 1': ['86e3da68a0e3e365:14204', 'c4a12fa4669758a8:42897'],
+  'adaptive 2': ['b8331153c651db44:17079', 'fe98174fc221097a:49410'],
+  'adaptive 3': ['cad3cf9b6487208c:13094', 'd3a55343a65365e2:41233'],
+  'adaptive injuries + rotation': ['c9ca077f09de9c4e:22857', '063544ca92896eae:57689'],
 };
 
 const games = [...parityGames(), returnsGame()];

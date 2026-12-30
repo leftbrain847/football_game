@@ -70,6 +70,12 @@ describe('play log', () => {
     expect(fams.size).toBeGreaterThan(3);
     for (const r of snaps) {
       const p = wh.programs[r[COL.program]!]!;
+      // A kneel or a spike is no staff's play either (docs/decisions/kneel_and_spike.md): the engine's own, by name.
+      if (p.kind === 'engine') {
+        expect(['kneel', 'spike']).toContain(p.id);
+        expect([r[COL.origin], wh.families[r[COL.family]!]]).toEqual([0, `engine:${p.id}`]);
+        continue;
+      }
       expect(p.kind).toBe('program');
       expect(r[COL.origin]).toBeGreaterThan(0);
     }

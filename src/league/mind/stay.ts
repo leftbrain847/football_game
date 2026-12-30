@@ -6,7 +6,7 @@
  * price in percent; the shares add up to what he asks over or under the market, and a man who would need more than any
  * team pays over the market (`leaveAt`) leaves for free agency instead. The same rules for every team.
  *
- * Pure. Nothing here touches a snap or a rating. Off (as shipped) nothing calls it: every re-signing is as it was.
+ * Pure. Nothing here touches a snap or a rating. Off, nothing calls it: every re-signing is as it was before 2026-12-30.
  */
 import { playerCareer } from '../../franchise/career/record';
 import type { PersonalityKey } from '../../franchise/config';
@@ -50,7 +50,7 @@ export interface StayConfig {
 }
 
 export const DEFAULT_STAY_CONFIG: StayConfig = {
-  enabled: false,
+  enabled: true,
   yearsPoints: 20, usualYears: 4, fullYears: 8,
   recordPoints: 16, lateAge: 31, latePoints: 8,
   benchPoints: 14, jobPoints: 6,
@@ -61,11 +61,27 @@ export const DEFAULT_STAY_CONFIG: StayConfig = {
 
 /** What he weighs, in the order it is told. */
 export const STAY_REASONS = ['years', 'record', 'late', 'job', 'money', 'star'] as const;
-export type StayReason = (typeof STAY_REASONS)[number];
-export type StayPoints = Record<StayReason, number>;
+/** What a team's word adds, after them (word.ts): there only while that switch is on. */
+export const WORD_REASONS = ['promise', 'word', 'name'] as const;
+export const ALL_REASONS = [...STAY_REASONS, ...WORD_REASONS] as const;
+type WordReason = (typeof WORD_REASONS)[number];
+export type StayReason = (typeof ALL_REASONS)[number];
+type Reasons<T> = Record<(typeof STAY_REASONS)[number], T> & Partial<Record<WordReason, T>>;
+export type StayPoints = Reasons<number>;
 
 /** The two scores of his that count here, 0 to 100. */
 export type StayMind = Pick<Record<PersonalityKey, number>, 'loyalty' | 'ambition'>;
+
+/** What this team's word is worth to him (word.ts), only with that switch on. */
+export interface StayWord {
+  /** Promised a job: how much of it he believes (0 to 1); 0 when he wasn't. */
+  start: number;
+  /** Promised he won't be traded or cut: percent off his price at a loyalty of 100. */
+  safe: number;
+  /** Promises kept or broken to him, and what the team is known for: percent of his price. */
+  him: number;
+  name: number;
+}
 
 /** The true facts he weighs. */
 export interface StayFacts {
@@ -81,6 +97,7 @@ export interface StayFacts {
   age: number;
   /** His place at his position, 0 to 1. */
   pct: number;
+  word?: StayWord;
 }
 
 /** What he asks: each reason's points, their sum (held to `mostOff`), and whether he would rather leave. */
@@ -94,17 +111,20 @@ export function stayPoints(f: StayFacts, mind: StayMind, cfg: StayConfig = DEFAU
   const years = f.atLeast ? Math.max(f.years, cfg.usualYears) : f.years;
   // -1 unbeaten, 0 even (or nothing played), 1 winless.
   const losing = games ? (f.lost - f.won) / games : 0;
+  const job = (starts: boolean): number => (f.wouldStart === starts ? 0 : (f.wouldStart ? cfg.benchPoints : -cfg.jobPoints) * driven);
   return {
     years: -cfg.yearsPoints * clamp((years - cfg.usualYears) / (cfg.fullYears - cfg.usualYears), -1, 1) * loyal,
     record: cfg.recordPoints * losing * driven,
     late: f.age >= cfg.lateAge ? cfg.latePoints * losing * driven : 0,
-    job: f.wouldStart === f.starts ? 0 : (f.wouldStart ? cfg.benchPoints : -cfg.jobPoints) * driven,
+    job: job(f.starts),
     money: (cfg.moneyPoints * (mind.ambition - cfg.middle)) / (100 - cfg.middle),
     star: cfg.starPoints * clamp((f.pct - cfg.starFrom) / (1 - cfg.starFrom), 0, 1),
+    // Promised a job, he weighs his place as if he had it, as far as he believes it.
+    ...(f.word ? { promise: f.word.start * (job(true) - job(f.starts)) - f.word.safe * loyal, word: f.word.him, name: f.word.name } : {}),
   };
 }
 
-const sum = (p: StayPoints): number => STAY_REASONS.reduce((a, r) => a + p[r], 0);
+const sum = (p: StayPoints): number => ALL_REASONS.reduce((a, r) => a + (p[r] ?? 0), 0);
 
 export function stayAsk(f: StayFacts, mind: StayMind, cfg: StayConfig = DEFAULT_STAY_CONFIG): StayAsk {
   const points = stayPoints(f, mind, cfg), raw = sum(points);
@@ -122,7 +142,7 @@ export type KnownMind = Partial<Record<PersonalityKey, Range>>;
 
 export interface StayRange {
   /** Each reason's points from the least to the most it can be, by what you know of him. */
-  points: Record<StayReason, Range>;
+  points: Reasons<Range>;
   total: Range;
   leaves: 'no' | 'maybe' | 'yes';
 }
@@ -132,7 +152,7 @@ export function stayRange(f: StayFacts, known: KnownMind = {}, cfg: StayConfig =
   const all: Range = { lo: 0, hi: 100 }, l = known.loyalty ?? all, a = known.ambition ?? all;
   const ends = [l.lo, l.hi].flatMap((loyalty) => [a.lo, a.hi].map((ambition) => stayAsk(f, { loyalty, ambition }, cfg)));
   const over = (xs: number[]): Range => ({ lo: Math.min(...xs), hi: Math.max(...xs) });
-  const points = Object.fromEntries(STAY_REASONS.map((r) => [r, over(ends.map((e) => e.points[r]))])) as StayRange['points'];
+  const points = Object.fromEntries(ALL_REASONS.filter((r) => ends[0]!.points[r] !== undefined).map((r) => [r, over(ends.map((e) => e.points[r] ?? 0))])) as StayRange['points'];
   const n = ends.filter((e) => e.leaves).length;
   const total = over(ends.map((e) => e.total)), stays = n < ends.length;
   return { points, total: stays ? { lo: total.lo, hi: Math.min(total.hi, cfg.leaveAt) } : total, leaves: n === 0 ? 'no' : n === ends.length ? 'yes' : 'maybe' };
@@ -150,6 +170,8 @@ export interface StaySource {
   records: Readonly<Record<TeamId, { w: number; l: number; t: number }>>;
   /** Starters a team has at each position (`AiTradeConfig.starters`). */
   starters: Readonly<Record<string, number>>;
+  /** What a team's word is worth to a man (word.ts). Absent: that switch is off. */
+  word?: (id: PlayerId, team: TeamId) => StayWord;
 }
 
 const special = (slot: DepthSlot): boolean => slot === 'KR' || slot === 'PR';
@@ -228,6 +250,7 @@ export function stayFacts(src: StaySource, year: number): (p: Player, team: Team
     return {
       ...years(p.id, team), won: r.w, lost: r.l, tied: r.t, age: ageOf(p, year), pct, starts: starting.any.has(p.id),
       wouldStart: (starting.any.has(p.id) && !starting.full.has(p.id)) || better(f.players[p.id] ?? p, market),
+      ...(src.word ? { word: src.word(p.id, team) } : {}),
     };
   };
 }
@@ -244,11 +267,16 @@ export type StayRow = [string, string, number, number, number, number, ...number
 /** The newest summer's answers (`extra.stay`): written only with the switch on. */
 export interface StayBook { year: number; rows: StayRow[] }
 
-export const packAnswer = (a: StayAnswer): StayRow => [a.player, a.team, STAY_OUTCOMES.indexOf(a.outcome), a.market, a.asked, a.years, ...STAY_REASONS.map((r) => Math.round(a.points[r] * 10) + 0)];
+export function packAnswer(a: StayAnswer): StayRow {
+  const points = ALL_REASONS.map((r) => Math.round((a.points[r] ?? 0) * 10) + 0);
+  // The reasons a team's word gives are on the end, and only on a row that has one.
+  while (points.length > STAY_REASONS.length && !points.at(-1)) points.pop();
+  return [a.player, a.team, STAY_OUTCOMES.indexOf(a.outcome), a.market, a.asked, a.years, ...points];
+}
 
 export const unpackAnswer = (r: StayRow): StayAnswer => ({
   player: r[0], team: r[1], outcome: STAY_OUTCOMES[r[2]] ?? 'signed', market: r[3], asked: r[4], years: r[5],
-  points: Object.fromEntries(STAY_REASONS.map((k, i) => [k, Number(r[6 + i] ?? 0) / 10])) as StayPoints,
+  points: Object.fromEntries(ALL_REASONS.slice(0, Math.max(STAY_REASONS.length, r.length - 6)).map((k, i) => [k, Number(r[6 + i] ?? 0) / 10])) as StayPoints,
 });
 
 export function stayBookOf(state: FranchiseState): StayBook | null {

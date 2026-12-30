@@ -63,6 +63,10 @@ import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
+import { DEALS_WORDS, openDeals } from './deals';
+import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
+import { asSettled } from '../../league/mind/word';
+import { seasonView } from '../../league/myseason';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
 import { nextInSeason } from '../../league/myseason';
@@ -136,6 +140,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
+  /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
+  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals({ state: () => state, edit: (next) => edit(next, true) }, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
   let cardScreen: ((id: PlayerId) => void) | null = null;
   const roster = (o2: { openPlayerId?: PlayerId; start?: RosterHomeOptions['start']; back?: () => void } = {}): void => {
@@ -143,7 +149,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool,
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, teamTools: dealsTool,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),
@@ -196,7 +202,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
     tradeFor: (p, host) => {
       if (waitForSim()) return;
-      const now = withChartInForce(state, team.id);
+      // The season over, its promises are decided: a trade now can't break one.
+      const now = asSettled(withChartInForce(state, team.id), seasonView(state, team.id).season);
       openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(now, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } });
     },
   });

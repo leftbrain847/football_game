@@ -220,6 +220,7 @@ export interface HistoryConfig {
 import type { AdjustedConfig } from './adjusted/config';
 import type { MentorConfig } from './mind/mentor';
 import type { StayConfig } from './mind/stay';
+import type { WordConfig } from './mind/word';
 import type { WriterConfig } from './writer/types';
 
 export interface LeagueSimConfig {
@@ -255,10 +256,12 @@ export interface LeagueSimConfig {
    */
   mentor?: MentorConfig;
   /**
-   * A man has a say when his deal ends (./mind/stay.ts, docs/decisions/he_has_a_say.md). Absent: `DEFAULT_STAY_CONFIG` (off as
-   * shipped). A season snapshot states it when it is on; one that does not is played again with it off (store/season_log.ts).
+   * A man has a say when his deal ends (./mind/stay.ts, docs/decisions/he_has_a_say.md). Absent: `DEFAULT_STAY_CONFIG` (on as
+   * shipped). A season snapshot states it; one that does not was played with it off, and is again (store/season_log.ts).
    */
   stay?: StayConfig;
+  /** Promises, and what teams are known for (./mind/word.ts, docs/decisions/your_word.md). Absent: `DEFAULT_WORD_CONFIG` (on as shipped); a snapshot states it as it does `stay`. */
+  word?: WordConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
   traits?: Partial<UsageConfig['traits']>;
   /**

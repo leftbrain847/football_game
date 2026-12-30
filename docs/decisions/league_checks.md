@@ -27,7 +27,7 @@
   - **The clock's plays are not film.** A play the clock forced (`clockForces`: the last play's deep shot, a lead's run to burn the clock) is kept off the film staffs learn plays from (`Tape.plays`, `sits`, `matchups`, `teams`); the call it met is still filmed, and `GameView.clockPicks` counts them. A drill's play stays on the film: the clock leans on the mix there, the caller still picks.
   - Tempo: the hurry-up and a timeout whenever the clock runs in a drill (the clock rule never stopped it for a team ahead before halftime), the slow snap with a lead, and the usual tempo with no timeouts when backed up before halftime (the clock rule hurried there; the caller says never). A team about to punt (its own fourth-down call, unless the clock forbids the punt) is in no drill: the clock rule's tempo and timeouts only, so a team ahead before halftime does not hurry, spend a timeout and then punt.
 - **Every league.** A standard league's games take it too (they have a clock and a caller); so this switch moves standard pins as well as adaptive ones.
-- **Not built: the kneel and the spike.** The engine has neither play, and the league's loop, log and screen know a step only as an engine snap or a kick. A kneel needs an engine play (or a new step and row kind, which the game screen's stepper would have to learn). Until then a team that has the game won runs its usual plays slowly (`milk`), and can fumble.
+- **The kneel and the spike** were not built here; they are since 2026-12-30, off: [kneel_and_spike](kneel_and_spike.md).
 
 ## A person's side is his own while he plays it; watched or simmed, it is his staff's
 
@@ -39,7 +39,6 @@
 - A snap a person plays (his play, defense, `against`, inputs or layers) is never checked by the league: the screen's own Smarter offense checks it (`theirPlay` from `leagueCheck`), and a play or kick the screen picked (`theirPlay`, `theirKick`) is taken as given. So nothing is applied twice.
 - With the screen's Smarter offense off and this league switch on, an AI offense across from a person still plays the clock (the league's rule), and is not checked.
 - **Known seam:** a picker shows the game as your own step would find it (your clock). Press Watch or Sim from there and the step taken is your staff's, whose gap can differ (a drill's timeout, the hurry-up); the HUD shows it once the step is taken.
-- No kneel or spike for either (the engine has neither play): nothing to take from a person there yet.
 
 ## Measured
 
@@ -76,7 +75,6 @@
 
 - **A drill spends its timeouts at once** (one whenever the clock runs), so a team rarely has one left when the kick comes: "one more play first" came up once in 12 test games even with the kick's window widened to 40 seconds, and there the play left the clock stopped. The timeout after a play that leaves the clock running is the drill's own rule and is asserted when it happens; no test game reached it. Saving a timeout for the kick is not built.
 - The punt that keeps a team out of a drill is its own fourth-down call as the game stands before the gap; the call is made again after the gap, and the two could differ (none did in the test games).
-- The kneel and the spike (above).
 - Nothing reads the check's own film yet (`check@<look>`): whether checking pays could set how far a staff trusts a look, the same found-from-film rule.
 - A look is the box and the deep men. Corners pressed or off, and the shell's width, are on the field too; the engine's alignments differ too little by coverage today for them to say much (measured: every call but the run blitz shows 7-2 against the standard formation).
 - A staff's film by clock and score, which would let the two-minute and late-lead plays be found instead of told.

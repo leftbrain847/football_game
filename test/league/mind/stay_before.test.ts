@@ -3,16 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../../src/franchise';
 import { lastYearOf } from '../../../src/franchise/contracts';
 import { DEFAULT_LEAGUE_SIM_CONFIG, afterSeason, franchiseOf, newSeason, newWorld, type LeagueSeason, type LeagueWorld } from '../../../src/league';
-import { expireContracts } from '../../../src/league/cap';
-import { DEFAULT_STAY_CONFIG, STAY_REASONS, answersOf, stayFacts, unpackAnswer, packAnswer, type StayAnswer, type StayPoints } from '../../../src/league/mind/stay';
-import { stayPreview, type StayPreview } from '../../../src/league/mind/stay_before';
+import { knownMind } from '../../../src/client/franchise/deals';
+import { DEFAULT_STAY_CONFIG, STAY_REASONS, answersOf, unpackAnswer, packAnswer, type StayAnswer, type StayPoints } from '../../../src/league/mind/stay';
+import { LOOK_AHEAD, previewing, stayPreview, type StayPreview } from '../../../src/league/mind/stay_before';
 import { afterWords, beforeWords, shareWords } from '../../../src/league/mind/stay_words';
 
 const ON = { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...DEFAULT_STAY_CONFIG, enabled: true } };
 const world = newWorld(generateFranchise(77)), team = world.franchise.league.teams[3]!.id, state = franchiseOf(world, team);
 const season = newSeason(state, ON);
 season.records[team]!.w = 4; season.records[team]!.l = 13;
-const exact = (id: string) => { const m = state.players[id]!.personality; return { loyalty: { lo: m.loyalty, hi: m.loyalty }, ambition: { lo: m.ambition, hi: m.ambition } }; };
 
 describe('before', () => {
   const rows = stayPreview(state, team, season, () => ({}), ON);
@@ -31,23 +30,19 @@ describe('before', () => {
     expect(at(ON.calendar.regularSeasonWeeks)).toBe(0);
   });
 
-  it('knowing him exactly, it says what he does if the summer came today', () => {
-    const facts = stayFacts({ franchise: world.franchise, careers: world.careers, ledger: world.ledger, season: season.year, records: season.records, starters: ON.trades.starters }, season.year + 1);
-    const did = new Map(expireContracts(world.franchise, season.year + 1, ON.contracts, undefined, undefined, { cfg: ON.stay, facts }).answers!.filter((a) => a.team === team).map((a) => [a.player, a]));
-    const known = stayPreview(state, team, season, exact, ON), wanted = known.filter((p) => p.staff === 'wants' || p.staff === 'noRoom');
-    expect(wanted.map((p) => p.player).sort()).toEqual([...did.keys()].sort());
-    for (const p of wanted) {
-      const a = did.get(p.player)!;
-      expect(p.market, p.player).toBe(a.market);
-      expect(p.asked, p.player).toEqual({ lo: a.asked, hi: a.asked });
-      expect(p.range.leaves, p.player).toBe(a.outcome === 'left' ? 'yes' : 'no');
-    }
+  it('gives nothing away: with other scores behind the same knowledge every row reads the same', () => {
+    const other = { ...state, players: Object.fromEntries(Object.entries(state.players).map(([id, p]) => [id, { ...p, personality: { ...p.personality, workEthic: 100 - p.personality.workEthic, loyalty: 100 - p.personality.loyalty, ambition: 100 - p.personality.ambition } }])) };
+    const read = () => ({ workEthic: { lo: 45, hi: 65 }, loyalty: { lo: 40, hi: 60 }, ambition: { lo: 50, hi: 80 } }), few = { ...LOOK_AHEAD, leagues: 2, summers: 5 };
+    const look = (f: typeof state): StayPreview[] => { const run = previewing(f, team, season, read, ON, few); for (;;) { const x = run.next(); if (x.done) return x.value; } };
+    // The whole league's work ethic moves the market a little, so only his own team's is changed here.
+    const mine = new Set(rows.map((x) => x.player)), both = { ...state, players: { ...state.players, ...Object.fromEntries([...mine].map((id) => [id, other.players[id]!])) } };
+    expect(look(both).map((x) => [x.player, x.facts, x.range])).toEqual(look(state).map((x) => [x.player, x.facts, x.range]));
+    expect(look(both).filter((x, i) => JSON.stringify(x.odds) !== JSON.stringify(look(state)[i]!.odds)).map((x) => x.player)).toEqual([]);
   });
 
-  it('gives nothing away: with other scores behind the same knowledge every row reads the same', () => {
-    const other = { ...state, players: Object.fromEntries(Object.entries(state.players).map(([id, p]) => [id, { ...p, personality: { ...p.personality, loyalty: 100 - p.personality.loyalty, ambition: 100 - p.personality.ambition } }])) };
-    const read = () => ({ loyalty: { lo: 40, hi: 60 }, ambition: { lo: 50, hi: 80 } });
-    expect(stayPreview(other, team, season, read, ON)).toEqual(stayPreview(state, team, season, read, ON));
+  it('its chances are of everything that can happen, and it reads the same each time it is opened', () => {
+    for (const x of rows) { expect(x.odds.letGo + x.odds.retires).toBeLessThanOrEqual(1 + 1e-9); expect(x.odds.leaves + x.odds.noRoom).toBeLessThanOrEqual(1 + 1e-9); }
+    expect(stayPreview(state, team, season, () => ({}), ON)).toEqual(rows);
   });
 });
 
@@ -59,16 +54,22 @@ describe('a league some summers old', () => {
     return { ...s, week: 18 };
   };
   let w = world;
-  const lived = new Map<string, { team: string; years: number; at: number }>();
-  // Seasons in a row: a man who spent a year on no team and came back starts again.
-  const live = (): void => { for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) { const l = lived.get(id); const at = w.franchise.clock.year; lived.set(id, { team: t, years: l?.team === t && l.at === at - 1 ? l.years + 1 : 1, at }); } };
+  const lived = new Map<string, { team: string; years: number }>();
+  // A season on nobody's roster ends a run: a man let go who signs back a year later is new here again.
+  const live = (): void => {
+    const was = new Map(lived);
+    lived.clear();
+    for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) { const l = was.get(id); lived.set(id, { team: t, years: l?.team === t ? l.years + 1 : 1 }); }
+  };
   const vets = new Set(Object.values(world.franchise.players).filter((p) => p.experience > 0).map((p) => p.id));
-  const said: { player: string; years: number; real: number; year: number; vet: boolean }[] = [], rows: { before: StayPreview; real: number }[] = [];
+  const said: { player: string; years: number; real: number; year: number; vet: boolean }[] = [], rows: { before: StayPreview; real: number; team: string }[] = [], ahead: { before: StayPreview; asked: number | null; left: boolean }[] = [];
   for (let y = 0; y < 7; y++) {
     live();
     const s = played(w), at = franchiseOf(w, team), real = new Map([...lived].map(([id, l]) => [id, l.years]));
-    if (y > 3) for (const t of w.franchise.league.teams.slice(0, 8)) for (const before of stayPreview({ ...at, userTeamId: t.id }, t.id, s, () => ({}), ON)) rows.push({ before, real: real.get(before.player)! });
+    const looked = y > 3 ? w.franchise.league.teams.slice(0, 6).flatMap((t) => { const f = { ...at, userTeamId: t.id }; return stayPreview(f, t.id, s, (id) => knownMind(f, id), ON).map((before) => ({ before, real: real.get(before.player)!, team: t.id })); }) : [];
+    rows.push(...looked);
     w = afterSeason(w, s, ON, ON);
+    for (const x of looked) { const a = answersOf(w.franchise, x.team).find((q) => q.player === x.before.player); ahead.push({ before: x.before, asked: a && a.outcome !== 'left' ? a.asked : null, left: a?.outcome === 'left' }); }
     for (const t of w.franchise.league.teams) for (const a of answersOf(w.franchise, t.id)) said.push({ player: a.player, years: a.years, real: real.get(a.player)!, year: y + 1, vet: vets.has(a.player) });
   }
 
@@ -86,10 +87,23 @@ describe('a league some summers old', () => {
     expect(founders.filter((a) => a.years)).toEqual([]);
   });
 
+  // Measured over whole leagues in test/realism/stay_ahead.tune.ts: about four in five land inside.
+  it('shows ranges the summer lands in, and chances that come true about as often as they say', () => {
+    const priced = ahead.filter((x) => x.asked !== null && x.before.odds.asked), inside = priced.filter((x) => x.asked! >= x.before.odds.asked!.lo && x.asked! <= x.before.odds.asked!.hi);
+    expect(priced.length).toBeGreaterThan(80);
+    expect(inside.length / priced.length).toBeGreaterThan(0.68);
+    // Not by being so wide that they say nothing.
+    expect(priced.reduce((a, x) => a + x.before.odds.asked!.hi / x.before.odds.asked!.lo, 0) / priced.length).toBeLessThan(1.6);
+    const back = (lo: number, hi: number): number[] => ahead.filter((x) => { const c = 1 - x.before.odds.letGo - x.before.odds.retires; return c >= lo && c <= hi; }).map((x) => (x.asked !== null || x.left ? 1 : 0));
+    const share = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+    expect(share(back(0, 0.1))).toBeLessThan(0.05);
+    expect(share(back(0.9, 1))).toBeGreaterThan(0.9);
+  });
+
   it('never quotes a price past the most any team pays', () => {
-    const maybe = rows.filter((r) => r.before.range.leaves === 'maybe');
-    expect(maybe.length).toBeGreaterThan(5);
-    for (const r of maybe) expect(r.before.asked.hi / r.before.market).toBeLessThan(1 + ON.stay.leaveAt / 100 + 0.01);
+    const over = rows.filter((x) => x.before.odds.share);
+    expect(over.length).toBeGreaterThan(50);
+    for (const x of over) expect(x.before.odds.share!.hi).toBeLessThan(ON.stay.leaveAt + 1);
   });
 });
 
@@ -103,12 +117,13 @@ describe('the words', () => {
   });
 
   const preview: StayPreview = {
-    player: 'p', facts: { years: 1, atLeast: false, won: 4, lost: 13, tied: 0, starts: false, wouldStart: true, age: 27, pct: 0.7 }, market: 8000, asked: { lo: 8400, hi: 9200 }, staff: 'wants', gamesLeft: 6, open: true,
+    player: 'p', facts: { years: 1, atLeast: false, won: 4, lost: 13, tied: 0, starts: false, wouldStart: true, age: 27, pct: 0.7 }, staff: 'wants', gamesLeft: 6, open: true, blind: false,
+    odds: { retires: 0, letGo: 0.02, leaves: 0.3, noRoom: 0, asked: { lo: 8400, hi: 9200 }, share: { lo: 5, hi: 12 } },
     range: { points: { years: { lo: 4, hi: 6 }, record: { lo: 3, hi: 5 }, late: { lo: 0, hi: 0 }, job: { lo: 5, hi: 8 }, money: { lo: -2, hi: 2 }, star: { lo: 0, hi: 0 } }, total: { lo: 5, hi: 15 }, leaves: 'maybe' },
   };
   it('before: his price, the reasons largest first with their sizes, and what would change it', () => {
     const w = beforeWords(preview);
-    expect(w.headline).toBe('Might leave. If not, would ask $8.4M to $9.2M a season');
+    expect(w.headline).toBe('Might leave. Would ask $8.4M to $9.2M a season');
     expect(w.lines.map((l) => l.text)).toEqual(['Sits here, and would start on most teams: 5% to 8% more', 'Has only been here a season: 4% to 6% more', 'Your record is 4-13: 3% to 5% more', 'How much money matters to him: 2% less to 2% more']);
     expect(w.act).toBe('If he is your starter when the season ends, 5% to 8% comes off what he asks.');
     // `age` is his age in the new deal's first season.
@@ -119,7 +134,13 @@ describe('the words', () => {
     expect(beforeWords(noJob).act).toBe('Every win brings his price down.');
     expect(beforeWords({ ...noJob, gamesLeft: 0 }).act).toBe('You can still trade him before the season ends.');
     expect(beforeWords({ ...preview, gamesLeft: 0, open: false }).act).toBeNull();
-    expect(beforeWords({ ...preview, staff: 'tooOld' })).toMatchObject({ headline: 'Will be let go', lines: [], act: null, staff: 'Your staff lets men go once they are past 33.' });
+const odds = (o: Partial<StayPreview['odds']>, more: Partial<StayPreview> = {}) => beforeWords({ ...preview, ...more, odds: { ...preview.odds, leaves: 0, ...o } });
+    expect(odds({ letGo: 1, asked: null }, { staff: 'tooOld' })).toMatchObject({ headline: 'Will likely be let go', likely: false, lines: [], act: null, staff: 'Your staff lets men go once they are past 33.' });
+    expect(odds({}).headline).toBe('Would ask $8.4M to $9.2M a season');
+    expect(odds({ letGo: 0.4 })).toMatchObject({ headline: 'Might be let go. Would ask $8.4M to $9.2M a season', likely: true });
+    expect(odds({ retires: 0.3, letGo: 0.3, leaves: 0.2 })).toMatchObject({ headline: 'Might retire, be let go or leave. Would ask $8.4M to $9.2M a season', likely: false });
+    expect(odds({ leaves: 0.9, asked: null }).headline).toBe('Will likely leave');
+    expect(odds({ retires: 0.9, letGo: 0.1, asked: null }).headline).toBe('Will likely retire');
   });
 
   it('after: what he did, and shares that are the ones he acted on', () => {

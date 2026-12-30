@@ -14,6 +14,9 @@ import type { Player } from '../../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
 import { DEFAULT_MENTOR_CONFIG, canTeach, teachingShare } from './mentor';
+import { DEFAULT_STAY_CONFIG, stayPoints, type StayFacts } from './stay';
+import { shareWords } from './stay_words';
+import { DEFAULT_WORD_CONFIG, belief, wordRules } from './word';
 
 export interface ImpactContext {
   /** Read his body, age, position and contract from it; never `personality`, and `devCurve`, `potential`, `traits` only when `known` allows. */
@@ -96,8 +99,32 @@ function teachLine(c: ImpactContext, from: PersonalityKey | TraitId): string {
   return `${when}${who} ${lo < SHOWN ? `may grow up to ${points(hi, hi)}` : `grow ${points(lo, hi)}`} a year faster with him on the team, unless someone there teaches better.`;
 }
 
+/** A man with nothing to weigh but what is asked about. */
+const EVEN: StayFacts = { years: DEFAULT_STAY_CONFIG.usualYears, atLeast: false, won: 0, lost: 0, tied: 0, starts: true, wouldStart: true, age: 26, pct: 0 };
+
+/** What a score of his does to his price when his deal ends (stay.ts), over the range you know it to. */
+function stayLine(c: ImpactContext, from: PersonalityKey): string | null {
+  const S = c.cfg.stay ?? DEFAULT_STAY_CONFIG, e = c.character[from], ends = [Math.max(0, e.mean - e.sd), Math.min(100, e.mean + e.sd)];
+  const share = (f: Partial<StayFacts>, reason: 'years' | 'record' | 'money' | 'job'): string | null => {
+    const v = ends.map((x) => stayPoints({ ...EVEN, years: S.usualYears, ...f }, { loyalty: S.middle, ambition: S.middle, [from]: x }, S)[reason]);
+    return shareWords({ lo: Math.min(...v), hi: Math.max(...v) });
+  };
+  if (from === 'loyalty') { const s = share({ years: S.fullYears }, 'years'); return `When his deal ends, ${S.fullYears} seasons with you would have him ask ${s ? `${s} than the market` : 'the market price all the same'}.`; }
+  const money = share({}, 'money'), lose = share({ won: 5, lost: 12 }, 'record'), bench = share({ starts: false }, 'job');
+  return `When his deal ends, ${money ? `he asks ${money} for the money itself` : 'he cares about money as much as most'}${lose ? `, ${lose} after a 5-12 season` : ''}${bench ? `, and ${bench} if he sits here and would start on most teams` : ''}.`;
+}
+
+/** What loyalty does to the worth of a promise that he's safe (word.ts), from a team with no record yet. */
+function wordLine(c: ImpactContext): string | null {
+  const S = c.cfg.stay ?? DEFAULT_STAY_CONFIG, W = c.cfg.word ?? DEFAULT_WORD_CONFIG, e = c.character.loyalty, word = { start: 0, safe: W.safePoints * belief({ kept: 0, broken: 0 }, W), him: 0, name: 0 };
+  const v = [Math.max(0, e.mean - e.sd), Math.min(100, e.mean + e.sd)].map((loyalty) => stayPoints({ ...EVEN, word }, { loyalty, ambition: S.middle }, S).promise!), size = shareWords({ lo: Math.min(...v), hi: Math.max(...v) });
+  return size ? `Promised he won't be traded or cut, he asks ${size}, if you have no record of breaking your word.` : null;
+}
+
 export const IMPACTS: readonly Impact[] = [
   { id: 'growth', scores: ['workEthic'], say: (c) => growthLine(c) },
+  { id: 'stay', scores: ['loyalty', 'ambition'], on: () => DEFAULT_STAY_CONFIG.enabled, say: (c, from) => stayLine(c, from as PersonalityKey) },
+  { id: 'word', scores: ['loyalty'], on: () => wordRules({}) !== null, say: (c) => wordLine(c) },
   { id: 'durability', labels: ['iron_man', 'brittle'], say: (c, from) => hurtLine(c, from as TraitId) },
   { id: 'teaching', scores: ['leadership'], labels: ['mentor'], on: () => DEFAULT_MENTOR_CONFIG.enabled, say: teachLine },
 ];

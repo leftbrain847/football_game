@@ -23,7 +23,7 @@ import { DEFAULT_SCOUTING_CONFIG, generateClass, generateSchools } from '../fran
 import type { Prospect } from '../franchise/scouting/types';
 import { deriveSeed, playerIdOf } from '../franchise/seeds';
 import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, evaluateTrade, executeTrade, hashUnit, playerAsset, tradeContext, type TradeModels, type TradeSides } from '../franchise/trade';
-import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
+import type { Contract, FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { developPlayer } from './develop';
@@ -34,7 +34,9 @@ import type { SandboxSettings } from './sandbox';
 
 const sandboxOf = (state: FranchiseState): SandboxSettings => (state.extra?.sandbox as SandboxSettings | undefined) ?? {};
 import { careerOf, withCareer } from '../franchise/career/record';
-import { capHit, capSpace, cutSavings, marketOf, minimumContract, veteranContract, type WorthFn } from '../franchise/contracts';
+import { capHit, capSpace, cutSavings, marketOf, marketValue, minimumContract, minSalary, veteranContract, type WorthFn } from '../franchise/contracts';
+import { askedPrice } from './mind/stay';
+import type { WordTerms } from './mind/word';
 
 /** Everyone on a roster. */
 export function rosteredIds(state: FranchiseState): Set<PlayerId> {
@@ -165,6 +167,8 @@ export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?
   feed.open?.(s);
   if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);
+  const d = feed.hold?.length ? draftOf(s) : null;
+  if (d) s = { ...s, extra: { ...s.extra, draft: { ...d, hold: [...feed.hold!] } } };
   return finishDraft(s);
 }
 
@@ -176,6 +180,8 @@ export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?
 export interface DraftFeed {
   picks?: readonly DraftPick[];
   open?: (started: FranchiseState) => void;
+  /** Men their team gave its word to (mind/word.ts): not cut when the draft's class pushes a roster over the limit. */
+  hold?: readonly PlayerId[];
 }
 
 /**
@@ -223,9 +229,13 @@ export interface UsageAdvice {
  * 4. Free agency (teams in `order`, worst first, take turns). With contracts (`cfg.contracts`), a team signs a player
  * only if his market value fits its cap space (a team below a position's roster minimum may sign there at the minimum
  * over the cap, `minimumOverCap`), and every signing gets his deal; a swap's release frees what the cut saves.
- * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now.
+ * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now. A team gets
+ * one more turn for each of them, to fill the place he left and nothing else: `rounds` turns are what a summer without
+ * them takes, and a place left open is still open the year after.
+ * `word`: what a man asks of a team for what it is known for, and who won't sign with it (mind/word.ts); `held`: men
+ * their team gave its word to, never the one let go to make room.
  */
-export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30, usage?: UsageAdvice, leftTeam?: ReadonlyMap<PlayerId, TeamId>): FranchiseState {
+export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30, usage?: UsageAdvice, leftTeam?: ReadonlyMap<PlayerId, TeamId>, word?: WordTerms, held: ReadonlySet<PlayerId> = new Set()): FranchiseState {
   const F = cfg.freeAgency, R = fcfg.roster, C = cfg.contracts;
   const target = (p: Position): number => usage?.targets?.[p] ?? DEFAULT_GEN.plan[p].count;
   const rosters: FranchiseState['rosters'] = {};
@@ -238,24 +248,42 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   const pool = new Set(freeAgents(state));
   const asking = new Map<PlayerId, number>();
   const ask = (id: PlayerId): number => { let v = asking.get(id); if (v === undefined) { v = C && market ? capHit(veteranContract(players[id]!, year, market, state.seed, C), year) : 0; asking.set(id, v); } return v; };
-  const fits = (t: TeamId, id: PlayerId): boolean => !C || ask(id) <= space[t]!;
+  // A team's name moves his price with that team alone.
+  const over = (t: TeamId, id: PlayerId): number => word?.points(t, id) ?? 0;
+  const deal = (t: TeamId, id: PlayerId): Contract => {
+    const p = players[id]!, pts = over(t, id);
+    return pts ? veteranContract(p, year, market!, state.seed, C!, askedPrice(marketValue(p, year, market!, C!), pts, minSalary(p, C!))) : veteranContract(p, year, market!, state.seed, C!);
+  };
+  const named = new Map<string, number>();
+  const askOf = (t: TeamId, id: PlayerId): number => {
+    if (!C || !market || !over(t, id)) return ask(id);
+    const k = `${t}|${id}`;
+    let v = named.get(k);
+    if (v === undefined) named.set(k, (v = capHit(deal(t, id), year)));
+    return v;
+  };
+  const wont = (t: TeamId, id: PlayerId): boolean => leftTeam?.get(id) === t || (word?.refuses(t, id) ?? false);
+  const fits = (t: TeamId, id: PlayerId): boolean => !C || askOf(t, id) <= space[t]!;
   // A player's worth to a team: his overall (plus his production), plus what its staff thinks of his body and position.
   const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? (usage.worthTo ? usage.worthTo(t, p) : usage.worth(p)) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)); };
   const best = (t: TeamId, pos?: Position, any = false): PlayerId | null => {
     let top: PlayerId | null = null, v = -Infinity;
-    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (leftTeam?.get(id) === t) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
+    for (const id of pool) { const p = s.players[id]!; if (pos && p.position !== pos) continue; if (wont(t, id)) continue; if (!any && !fits(t, id)) continue; const o = worth(t, id); if (o > v || (o === v && top !== null && id < top)) { v = o; top = id; } }
     return top;
   };
   const sign = (t: TeamId, id: PlayerId, list: 'active' | 'practice', minimum = false): void => {
     pool.delete(id); rosters[t]![list].push(id);
     if (!C || !market) return;
     const p = players[id]!;
-    const c = list === 'practice' ? minimumContract(p, year, C, true) : minimum ? minimumContract(p, year, C) : veteranContract(p, year, market, state.seed, C);
+    const c = list === 'practice' ? minimumContract(p, year, C, true) : minimum ? minimumContract(p, year, C) : deal(t, id);
     players[id] = { ...p, contract: c };
     space[t] = space[t]! - capHit(c, year);
   };
-  for (let round = 0; round < F.rounds; round++) for (const t of order) {
+  const lost: Record<TeamId, number> = {};
+  for (const t of leftTeam?.values() ?? []) lost[t] = (lost[t] ?? 0) + 1;
+  for (let round = 0; round < F.rounds + Math.max(0, ...Object.values(lost)); round++) for (const t of order) {
     const r = rosters[t]!;
+    if (round >= F.rounds && (round - F.rounds >= (lost[t] ?? 0) || r.active.length >= R.activeMax)) continue;
     // Needs: positions under the roster minimum, then under the plan's target.
     const short = POSITIONS.find((p) => countAt(s, r.active, p) < (R.positionMins[p] ?? 0));
     const need = short ?? POSITIONS.find((p) => countAt(s, r.active, p) < target(p));
@@ -273,7 +301,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     // minimum). A pinned player is never the one cut.
     if (short) {
       const pinned = new Set(Object.values(pinTable(state)).flat().map((p) => p.id));
-      const spare = r.active.filter((id) => { const pos = s.players[id]!.position; return !pinned.has(id) && countAt(s, r.active, pos) > (R.positionMins[pos] ?? 0); });
+      const spare = r.active.filter((id) => { const pos = s.players[id]!.position; return !pinned.has(id) && !held.has(id) && countAt(s, r.active, pos) > (R.positionMins[pos] ?? 0); });
       if (spare.length) {
         const cut = spare.reduce((a, b) => (worth(t, b) < worth(t, a) || (worth(t, b) === worth(t, a) && b < a) ? b : a));
         const freed = C ? cutSavings(players[cut]!.contract, year) : 0;
@@ -290,7 +318,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     // Full: upgrade the weakest spot where a free agent clearly beats the worst player there.
     let swap: [PlayerId, PlayerId, number] | null = null;
     for (const pos of POSITIONS) {
-      const mine = r.active.filter((id) => s.players[id]!.position === pos);
+      const mine = r.active.filter((id) => s.players[id]!.position === pos && !held.has(id));
       if (!mine.length) continue;
       const worst = mine.reduce((a, b) => (worth(t, a) <= worth(t, b) ? a : b));
       // Cutting him frees what the cut saves.
@@ -314,7 +342,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
   for (const t of order) {
     const r = rosters[t]!, want = Math.min(F.practiceFill, R.practiceMax);
     while (r.practice.length < want && (!C || space[t]! >= C.practiceSalary)) {
-      const id = [...pool].filter((x) => s.players[x]!.experience <= 2 && leftTeam?.get(x) !== t).sort((a, b) => room(t, b) - room(t, a) || (a < b ? -1 : 1))[0];
+      const id = [...pool].filter((x) => s.players[x]!.experience <= 2 && !wont(t, x)).sort((a, b) => room(t, b) - room(t, a) || (a < b ? -1 : 1))[0];
       if (!id) break;
       sign(t, id, 'practice');
     }
@@ -339,7 +367,7 @@ export function tradeModelsOf(usage?: UsageAdvice): TradeModels {
  * weakest. Neither side gives a man from a position it would leave under its roster minimum. Both sides must accept
  * by the trade model (`evaluateTrade`).
  */
-export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean, usage?: UsageAdvice): { state: FranchiseState; trades: TradeSides[] } {
+export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean, usage?: UsageAdvice, held: ReadonlySet<PlayerId> = new Set()): { state: FranchiseState; trades: TradeSides[] } {
   let s = state;
   const done: TradeSides[] = [], year = state.clock.year, starters = cfg.trades.starters;
   // Worth: overall, or (an adaptive league) overall plus production. Gaps are weighed by what each position is worth.
@@ -359,7 +387,7 @@ export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: L
     return out.sort((x, y) => x[1] - y[1]);
   };
   // Pinned players (the user's, franchise/pins.ts) are never in an AI trade: the AI isn't moving a man the user pinned.
-  const traded = new Set<PlayerId>(Object.values(pinTable(state)).flat().map((p) => p.id));
+  const traded = new Set<PlayerId>([...Object.values(pinTable(state)).flat().map((p) => p.id), ...held]);
   for (let n = 0; n < cfg.trades.attemptsPerTeam; n++) for (const t of order) {
     const [need, gap] = gapOf(t)[0]!;
     if (gap >= 0) continue;

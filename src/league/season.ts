@@ -5,6 +5,7 @@
  * `gameSeed` + `playGame`) and hand the results to `applyWeek` in any order: the season comes out the same.
  * Injuries (injury.ts) are the season's ledger: a week heals everyone a week, and its games add the new ones.
  */
+import type { StartWeeks } from './mind/word';
 import { DEFAULT_SHARED_FILM, withLeagueFilm } from './shared_film';
 import { addLines, type StatLine } from '../franchise/career/stats';
 import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledGame, type TeamPlace } from '../franchise/season';
@@ -193,6 +194,8 @@ export interface LeagueSeason {
    * here (so in its checkpoint). Every game of the season is played on the table it gives. Absent: the switch is off.
    */
   ep?: SeasonBoot;
+  /** Weeks each man promised a job has started, of those he was healthy for (./mind/word.ts). Absent: nobody was promised one. */
+  word?: StartWeeks;
   /** The writer's year in progress (./writer/desk.ts), when one covers the person's team. No game reads it. */
   writer?: WriterDesk;
 }
