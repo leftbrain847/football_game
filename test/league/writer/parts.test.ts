@@ -7,7 +7,7 @@ import { mine, TINY } from '../../client/sim_fixtures';
 
 const ON: LeagueSimConfig = { ...TINY, writer: { enabled: true } };
 const me = withWriter(mine(), true), team = me.userTeamId!, first = me.clock.year;
-const YEARS = DEFAULT_MEMORY_CONFIG.wholeYears + 2;
+const YEARS = DEFAULT_MEMORY_CONFIG.trimAt[0]! + 2;
 
 describe('the writer, his parts joined', () => {
   // A few small seasons straight through, reading him as a page would after every week of the last one.
