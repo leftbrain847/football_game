@@ -35,7 +35,11 @@ describe('where your play went', () => {
     expect(firstWords(story({ takers: [...w4, taker('e'), later] }), names)).toBe('3 teams were the first to take it into a game, all in week 4 of 2030.');
     expect(firstWords(story({ takers: w4, unsure: ['x'], firstSure: false }), names)).toBe('B and C took it, and first ran it in week 4 of 2030.');
     const ranks = spreadStory(story({ takers: [...w4, later, taker('e', { firstRun: null }), taker('f', { firstRun: null })] }), names).flatMap((e) => (e as unknown as FakeNode).byClass('lg-rank')).map((e) => e.textContent);
-    expect(ranks).toEqual(['1', '1', '3', '4', '5']);
+    expect(ranks).toEqual(['1', '1', '3', '4', '4']);
+    // Taken in the same offseason, no game with it yet: nobody was before the others.
+    const none = { firstRun: null };
+    expect(firstWords(story({ takers: [taker('b', none), taker('c', none)] }), names)).toBe('B and C took it for 2030.');
+    expect(firstWords(story({ takers: [taker('b', none), taker('c', none), taker('d', none), taker('e', { ...none, season: 2031 })] }), names)).toBe('3 teams took it for 2030.');
   });
 
   it('years in words', () => {
@@ -65,7 +69,7 @@ describe('where your play went', () => {
   });
 
   it('a team the record is unsure of is said to be so', () => {
-    expect(text(spreadStory(story({ takers: [taker('b')], unsure: ['x'] }), names))).toContain('Also ran it once: X. The record doesn\'t say');
+    expect(text(spreadStory(story({ takers: [taker('b')], unsure: ['x'] }), names))).toContain('Also used to run it: X. The record doesn\'t say');
   });
 
   it('an answer is called one only when the count is sure', () => {
@@ -86,6 +90,7 @@ describe('where your play went', () => {
     // Seasons in the total that the table doesn't list are named.
     const s = (season: number, n: number, epa: number | null) => ({ season, yours: { snaps: n, epa }, theirs: { snaps: 0, epa: null } });
     const many = film({ seasons: [2020, 2021, 2022], bySeason: [s(2019, 40, 0.1), s(2020, 4, null), ...[2021, 2022, 2023, 2024, 2025, 2026].map((y) => s(y, 30, 0.1)), s(2027, 2, null)] });
+    expect(text(spreadFilmView(story(), film({ bySeason: [s(2030, 4, null)] }), names, [], []))).toContain('"In all" counts 2030 (too few snaps to list).');
     expect(text(spreadFilmView(story(), many, names, [], []))).toContain('"In all" also counts 2019, and 2020 and 2027 (too few snaps to list).');
     expect(text(spreadFilmView(story(), null, names, [], []))).toBe('No finished season with it is on this device yet.');
     expect(text(spreadFilmView(story(), null, names, [2029], []))).toMatch(/no longer on this device/);

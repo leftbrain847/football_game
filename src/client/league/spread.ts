@@ -29,17 +29,21 @@ const pct = (v: number): string => `${Math.round(v * 100)}%`;
 const when = (r: { season: number; week: number }): string => (r.week >= PLAYOFF_WEEK ? `in the ${r.season} playoffs` : r.week < 1 ? `in ${r.season}` : `in week ${r.week} of ${r.season}`);
 const whenShort = (r: { season: number; week: number }): string => (r.week >= PLAYOFF_WEEK ? `${r.season} playoffs` : r.week < 1 ? String(r.season) : `Week ${r.week}, ${r.season}`);
 
+/** Two takers in one week (their first game with it), or, with no game yet, in one offseason: neither was before the other. */
+const together = (a: Taker, b: Taker): boolean =>
+  a.firstRun && b.firstRun ? a.firstRun.season === b.firstRun.season && a.firstRun.week === b.firstRun.week : !a.firstRun && !b.firstRun && a.season === b.season;
+
 /** The first line: who took it first, or that nobody has. */
 export function firstWords(s: PlaySpread, n: Pick<SpreadNames, 'team'>): string {
   const first = s.takers[0];
-  if (!first) return s.unsure.length ? `${plural(s.unsure.length, 'other team')} ran it once. None has it now.` : 'No other team is on record with it yet.';
+  if (!first) return s.unsure.length ? `${plural(s.unsure.length, 'other team')} used to run it. None has it now.` : 'No other team is on record with it yet.';
   // Teams that ran it first in the same week were first together: the week is as fine as "first" goes.
-  const same = first.firstRun ? s.takers.filter((t) => t.firstRun?.season === first.firstRun!.season && t.firstRun.week === first.firstRun!.week) : [];
+  const same = s.takers.filter((t) => together(t, first));
   const names = same.length > 2 ? `${same.length} teams` : same.map((t) => n.team(t.team)).join(' and ');
   // A team the record is unsure of ran it by then: these took it, but may not have been the first.
   if (first.firstRun && !s.firstSure) return `${names} took it, and first ran it ${when(first.firstRun)}.`;
   if (first.firstRun && same.length > 1) return `${names} were the first to take it into a game, ${same.length > 2 ? 'all' : 'both'} ${when(first.firstRun)}.`;
-  return first.firstRun ? `${n.team(first.team)} was the first to take it into a game, ${when(first.firstRun)}.` : `${n.team(first.team)} took it for ${first.season}.`;
+  return first.firstRun ? `${n.team(first.team)} was the first to take it into a game, ${when(first.firstRun)}.` : `${names} took it for ${first.season}.`;
 }
 
 /** The line under it: how many took it and still have it; with none, how a play gets taken. */
@@ -82,8 +86,8 @@ const row = (lead: Node[], title: Node, line: string, more: string[] = []): HTML
   el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title' }, [title]), el('span', { className: 'ui-row-sub', text: line }), ...more.map((x) => el('span', { className: 'lg-change', text: x }))]),
 ]);
 
-/** A taker's place: teams that first ran it in the same week share one. */
-const rankOf = (all: readonly Taker[], t: Taker): number => 1 + all.findIndex((x) => x === t || (!!x.firstRun && x.firstRun.season === t.firstRun?.season && x.firstRun.week === t.firstRun.week));
+/** A taker's place: teams that came to it together share one. */
+const rankOf = (all: readonly Taker[], t: Taker): number => 1 + all.findIndex((x) => together(x, t));
 
 /** Years in words: "2027, 2029 and 2032–2036". */
 export function yearWords(years: readonly number[]): string {
@@ -100,7 +104,7 @@ export function spreadStory(s: PlaySpread, n: SpreadNames): HTMLElement[] {
     out.push(list(s.takers.slice(0, SPREAD_UI.takers).map((t) => row([el('span', { className: 'lg-rank', text: String(rankOf(s.takers, t)) })], el('span', { text: n.team(t.team) }), takerSub(t, n)))));
     if (s.takers.length > SPREAD_UI.takers) out.push(note(`And ${s.takers.length - SPREAD_UI.takers} more, in its family tree below.`));
   }
-  if (s.unsure.length && s.takers.length) out.push(note(`Also ran it once: ${s.unsure.map(n.team).join(', ')}. The record doesn't say if they took it or you gave it to them.`));
+  if (s.unsure.length && s.takers.length) out.push(note(`Also used to run it: ${s.unsure.map(n.team).join(', ')}. The record doesn't say if they took it or you gave it to them.`));
   if (s.grown.length) {
     // The most widely run first: that is the one that matters.
     const grown = [...s.grown].sort((a, b) => b.peakTeams - a.peakTeams || a.steps - b.steps || a.born - b.born);
@@ -119,8 +123,8 @@ function tableNotes(f: SpreadFilm, told: readonly number[], gone: readonly numbe
   const rest = f.bySeason.filter((x) => !told.includes(x.season));
   const few = rest.filter((x) => x.yours.epa === null && x.theirs.epa === null).map((x) => x.season), older = rest.map((x) => x.season).filter((y) => !few.includes(y));
   return [
-    `Points added a play, playoffs included. Under ${cfg.minSnaps} snaps is too few to say.`,
-    ...(rest.length ? [`"In all" also counts ${[...(older.length ? [yearWords(older)] : []), ...(few.length ? [`${yearWords(few)} (too few snaps to list)`] : [])].join(', and ')}.`] : []),
+    `Points added a play. Playoffs count here, but not in the snaps at the top. Under ${cfg.minSnaps} snaps is too few to say.`,
+    ...(rest.length ? [`"In all" ${told.length ? 'also counts' : 'counts'} ${[...(older.length ? [yearWords(older)] : []), ...(few.length ? [`${yearWords(few)} (too few snaps to list)`] : [])].join(', and ')}.`] : []),
     ...(gone.length ? [`Not counted: ${yearWords(gone)}. ${gone.length === 1 ? 'Its' : 'Their'} plays are not on this device.`] : []),
   ];
 }
