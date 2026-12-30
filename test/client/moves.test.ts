@@ -92,6 +92,14 @@ describe('your word on Deals ending', () => {
     expect(page.body.byClass('mv-room')[0]!.textContent).toBe(room);
   });
 
+  it('a practice squad man whose deal is up: nothing to cut, and nothing said of what it would cost', () => {
+    const s = over(), id = s.rosters[team]!.active[0]!, p = s.players[id]!;
+    state = { ...s, players: { ...s.players, [id]: { ...p, contract: { startYear: year, salaries: [250], signingBonus: 0, guaranteed: 0 } } }, rosters: { ...s.rosters, [team]: { ...s.rosters[team]!, active: s.rosters[team]!.active.slice(1), practice: [id] } } };
+    openMoveSheet(host, { kind: 'cut', player: id });
+    expect(page.body.textContent).toContain('nothing to cut');
+    expect(page.body.textContent).not.toContain('What it costs');
+  });
+
   it('says plainly how each one ends', () => {
     const contract = { startYear: year, salaries: [1000, 1000], signingBonus: 0, guaranteed: 0 }, row = { player: 'x', staff: 'wants' as const, answer: null, hit: 1000, call: null };
     expect(roomHeadline({ ...row, contract, ends: 'signed' })).toBe('Stays for $1.0M a season for 2 seasons');

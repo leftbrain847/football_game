@@ -108,6 +108,11 @@ describe('signing a free agent', () => {
     const plain = { ...s, players: { ...s.players, [star]: { ...s.players[star]!, ratings: Object.fromEntries(Object.entries(s.players[star]!.ratings).map(([k, v]) => [k, v * 0.6])) as unknown as typeof s.players[string]['ratings'] } } };
     const x = checkMove(plain, team, { kind: 'sign', player: star });
     expect(x).toMatchObject({ ok: true, deal: { minimum: true, years: 1 } });
+    // Nor is it a way to cut a man it would cost room to cut.
+    const lb = at(plain, 'LB').at(-1)!, owed = { ...plain, players: { ...plain.players, [lb]: { ...plain.players[lb]!, contract: { ...makeContract(1000, 4, year, { min: 795, bonusShare: 0, guaranteed: 0 }), signingBonus: 20_000, guaranteed: 20_000 } } } };
+    expect(checkMove(owed, team, { kind: 'cut', player: lb }).why).toBe('costsRoom');
+    expect(checkMove(owed, team, { kind: 'sign', player: star, cut: lb }).why).toBe('costsRoom');
+    expect(cutsThatFit(owed, team, star)).not.toContain(lb);
     expect(askingOf(plain, team).get(star)!.hit).toBeLessThanOrEqual(1.25 * minSalary(plain.players[star]!, C1));
   });
 

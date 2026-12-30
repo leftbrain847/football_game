@@ -160,6 +160,8 @@ export function checkMove(state0: FranchiseState, team: TeamId, move: RosterMove
   const active = state.rosters[team]!.active;
   if (active.length - (cut && active.includes(cut.player) ? 1 : 0) >= R.activeMax) return no('rosterFull', { deal, room });
   if (room.after < 0 && !deal.minimum) return no('noRoom', { deal, room });
+  // Over the cap, making room is no way to a cut that couldn't be made alone.
+  if (room.after < 0 && freed < 0) return no('costsRoom', { deal, room });
   return made(state, team, move, { ...base, deal, room }, cfg);
 }
 
@@ -199,8 +201,8 @@ function fits(state: FranchiseState, team: TeamId, player: PlayerId, cut: Player
   if (!p || !m?.contract || lastYearOf(m.contract) < year) return false;
   const n = countAt(state, team, m.position) - 1, min = R.positionMins[m.position] ?? 0, same = m.position === p.position;
   if (n < min && !same) return false;
-  const room = capSpace(state, team, year, C) + cutSavings(m.contract, year), deal = dealFor(state, team, player, year, room, C, R);
-  return deal.minimum || deal.hit <= room;
+  const saves = cutSavings(m.contract, year), room = capSpace(state, team, year, C) + saves, deal = dealFor(state, team, player, year, room, C, R);
+  return deal.hit <= room || (deal.minimum && saves >= 0);
 }
 
 /** What a free agent would sign for with a team now. */
