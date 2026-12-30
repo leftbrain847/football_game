@@ -16,9 +16,9 @@ describe('what loyalty and ambition change', () => {
     expect(idleScores(all)).not.toContain('loyalty');
   });
   it('the sizes are the rule\'s: known exactly, then as a range', () => {
-    // 20% x 0.9; 12% x 35/45; 16% x 7/17 x 0.9.
-    expect(said(char(90, 90))).toEqual(['When his deal ends, 8 seasons with you would have him ask 18% less than the market.', 'When his deal ends, he asks 9% more for the money itself, and 6% more after a 5-12 season.']);
-    expect(said(char(50, 55, 10))).toEqual(['When his deal ends, 8 seasons with you would have him ask 8% to 12% less than the market.', 'When his deal ends, he asks 3% less to 3% more for the money itself, and 3% to 4% more after a 5-12 season.']);
-    expect(said(char(0, 55))[1]).toBe('When his deal ends, he cares about money as much as most, and 4% more after a 5-12 season.');
+    // 20% x 0.9; 12% x 35/45; 16% x 7/17 x 0.9; 14% x 0.9.
+    expect(said(char(90, 90))).toEqual(['When his deal ends, 8 seasons with you would have him ask 18% less than the market.', 'When his deal ends, he asks 9% more for the money itself, 6% more after a 5-12 season, and 13% more if he sits here and would start on most teams.']);
+    expect(said(char(50, 55, 10))).toEqual(['When his deal ends, 8 seasons with you would have him ask 8% to 12% less than the market.', 'When his deal ends, he asks 3% less to 3% more for the money itself, 3% to 4% more after a 5-12 season, and 6% to 9% more if he sits here and would start on most teams.']);
+    expect(said(char(0, 55))[1]).toBe('When his deal ends, he cares about money as much as most, 4% more after a 5-12 season, and 8% more if he sits here and would start on most teams.');
   });
 });
