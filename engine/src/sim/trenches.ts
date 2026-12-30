@@ -24,7 +24,7 @@ import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 import { anyRunOf, qbRunner } from './next/mq_runs';
 import { chipCommands, chipShed, chipSpeed, chipTick } from './next/ol_chip';
 import { pickedUpBy, pickupCommands, pickupTick } from './next/ol_pickup';
-import { climbPocket, dodgeFactor, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, insideHim, kickSetPoint, pocketMove, pocketOn, slideProtection, steeredEdge } from './next/ol_pocket';
+import { climbPocket, dodgeFactor, edgesOf, edgeRushPoint, feltWithin, heldReachFactor, isEdge, kickSetPoint, pocketMove, pocketOn, shieldPoint, slideProtection } from './next/ol_pocket';
 import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
@@ -471,11 +471,16 @@ export function lineCommands(state: PlayState, config: ResolvedConfig): Record<s
       out[id] = { type: 'stop' };
       continue;
     }
-    // A pocket with a shape (`next.ol`): the man on an edge kicks out and back to meet him. Against one a person steers, who
-    // can come inside or change his mind, he steps in too, and plants to turn back (curving round takes him the wrong way first).
-    const kick = config.next.ol.enabled ? insideHim(b, target, state, config) ?? kickSetPoint(b, target, state, config) : null;
+    // An edge a person plays (`next.ol`): his blocker stays between him and the passer, and plants to change direction.
+    const shield = shieldPoint(b, target, ball.pos, state, config);
+    if (shield) {
+      out[id] = { type: 'seek', point: shield, speed: diskParams(config, b).maxSpeed, arrive: true, plant: true };
+      continue;
+    }
+    // A pocket with a shape (`next.ol`): the man on an edge kicks out and back to meet him.
+    const kick = config.next.ol.enabled ? kickSetPoint(b, target, state, config) : null;
     if (kick) {
-      out[id] = { type: 'seek', point: kick, speed: diskParams(config, b).maxSpeed, arrive: true, ...(steeredEdge(target, state, config) ? { plant: true } : {}) };
+      out[id] = { type: 'seek', point: kick, speed: diskParams(config, b).maxSpeed, arrive: true };
       continue;
     }
     // Get between him and the ball.

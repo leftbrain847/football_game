@@ -91,47 +91,29 @@ function blockerFor(r: Stone, state: PlayState): Stone | undefined {
  */
 export function kickSetPoint(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
   const S = config.next.ol.pocket.set;
-  if (!pocketOn(state, config) || !isEdge(target, state) || insideHim(b, target, state, config)) return null;
+  if (!pocketOn(state, config) || !isEdge(target, state)) return null;
   if (det.hypot(target.pos.x - b.pos.x, target.pos.y - b.pos.y) <= S.punchYds) return null;
   const passer = passerOf(state);
   // His man where he's heading; still short of the line, the blocker is only getting to his set.
   const lx = target.pos.x + target.vel.x * S.leadS, ly = target.pos.y + target.vel.y * S.leadS;
-  if (!passer || ly > state.losY - S.depthYds) return { x: setX(b, target, state, config), y: state.losY - S.depthYds };
+  if (!passer || ly > state.losY - S.depthYds) return { x: b.home.x + sideOf(target, state.spotX) * S.outYds, y: state.losY - S.depthYds };
   const dx = passer.pos.x - lx, dy = passer.pos.y - ly, d = det.hypot(dx, dy);
   const back = Math.min(d, S.cushionYds) / (d || 1);
   return { x: lx + dx * back, y: ly + dy * back };
 }
 
 /**
- * How wide the blocker on an edge sets: `outYds` outside where he lined up; against a steered one who will pass outside his
- * reach there (a linebacker comes from further out), as wide as it takes to meet him, up to `outYds` outside where that man did.
+ * Where the blocker on an edge a person plays goes: between him and the passer, `personYds` out from the passer. Every engine-run
+ * edge goes round the same corner (`edgeRushPoint`), so one set meets them all (`kickSetPoint`); a person's man goes where the
+ * stick says, and from here the blocker has less ground to cover than he does, whichever way he turns. `null`: not such a man.
  */
-function setX(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): number {
-  const S = config.next.ol.pocket.set, side = sideOf(target, state.spotX), usual = b.home.x + side * S.outYds;
-  const ahead = target.pos.y - (state.losY - S.depthYds);
-  if (!steeredEdge(target, state, config) || ahead <= 0 || target.vel.y >= 0) return usual;
-  const his = (target.pos.x + (target.vel.x * ahead) / -target.vel.y) * side, most = target.home.x * side + S.outYds;
-  return side * Math.max(usual * side, Math.min(his, most) - contactYds(b, target, config));
-}
-
-/** A person's man on the edge, while he is steered: an engine-run edge always goes round (`edgeRushPoint`), this one goes where the stick says. */
-export const steeredEdge = (r: Stone, state: PlayState, config: ResolvedConfig): boolean =>
-  r.id === state.human?.id && pocketOn(state, config) && isEdge(r, state) && isSteering(state, config);
-
-/**
- * A steered edge isn't going round: he is coming inside his blocker, by more than the two bodies reach. Where his way crosses
- * the blocker's depth (the blocker steps in to shut it, instead of finishing his set outside), never further in than his
- * straight way to the passer: a step sideways is a feint. `null` while he is on his way round.
- */
-export function insideHim(b: Stone, target: Stone, state: PlayState, config: ResolvedConfig): Vec | null {
-  if (!steeredEdge(target, state, config)) return null;
-  const ahead = target.pos.y - b.pos.y, passer = passerOf(state);
-  if (!passer || ahead <= 0 || target.vel.y >= 0 || passer.pos.y >= b.pos.y) return null;
-  const side = sideOf(target, state.spotX);
-  const his = target.pos.x + (target.vel.x * ahead) / -target.vel.y;
-  const straight = target.pos.x + ((passer.pos.x - target.pos.x) * ahead) / (target.pos.y - passer.pos.y);
-  const x = side > 0 ? Math.max(his, straight) : Math.min(his, straight);
-  return (b.pos.x - x) * side > contactYds(b, target, config) ? { x, y: b.pos.y } : null;
+export function shieldPoint(b: Stone, target: Stone, passer: Vec, state: PlayState, config: ResolvedConfig): Vec | null {
+  const P = config.next.ol.pocket;
+  if (target.id !== state.human?.id || !isSteering(state, config) || !pocketOn(state, config) || !isEdge(target, state)) return null;
+  const dx = target.pos.x + target.vel.x * P.set.leadS - passer.x, dy = target.pos.y + target.vel.y * P.set.leadS - passer.y, d = det.hypot(dx, dy) || 1;
+  const room = det.hypot(target.pos.x - passer.x, target.pos.y - passer.y) - contactYds(b, target, config);
+  const out = Math.max(0, Math.min(P.personYds, room));
+  return { x: passer.x + (dx / d) * out, y: passer.y + (dy / d) * out };
 }
 
 /** How one engaged pair moves this tick: the contact's step, and what the passer's depth does to the rusher's chance to get off. */
