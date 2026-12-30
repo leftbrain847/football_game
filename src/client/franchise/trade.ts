@@ -5,8 +5,8 @@
  * come from src/franchise/trade (pure), with what the season says about the men in it (src/league/deals.ts).
  */
 import {
-  ageOf, assetKey, bestSpotFor, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fillHoles, fullName, gapsLine, moveOutlook, outlookLine, ordinal, overall, pickAsset,
-  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, rememberPaid, repsOf, startHim, teamImpact, theirRead, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TheirRead, type TradeImpact, type TradeSides,
+  ageOf, assetKey, CHART_SLOTS, cutsFor, DEFAULT_CHART_CONFIG, DEFAULT_ROSTER_CONFIG, DEFAULT_TRADE_CONFIG, evaluateTrade, executeTrade, fillHoles, fullName, gapsLine, moveOutlook, outlookLine, lineupAfter, ordinal, overall, pickAsset,
+  picksOwnedBy, playerAsset, playerValueTo, POSITIONS, rememberPaid, repsOf, teamImpact, theirRead, UNIT_IDS, type MoveOutlook, type Asset, type FranchiseState, type SpotChange, type TheirRead, type TradeImpact, type TradeSides,
 } from '../../franchise';
 import { lastYearOf } from '../../franchise/contracts';
 import { teamName } from '../../teams';
@@ -41,6 +41,9 @@ export const TRADE_WORDS = {
   yours: 'For your team',
   start: (spot: string, who = 'him') => `Start ${who} at ${spot}`,
   bench: (who: string) => `${who} joins as a backup.`,
+  /** The chart puts him in by itself (he was next in line, or the spot was open). */
+  already: (who: string, spot: string, fit: number) => `${who} goes straight in at ${spot}. His fit there is ${fit}.`,
+  hurt: (starter: string) => `He’s hurt: ${starter} plays there until he’s back.`,
   noSpot: (who: string) => `Every spot ${who} plays is pinned or locked, so he joins as a backup.`,
   same: 'None of your unit ratings move.',
   over: 'Nothing happens until the season ends. Then your staff releases players until next season fits, backups first.',
@@ -115,6 +118,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const room = el('div', { className: 'tr-room' });
   let release: string[] = [];
   const sides = (): TradeSides => ({ teamId: them.id, otherTeamId: me, gives: [...asked.values()], gets: [...offer.values()] });
+  const hurt = (id: string): boolean => (ctx.terms!.hurt[id] ?? 0) > 0;
   const ready = (): boolean => offer.size > 0 && asked.size > 0;
   /** Men coming in, best first: the first to be offered a spot. */
   const incoming = (): string[] => playersIn(asked.values()).sort((a, b) => overall(state.players[b]!) - overall(state.players[a]!) || (a < b ? -1 : 1));
@@ -142,12 +146,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   };
   /** The franchise if the deal goes through as it stands, each man's spot on your depth chart, and what your team becomes. */
   const outcome = () => {
-    let next = fillHoles(executeTrade(state, sides(), cfg, { [me]: release }), me, state);
-    const men = incoming().map((id) => {
-      const spot = bestSpotFor(next, me, id), start = !!spot && (wantsStart.get(id) ?? spot.gain > 0);
-      if (spot && start) next = fillHoles(startHim(next, me, id, spot.slot), me, state);
-      return { id, spot, start };
-    });
+    let next = executeTrade(state, sides(), cfg, { [me]: release });
+    const men = incoming().map((id) => { const l = lineupAfter(state, next, me, id, wantsStart.get(id) ?? null); next = l.next; return { id, spot: l.spot, start: l.start }; });
+    if (!men.length) next = fillHoles(next, me, state);
     return { next, men, impact: teamImpact(state, next, me) };
   };
   const drawYours = (): void => {
@@ -157,15 +158,17 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     const lines = (xs: string[]): HTMLElement => el('ul', {}, xs.map((text) => el('li', { text })));
     for (const { id, spot, start } of men) {
       const who = one ? 'He' : short(state, id), says: string[] = [];
-      if (spot) {
+      if (spot?.from === id) says.push(TRADE_WORDS.already(who, spotName(spot), spot.toFit!));
+      else if (spot) {
         const box = el('input');
         box.type = 'checkbox';
         box.checked = start;
         box.dataset['man'] = id;
         box.addEventListener('change', () => { wantsStart.set(id, box.checked); drawYours(); [...yours.querySelectorAll('input')].find((x) => x.dataset['man'] === id)?.focus({ preventScroll: true }); });
         kids.push(el('label', { className: 'tr-start' }, [box, el('span', { text: TRADE_WORDS.start(spotName(spot), one ? undefined : who) })]));
-        says.push(spot.from && spot.from !== id ? `His fit there is ${spot.toFit}. ${short(state, spot.from)}’s is ${spot.fromFit}.` : `His fit there is ${spot.toFit}. Nobody else plays there.`);
+        says.push(spot.from ? `His fit there is ${spot.toFit}. ${short(state, spot.from)}’s is ${spot.fromFit}.` : `His fit there is ${spot.toFit}. Nobody plays there now.`);
         if (!start) says.push(TRADE_WORDS.bench(who));
+        else if (hurt(id)) says.push(TRADE_WORDS.hurt(short(state, spot.from)));
       } else says.push(TRADE_WORDS.noSpot(one ? 'he' : who));
       kids.push(lines([...says, ...(one ? [] : [costWords(state, impact, id, who)])]));
     }
@@ -214,7 +217,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     const { next, men, impact } = outcome(), moved = ratingWords(impact);
     // What you paid is remembered: nobody buys him from you for more until he has played for you (trade/terms.ts).
     o.onAccept(rememberPaid(next, ctx.terms!, v), sides());
-    const said = men.length ? men.map((m) => `${short(state, m.id)} ${m.spot && m.start ? `starts at ${spotName(m.spot)}` : 'joins as a backup'}.`).join(' ') : `You get ${listed([...asked.values()].map((a) => assetLabel(state, a, them.id)))}.`;
+    const said = men.length ? men.map((m) => `${short(state, m.id)} ${m.spot && m.start ? `starts at ${spotName(m.spot)}${hurt(m.id) ? ' once he’s healthy' : ''}` : 'joins as a backup'}.`).join(' ') : `You get ${listed([...asked.values()].map((a) => assetLabel(state, a, them.id)))}.`;
     toast(`${said}${moved ? ` ${moved}.` : ''}`, 'plain', TRADE_SHEET.toastMs);
   });
 
