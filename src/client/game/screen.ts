@@ -1182,6 +1182,8 @@ export function runGame(
   // the inputs the engine was given tick by tick (`TakenInputs`), your picker's id for it, and your try once you scored.
   let lgMine: YourLineup | null = null;
   const taken = new TakenInputs();
+  /** What you did on this snap, any game: their defense runs it back in practice (`AdMemory.saw`). Its own list: the league's holds only its own snaps. */
+  const filmed = new TakenInputs();
   let lgPick: string | undefined;
   // The man you named to carry a run before the snap (Carrier chips): null = the design's own, else the first back.
   let carrier: { id: string; role: string; play: string } | null = null;
@@ -2480,6 +2482,7 @@ export function runGame(
     liveLog?.begin();
     // A league snap of yours is lined up again (a new call, an audible): nothing pressed for the last one counts.
     taken.begin();
+    filmed.begin();
     lgMine = null;
     lgTry = undefined;
     lgTryOpen = false;
@@ -3877,7 +3880,7 @@ export function runGame(
   function finishYourLeaguePlay(l: YourLineup, state: PlayState): { record: PlayRecord; pat: LeagueKick | null } {
     const g = lg!, before = game;
     lgMine = null;
-    if (np.offense === 0) adMemory.saw(state, tape, np, playId);
+    if (np.offense === 0) adMemory.saw(state, tape, np, playId, filmed.all);
     // The quarter report counts the scrimmage snaps you played, by the quarter they were in.
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
@@ -3953,7 +3956,7 @@ export function runGame(
       mileSeen.push(...hits);
       mileNow = pickMilestone(hits, M.followed);
     }
-    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId);
+    if (np.offense === 0 && !watching && !game.try && !tut && !repRun) adMemory.saw(state, tape, np, playId, filmed.all);
     game = res.game;
     return res.record;
   }
@@ -4161,6 +4164,8 @@ export function runGame(
     lead = null;
     const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
+    // Their film of you: the same inputs, on every snap of yours in any game.
+    if (yours() && !watching && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
