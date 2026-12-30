@@ -17,7 +17,7 @@ export type Area = (typeof AREAS)[number];
 /** Seasons simmed in one go: stop each summer for his answers, or let his staff answer for him in that run. */
 export type Simming = 'stop' | 'staff';
 
-export interface Decides { team: TeamId; who: Record<Area, Who>; simming: Simming }
+export interface Decides { team: TeamId; who: Record<Area, Who>; simming: Simming; /** Depth chart ideas he said no to this season (`<year>|<spot>|<player>`). */ no?: string[] }
 
 /** The summer's steps after the draft: down to the roster limit, free agents, trades, under the cap. */
 export const SUMMER_STEPS = ['roster', 'sign', 'trade', 'cap'] as const;

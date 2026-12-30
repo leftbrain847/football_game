@@ -18,7 +18,7 @@ export function decidesIn(state: Pick<FranchiseState, 'extra' | 'league'>): Deci
   const d = state.extra?.[DECIDES_KEY];
   if (!isObj(d) || typeof d['team'] !== 'string' || !state.league.teams.some((t) => t.id === d['team'])) return null;
   const w = isObj(d['who']) ? d['who'] : {};
-  return { team: d['team'], who: Object.fromEntries(AREAS.map((a) => [a, whoOk(w[a]) ? w[a] : 'staff'])) as Record<Area, Who>, simming: d['simming'] === 'staff' ? 'staff' : 'stop' };
+  return { team: d['team'], who: Object.fromEntries(AREAS.map((a) => [a, whoOk(w[a]) ? w[a] : 'staff'])) as Record<Area, Who>, simming: d['simming'] === 'staff' ? 'staff' : 'stop', ...(Array.isArray(d['no']) ? { no: d['no'].filter((x): x is string => typeof x === 'string') } : {}) };
 }
 
 /** The settings a screen shows for `state`'s team: the file's, or Staff for everything. */
@@ -27,7 +27,7 @@ export function decidesOf(state: FranchiseState): Decides {
   return d && d.team === team ? d : { team, who: { ...STAFF_DECIDES }, simming: 'stop' };
 }
 
-export const withDecides = (state: FranchiseState, d: Decides): FranchiseState => ({ ...state, extra: { ...state.extra, [DECIDES_KEY]: { team: d.team, who: { ...d.who }, simming: d.simming } } });
+export const withDecides = (state: FranchiseState, d: Decides): FranchiseState => ({ ...state, extra: { ...state.extra, [DECIDES_KEY]: { team: d.team, who: { ...d.who }, simming: d.simming, ...(d.no?.length ? { no: d.no } : {}) } } });
 
 /** A new franchise with its first settings (none without a team of the person's). */
 export const withNewDecides = (state: FranchiseState): FranchiseState =>

@@ -19,6 +19,7 @@ import {
   simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId, type Position,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
+import { decidesOf } from '../../league/decide';
 import { contracted } from '../../league/saved';
 import { teamName } from '../../teams';
 import { openCard } from '../explore/card';
@@ -88,6 +89,8 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   const d0 = draftOf(state);
   if (!d0) { opts.onDone(state); return; }
   const me = state.userTeamId;
+  // Who decides, the draft on Me: his staff names nobody.
+  const suggests = decidesOf(state).who.draft !== 'me';
   const abbr = new Map(state.league.teams.map((t) => [t.id, t.abbreviation] as const));
   const nameOf = new Map(state.league.teams.map((t) => [t.id, teamName(t)] as const));
 
@@ -264,7 +267,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     const d = draft(), c = onTheClock(d)!, mine = c.teamId === me;
     const avail = new Set(availablePlayers(d));
     if (selected && !roomListed(d, me, rosterIds, showMine).has(selected)) selected = null;
-    if (!selected && mine) selected = suggestPick(state);
+    if (!selected && mine && suggests) selected = suggestPick(state);
     const p = selected ? state.players[selected] : undefined;
     if (!p) { selBox.replaceChildren(el('span', { className: 'muted', text: 'Tap a player for his card.' })); return; }
     const row = rowOf.get(p.id), ours = !avail.has(p.id);
@@ -274,7 +277,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     else if (!mine) draftBtn.title = 'Wait for your pick, or sim to it.';
     const txt = el('button', { className: 'dr-sel-txt', onClick: () => { if (row !== undefined) openPlayer(row, () => shown); } }, [
       el('b', { text: `${p.position} ${fullName(p)}` }),
-      el('span', { text: `${state.clock.year - p.birthYear} yrs · ${row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : ''}${mine && selected === suggestPick(state) ? ' · Suggested' : ''}` }),
+      el('span', { text: `${state.clock.year - p.birthYear} yrs · ${row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : ''}${mine && suggests && selected === suggestPick(state) ? ' · Suggested' : ''}` }),
     ]);
     txt.setAttribute('aria-label', `${fullName(p)}: open his card`);
     selBox.replaceChildren(

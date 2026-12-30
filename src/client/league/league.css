@@ -246,3 +246,4 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wp-table .wp-name { text-align: left; }
 .wp-table td.wp-link { color: var(--c-ink); text-decoration: underline; cursor: pointer; }
 button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
+.lg-sim-many { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }

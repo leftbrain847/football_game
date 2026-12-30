@@ -6,6 +6,7 @@ import { DEFAULT_CHART_CONFIG, type ChartConfig, type ChartSlot, type FranchiseS
 import { CHART_SLOTS } from '../../franchise/chart/config';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../league/usage/config';
 import { checkpointIn } from '../../league/store/rewind';
+import { decidesOf } from '../../league/decide';
 import { leagueOf } from '../../league/saved';
 
 /** Spots a game never looks at: kicks are held, snapped and returned without them (src/franchise/bridge.ts). */
@@ -44,8 +45,10 @@ export function coachLines(state: FranchiseState, team: TeamId, most = 3, cfg: U
   const cp = checkpointIn(state), name = (id: string | null): string => { const p = id ? state.players[id] : undefined; return p ? `${p.firstName.slice(0, 1)}. ${p.lastName}` : ''; };
   const made = cp && cp.year === state.clock.year ? (cp.season.depth ?? []).filter((c) => c.team === team) : [];
   const whose = team === state.userTeamId ? 'your' : 'their';
+  const his = team === state.userTeamId ? decidesOf(state).who.depth : 'staff';
   return [
     ...[...made].reverse().slice(0, most).map((c) => `Week ${c.week}: ${whose} coach started ${name(c.id)} at ${CHART_SLOTS[c.slot].label}${c.benched ? ` over ${name(c.benched)}` : ''}${c.trial ? ' to try him out' : ''}.`),
-    `From week ${I.fromWeek + 1}, ${whose} coach may change ${I.maxPerWeek === 1 ? 'one starter' : `${I.maxPerWeek} starters`} a week if the film says another man would do better. After the season he sets the whole chart again. A pinned player keeps his spot.`,
+    his !== 'staff' ? `This chart is yours to set. ${his === 'ask' ? `From week ${I.fromWeek + 1}, what your staff would change waits on the Team page.` : 'Your staff leaves it alone.'} To let your staff run it, see Who decides on the Team page.`
+      : `From week ${I.fromWeek + 1}, ${whose} coach may change ${I.maxPerWeek === 1 ? 'one starter' : `${I.maxPerWeek} starters`} a week if the film says another man would do better. After the season he sets the whole chart again. A pinned player keeps his spot.`,
   ];
 }
