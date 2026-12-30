@@ -3,7 +3,7 @@
  * link leaves it, so it opens anywhere and forever, and prints. Names and text go in as text (escaped): a team can be
  * called anything. Pure.
  */
-import { dateKey, type Book } from './book';
+import { dateKey, paragraphs, type Book } from './book';
 import type { Item } from './types';
 
 export interface BookFileOptions {
@@ -37,7 +37,7 @@ p{margin:0 0 .8em}
 @media print{body{font-size:11.5pt}.cover{padding:30vh 0 0}nav{break-after:page}section{break-before:page;padding-top:0}article{break-inside:avoid}}
 `;
 
-const para = (xs: readonly Item[]): string => (xs.length ? `<p class="turn">${xs.map((x) => text(x.text)).join(' ')}</p>` : '');
+const para = (xs: readonly Item[]): string => paragraphs(xs).map((x) => `<p class="turn">${text(x)}</p>`).join('');
 
 /** The whole book as one web page. */
 export function bookHtml(book: Book, o: BookFileOptions): string {
