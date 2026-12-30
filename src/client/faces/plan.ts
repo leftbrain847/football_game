@@ -51,8 +51,8 @@ export function kitUniform(u: Uniform, team: Pick<TeamSpec, 'abbreviation' | 'pa
 }
 
 /**
- * The job for a player in a franchise, or null if he isn't in it. A player in the league's hall of fame (retired, so
- * no longer in the franchise) keeps his face as it was in his last season, in his last team's uniform.
+ * The job for a player in a franchise, or null if he isn't in it. A retired player the league remembers (its
+ * hall of fame, or one you followed) is no longer in the franchise and keeps his face as it was in his last season, in his last team's uniform.
  */
 export function faceJob(state: FranchiseState, playerId: PlayerId): FaceJob | null {
   const p = state.players[playerId]; if (!p) return hallJob(state, playerId);
@@ -65,9 +65,9 @@ export function faceJob(state: FranchiseState, playerId: PlayerId): FaceJob | nu
   };
 }
 
-/** A hall of famer's face: his last season's (no birth year kept: he's taken to have come in at 22). */
+/** A retired man's face, in the hall or one you followed: his last season's (no birth year kept: he's taken to have come in at 22). */
 function hallJob(state: FranchiseState, playerId: PlayerId): FaceJob | null {
-  const e = leagueOf(state)?.hall.find((x) => x.id === playerId); if (!e) return null;
+  const l = leagueOf(state), e = [...(l?.hall ?? []), ...(l?.kept ?? [])].find((x) => x.id === playerId); if (!e) return null;
   const teamId = e.teams[e.teams.length - 1], team = teamId ? state.league.teams.find((t) => t.id === teamId) ?? null : null;
   return {
     playerId, face: faceOf({ seed: state.seed, clock: { ...state.clock, year: e.last } }, { id: e.id, position: e.pos, birthYear: e.born ?? e.first - FACE_UI.hallRookieAge }),

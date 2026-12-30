@@ -219,7 +219,8 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
  * as they were: the explorer's saved views, the draft watchlist (the person's own list; the AI never reads it), who
  * he interviewed (franchise/mind/interviews.ts: only what he knows of a man), the writer's book (../writer/store.ts:
  * he only reports).
- * Followed players (`career.follow`) too: they only pick which snaps a season keeps and whose moments are written.
+ * Followed players (`career.follow`) too: they only pick which snaps a season keeps, whose moments are written and
+ * whose story is kept when he retires (`LeagueWorld.kept`).
  * Anything not listed here counts as a change to the games.
  * If any sim, AI, offseason or draft code ever reads one of these (or `career.follow`), take it out of here.
  */
