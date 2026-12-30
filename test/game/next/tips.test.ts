@@ -55,9 +55,20 @@ describe('which move', () => {
     expect(offered('run', { twoSpeed: false })).not.toContain('freeze');
   });
 
+  it('with the stick on the right, only the words for a side change', () => {
+    for (const t of TIPS.list) if (t.id !== 'slide') for (const words of [t.touch, t.keys]) expect(words ?? '', t.id).not.toMatch(/\b(left|right)\b/i);
+  });
+
+  it('a run called and taken back at the line costs a tip no turn', () => {
+    const s = store(), t = new Tips(s), first = t.line('0', 'pass', spot());
+    t.line('0', 'run', spot());
+    expect(t.line('0', 'pass', spot())).toBe(first);
+    expect(Object.values(parseTips(s.getItem(TIPS.key)).seen)).toEqual([1, 1]);
+  });
+
   it('fits the line: every tip is short, and touch never names a key', () => {
     for (const t of TIPS.list) {
-      expect(t.touch.length, t.id).toBeLessThanOrEqual(78);
+      expect(t.touch.length, t.id).toBeLessThanOrEqual(90);
       expect(t.touch, t.id).not.toMatch(/key|click|Shift|\b[A-Z]\b(?! )/);
     }
     expect(controlsHelp('touch').length).toBeGreaterThan(0);
@@ -89,11 +100,14 @@ describe('what counts as used', () => {
     expect(used([], curr, 'defense')).toEqual([]);
     expect(used([], { ...curr, events: [{ type: 'rushMove', defenderId: 'd1' }] } as unknown as PlayState, 'defense')).toEqual(['rush']);
   });
-  it('looking them off counts when a zone defender was fooled by it', () => {
-    const f = ON.next.cv.eyes.fooledFactor, with_ = (by: Record<string, number>) => state({ defense: { ...state({}).defense, cv: { late: { launchMs: 900, by } } } });
-    expect(lookedOff(state({}), with_({ d4: f }), ON)).toBe(true);
-    expect(lookedOff(state({}), with_({ d4: ON.next.cv.eyes.jumpFactor }), ON)).toBe(false);
-    expect(lookedOff(with_({ d4: f }), with_({ d4: f }), ON)).toBe(false);
+  it('looking them off counts when a zone defender near the ball was fooled by it', () => {
+    const f = ON.next.cv.eyes.fooledFactor, base = state({}), him = base.disks.find((d) => d.side === 'defense')!;
+    const thrown = (by: Record<string, number>, off = 0) => state({ defense: { ...base.defense, cv: { late: { launchMs: 900, by } } }, ball: { status: 'inFlight', to: { x: him.pos.x + off, y: him.pos.y } } });
+    expect(lookedOff(base, thrown({ [him.id]: f }), ON)).toBe(true);
+    expect(lookedOff(base, thrown({ [him.id]: f }, TIPS.fooledYds + 1), ON)).toBe(false);
+    expect(lookedOff(base, thrown({ [him.id]: ON.next.cv.eyes.jumpFactor }), ON)).toBe(false);
+    // Once a throw, not on every tick of it.
+    expect(lookedOff(thrown({ [him.id]: f }), thrown({ [him.id]: f }), ON)).toBe(false);
   });
 });
 

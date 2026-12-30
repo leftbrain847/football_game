@@ -43,6 +43,8 @@ export const TIPS = {
   /** The dive is only offered with the line this close at the snap, yards. */
   diveYds: 4,
   key: 'football-game.tips.v1',
+  /** A fooled defender counts only this close to where the ball is going, yards: the throw he would have been in. */
+  fooledYds: 10,
   /** Popped as you throw, when your drift had pulled a zone defender the wrong way. */
   lookedOff: 'Looked him off!',
   /** What the first plays' help teaches. Done in an earlier game, that help is not said again at the start of every game. */
@@ -57,7 +59,7 @@ export const TIPS = {
     { id: 'look', when: 'pass', touch: 'Look them off: drift one way, throw back the other', keys: null, needs: (s) => N(s).cv.enabled && N(s).cv.eyes.enabled },
     { id: 'place', when: 'pass', touch: 'Press a dot and drag to lead him, or throw behind him', keys: null, needs: (s) => N(s).qb.enabled && N(s).qb.placement.enabled },
     { id: 'slide', when: 'pass', touch: 'Flick your line left or right to slide the blocking', keys: '[ and ] slide the blocking', needs: (s) => N(s).ps.enabled },
-    { id: 'mike', when: 'pass', touch: 'Tap the linebacker you think is coming: right, the line blocks better', keys: 'Click the linebacker you think is coming: right, the line blocks better', needs: (s) => N(s).ps.enabled },
+    { id: 'mike', when: 'pass', touch: 'Tap the linebacker you think is coming: a good guess helps your line, a bad one hurts it', keys: 'Click the linebacker you think is coming: a good guess helps your line, a bad one hurts it', needs: (s) => N(s).ps.enabled },
     { id: 'keepIn', when: 'pass', touch: 'Flick a back straight back to keep him in to block', keys: 'B keeps a back in to block', needs: (s) => N(s).ps.enabled },
     { id: 'dive', when: 'run', touch: 'Close to the line: flick ↑ to dive for it', keys: 'Close to the line: T dives for it', needs: lineNear },
     { id: 'juke', when: 'run', touch: 'Flick ← or → to juke', keys: 'Q and E juke' },
@@ -151,11 +153,12 @@ export function tipsUsed(inputs: readonly PlayerInput[], prev: PlayState, curr: 
   return [...out].filter((id) => ids.has(id));
 }
 
-/** Your pass just went the other way from your shoulders, and a zone defender was fooled by them. */
+/** Your pass just went the other way from your shoulders, and a zone defender near where it is going was fooled by them. */
 export function lookedOff(prev: PlayState, curr: PlayState, config: Pick<ResolvedConfig, 'next'>): boolean {
   const late = curr.defense.cv?.late;
   if (!config.next.cv.enabled || !late || prev.defense.cv?.late?.launchMs === late.launchMs) return false;
-  return Object.values(late.by).some((f) => f === config.next.cv.eyes.fooledFactor);
+  const to = curr.ball.status === 'inFlight' ? curr.ball.to : null;
+  return !!to && curr.disks.some((d) => late.by[d.id] === config.next.cv.eyes.fooledFactor && Math.hypot(d.pos.x - to.x, d.pos.y - to.y) <= TIPS.fooledYds);
 }
 
 export interface TipStore { getItem(k: string): string | null; setItem(k: string, v: string): void }
@@ -165,7 +168,7 @@ export class Tips {
   private m: TipMemory;
   /** What you had done before this screen opened. */
   private readonly before: ReadonlySet<string>;
-  private at: { snap: string; tip: { id: string; text: string } | null } | null = null;
+  private at: { snap: string; tips: Partial<Record<TipWhen, { id: string; text: string } | null>> } = { snap: '', tips: {} };
 
   constructor(private readonly store: TipStore | null) {
     let raw: string | null = null;
@@ -179,13 +182,15 @@ export class Tips {
 
   /** The words for this snap (`snap` names it: asked again for the same one, they are the same), '' for none. */
   line(snap: string, when: TipWhen, s: TipSpot): string {
-    const key = `${snap}|${when}`;
-    if (this.at?.snap !== key) {
+    if (this.at.snap !== snap) this.at = { snap, tips: {} };
+    // (Changed to a run and back at the line, a pass keeps the tip it had.)
+    if (!(when in this.at.tips)) {
       const tip = tipFor(when, this.m, s);
-      this.at = { snap: key, tip };
+      this.at.tips[when] = tip;
       if (tip) this.keep({ ...this.m, seen: { ...this.m.seen, [tip.id]: (this.m.seen[tip.id] ?? 0) + 1 } });
     }
-    return this.at.tip && !this.m.used.includes(this.at.tip.id) ? this.at.tip.text : '';
+    const now = this.at.tips[when];
+    return now && !this.m.used.includes(now.id) ? now.text : '';
   }
 
   used(ids: readonly string[]): void {
