@@ -7,6 +7,7 @@ import type { FranchiseState, PlayerId } from '../../franchise/types';
 import { checkpointIn } from '../store/rewind';
 import { worldOf } from '../saved';
 import { deskGame, deskSeason, type WriterParts } from './desk';
+import { nameIn } from './pack';
 import { WRITER_PARTS } from './parts';
 import { bookOf, columnsOf, factsOf, type WriterDesk, type WriterMind } from './store';
 import type { Column, Fact } from './types';
@@ -46,10 +47,10 @@ export function readWriter(state: FranchiseState, parts: WriterParts = WRITER_PA
     nameOf: (id) => {
       const p = state.players[id];
       if (p) return { first: p.firstName, last: p.lastName };
-      const full = [...years].reverse().map((y) => y.facts.men[id]?.['name']).find((n) => n !== undefined);
+      const full = [...years].reverse().map((y) => nameIn(y.facts, id)).find((n) => n !== undefined);
       if (full === undefined) return null;
-      const s = String(full), at = s.indexOf(' ');
-      return at < 0 ? { first: '', last: s } : { first: s.slice(0, at), last: s.slice(at + 1) };
+      const at = full.indexOf(' ');
+      return at < 0 ? { first: '', last: full } : { first: full.slice(0, at), last: full.slice(at + 1) };
     },
   };
 }
