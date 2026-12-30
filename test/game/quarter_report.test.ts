@@ -119,7 +119,7 @@ describe('the quarter report', () => {
     t = addSnap(t, { ...snap, side: 'defense', checked: true, answered: { swapped: true, did: 'run' } });
     t = addSnap(t, { ...snap, quarter: 2 });
     const r = quarterReport(t, 1, 4)!;
-    expect(r.they.map((x) => [x.label, x.value])).toEqual([['Defensive calls', '2 of 4'], ['Sat on the run', '2 of 4 snaps'], ['Plays, seeing your loaded box', 'once']]);
+    expect(r.they.map((x) => [x.label, x.value])).toEqual([['Defensive calls', '2 of 4'], ['Sat on the run', '2 of 4 snaps'], ['Switched plays on your loaded box', 'once']]);
     expect(reportText(r)).toContain('What they changed');
     expect(quarterReport(t, 2, 4)!.they).toEqual([]);
   });

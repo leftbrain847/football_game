@@ -345,7 +345,7 @@ import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
-import { addSnap, endedQuarter, quarterReport, type QuarterTally } from '../../game/quarter_report';
+import { addSnap, endedQuarter, quarterReport, type QuarterSnap, type QuarterTally } from '../../game/quarter_report';
 import { loadQuarterReport, quarterReportPanel, saveQuarterReport } from '../quarter_report';
 import { quarterCard } from './quarter_card';
 import { el } from '../ui';
@@ -1554,6 +1554,8 @@ export function runGame(
   let qrTally: QuarterTally = {};
   // On the snap they are lined up on: they saw your loaded box and changed the play.
   let theySwitched = false;
+  /** What they changed because of you on the snap just played, for the quarter report. Your kneel or spike is no play of yours for them to answer. */
+  const theyDid = (): Pick<QuarterSnap, 'answered' | 'checked'> => ({ answered: np.offense === 0 && !np.config.clockPlays.call ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched });
   let qrShown = 0;
   /** The quarter card's Continue while it shows (keys go to it and nothing else). */
   let qrGo: (() => void) | null = null;
@@ -2690,8 +2692,9 @@ export function runGame(
     onsideOpen = false;
     kick.drop();
     stage = s;
-    // The last snap's answer is not this one's (a kneel, or a snap you only watch, is lined up without a read).
+    // What they changed on the last snap is not this one's (a snap you watch is lined up without a read).
     adMemory.unread();
+    theySwitched = false;
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
     if (!sameSnap && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       holdS = PRE.holdS;
@@ -3932,7 +3935,7 @@ export function runGame(
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, answered: np.offense === 0 ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched, ruling: houseRuling(after.last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ...theyDid(), ruling: houseRuling(after.last, cfg()) });
     }
     const r = g.playYours(l, taken.all, state, lgTry, lgPick);
     let records: PlayRecord[];
@@ -3991,7 +3994,7 @@ export function runGame(
     if (game.clock && !watching && !game.try && !tut && !repRun) {
       const last = res.record;
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, answered: np.offense === 0 ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ...theyDid(), ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
     }
     const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     frames.push(state);
@@ -6105,6 +6108,7 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Is their defense still practicing for you, and what it has kept.
+    hooks['report'] = () => qrTally;
     hooks['practice'] = () => ({ going: !!practicing, kept: adMemory.answers.length });
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     // The quick game's play log itself (its rows and their layers): for the checks that replay it.

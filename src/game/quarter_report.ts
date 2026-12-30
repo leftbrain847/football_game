@@ -179,7 +179,7 @@ export const DEFAULT_QUARTER_REPORT: QuarterReportConfig = {
       swapped: 'Defensive calls',
       ofCalls: '{n} of {of}',
       ofSnaps: '{n} of {of} snaps',
-      checked: 'Plays, seeing your loaded box',
+      checked: 'Switched plays on your loaded box',
       once: 'once',
       times: '{n} times',
       doing: {
