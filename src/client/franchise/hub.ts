@@ -42,6 +42,7 @@ import { simPanel } from '../league/sim_panel';
 import { dataTab } from '../plays/panel';
 import { reelShelf } from '../plays/reels';
 import { reelWorld } from '../../league/store/reels';
+import { teamsFoundCard } from '../league/teams_found';
 import { whatChangedBox } from '../league/what_changed';
 import { playsStore } from '../plays/store';
 import { lineageOf, worldKey } from '../../league/store/chunks';
@@ -420,7 +421,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),
         ])],
-        sim: () => simPanel({ state: () => state, host: simHost, changed: whatChanged }),
+        sim: () => simPanel({ state: () => state, host: simHost, changed: () => { const news = [teamsFoundCard(world, state), whatChanged()].filter((n): n is HTMLElement => !!n); return news.length ? el('div', {}, news) : null; } }),
         bottom: () => [followed()],
         drawn: () => { if (note) toast(note); note = ''; },
       },
