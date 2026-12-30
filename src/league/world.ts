@@ -386,7 +386,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
   // The person's team, when he decides for it (./decide): each step is asked about, or made with what he said.
   const his = summerStep({ calls: draft.summer, open: draft.ask }, year, C ?? DEFAULT_CONTRACT_CONFIG);
-  f = step(f, his('roster', f, (h, s) => runDraft(s, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, h)), 'draft');
+  f = step(f, his('roster', f, (h, s) => runDraft(s, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, cfg.freaks, h)), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, his('sign', f, (h, s) => freeAgency(s, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam, h)), 'freeAgency');

@@ -1,16 +1,12 @@
 /**
- * What the depth chart screen says about itself (pure): when each group is on the field, which spots no game reads
- * yet, and what your coach changed this season. The numbers come from the settings the games use.
+ * What the depth chart screen says about itself (pure): when each group is on the field, and what your coach changed this season. The numbers come from the settings the games use.
  */
-import { DEFAULT_CHART_CONFIG, type ChartConfig, type ChartSlot, type FranchiseState, type PackageId, type TeamId } from '../../franchise';
+import { DEFAULT_CHART_CONFIG, type ChartConfig, type FranchiseState, type PackageId, type TeamId } from '../../franchise';
 import { CHART_SLOTS } from '../../franchise/chart/config';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from '../../league/usage/config';
 import { checkpointIn } from '../../league/store/rewind';
 import { decidesOf } from '../../league/decide';
 import { leagueOf } from '../../league/saved';
-
-/** Spots a game never looks at: kicks are held, snapped and returned without them (src/franchise/bridge.ts). */
-export const UNUSED_SLOTS: readonly ChartSlot[] = ['HLD', 'LS', 'KR2'];
 
 /** When a group plays, in one line. */
 export function packageWords(pkg: PackageId, cfg: ChartConfig = DEFAULT_CHART_CONFIG): string {

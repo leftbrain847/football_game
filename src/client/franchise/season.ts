@@ -16,9 +16,10 @@
 import {
   carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, CHART_SLOTS, DEFAULT_REPS_CONFIG, fullName, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
+import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
 import { teamName, type TeamSpec } from '../../teams';
 import {
-  draftRoomOf, gameKey, liveInjuries, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, wordOf, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
+  draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, teamHurt, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, wordOf, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
 import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
 import { withInjuries } from '../../league/injury';
@@ -52,7 +53,7 @@ export const SEASON_UI = {
 };
 
 /**
- * How the offseason's draft room is kept in the file: its picks and whether the last is in, its watchlist, and a
+ * How the offseason's draft room is kept in the file: its picks and whether the last is in, its watchlist and interviews, and a
  * card's Move to… in the room (one of your players listed at another position) done again on the file
  * (`carryRelists`), which the offseason runs on from. `last` (the room as last kept) moves on as soon as the file
  * has the change (the hub's save changes it at once, before it is stored), so moving him back before that store
@@ -62,9 +63,9 @@ export function draftRoomKeep(room: FranchiseState, year: number, o: Pick<Season
   let last = room;
   return (s, done) => {
     const d = seasonDraftFrom(s, year);
-    // The watchlist lives in the file as ever (the room's ☆).
-    const now = carryRelists(last, s, o.state()), watch = s.extra?.['watch'];
-    const next = withSeasonDraft(watch === undefined ? now : { ...now, extra: { ...now.extra, watch } }, { ...d, done: done && d.done });
+    // The watchlist lives in the file as ever (the room's ☆), and so do the interviews held here.
+    const now = carryRelists(last, s, o.state()), own = Object.fromEntries(['watch', INTERVIEWS_KEY].flatMap((k) => { const v = s.extra?.[k]; return v === undefined ? [] : [[k, v]]; }));
+    const next = withSeasonDraft(Object.keys(own).length ? { ...now, extra: { ...now.extra, ...own } } : now, { ...d, done: done && d.done });
     const prev = last;
     last = s;
     return o.save(next).catch((e: unknown) => { if (last === s) last = prev; throw e; });
@@ -77,6 +78,8 @@ export interface SeasonScreenOptions {
   save: (next: FranchiseState) => Promise<void>;
   sim: SimJob;
   host: SimHost;
+  /** A player's page, Back to here. */
+  openPlayer?: (id: PlayerId) => void;
   /** The page around it: the app bar, what comes first (the team), the league sim's panel, and what follows. */
   frame: SeasonFrame;
 }
@@ -375,6 +378,28 @@ export function openSeason(o: SeasonScreenOptions): void {
     return card([...kids, el('div', { className: 'se-actions' }, actions)], { className: 'se-week' });
   }
 
+  /** Your men out of the next game: starters with who comes in for them, then the backups in a line. Nothing with nobody hurt. */
+  function outThisWeek(v: SeasonView): HTMLElement {
+    // Out of the playoffs, nobody is waiting on them.
+    const over = v.stage === 'playoffs' && !v.alive, state = o.state(), all = over ? [] : teamHurt(state, me), bye = v.stage === 'season' && !v.mine, box = el('section', { className: 'se-hurt' });
+    box.hidden = !all.length;
+    if (!all.length) return box;
+    const short = (id: PlayerId): string => { const p = state.players[id]!; return `${p.position} ${p.firstName.slice(0, 1)}. ${p.lastName}`; };
+    // A bye heals a week like any other: a man a week away is back for the next game.
+    const when = (h: { weeks: number; season: boolean }): string => (bye && h.weeks === 1 ? 'back after the bye' : outWords(h));
+    const rows = all.filter((h) => h.starter).map((h) => {
+      const b = el('button', { className: 'se-out', onClick: () => o.openPlayer?.(h.id) }, [
+        el('b', { text: short(h.id) }), el('span', { className: 'se-outwk', text: when(h) }), el('span', { className: 'se-outby', text: `${h.what}${h.by ? ` · ${short(h.by)} comes in` : ''}` }),
+      ]);
+      b.disabled = !o.openPlayer;
+      return el('li', {}, [b]);
+    });
+    const rest = all.filter((h) => !h.starter);
+    box.replaceChildren(el('h2', { text: bye ? 'Hurt' : 'Out this week' }), ...(rows.length ? [el('ul', {}, rows)] : []),
+      ...(rest.length ? [el('p', { className: 'ui-note', text: `${rows.length ? 'Backups: ' : ''}${rest.map((h) => `${short(h.id)} (${when(h).replace(/^out (for the )?/, '')})`).join(', ')}.` })] : []));
+    return box;
+  }
+
   function schedule(v: SeasonView): HTMLElement {
     const items = v.rows.map((r) => {
       const w = rowWords(r, abbr);
@@ -406,7 +431,7 @@ export function openSeason(o: SeasonScreenOptions): void {
   }
 
   /** The parts of the page a played week changes. */
-  function seasonParts(v: SeasonView): Record<'stats' | 'asks' | 'week' | 'schedule' | 'standings', HTMLElement> {
+  function seasonParts(v: SeasonView): Record<'stats' | 'asks' | 'week' | 'hurt' | 'schedule' | 'standings', HTMLElement> {
     const state = o.state(), rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
     const u = unitRatings(state, me);
     return {
@@ -417,6 +442,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       ]),
       asks: depthIdeas() ?? el('div', {}),
       week: thisWeek(v),
+      hurt: outThisWeek(v),
       schedule: schedule(v),
       standings: standings(v),
     };
@@ -439,6 +465,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       season.stats,
       season.asks,
       season.week,
+      season.hurt,
       ...F.middle(),
       F.sim(),
       season.schedule,

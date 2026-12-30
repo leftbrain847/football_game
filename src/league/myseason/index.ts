@@ -7,3 +7,4 @@ export * from './summer';
 export * from './waits';
 export * from './view';
 export * from './injuries';
+export * from './hurt';
