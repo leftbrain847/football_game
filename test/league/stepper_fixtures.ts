@@ -30,7 +30,7 @@ let world: LeagueWorld | null = null;
 /** The adaptive league with house rules, one season in (built once per test file). */
 export function adaptedWorld(): LeagueWorld {
   // Its first season's practice of the house rule is short: the full one gave up on a rule that seldom pays and found
-  // nothing, so the world is the same but for the count of snaps practiced (checked 2026-12-29), in about half the time.
+  // nothing, so the world is the same but for the practice's own record (`traits`; checked 2026-12-29), in 60% of the time.
   // Built with audibles off (A7): the world is the one these fixtures were pinned on; the games played on it are the ones with audibles.
   return (world ??= simYears(setRules(newWorld(tinyFranchise(), { adaptive: true }), HOUSE), 1, { ...TINY, traits: { ...TINY.traits, ...QUICK_PRACTICE }, game: { ...TINY.game, audible: { ...DEFAULT_AUDIBLE_CONFIG, enabled: false } } }));
 }

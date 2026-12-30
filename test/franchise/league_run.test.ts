@@ -65,7 +65,8 @@ const noLog = (r: GameResult): GameResult => { const { log: _log, ...rest } = r;
 function weekIn(): { state: FranchiseState; year: YearJob } {
   // Its teams' practice of the house rules is done and kept in the file, as the app does before a season's first game.
   const w = adaptedWorld(), state0 = learned(franchiseOf(w, w.franchise.league.teams[0]!.id), SHORT_PRACTICE);
-  expect(leagueFor(state0).traits).toMatchObject({ year: w.franchise.clock.year, by: {}, whole: {} });
+  const { year, by, whole } = leagueFor(state0).traits!;
+  expect({ year, by, whole }).toEqual({ year: w.franchise.clock.year, by: {}, whole: {} });
   let j = startYear(yearWorld(state0), TINY);
   while (j.season.week < 1) j = stepYear(j);
   const cp = pauseCheckpoint(j, checkOf(yearWorld(state0)))!;
@@ -143,7 +144,7 @@ describe('franchise games on the league stepper', () => {
     const clock = RULEBOOK.find((r) => r.id === 'clock')!;
     expect(exhibitionRun(state, me, them, 7, TINY).view().base.clock.quarterSeconds).toBe(seasonContext(state, TINY)!.game.engine.clock?.quarterSeconds ?? 300);
     const l = leagueFor(state);
-    // New rules are learned from practice games first; how many has no say in the clock (`QUICK`).
+    // A new clock's expected points are learned from practice games first; how many has no say in the clock (`QUICK`).
     const short = withLeague(state, { ...l, rules: withRule(l.rules, clock, 'q7.5') });
     expect(exhibitionRun(short, me, them, 7, QUICK).view().base.clock.quarterSeconds).toBe(450);
     // A rule change is a new world: the sim plays the year again from its start (no checkpoint to resume).
