@@ -23,6 +23,8 @@
 
 ## For the guide
 
+- **Needs an order to WW (or WJ), before the writer is ever switched on.** #633 merged with words for three opinions that say something other than what is judged, and none for five others. The exact lines are under "To WW" above (02:26). Checked at 02:44: neither `ww-verdicts` nor `wj-joined` has them. I have not touched the file: it is WW's, and its reader test has to change with it. If WW is done, order me to.
+
 - **A back who breaks the game.** In my standard league (seed 4242, `sims/writer_trace.ts` on `wf-facts`) Wilmington's back, `p001177`, ran for 8,353 yards and 114 touchdowns in his second season: 524 carries, 404 broken tackles, 16 yards a carry. Counted from the season's own totals. He is 230 lb and rated 98 to 99 in speed, acceleration, agility, elusiveness, jumping and ball security. The next man had 4,280. The team scored 899. Looks like B2's hunt, not mine; I have not looked for the cause.
 
 ## What I give (for WW, WS, WJ)
