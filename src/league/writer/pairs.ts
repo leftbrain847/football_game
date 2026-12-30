@@ -53,6 +53,12 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
   const whole = latest !== undefined && games.length === n(latest, 'w') + n(latest, 'l') + n(latest, 't');
 
   if (!id) {
+    // Years without the playoffs before this one, counted while each is known.
+    if (f.kind === 'playoffs') {
+      const years = new Map(past.filter((x) => x.kind === 'playoffs' && x.when.year < year).map((x) => [x.when.year, x])), dry: Fact[] = [];
+      for (let y = year - 1; years.get(y)?.data['made'] === false; y--) dry.push(years.get(y)!);
+      if (dry.length >= 2) put({ dry: dry.length, dryNow: dry.length + 1, dryLast: years.has(year - dry.length - 1) ? year - dry.length - 1 : undefined }, [...dry, ...(years.get(year - dry.length - 1) ? [years.get(year - dry.length - 1)!] : [])]);
+    }
     if (f.kind === 'game') {
       const met = past.filter((x) => x.kind === 'game' && before(x.when, f.when) && x.data['vs'] === f.data['vs']).sort((a, b) => (before(a.when, b.when) ? 1 : -1))[0];
       if (met && met.data['tie'] !== true) put({ metYear: met.when.year, metWeek: met.when.week < PLAYOFFS ? met.when.week : undefined, metSame: met.when.year === year, metHi: Math.max(n(met, 'us'), n(met, 'them')), metLo: Math.min(n(met, 'us'), n(met, 'them')), metWon: met.data['won'] === true }, [met]);
@@ -89,6 +95,8 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     // A day is one fact with every number of his in it, whichever leads.
     const of = (x: Fact): number => (x.data['st'] === f.data['st'] ? n(x, 'n') : n(x, String(f.data['st'])));
     const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS), f].filter((x) => of(x) >= mark);
+    const high = such.filter((x) => x !== f).sort((a, b) => of(b) - of(a))[0];
+    if (whole && high && of(high) < of(f)) put({ yearHigh: of(high) }, [high]);
     if (whole && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
       const theirs = such.map((x) => games.find((g) => g.when.week === x.when.week)).filter((g): g is Fact => !!g);
       if (theirs.length === such.length) put({ times: such.length, mark, timesWon: theirs.filter((g) => g.data['won'] === true).length }, [...such, ...theirs]);

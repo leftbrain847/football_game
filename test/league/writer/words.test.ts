@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_COLUMN_CONFIG, emptyPress, fill, writeColumn } from '../../../src/league/writer/column';
 import { pairsOf } from '../../../src/league/writer/pairs';
-import type { Story } from '../../../src/league/writer/threads';
-import type { Column } from '../../../src/league/writer/types';
+import { emptyStoryBook, followStories, type Story } from '../../../src/league/writer/threads';
+import type { Column, Fact } from '../../../src/league/writer/types';
 import { PHRASES } from '../../../src/league/writer/words';
 import { YEARS } from '../../../src/league/writer/words_years';
+import { FACTS_FIXTURE } from './facts_fixture';
 import { pretend, PRETEND_CITY, storyWeeks, takeWeeks } from './pretend';
 import { readBack } from './read_back';
 
@@ -77,6 +78,27 @@ describe("the writer's words", () => {
     expect(missed).toEqual([]);
   });
 
+  it('says nothing the facts do not say of three real seasons of two teams', () => {
+    for (const [team, city] of [['chicago_downbursts', 'Chicago'], ['des_moines_polestars', 'Des Moines']] as const) {
+      const facts = FACTS_FIXTURE[team], all = new Map(facts.map((f) => [f.id, f])), wrong: string[] = [];
+      let press = emptyPress(), book = emptyStoryBook(), past: Fact[] = [], printed = 0;
+      for (const at of new Set(facts.map((f) => `${f.when.year}.${f.when.week}`))) {
+        const now = facts.filter((f) => `${f.when.year}.${f.when.week}` === at), when = now[0]!.when;
+        past = [...past, ...now];
+        book = followStories(book, now);
+        const r = writeColumn({ when, city, facts: now, past, seed: 7, book }, press);
+        press = r.press;
+        for (const i of r.column ? [r.column.headline, ...r.column.items] : []) {
+          const story = book.stories.find((x) => x.id === i.thread);
+          printed++;
+          wrong.push(...readBack(i, i === r.column!.headline, when, city, all, story ? { story } : {}));
+        }
+      }
+      expect(wrong).toEqual([]);
+      expect(printed).toBeGreaterThan(100);
+    }
+  });
+
   it('uses no phrase twice in nearby weeks', () => {
     for (const { used } of books) for (const [id, ns] of used) ns.forEach((n, i) => { if (i) expect(n - ns[i - 1]!, id).toBeGreaterThan(DEFAULT_COLUMN_CONFIG.gap); });
   });
@@ -102,11 +124,12 @@ describe("the writer's words", () => {
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
   });
 
-  it('is short: a headline of nine words at most, three items at most, about twenty seconds in all', () => {
+  it('is short: three items at most, about twenty seconds in all; the summer a little more', () => {
     for (const { columns } of books) for (const c of columns) {
-      expect(c.items.length).toBeLessThanOrEqual(DEFAULT_COLUMN_CONFIG.items);
-      expect(c.items.map((i) => i.text).join(' ').split(/\s+/).length).toBeLessThanOrEqual(DEFAULT_COLUMN_CONFIG.words);
-      expect(c.headline.text.split(/\s+/).length, c.headline.text).toBeLessThanOrEqual(10);
+      const most = c.when.week === 0 ? DEFAULT_COLUMN_CONFIG.summer : DEFAULT_COLUMN_CONFIG;
+      expect(c.items.length).toBeLessThanOrEqual(most.items);
+      expect(c.items.map((i) => i.text).join(' ').split(/\s+/).length).toBeLessThanOrEqual(most.words);
+      expect(c.headline.text.split(/\s+/).length, c.headline.text).toBeLessThanOrEqual(DEFAULT_COLUMN_CONFIG.headline);
     }
   });
 
