@@ -22,6 +22,7 @@ import { runGame } from '../game/screen';
 import { exhibitionRun } from './league_run';
 import { learnFirst } from '../league/learn_first';
 import { followedLines } from '../tips/followed';
+import { beforeGame } from '../tips/wait';
 import type { GameRun } from '../../league/match';
 import { appBar, emptyState, hero, list, page, row, sheet, teamBandEl, tile, toast } from '../kit';
 import { drawLogo } from '../teams/draw';
@@ -336,6 +337,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const start = (t: TeamSpec): void => {
       // A first season under a rulebook learns its expected points first (src/client/league/learn_first.ts), then comes back here.
       if (learnFirst({ state: () => state, save: async (next) => { change(next, false); await persist(); }, busy: simming, teams: [team.id, t.id] }, () => start(t))) return;
+      beforeGame(() => kickOff(t), () => followedLines(state, [team.id, t.id]));
+    };
+    const kickOff = (t: TeamSpec): void => {
       let run: GameRun;
       try { run = exhibitionRun(state, team.id, t.id, crypto.getRandomValues(new Uint32Array(1))[0] ?? 1); } catch (e) { toast((e as Error).message, 'bad'); return; }
       // The game's rules as its film reads them (situations by the league's downs and yardage bands).

@@ -40,7 +40,7 @@ import { openDraftRoom } from './draft';
 import { withChartInForce } from '../../league/store/charts';
 import { checkpointIn } from '../../league/store/rewind';
 import { followedLines } from '../tips/followed';
-import { tipBox } from '../tips/wait';
+import { beforeGame, tipBox } from '../tips/wait';
 import type { SimHost, SimJob } from '../league/job';
 import { markRoute } from '../shell/shell';
 
@@ -154,6 +154,11 @@ export function openSeason(o: SeasonScreenOptions): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
     // A first season under a rulebook learns its expected points first (src/client/league/learn_first.ts), then comes back here.
     if (learnFirst({ state: o.state, save: o.save, busy, teams: [job.home, job.away] }, () => play(v, job))) return;
+    beforeGame(() => kickOff(v, job), () => followedLines(o.state(), [job.home, job.away]));
+  }
+
+  /** `play`, once nothing is left to learn and its card is up. */
+  function kickOff(v: SeasonView, job: GameJob): void {
     const state = o.state(), opp = job.home === me ? job.away : job.home;
     // The game as the league plays this job: its context (film, charts, decision records) and its rules and clock.
     const sg = seasonGame(state, job, me);

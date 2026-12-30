@@ -21,6 +21,7 @@ export const TIP_BOX = {
   /** A wait that follows another this closely (a page drawn again, the next step of the same wait) carries on with its tip, ms. */
   carryMs: 1500,
   label: 'Tip',
+  game: 'Getting the game ready',
 };
 
 /** How long this tip stays up. */
@@ -81,8 +82,8 @@ export function tipBox(follow?: () => readonly string[]): HTMLElement {
 }
 
 export interface WaitCard {
-  /** What it is doing, and how far it is (0 to 1). */
-  tell(words: string, share: number): void;
+  /** What it is doing, and how far it is (0 to 1; null: no telling). */
+  tell(words: string, share: number | null): void;
   close(): void;
 }
 
@@ -95,7 +96,21 @@ export function waitCard(follow?: () => readonly string[]): WaitCard {
   const card = el('section', { className: 'wait-card' }, [title, bar, tipBox(follow)]);
   document.body.appendChild(card);
   return {
-    tell(words, share) { if (title.textContent !== words) title.textContent = words; bar.value = share; },
+    tell(words, share) { if (title.textContent !== words) title.textContent = words; bar.hidden = share === null; bar.value = share ?? 0; },
     close: () => card.remove(),
   };
+}
+
+let setting = false;
+/**
+ * The moment before a game: its field and teams are built in one go, which holds the page (half a second on a computer, two or three on a
+ * slow phone), so the card is drawn first, then `go` builds the game and the card goes with the page it was on.
+ */
+export function beforeGame(go: () => void, follow?: () => readonly string[]): void {
+  // A second tap while the first is on its way.
+  if (setting) return;
+  setting = true;
+  const card = waitCard(follow);
+  card.tell(TIP_BOX.game, null);
+  requestAnimationFrame(() => setTimeout(() => { setting = false; try { go(); } finally { card.close(); } }, 0));
 }

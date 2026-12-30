@@ -4,7 +4,7 @@
  * call-out agree. Pure, and cheap on purpose: it is read while a league sims (never `usableCheckpoint`, which reads the
  * whole file).
  */
-import { addLines, careerOf, careerTotals, fullName, playerCareer, DEFAULT_MILESTONE_CONFIG, STAT_UNITS, withCommas, type FranchiseState, type MilestoneConfig, type PlayerId, type StatKey, type StatLine, type TeamId } from '../../franchise';
+import { addLines, ageOf, careerOf, careerTotals, fullName, overallOf, playerCareer, DEFAULT_MILESTONE_CONFIG, STAT_UNITS, withCommas, type FranchiseState, type MilestoneConfig, type PlayerId, type StatKey, type StatLine, type TeamId } from '../../franchise';
 import { leagueOf } from '../../league/saved';
 import { PLAYOFF_WEEK, type LeagueSeason } from '../../league/season';
 import { checkpointIn } from '../../league/store/rewind';
@@ -50,7 +50,7 @@ function did(line: StatLine, cfg: FollowLinesConfig): string {
   return cfg.stats.filter((k) => (line[k] ?? 0) > 0).slice(0, cfg.perLine).map((k) => `${withCommas(line[k]!)} ${units(k, line[k]!)}`).join(' and ');
 }
 
-/** What can be said of one man, `name` first: the marks in reach, his season so far, his career. */
+/** What can be said of one man, `name` first: the marks in reach, his season so far, his career; with none of them, his age and rating. */
 export function linesOf(state: FranchiseState, id: PlayerId, name: string, cfg: FollowLinesConfig = DEFAULT_FOLLOW_LINES, marks: MilestoneConfig['marks'] = DEFAULT_MILESTONE_CONFIG.marks): string[] {
   const { season, career } = countsOf(state, id), out: string[] = [];
   for (const k of cfg.stats) {
@@ -64,12 +64,15 @@ export function linesOf(state: FranchiseState, id: PlayerId, name: string, cfg: 
   const all = did(career.line, cfg);
   // His first season: his career is the line above.
   if (all && all !== now) out.push(`${name} has ${all} in his career.`);
-  return out;
+  if (out.length) return out;
+  // Nothing to count (his first game is ahead of him, or he blocks): who he is.
+  const p = state.players[id]!;
+  return [`${name}, ${p.position}, is ${ageOf(p, state.clock.year)} years old and rated ${overallOf(p.position, p.ratings)} overall.`];
 }
 
 /**
  * Every line there is, newest follow first, a line from each man in turn. `teams`: a wait before one game, so only men
- * on those two teams. Nobody you follow there, or nothing to count yet: none.
+ * on those two teams. Nobody you follow there: none.
  */
 export function followedLines(state: FranchiseState, teams?: readonly TeamId[], cfg: FollowLinesConfig = DEFAULT_FOLLOW_LINES): string[] {
   const all = careerOf(state).follow.filter((id) => state.players[id]);

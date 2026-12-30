@@ -1,6 +1,6 @@
 /** The line about a followed player on a loading screen (src/client/tips/followed.ts): counted from the save, each game once. */
 import { describe, expect, it } from 'vitest';
-import { careerOf, emptyCareer, packLine, STAT_KEYS, withCareer, type FranchiseState, type StatLine } from '../../src/franchise';
+import { ageOf, careerOf, emptyCareer, overallOf, packLine, withCareer, type FranchiseState, type StatLine } from '../../src/franchise';
 import { leagueFor, withLeague } from '../../src/league/saved';
 import { newSeason, type LeagueSeason } from '../../src/league/season';
 import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
@@ -25,10 +25,10 @@ const played = (s: FranchiseState, id: string, line: StatLine, k?: string): Fran
 describe('the line about a followed player', () => {
   const isom = man(me), s0 = named(follow(base, isom), isom, 'Isom');
 
-  it('no one followed, or nothing counted yet: no line', () => {
+  it('no one followed: no line; nothing counted yet: who he is', () => {
     expect(followedLines(base)).toEqual([]);
-    expect(followedLines(s0)).toEqual([]);
-    expect(STAT_KEYS.length).toBeGreaterThan(0);
+    const p = s0.players[isom]!;
+    expect(followedLines(s0)).toEqual([`Isom, ${p.position}, is ${ageOf(p, year)} years old and rated ${overallOf(p.position, p.ratings)} overall.`]);
   });
 
   it('J’s own: "Isom needs 41 rushing yards for 4,000."', () => {
@@ -36,7 +36,7 @@ describe('the line about a followed player', () => {
     // On the mark itself the next one is a long way off; one short says "yard".
     expect(followedLines(past(s0, isom, { ry: 4000 }))).toEqual(['Isom has 4,000 rushing yards in his career.']);
     expect(followedLines(past(s0, isom, { ry: 3999 }))[0]).toBe('Isom needs 1 rushing yard for 4,000.');
-    expect(followedLines(past(s0, isom, { ry: -4 }))).toEqual([]);
+    expect(followedLines(past(s0, isom, { ry: -4 }))).toEqual(followedLines(s0));
   });
 
   it('changes as the season goes: this year’s weeks count on top of the years before', () => {
@@ -72,7 +72,7 @@ describe('the line about a followed player', () => {
 
   it('two followed men with one last name go by their full names', () => {
     const two = man(me, 1), s = past(named(named(follow(base, isom, two), isom, 'Isom'), two, 'Isom'), isom, { ry: 3959 });
-    expect(followedLines(s)[0]).toBe(`${s.players[isom]!.firstName} Isom needs 41 rushing yards for 4,000.`);
+    expect(followedLines(s)).toContain(`${s.players[isom]!.firstName} Isom needs 41 rushing yards for 4,000.`);
   });
 
   it('a file with no careers at all is fine', () => {

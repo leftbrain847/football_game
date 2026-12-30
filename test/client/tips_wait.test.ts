@@ -1,7 +1,7 @@
 /** The box every wait shows (src/client/tips/wait.ts): when its words change, and that it lets go. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakePage, type FakeNode } from './fake_dom';
-import { holdMs, TIP_BOX, tipBox, waitCard } from '../../src/client/tips/wait';
+import { beforeGame, holdMs, TIP_BOX, tipBox, waitCard } from '../../src/client/tips/wait';
 import { TIPS } from '../../src/client/tips/list';
 
 let page: ReturnType<typeof fakePage>;
@@ -70,6 +70,25 @@ describe('a wait', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(at(tipBox(() => { throw new Error('no'); })).byClass('tip-follow')[0]!.hidden).toBe(true);
     warn.mockRestore();
+  });
+
+  it('before a game the card is drawn first, one game a tap, and it goes even when the game can’t start', () => {
+    let paint: (() => void)[] = [], started = 0;
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => { paint.push(f); return 0; });
+    const later: (() => void)[] = [];
+    vi.stubGlobal('setTimeout', (f: () => void) => { later.push(f); return 0; });
+    const go = (): void => { started++; throw new Error('no field'); };
+    beforeGame(go);
+    beforeGame(go);
+    expect([started, page.body.byClass('wait-card').length, page.body.byClass('wait-bar')[0]!.hidden]).toEqual([0, 1, true]);
+    for (const f of paint) f();
+    paint = [];
+    expect(() => later.forEach((f) => f())).toThrow('no field');
+    expect([started, page.body.byClass('wait-card').length]).toEqual([1, 0]);
+    beforeGame(() => { started++; });
+    for (const f of paint) f();
+    later.at(-1)!();
+    expect(started).toBe(2);
   });
 
   it('a wait of its own says what it is doing and how far it is, then goes', () => {
