@@ -1,6 +1,6 @@
 # They're studying you: the staff report
 
-- **Lane SC, 2026-12-30.** J liked the idea on 2026-12-29 and has not locked it: "I like 3,4,5 and 1 but don't want them locked yet". So it is built off (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`) and nothing shows it until he says so.
+- **Lane SC, 2026-12-30.** J liked the idea on 2026-12-29 and has not locked it: "I like 3,4,5 and 1 but don't want them locked yet". So it is built off (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`) and nothing shows until he says so. The page is held for his look.
 - **What it is.** Before a season game: your habits, counted from the snaps you played in your last three season games (calls by down, what you call, who you throw to, which side, how long you hold the ball), and beside each only what their defense does about it.
 
 ## What their defense really does about you (read from the code)
@@ -20,6 +20,12 @@
 - **Every team reads you the same way**, so the report is about you, not about a coach's taste. It names no difference between opponents because there is none.
 - **Smarter defense off** (settings): habits still show, and it says they do nothing about any.
 - **Kept** in the save's `extra.scoutedSnaps`, three games, a short row a snap, only while the switch is on. No game or sim reads it.
+
+## The page
+
+- One quiet button, "Their staff on you", in this week's card on the Team page, once you have played 15 snaps in season games. It opens a page: what they act on, what they leave alone, your calls by down.
+- **Checked by playing** (2026-12-30, the dev page, a real season game against the computer): 22 snaps played, 22 kept; the game showed a read at the line on 19 of them, and the next week's report said 19 of 22.
+- Exhibitions aren't counted: only season games.
 
 ## For J
 

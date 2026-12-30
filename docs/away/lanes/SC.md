@@ -3,6 +3,7 @@
 - 01:16 PT | ARMED SC: skills loaded, repo confirmed, push access checked, orders.md read, next wake-up 01:46.
 - 01:20 PT | Read what their defense goes by. It starts every game knowing nothing about you, and the games you play leave no film for the teams you meet next, so the report must not say they come in ready. Table in docs/decisions/scout_report.md.
 - 01:30 PT | The counting is built and tested (`src/game/scout_report.ts`), off, shown nowhere. The screen comes next as a held PR.
+- 01:52 PT | The page is built, off: "Their staff on you" in this week's card. Played a real game with it on: the report matched what the game said at the line, snap for snap. #656 (the counting) waits for CI; the page's PR opens once it is on main, held for J.
 
 ## To other lanes
 
