@@ -80,7 +80,7 @@ export function lessonsOf(state: FranchiseState, year: number, coaches: Coaches 
       const mine = overall(q);
       let best: Lesson | null = null;
       const offer = (l: Lesson): void => { if (!best || l.share > best.share || (l.share === best.share && l.teacher < best.teacher)) best = l; };
-      for (const t of teachers) if (t.p.id !== q.id && t.p.position === q.position && t.ovr > mine) offer({ teacher: t.p.id, name: fullName(t.p), team, share: t.share });
+      for (const t of teachers) if (t.p.birthYear < q.birthYear && t.p.position === q.position && t.ovr > mine) offer({ teacher: t.p.id, name: fullName(t.p), team, share: t.share });
       for (const c of coaches[team] ?? []) if (c.pos === q.position && c.until >= year - 1) offer({ teacher: c.id, name: c.name, team, share: c.share, coach: true });
       if (best) out.set(q.id, best);
     }
@@ -92,7 +92,7 @@ export function lessonsOf(state: FranchiseState, year: number, coaches: Coaches 
 
 /** One pupil: his id and name, offseasons taught, overall points it made (tenths), and the last season he entered on it. */
 export type TaughtRow = [id: PlayerId, name: string, times: number, tenths: number, last: number];
-/** By teacher, players in the league and coaches only. */
+/** By teacher: men in the league, coaches, and the retired the league remembers. */
 export type Taught = Readonly<Record<PlayerId, readonly TaughtRow[]>>;
 
 export const pointsGiven = (rows: readonly TaughtRow[] | undefined): number => (rows ?? []).reduce((a, r) => a + r[3], 0) / 10;

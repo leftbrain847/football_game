@@ -1,6 +1,6 @@
 /** Passing it down in words (src/league/mind/passing.ts, impacts.ts): what you can see before, by what you know, and what is told after. */
 import { describe, expect, it } from 'vitest';
-import type { FranchiseState } from '../../../src/franchise';
+import { overall } from '../../../src/franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, type LeagueSimConfig } from '../../../src/league';
 import { franchiseOf } from '../../../src/league/saved';
 import { IMPACTS, idleLabels, idleScores, impactsOf } from '../../../src/league/mind/impacts';
@@ -30,6 +30,12 @@ describe('before', () => {
       expect(s.players[p.id]!.position).toBe(pos);
       expect(p.instead).not.toBe(v.name);
     }
+  });
+
+  it('a coach is told as a range that holds what he adds, not as his exact share', () => {
+    const coached = views.filter((v) => v.coach && v.pupils.some((p) => p.worth.hi > 0.05));
+    expect(coached.length).toBeGreaterThan(0);
+    for (const v of coached) for (const p of v.pupils) if (s.players[p.id]!.potential > overall(s.players[p.id]!) + 1) expect(p.worth.hi).toBeGreaterThan(p.worth.lo);
   });
 
   it('goes by what you know of a man, not his true score', () => {
@@ -92,7 +98,7 @@ describe('on the list of what he changes', () => {
   });
 
   it('a veteran teaches now, a rookie from his fifth season', () => {
-    expect(line(vet, 'leadership')).toMatch(/^Young men at his position .* faster with him on the team\.$|^Not enough/);
+    expect(line(vet, 'leadership')).toMatch(/^Young men at his position .* faster with him on the team, unless someone there teaches better\.$|^Not enough/);
     expect(line(vet, 'mentor')).toMatch(/grow another 0\.\d overall points a year faster/);
     const r = line(rookie, 'leadership')!;
     expect(r.startsWith(`From season ${M.minSeasons} of his career: `) || r.startsWith('Not enough')).toBe(true);

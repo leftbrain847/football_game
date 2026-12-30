@@ -2,11 +2,11 @@
 
 J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the user should be able to understand the impacts." Leadership and the Mentor label ("Young players at his position develop faster") did nothing. Now, behind `LeagueSimConfig.mentor` (`DEFAULT_MENTOR_CONFIG`, **off as shipped**, J switches it on), they do what they say. The rule is `src/league/mind/mentor.ts`.
 
-- **Who teaches whom.** In the offseason every man still growing and short of his ceiling is taught by one man: on his team, at his position, better than he is today, with five finished seasons. Of those, the one who adds most. A practice squad man learns but doesn't teach.
+- **Who teaches whom.** In the offseason every man still growing and short of his ceiling is taught by one man: on his team, at his position, older, better than he is today, with five finished seasons. Of those, the one who adds most. A practice squad man learns but doesn't teach.
 - **What it adds.** A share of the pupil's own yearly growth: up to 0.24 for a leadership of 100, nothing at 50 or below, and 0.12 more for the label (the usual man's growth share is 0.85). It never takes him past his ceiling and never helps a man who is done growing. A poor leader takes nothing away.
-- **Counted, not claimed.** What a lesson gave is the pupil's year worked out twice, with and without it, on the same luck. A year whose luck or ceiling swallowed the lesson counts nothing. `LeagueWorld.taught` holds it by teacher.
+- **Counted, not claimed.** What a lesson gave is the pupil's year worked out twice, with and without it, on the same luck. Ratings are whole numbers, so the points are right on average, not in any one year. A year whose luck or ceiling swallowed the lesson counts nothing. `LeagueWorld.taught` holds it by teacher.
 - **The label is earned.** Drafted men never came with it, so it died out of a league in about ten years. A man who has given 4 points to at least 3 men gets it.
-- **After he retires.** A man who gave 3 points or more stays with his last team as coach of his position and teaches at three quarters of his pace for four more offseasons, unless the team already has a better one there. If you follow him, or he makes the hall, who he taught and where he coaches stay on his entry (`HallEntry.taught`, `.coach`).
+- **After he retires.** A man who gave 3 points or more and retires off a team's roster (not its practice squad) stays with it as coach of his position and teaches at three quarters of his pace for four more offseasons, unless the team already has a better one there. If you follow him, or he makes the hall, who he taught stays in `LeagueWorld.taught`, his pupils as a coach included, and `HallEntry.coach` says who kept him.
 - **The same for every team.** No team seeks teachers out: they don't change what a man is worth in a trade, the draft or free agency.
 - **On the field, nothing.** No snap reads any of it; young men simply arrive sooner.
 

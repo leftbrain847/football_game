@@ -32,6 +32,7 @@ describe('who teaches whom', () => {
     expect(by({ a: old({ position: 'S' }), k: kid() })).toEqual({});
     expect(by({ a: old({ experience: M.minSeasons - 2 }), k: kid() })).toEqual({});
     expect(by({ a: old({ ratings: flat(55) }), k: kid() })).toEqual({});
+    expect(by({ a: old({ birthYear: year - 22 }), k: kid() })).toEqual({});
     expect(by({ a: old({ personality: mind(50) }), k: kid() })).toEqual({});
   });
 
@@ -131,15 +132,22 @@ describe('in a league', () => {
     const coaches = Object.values(w.coaches!).flat();
     expect(coaches.length).toBeGreaterThan(0);
     for (const c of coaches) { expect(w.franchise.players[c.id]).toBeUndefined(); expect(pointsGiven(w.taught![c.id])).toBeGreaterThanOrEqual(M.coach.points); }
-    for (const id of Object.keys(w.taught!)) expect(!!w.franchise.players[id] || coaches.some((c) => c.id === id)).toBe(true);
+    for (const id of Object.keys(w.taught!)) expect(!!w.franchise.players[id] || [...coaches, ...w.hall].some((c) => c.id === id)).toBe(true);
   });
 
   it('a teacher you follow takes his pupils and his new job into his story', () => {
     const w1 = summer(w0, ON), id = Object.keys(w1.taught!).find((x) => w1.franchise.players[x] && w1.franchise.league.teams.some((t) => w1.franchise.rosters[t.id]!.active.includes(x)))!;
     const w: LeagueWorld = { ...w1, franchise: toggleFollow(w1.franchise, id), taught: { ...w1.taught!, [id]: [['x', 'Sam Hill', 3, 99, 2030]] }, unsigned: { [id]: 99 } };
-    const e = summer(w, ON).kept!.find((x) => x.id === id)!;
-    expect(e.taught!.some((r) => r[1] === 'Sam Hill')).toBe(true);
+    let next = summer(w, ON);
+    const e = next.kept!.find((x) => x.id === id)!, first = pointsGiven(next.taught![id]);
+    expect(next.taught![id]!.some((r) => r[1] === 'Sam Hill')).toBe(true);
     expect(e.coach).toBeDefined();
+    // What he teaches as a coach is added to it, and it is still there once the job is over.
+    const coached: number[] = [];
+    for (let i = 0; i <= M.coach.years; i++) { next = summer(next, ON); coached.push(pointsGiven(next.taught![id])); }
+    expect(Object.values(next.coaches!).flat().some((c) => c.id === id)).toBe(false);
+    expect(coached.at(-1)!).toBeGreaterThanOrEqual(first);
+    expect(next.kept!.find((x) => x.id === id)!.coach).toBe(e.coach);
     expect(careerOf(w.franchise).follow).toEqual([id]);
   });
 

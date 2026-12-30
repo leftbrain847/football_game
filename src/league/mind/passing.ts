@@ -15,6 +15,8 @@ import { DEFAULT_MENTOR_CONFIG, lessonsOf, pointsGiven, teachingShare, type Less
 
 /** Overall points a year, from the least to the most it can be by what you know. */
 export interface Worth { lo: number; hi: number }
+/** What a coach adds is told as the band it falls in: his exact share would give the leadership he had away. */
+const COACH_BAND = 0.06;
 export interface Pupil { id: PlayerId; worth: Worth; /** Who would teach him if this one left; null = nobody. */ instead: string | null }
 export interface TeacherView { id: PlayerId; name: string; coach: boolean; pupils: Pupil[] }
 
@@ -35,8 +37,9 @@ export function passingDown(state: FranchiseState, team: TeamId, cfg: LeagueSimC
   for (const [id, l] of without(null)) {
     const q = state.players[id]!, t = state.players[l.teacher], worthOf = (share: number): number => Math.max(0, Math.min(growthShown(q, cfg.aging) * (growthRate(q, 0, cfg.aging, share) - growthRate(q, 0, cfg.aging)), q.potential - overall(q)));
     const e = l.coach ? null : known(l.teacher), at = (x: number): number => worthOf(teachingShare(Math.min(100, Math.max(0, x)), !!t?.traits.includes('mentor'), M));
+    const band = Math.floor(l.share / COACH_BAND) * COACH_BAND;
     const view = by.get(l.teacher) ?? { id: l.teacher, name: l.name, coach: !!l.coach, pupils: [] };
-    view.pupils.push({ id, worth: e ? { lo: at(e.mean - e.sd), hi: at(e.mean + e.sd) } : { lo: worthOf(l.share), hi: worthOf(l.share) }, instead: null });
+    view.pupils.push({ id, worth: e ? { lo: at(e.mean - e.sd), hi: at(e.mean + e.sd) } : { lo: worthOf(band), hi: worthOf(band + COACH_BAND) }, instead: null });
     by.set(l.teacher, view);
   }
   for (const v of by.values()) {
@@ -51,7 +54,7 @@ export const taughtBy = (state: FranchiseState, id: PlayerId): TaughtRow[] => [.
 
 /** The coach's job of a retired man, if he has one now. */
 export function coachingNow(state: FranchiseState, id: PlayerId): (PositionCoach & { team: TeamId }) | null {
-  for (const [team, cs] of Object.entries(leagueOf(state)?.coaches ?? {})) { const c = cs.find((x) => x.id === id); if (c) return { ...c, team }; }
+  for (const [team, cs] of Object.entries(leagueOf(state)?.coaches ?? {})) { const c = cs.find((x) => x.id === id && x.until >= state.clock.year); if (c) return { ...c, team }; }
   return null;
 }
 
