@@ -30,6 +30,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Momentum on a turn](momentum_on_a_turn.md): engine `sim.turnCost` (`engine/src/config/sim.ts`, applied in `integrate`, `sim/steering.ts`).
 - [Run realism (test)](run_realism_test.md): ;
 - [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
+- [The writer's opinions](writer_takes.md): `src/league/writer/takes.ts` makes takes from facts, settles them by later facts, and owns up in the words that were printed.
 - [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
 - [House rules on the try](house_rules_on_the_try.md): house rules now rule on a two-point (or XFL) try's snap as on any other (`applyTwoPoint(..., { drive, events })` in engine `series/specialTe
 - [Watch](watch.md): Watch ▸ (pause menu, from a picker) turns the game screen to AI v AI: the AI calls both sides (`theirCall`), `nextPlay(..., wat
@@ -100,6 +101,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
 - [House rules: three formats on trial](house_rules_formats.md): J (2026-12-29) tries Sentence, Chain and Idea behind one switch over the same rules, then picks one; practice snaps (100, 300, 500 or 1,000) are one setting.
 - [House rules checked against the league's rules](house_rules_checked_against_the_league_s_rules.md): the Sandbox's house rule checks read the rules the rule will really play under (`pendingConfig` in `src/league/sandbox/index.ts`: the league
+- [The writer's words](writer_words.md): how a week becomes a headline and a few lines, and how every line is checked against the facts.
 - [One writer for the touchback spot](one_writer_for_the_touchback_spot.md): the Sandbox's field length scales the touchback spot, which is also the commissioner's Touchback rule.
 - [League setup and the rules lab](league_setup_and_the_rules_lab.md): an idea of what's working", play test Red v Blue): `pre_draft` and `full_draft` starts open League setup (`src/client/lab/setup.ts`) between
 - [No forward passes, for real](no_forward_passes_for_real.md): three fixes.
