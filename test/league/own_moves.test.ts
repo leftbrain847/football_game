@@ -1,6 +1,7 @@
 /** Carriers learn from their own moves (engine `moves.ai.ev.record`; docs/decisions/carrier_own_moves.md). */
 import { describe, expect, it } from 'vitest';
 import { addTendency, createPlay, DECISIONS, DEFAULT_GAME_CONFIG, evChoice, ownWins, resolveConfig, step, threatOf, type PlayState, type Stone, type Tendencies } from '../../engine/src';
+import { aiMoveTick } from '../../engine/src/sim/aiMoves';
 import { generateFranchise } from '../../src/franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, playGame } from '../../src/league';
 import { DEFAULT_SHARED_FILM, withLeagueFilm } from '../../src/league/shared_film';
@@ -47,6 +48,19 @@ describe('a back learns from his own moves', () => {
     expect(ownWins(film.rookie, 'stiffArm', 250)).toBeCloseTo(-0.09, 2);
     expect(ownWins(film.good, 'stiffArm', 250)).toBeCloseTo(0.005, 2);
     expect(ownWins(film.wr, 'stiffArm', 250)).toBe(0);
+  });
+
+  it('a second juke in one carry, which is worth less from the start, is marked against the lower odds', () => {
+    const again = resolveConfig(DEFAULT_GAME_CONFIG, { moves: { ai: { ev: { record: { enabled: true } } } }, next: { bc: { enabled: true } } } as never);
+    const score = (uses: number): readonly [won: boolean, score: number] => {
+      const { s, c } = contact(), threat = threatOf(s, again)!;
+      const end = aiMoveTick({ ...s, bc: { carrierId: c.id, uses: uses ? { juke: uses } : {}, links: 0 }, aiMove: { carrierId: c.id, seen: ['d8'], plan: { defenderId: 'd8', move: 'juke', fireAtMs: threat.contactMs, won: 0.6 } } } as PlayState, again);
+      const e = end.events.find((x) => x.type === 'move'), d = end.decisions!.find((x) => x[1] === 'moveWon')!;
+      return [e?.type === 'move' && e.outcome === 'beat', d[3]!];
+    };
+    const [won1, first] = score(0), [won2, second] = score(1);
+    expect(first).toBe(won1 ? 40 : -60);
+    expect(second).toBe(won2 ? 70 : -30);
   });
 
   it('off, no record is read', () => {
