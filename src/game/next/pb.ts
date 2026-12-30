@@ -6,5 +6,5 @@ export const NEXT_PB: NextFeature = {
   title: 'New plays',
   note: 'Read option, RPOs, screens, jet sweep, end-around, reverse and play-action shots in the picker.',
   ready: true,
-  layer: { next: { pb: { enabled: true } } },
+  layer: { next: { pb: { enabled: true, farSnap: true } } },
 };

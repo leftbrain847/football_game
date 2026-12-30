@@ -254,3 +254,6 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wp-table td.wp-under { text-align: left; white-space: normal; padding: var(--sp-2) 0 var(--sp-4); }
 .wp-hist { display: flex; flex-direction: column; gap: var(--sp-2); }
 button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
+
+/* Try a rule change first (rule_trial.ts) */
+.lg-trial-bar { width: 100%; height: 8px; accent-color: var(--c-accent); }
