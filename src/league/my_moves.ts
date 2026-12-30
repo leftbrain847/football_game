@@ -114,13 +114,15 @@ export function checkMove(state0: FranchiseState, team: TeamId, move: RosterMove
   if (draft && !isDraftDone(draft)) return no('draft');
   const mine = new Set(teamIds(state, team));
   if (cutId !== undefined && !mine.has(cutId)) return no('notYours');
+  const signing = move.kind === 'sign' ? state.players[move.player] : undefined;
+  if (move.kind === 'sign' && (!signing || whereIs(state, move.player))) return no('notFree');
+  if (signing && over(state)) return no('seasonOver');
   let freed = 0;
   if (cut) {
     const c = state.players[cut.player]!.contract;
     if (!c || lastYearOf(c) < year) return no('dealUp');
     freed = cut.saves;
   }
-  const signing = move.kind === 'sign' ? state.players[move.player] : undefined;
   if (cut && state.rosters[team]!.active.includes(cut.player)) {
     const pos = state.players[cut.player]!.position;
     // Under the minimum there without him, and no signing to take his place.
@@ -131,8 +133,7 @@ export function checkMove(state0: FranchiseState, team: TeamId, move: RosterMove
     if (freed < 0 && after < 0) return no('costsRoom', { room: { before, after } });
     return made(state, team, move, { ...base, room: { before, after } }, cfg);
   }
-  if (!signing || whereIs(state, move.player)) return no('notFree');
-  if (over(state)) return no('seasonOver');
+  if (!signing) return no('notFree');
   const deal = dealFor(state, team, move.player, year, before + freed, C, R), room = { before, after: before + freed - deal.hit };
   if (leftThem(state, team, move.player)) return no('left', { deal, room });
   const active = state.rosters[team]!.active;
@@ -181,4 +182,16 @@ function fits(state: FranchiseState, team: TeamId, player: PlayerId, cut: Player
   if (n < min && !same) return false;
   const room = capSpace(state, team, year, C) + cutSavings(m.contract, year), deal = dealFor(state, team, player, year, room, C, R);
   return deal.minimum || deal.hit <= room;
+}
+
+/** What a free agent would sign for with a team now. */
+export interface Asking { apy: number; years: number; hit: number; /** Within the team's cap room as it is. */ fits: boolean; /** He chose to leave this team this summer. */ left: boolean }
+
+/** Everyone the team could try to sign, and his price. */
+export function askingOf(state0: FranchiseState, team: TeamId, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Map<PlayerId, Asking> {
+  const state = contracted(state0), draft = draftOf(state);
+  if (draft && !isDraftDone(draft)) return new Map();
+  const C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, year = moveYear(state), room = capSpace(state, team, year, C);
+  const gone = new Set(stayBookOf(state)?.year === state.clock.year ? answersOf(state, team).filter((a) => a.outcome === 'left').map((a) => a.player) : []);
+  return new Map(freeAgents(state).map((id) => { const c = marketDeal(state, id, year, C), hit = capHit(c, year); return [id, { apy: apyOf(c), years: contractYears(c), hit, fits: hit <= room, left: gone.has(id) }]; }));
 }

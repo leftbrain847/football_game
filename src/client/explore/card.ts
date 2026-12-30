@@ -168,9 +168,12 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   const compare = chip(c.inCompare(row) ? 'In compare ✓' : 'Compare', c.inCompare(row), () => { c.toggleCompare(row); compare.textContent = c.inCompare(row) ? 'In compare ✓' : 'Compare'; compare.classList.toggle('on', c.inCompare(row)); });
   const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p, c.host); } });
   // Greyed with the reason while the sim runs; repainted when it stops (the listener drops itself once the card is gone).
-  const paintTrade = (): void => paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.() });
+  // A free agent is signed and your own man cut, not traded for: that button stands in its place.
+  const own = hooks.signOrCut?.(p) ?? null;
+  const ownBtn = own && el('button', { className: 'x-chip', text: own.label, onClick: () => { s.close(); own.open(); } });
+  const paintTrade = (): void => { paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.() }); if (ownBtn) { ownBtn.disabled = !!hooks.tradeBusy?.(); ownBtn.title = ownBtn.disabled ? 'The league is simming: stop it on Team first.' : ''; } };
   paintTrade();
-  const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if (tradeBtn.isConnected) paintTrade(); else stopWatching?.(); });
+  const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if ((ownBtn ?? tradeBtn).isConnected) paintTrade(); else stopWatching?.(); });
   const movePanel = el('div', { className: 'xc-movebox' });
   movePanel.hidden = true;
   const moveBtn = el('button', { className: 'x-chip', text: 'Move to…', onClick: () => { movePanel.hidden = !movePanel.hidden; } });
@@ -184,7 +187,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
       el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), ...(Number.isFinite(t.num.get('adj')?.[row]) ? [fact('adj', 'ADJ')] : []), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
     ])]),
     ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),
-    el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
+    el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, ownBtn ?? tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
     allRatings(t, row),
     ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),

@@ -1,0 +1,121 @@
+/** Signing and cutting by hand (src/league/my_moves.ts): the prices, limits and dead money every team has. */
+import { describe, expect, it } from 'vitest';
+import { capSpace, DEFAULT_CONTRACT_CONFIG, deadIfCut, deadMoney, lastYearOf, makeContract, marketOf, marketValue, payroll, veteranContract } from '../../src/franchise/contracts';
+import { DEFAULT_ROSTER_CONFIG, overall, playerCareer, releasePlayer, rosterIssues, validateFranchise, whereIs, type FranchiseState, type PlayerId, type Position } from '../../src/franchise';
+import { franchiseOf, freeAgents, newSeason, newWorld, leagueOf } from '../../src/league';
+import { withStayBook } from '../../src/league/mind/stay';
+import { askingOf, checkMove, cutsThatFit, moveYear } from '../../src/league/my_moves';
+import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
+import { transactionsOf } from '../../src/league/transactions';
+import { smallFranchise } from './fixtures';
+
+const world = newWorld(smallFranchise()), team = world.franchise.league.teams[0]!.id, other = world.franchise.league.teams[1]!.id;
+const base = franchiseOf(world, team), year = base.clock.year, C = DEFAULT_CONTRACT_CONFIG, R = DEFAULT_ROSTER_CONFIG;
+const at = (s: FranchiseState, pos: Position, t = team): PlayerId[] => s.rosters[t]!.active.filter((id) => s.players[id]!.position === pos).sort((a, b) => overall(s.players[b]!) - overall(s.players[a]!));
+/** A man with a deal through at least the season after this one, at a position with one to spare. */
+const spare = (s: FranchiseState): PlayerId => s.rosters[team]!.active.find((id) => { const p = s.players[id]!; return at(s, p.position).length > (R.positionMins[p.position] ?? 0) && lastYearOf(p.contract!) > year && deadIfCut(p.contract, year) > 0; })!;
+/** The other team lets its best man at a position go: a free agent worth having. */
+const freed = (s: FranchiseState, pos: Position): [FranchiseState, PlayerId] => { const id = at(s, pos, other)[0]!; const x = releasePlayer(s, id); return [{ ...x, players: { ...x.players, [id]: { ...x.players[id]!, contract: null } } }, id]; };
+const errors = (s: FranchiseState): string[] => rosterIssues(s, team).filter((i) => i.level === 'error').map((i) => i.message);
+const over = (s: FranchiseState): FranchiseState => ({ ...s, extra: { ...s.extra, [CHECKPOINT_KEY]: { kind: 'year-checkpoint', v: 1, year, week: 5, season: { ...newSeason(s), week: 5, champion: other }, check: 0 } } });
+
+describe('cutting a man', () => {
+  it('leaves what he is owed on this season’s cap, frees the rest, and is on record', () => {
+    const id = spare(base), c = base.players[id]!.contract!, x = checkMove(base, team, { kind: 'cut', player: id }), s = x.next!;
+    expect(x.ok).toBe(true);
+    expect(x.room.before).toBe(capSpace(base, team, year));
+    expect(x.room.after).toBe(capSpace(s, team, year));
+    expect(deadMoney(s, team, year)).toBe(deadIfCut(c, year));
+    expect(whereIs(s, id)).toBeNull();
+    expect(s.players[id]!.contract).toBeNull();
+    expect(capSpace(s, team, year + 1)).toBeGreaterThan(capSpace(base, team, year + 1));
+    expect(transactionsOf(leagueOf(s)!.ledger!, year)).toContainEqual(expect.objectContaining({ kind: 'release', player: id, from: team, dead: deadIfCut(c, year) }));
+    expect(playerCareer(s, id).m.at(-1)).toEqual({ k: 'released', y: year, from: team });
+    expect(errors(s)).toEqual([]);
+    expect(validateFranchise(s).errors).toEqual([]);
+  });
+
+  it('never takes a team under what it must have at a position, as no team’s staff does', () => {
+    const [k] = at(base, 'K'), x = checkMove(base, team, { kind: 'cut', player: k! });
+    expect(x).toMatchObject({ ok: false, why: 'needHim', at: { position: 'K', min: 1 }, next: null });
+  });
+
+  it('is refused when it would cost room the team doesn’t have, and for a man who isn’t yours', () => {
+    const id = spare(base), p = base.players[id]!;
+    const dear = { ...base, players: { ...base.players, [id]: { ...p, contract: { ...makeContract(1000, 4, year, { min: 795, bonusShare: 0, guaranteed: 0 }), signingBonus: 400_000, guaranteed: 400_000 } } } };
+    expect(checkMove(dear, team, { kind: 'cut', player: id })).toMatchObject({ ok: false, why: 'costsRoom' });
+    expect(checkMove(base, team, { kind: 'cut', player: at(base, 'WR', other)[0]! }).why).toBe('notYours');
+  });
+
+  it('once the season is over counts against the next one, and a deal that is up can’t be cut', () => {
+    const s = over(base), id = spare(base), x = checkMove(s, team, { kind: 'cut', player: id });
+    expect(moveYear(s)).toBe(year + 1);
+    expect(deadMoney(x.next!, team, year)).toBe(0);
+    expect(deadMoney(x.next!, team, year + 1)).toBe(deadIfCut(base.players[id]!.contract, year + 1));
+    const up = base.rosters[team]!.active.find((i) => lastYearOf(base.players[i]!.contract!) === year)!;
+    expect(checkMove(s, team, { kind: 'cut', player: up }).why).toBe('dealUp');
+  });
+});
+
+describe('signing a free agent', () => {
+  it('costs what the league’s own free agency pays: the market’s price and length', () => {
+    const [s0, id] = freed(base, 'WR'), cut = cutsThatFit(s0, team, id).at(0)!, x = checkMove(s0, team, { kind: 'sign', player: id, cut }), s = x.next!;
+    const market = marketOf(s0), deal = veteranContract(s0.players[id]!, year, market, s0.seed);
+    expect(x.ok).toBe(true);
+    expect(x.deal!.apy).toBe(askingOf(s0, team).get(id)!.apy);
+    expect(Math.abs(x.deal!.apy - marketValue(s0.players[id]!, year, market))).toBeLessThan(20);
+    expect(s.players[id]!.contract).toEqual(deal);
+    expect(whereIs(s, id)).toEqual({ teamId: team, list: 'active' });
+    expect(whereIs(s, cut)).toBeNull();
+    expect(x.room.after).toBe(C.cap - payroll(s, team, year));
+    expect(x.room.after).toBeGreaterThanOrEqual(0);
+    expect(transactionsOf(leagueOf(s)!.ledger!, year)).toContainEqual(expect.objectContaining({ kind: 'sign', player: id, team, apy: x.deal!.apy }));
+    expect(errors(s)).toEqual([]);
+  });
+
+  it('a full roster needs a cut; one that doesn’t fit is refused; neither leaves anything changed', () => {
+    const [s0, id] = freed(base, 'QB');
+    expect(s0.rosters[team]!.active.length).toBe(R.activeMax);
+    expect(checkMove(s0, team, { kind: 'sign', player: id })).toMatchObject({ ok: false, why: 'rosterFull', next: null });
+    const broke = { ...s0, extra: { ...s0.extra, cap: { dead: { [team]: { [String(year)]: capSpace(s0, team, year) } } } } }, weak = [...s0.rosters[team]!.active].filter((i) => checkMove(broke, team, { kind: 'cut', player: i }).ok).sort((a, b) => overall(s0.players[a]!) - overall(s0.players[b]!))[0]!;
+    const x = checkMove(broke, team, { kind: 'sign', player: id, cut: weak });
+    expect(x.why).toBe('noRoom');
+    expect(x.room.after).toBeLessThan(0);
+    expect(cutsThatFit(broke, team, id)).not.toContain(weak);
+    for (const c of cutsThatFit(broke, team, id)) expect(checkMove(broke, team, { kind: 'sign', player: id, cut: c }).ok).toBe(true);
+  });
+
+  it('the minimum, over the cap, only for a team short there with nobody who fits: cutting down to it is no way in', () => {
+    const [s0, id] = freed(base, 'QB'), qbs = at(s0, 'QB'), dead = (n: number): FranchiseState['extra'] => ({ ...s0.extra, cap: { dead: { [team]: { [String(year)]: n } } } });
+    const broke = { ...s0, extra: dead(capSpace(s0, team, year) + 50_000) };
+    // Exactly at the minimum, one of them cut for him: his full price, so no.
+    const two = qbs.slice(2).reduce<FranchiseState>((s, q) => releasePlayer(s, q), broke);
+    expect(checkMove(two, team, { kind: 'sign', player: id, cut: qbs[1]! }).why).toBe('noRoom');
+    // Short already (he retired, say): the minimum.
+    const one = releasePlayer(two, qbs[1]!), x = checkMove(one, team, { kind: 'sign', player: id });
+    expect(x.ok).toBe(true);
+    expect(x.deal).toMatchObject({ minimum: true, years: 1 });
+  });
+
+  it('starts when he is better there, unless you say not to', () => {
+    const [s0, id] = freed(base, 'QB'), mine = at(s0, 'QB')[0]!;
+    const poor = { ...s0, players: { ...s0.players, [mine]: { ...s0.players[mine]!, ratings: Object.fromEntries(Object.entries(s0.players[mine]!.ratings).map(([k, v]) => [k, v - 25])) as typeof s0.players[string]['ratings'] } } };
+    const cut = cutsThatFit(poor, team, id).find((c) => poor.players[c]!.position !== 'QB')!;
+    const x = checkMove(poor, team, { kind: 'sign', player: id, cut }), y = checkMove(poor, team, { kind: 'sign', player: id, cut, start: false });
+    expect(x.starts).toBe(true);
+    expect(x.impact!.after.passing).toBeGreaterThan(x.impact!.before.passing);
+    expect(x.impact!.spots).toContainEqual(expect.objectContaining({ from: mine, to: id }));
+    expect(y.starts).toBe(false);
+    expect(y.impact!.spots.some((p) => p.to === id)).toBe(false);
+  });
+
+  it('not a man with a team, one who chose to leave this summer, or anyone before the draft', () => {
+    const [s0, id] = freed(base, 'WR'), cut = cutsThatFit(s0, team, id)[0]!;
+    expect(checkMove(s0, team, { kind: 'sign', player: at(s0, 'WR', other)[0]!, cut }).why).toBe('notFree');
+    const said = (outcome: 'left' | 'noRoom'): FranchiseState => withStayBook(s0, year, [{ player: id, team, outcome, market: 1, asked: 1, years: 1, points: { years: 0, record: 0, late: 0, job: 0, money: 0, star: 0 } }]);
+    expect(checkMove(said('left'), team, { kind: 'sign', player: id, cut }).why).toBe('left');
+    expect(checkMove(said('noRoom'), team, { kind: 'sign', player: id, cut }).ok).toBe(true);
+    expect(checkMove(over(s0), team, { kind: 'sign', player: id, cut }).why).toBe('seasonOver');
+    expect(freeAgents(s0)).toContain(id);
+  });
+});

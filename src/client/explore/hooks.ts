@@ -4,6 +4,7 @@
  * - `face`: a player's face (faces): `row` in the table's name column, `thumb` on the player card.
  * - `moveTo`: list a player at another position (his card's Move to…; the owner saves it and redraws).
  * - `tradeFor`: open the trade screen for a player (trades).
+ * - `signOrCut`: sign a free agent or cut your own man (the franchise's; ../franchise/moves.ts).
  * - `follow`: follow a player's career (careers); any player in the league.
  * - `production`: the Roster Grader's read of his production (src/client/nfldata/grade.ts).
  * `null` from a hook means "not available for this player" (e.g. trading for your own player).
@@ -26,6 +27,8 @@ export interface ExploreHooks {
   tradeBusy?: () => boolean;
   /** Calls `f` when the sim starts or stops; returns the unsubscribe. */
   onTradeBusy?: (f: () => void) => () => void;
+  /** Sign him (a free agent) or cut him (yours): the button's words and what it opens; null: neither. In place of Trade for him. */
+  signOrCut?: (p: Player) => { label: string; open: () => void } | null;
   follow?: FollowHook;
   /** The player's production as the Roster Grader reads it (by the role he played); null: none to show. */
   production?: (p: Player) => Node | null;
