@@ -141,7 +141,7 @@ Branch prefix `wj-`. When the W lanes have landed or stalled: join facts, storie
 
 ## 2026-12-30: from the hidden parts list (`docs/hidden_parts.json`, by id)
 
-Bug fixes merge; a new look is held for J with pictures.
+Bug fixes merge. J approved these looks in advance (orders.md): they merge on green after a fresh reviewer has judged the code and the pictures.
 
 - **H1** (`h1-`): fourth-down, fourth-odds, in-game
 - **H2** (`h2-`): move-learning, injuries-hidden, cap-trades, scheme-label, preview-class, deadline, follow-perks, kick-roles
