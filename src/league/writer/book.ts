@@ -4,11 +4,12 @@
  * playoff scores, leaders) or on what the writer printed; where neither has anything to say, nothing is said. A
  * chapter never looks ahead, so it reads the same however many follow it. Pure and deterministic.
  */
-import type { StatKey } from '../../franchise/career/stats';
-import type { PlayerId, TeamId } from '../../franchise/types';
+import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
+import { teamName } from '../../teams';
 import { roundLabel } from '../almanac';
 import type { SeasonSummary } from '../history';
-import type { Answer, Question, Turn } from './threads';
+import { columnsOf, counted, filesOf, followed, itemsOf as all, LEADER_WORDS, manOfTheYear, mostNamed, nth, say, summer, word } from './book_people';
+import type { Turn } from './threads';
 import type { Chapter, Column, Fact, Item, Take, Thread, When } from './types';
 
 export interface BookConfig {
@@ -19,7 +20,7 @@ export interface BookConfig {
   shortClosing: number;
   /** A short chapter (a season simmed with others in one go) keeps this many columns: the ones that mattered most. */
   shortColumns: number;
-  /** Finished stories a closing tells, and questions answered in ones that go on. */
+  /** Men who are gone that a closing tells of, and questions the year answered of men still here. */
   storiesClosed: number;
   storiesAnswered: number;
   /** A man is called the most written about only when he is in at least this many columns. */
@@ -30,12 +31,14 @@ export interface BookConfig {
   bestAfter: number;
   /** This many seasons in a row with the playoffs, or without them, is worth a line. */
   runYears: number;
+  /** After that, a run with the playoffs is counted out loud again only every so many years. */
+  runEvery: number;
   /** A league leader is mentioned down to this place. */
   leaderPlace: number;
 }
 
 export const DEFAULT_BOOK_CONFIG: BookConfig = {
-  opening: 2, closing: 7, shortOpening: 1, shortClosing: 3, shortColumns: 3, storiesClosed: 2, storiesAnswered: 2, namedColumns: 3, winsChange: 3, bestAfter: 2, runYears: 3, leaderPlace: 3,
+  opening: 3, closing: 6, shortOpening: 2, shortClosing: 3, shortColumns: 3, storiesClosed: 2, storiesAnswered: 1, namedColumns: 4, winsChange: 3, bestAfter: 2, runYears: 3, runEvery: 5, leaderPlace: 3,
 };
 
 /** What the book reads of a finished season. */
@@ -64,27 +67,23 @@ export interface BookSource {
   from?: number;
 }
 
-export interface Book { team: string; chapters: Chapter[]; /** The season facts the openings and closings stand on, beside the writer's own. */ facts: Record<string, Fact> }
+export interface Book { team: string; chapters: Chapter[]; /** The season facts the openings and closings stand on, beside the writer's own. */ facts: Record<string, Fact>; /** Each column's date line by `dateKey`: "Week 5", "The final", "After the season". */ dates: Record<string, string> }
+
+/** An opening's or a closing's paragraphs: what is said of the team runs on, and each man has his own. */
+export function paragraphs(items: readonly Item[]): string[] {
+  const out: string[] = [];
+  items.forEach((x, i) => { if (i && !x.players.length && !x.take && !items[i - 1]!.players.length) out[out.length - 1] += ` ${x.text}`; else out.push(x.text); });
+  return out;
+}
+
+/** A column's place in `Book.dates`. */
+export const dateKey = (w: When): string => `${w.year}.${w.week}`;
 
 // --- what the league's history says of one season ------------------------------------------------------------------
 
 /** After every playoff round. */
 const SEASON_END = 200;
-const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
-const ORDINALS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
-const word = (n: number): string => NUMBERS[n] ?? String(n);
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-const nth = (n: number): string => ORDINALS[n] ?? `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-const plural = (n: number, one: string): string => `${word(n)} ${one}${n === 1 ? '' : 's'}`;
-
-/** The stats a closing may name a man for, most telling first. */
-const LEADER_WORDS: readonly [StatKey, string][] = [
-  ['py', 'passing yard'], ['ry', 'rushing yard'], ['cy', 'receiving yard'], ['sk', 'sack'], ['ik', 'interception'],
-  ['pt', 'touchdown pass'], ['rt', 'rushing touchdown'], ['ct', 'touchdown catch'], ['rc', 'catch'], ['tk', 'tackle'],
-];
-const STAT_WORDS: ReadonlyMap<string, string> = new Map(LEADER_WORDS);
-const counted = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : `${one}${/(s|ch)$/.test(one) ? 'es' : 's'}`}`;
-
 const roundName = (r: number, rounds: number): string => {
   const l = roundLabel(r, rounds);
   return l === 'Final' ? 'the final' : l === 'Semifinals' ? 'the semifinals' : l === 'Quarterfinals' ? 'the quarterfinals' : `round ${word(r)} of the playoffs`;
@@ -119,16 +118,12 @@ export function seasonFacts(s: BookSeason, team: TeamId, teams: BookSource['team
 
 // --- the lines ------------------------------------------------------------------------------------------------------
 
-/** Ways to say one thing. `turn` moves one on with each chapter, so neighbours never share a sentence; the endings step past their
- * openings every fourth chapter, so the same two are not always met together. */
-const say = (turn: number, ways: readonly string[]): string => ways[turn % ways.length]!;
 const recordOf = (f: Fact): string => `${f.data['w']}–${f.data['l']}${f.data['t'] ? `–${f.data['t']}` : ''}`;
 const share = (f: Fact): number => { const w = Number(f.data['w']), l = Number(f.data['l']), t = Number(f.data['t']); return (w + t / 2) / Math.max(1, w + l + t); };
 /** "a 27–20", "an 11–6", "an 8–9". */
 const a = (x: string): string => (/^(8|11|18|8\d)(\D|$)/.test(x) ? `an ${x}` : `a ${x}`);
 const games = (f: Fact): number => Number(f.data['w']) + Number(f.data['l']) + Number(f.data['t']);
 const list = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
-const all = (c: Column): Item[] => [c.headline, ...c.items];
 const before = (a: When, b: When): number => a.year - b.year || a.week - b.week;
 
 interface Season { year: number; record: Fact; finish: Fact | null; leaders: Fact[] }
@@ -173,21 +168,6 @@ function setOut(turn: number, team: string, earlier: readonly Season[], cfg: Boo
   ]));
 }
 
-/** The man the chapter is most about, when one stands clear of the rest. */
-function mostNamed(turn: number, src: BookSource, year: number, columns: readonly Column[], cfg: BookConfig): Item | null {
-  const n = new Map<PlayerId, number>();
-  for (const c of columns) for (const id of new Set(all(c).flatMap((i) => i.players))) n.set(id, (n.get(id) ?? 0) + 1);
-  const [a, b] = [...n.entries()].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)), name = a && src.names[a[0]];
-  if (!a || !name || a[1] < cfg.namedColumns || a[1] === b?.[1]) return null;
-  const first = Math.min(...src.columns.filter((c) => all(c).some((i) => i.players.includes(a[0]))).map((c) => c.when.year));
-  const text = say(turn, [
-    `${name} is in ${word(a[1])} of this chapter's ${word(columns.length)} columns, more than anyone else.`,
-    `Nobody is written about more in this chapter than ${name}: ${word(a[1])} columns of ${word(columns.length)}.`,
-    `The name that keeps coming back is ${name}, in ${word(a[1])} columns of ${word(columns.length)}.`,
-  ]);
-  return { text: first < year ? `${text} He was first named here in ${first}.` : text, facts: [...new Set(columns.flatMap(all).filter((i) => i.players.includes(a[0])).flatMap((i) => i.facts))], players: [a[0]] };
-}
-
 /** How the season ended. */
 function ending(turn: number, team: string, s: Season): Item {
   const r = recordOf(s.record), d = s.finish?.data, facts = [s.record.id, ...(s.finish ? [s.finish.id] : [])];
@@ -225,10 +205,10 @@ function measured(s: Season, earlier: readonly Season[], halves: Fact | undefine
   if (how(s) === 'lost' && without.length >= cfg.runYears) return line(`It was a first playoff game after ${word(without.length)} seasons without one.`, [s, ...without].map((x) => x.finish!.id));
   if (earlier.length >= cfg.bestAfter) {
     const facts = [s, ...earlier].map((x) => x.record.id), now = share(s.record);
-    if (earlier.every((x) => share(x.record) < now)) return line('It is the best record in the book so far.', facts);
-    if (earlier.every((x) => share(x.record) > now)) return line('It is the worst record in the book so far.', facts);
+    if (now > 0.5 && earlier.every((x) => share(x.record) < now)) return line('It is the best record in the book so far.', facts);
+    if (now < 0.5 && earlier.every((x) => share(x.record) > now)) return line('It is the worst record in the book so far.', facts);
   }
-  if (how(s) === 'lost' && within.length + 1 >= cfg.runYears) return line(`That is ${word(within.length + 1)} seasons in a row with a playoff game.`, [s, ...within].map((x) => x.finish!.id));
+  if (how(s) === 'lost' && (within.length + 1 === cfg.runYears || (within.length + 1 > cfg.runYears && (within.length + 1) % cfg.runEvery === 0))) return line(`That is ${word(within.length + 1)} seasons in a row with a playoff game.`, [s, ...within].map((x) => x.finish!.id));
   if (how(s) === 'missed' && within.length >= cfg.runYears) return line(`It is the first season without a playoff game after ${word(within.length)} with one.`, [s, ...within].map((x) => x.finish!.id));
   if (halves) {
     const part = (i: 1 | 2): string => { const [x, y, t] = ['w', 'l', 't'].map((k) => Number(halves.data[`${k}${i}`] ?? 0)); return `${x}–${y}${t ? `–${t}` : ''}`; };
@@ -244,74 +224,22 @@ function measured(s: Season, earlier: readonly Season[], halves: Fact | undefine
   return null;
 }
 
-/** Columns a man is in. */
-const columnsOf = (id: PlayerId, columns: readonly Column[]): number => columns.filter((c) => all(c).some((i) => i.players.includes(id))).length;
-
-/** The year of the man the columns named most, beside his year before, from the writer's own facts (`player_season`). */
-function manOfTheYear(facts: readonly Fact[], columns: readonly Column[], cfg: BookConfig): Item | null {
-  const rank = (f: Fact): number => Number(f.data['rank'] ?? Infinity), seasons = facts.filter((f) => f.kind === 'player_season' && f.data['name'] && STAT_WORDS.has(String(f.data['st'])) && Number(f.data['n']) > 0);
-  const f = seasons.map((x) => ({ x, n: columnsOf(x.players[0]!, columns) })).filter(({ x, n }) => (n > 0 && x.data['rank'] !== undefined) || rank(x) <= cfg.leaderPlace)
-    .sort((a, b) => b.n - a.n || rank(a.x) - rank(b.x) || b.x.weight - a.x.weight || (a.x.id < b.x.id ? -1 : 1))[0]?.x;
-  if (!f) return null;
-  const one = STAT_WORDS.get(String(f.data['st']))!, place = rank(f), prev = f.data['prev'];
-  const had = `${f.data['name']} had ${counted(Number(f.data['n']), one)}${place === 1 ? ', and nobody in the league had more' : Number.isFinite(place) ? `, ${nth(place)} in the league` : ''}.`;
-  return { text: typeof prev === 'number' && prev > 0 ? `${had} The year before he had ${prev.toLocaleString('en-US')}.` : had, facts: [f.id], players: [f.players[0]!] };
-}
-
 /** One man of theirs among the league's best: the one the columns named most, then the highest placed. */
 function leaderLine(s: Season, columns: readonly Column[]): Item | null {
   const named = (f: Fact): number => columnsOf(f.players[0]!, columns);
   const f = [...s.leaders].sort((a, b) => named(b) - named(a) || Number(a.data['place']) - Number(b.data['place']))[0];
   if (!f) return null;
   const { name, stat, place, tied, of } = f.data as { name: string; stat: string; place: number; tied: boolean; of: number }, got = counted(Number(f.data['value']), stat);
-  const text = place === 1 ? `${name} ${tied ? 'tied for the league lead' : 'led the league'} with ${got}.` : `${name} had ${got}, ${of ? `among the top ${word(of)}` : `${tied ? 'tied for ' : ''}${ORDINALS[place]}`} in the league.`;
+  const text = place === 1 ? `${name} ${tied ? 'tied for the league lead' : 'led the league'} with ${got}.` : `${name} had ${got}, ${of ? `among the top ${word(of)}` : `${tied ? 'tied for ' : ''}${nth(place)}`} in the league.`;
   return { text, facts: [f.id], players: [...f.players] };
-}
-
-/** How a man's story ended, in words (the endings are threads.ts's `Ending`; one not listed says nothing). */
-const ENDED: Readonly<Record<string, string>> = { retired: 'he retired', let_go: 'the team let him go', walked: 'his contract ran out and he left', traded: 'he was traded' };
-const drafted = (f: Fact | undefined): string => (f?.kind === 'drafted' && typeof f.data['round'] === 'number' ? ` He came in round ${word(f.data['round'])} of the ${f.when.year} draft.` : '');
-
-/** What a question's answer says of a man (threads.ts `ANSWERS`); an answer that settles nothing (`never`, `overtaken`) isn't told. */
-const ANSWERED: Partial<Record<`${Question}:${Answer}`, (name: string) => string>> = {
-  'can_he_keep_it:kept_it': (n) => `${n} kept his job.`,
-  'can_he_keep_it:lost_it': (n) => `${n} did not keep his job.`,
-  'will_it_ever_come:it_came': (n) => `${n} became a starter.`,
-  'was_it_right:right': (n) => `Keeping ${n} was right. He went on starting.`,
-  'was_it_right:wrong': (n) => `Keeping ${n} did not work out. He was not a regular starter after it.`,
-  'is_he_the_same:same': (n) => `${n} came back from his injury and kept his job.`,
-  'is_he_the_same:not_quite': (n) => `${n} came back from his injury and kept his job, further down the league than before it.`,
-  'is_he_the_same:lost_it': (n) => `${n} came back from his injury and lost his job.`,
-  'will_he_be_back:came_back': (n) => `${n} came back from his injury.`,
-};
-
-/** Stories a reader has met that ended this season, and new ones that didn't. */
-function stories(src: BookSource, year: number, cfg: BookConfig): { closed: Item[]; answered: Item[]; opened: Item | null } {
-  const met = new Set(src.columns.filter((c) => c.when.year <= year).flatMap(all).flatMap((i) => (i.thread ? [i.thread] : [])));
-  const known = src.threads.filter((t) => t.player && src.names[t.player] && met.has(t.id)), name = (t: Thread): string => src.names[t.player!]!;
-  // A man can have more than one story; "his story closes" is only true of him when none of them goes on.
-  const goesOn = new Set(known.filter((t) => t.opened.year <= year && (!t.closed || t.closed.when.year > year)).map((t) => t.player));
-  const seen = new Set<PlayerId>(), closed: Item[] = [];
-  for (const t of [...known].sort((a, b) => before(a.opened, b.opened) || (a.id < b.id ? -1 : 1))) {
-    if (t.closed?.when.year !== year || goesOn.has(t.player) || seen.has(t.player!)) continue;
-    seen.add(t.player!);
-    const n = year - t.opened.year;
-    const how = ENDED[t.closed.how], from = drafted(src.facts[t.beats[0] ?? '']);
-    closed.push({ text: `${n ? `The story of ${name(t)} closes here, ${plural(n, 'year')} after it opened` : `The story of ${name(t)} opens and closes in this chapter`}${how ? `: ${how}` : ''}.${from}`, facts: [...t.beats], thread: t.id, players: [t.player!] });
-  }
-  const opened = known.filter((t, i) => t.opened.year === year && goesOn.has(t.player) && known.findIndex((x) => x.player === t.player) === i && !known.some((x) => x.player === t.player && x.opened.year < year));
-  const open: Item | null = opened.length ? { text: opened.length === 1 ? `The story of ${name(opened[0]!)} opens here, and is not finished.` : `${cap(word(opened.length))} stories open here and are not finished: ${list(opened.map(name))}.`, facts: opened.map((t) => t.beats[0]!).filter(Boolean), players: opened.map((t) => t.player!) } : null;
-  const answered = known.filter((t) => !seen.has(t.player!)).flatMap((t) => (t.turns ?? []).flatMap((u): Item[] => {
-    const words = u.answer?.when.year === year ? ANSWERED[`${u.asks}:${u.answer.how}`] : undefined;
-    return words ? [{ text: words(name(t)), facts: [...u.answer!.by], thread: t.id, players: [t.player!] }] : [];
-  }));
-  return { closed: closed.slice(0, cfg.storiesClosed), answered: answered.slice(0, cfg.storiesAnswered), opened: open };
 }
 
 /** The writer's own record for the year, with one line quoted as it was printed: a wrong one if there was one. */
 function reckoning(src: BookSource, year: number, label: (w: When) => string): Item | null {
-  const printed = (t: Take): Item | undefined => src.columns.filter((c) => before(c.when, t.made) === 0).flatMap(all).find((i) => i.take === t.id);
-  const done = src.takes.filter((t) => t.settled?.when.year === year && printed(t)), wrong = done.filter((t) => !t.settled!.right), right = done.length - wrong.length;
+  const printed = (t: Take): Item | undefined => src.columns.filter((c) => before(c.when, t.made) === 0).flatMap((c) => c.items).find((i) => i.take === t.id);
+  // A column that owned up to it already has said it all, quote and count.
+  const owned = (t: Take): boolean => src.columns.some((c) => before(c.when, t.settled!.when) === 0 && all(c).some((i) => i.take === t.id));
+  const done = src.takes.filter((t) => t.settled?.when.year === year && printed(t) && !owned(t)), wrong = done.filter((t) => !t.settled!.right), right = done.length - wrong.length;
   const t = wrong[0] ?? done[0];
   if (!t) return null;
   const quote = `“${printed(t)!.text}”`, from = `${t.made.year === year ? '' : `${t.made.year}, `}${label(t.made)}`;
@@ -336,19 +264,21 @@ function titleOf(s: Season | null, prev: Season | undefined): string {
   return cap(list([w, l, ...(t ? [t] : [])].map((n) => (n ? word(n) : 'none'))));
 }
 
-/** What a column's week is called: "before the season", "week 5", "the final". `rounds`: the season's playoff rounds, 0 when not known. */
-export function weekName(week: number, rounds: number): string {
-  if (week <= 0) return 'before the season';
-  return week <= 100 ? `week ${week}` : rounds ? roundName(week - 100, rounds) : `round ${word(week - 100)} of the playoffs`;
+/** What a week is called: "before the season", "week 5", "the final", and "after the season" for a playoff week the team had no game in (the year is looked back on in the final's week, whoever plays it). */
+export function weekName(w: When, seasons: readonly BookSeason[], team: TeamId): string {
+  if (w.week <= 0) return 'before the season';
+  if (w.week <= 100) return `week ${w.week}`;
+  const games = seasons.find((s) => s.year === w.year)?.playoffs, round = w.week - 100;
+  // Still being played: how many rounds there will be isn't in the history yet.
+  if (!games?.length) return `round ${word(round)} of the playoffs`;
+  return games.some((g) => g.r === round && (g.h === team || g.a === team)) ? roundName(round, Math.max(...games.map((g) => g.r))) : 'after the season';
 }
 
-/** The playoff rounds a year had, from the league's history (0: still being played). */
-export const roundsOf = (seasons: readonly BookSeason[], year: number): number => Math.max(0, ...(seasons.find((s) => s.year === year)?.playoffs ?? []).map((g) => g.r));
-
-/** The columns a short chapter keeps, in order: the ones standing on the weightiest facts. */
+/** The columns a short chapter keeps, in order: the year's last, which says how it ended, and the ones standing on the weightiest facts. */
 function weightiest(columns: readonly Column[], facts: BookSource['facts'], n: number): Column[] {
   const weight = (c: Column): number => Math.max(0, ...all(c).flatMap((i) => i.facts).map((id) => facts[id]?.weight ?? 0));
-  const keep = new Set([...columns].sort((a, b) => weight(b) - weight(a) || before(a.when, b.when)).slice(0, n));
+  const last = columns[columns.length - 1];
+  const keep = new Set([...columns].sort((a, b) => Number(b === last) - Number(a === last) || weight(b) - weight(a) || before(a.when, b.when)).slice(0, n));
   return columns.filter((c) => keep.has(c));
 }
 
@@ -362,16 +292,17 @@ export function writeBook(src: BookSource, cfg: BookConfig = DEFAULT_BOOK_CONFIG
     for (const f of fs) facts[f.id] = f;
     done.set(s.year, { year: s.year, record, finish: fs.find((f) => f.kind === 'season_finish') ?? null, leaders: fs.filter((f) => f.kind === 'season_leader') });
   }
-  const ofYear = new Map<number, Fact[]>();
-  for (const f of Object.values(src.facts)) if (f.team === src.team) ofYear.set(f.when.year, [...(ofYear.get(f.when.year) ?? []), f]);
+  const own = Object.values(src.facts).filter((f) => f.team === src.team);
   const years = [...new Set([...done.keys(), ...src.columns.map((c) => c.when.year)])].sort((a, b) => a - b), earlier: Season[] = [];
   const chapters = years.map((year, turn): Chapter => {
     const s = done.get(year) ?? null, prev = earlier[earlier.length - 1], short = src.short.has(year);
     const columns = src.columns.filter((c) => c.when.year === year).sort((a, b) => before(a.when, b.when));
     const start = prev?.year === year - 1 ? setOut(turn, team, earlier, cfg) : turn === 0 ? { text: `The book opens in ${year}.`, facts: [], players: [] } : null;
-    const opening = [start, s && !short ? mostNamed(turn, src, year, columns, cfg) : null];
-    const told = stories(src, year, cfg), mine = ofYear.get(year) ?? [];
-    const closing = s ? [ending(turn + Math.floor(turn / 4), team, s), measured(s, earlier, mine.find((f) => f.kind === 'split'), cfg), ...told.closed, ...told.answered, manOfTheYear(mine, columns, cfg) ?? leaderLine(s, columns), reckoning(src, year, (w) => weekName(w.week, roundsOf(src.seasons, w.year))), told.opened] : [];
+    const files = filesOf(own, year), told = new Set<PlayerId>(), tell = (x: Item | null): Item | null => { for (const id of x?.players ?? []) told.add(id); return x; };
+    const lead = s && !short ? tell(mostNamed(turn, year, columns, src.columns, src.names, files, cfg.namedColumns)) : null, bought = s ? tell(summer(turn, year, files, told)) : null;
+    const opening = [start, bought, lead];
+    const men = s ? followed(src.threads, src.columns.filter((c) => c.when.year <= year), years[0]!, year, files, { gone: cfg.storiesClosed, answered: cfg.storiesAnswered }) : [], toldOf = new Set(men.flatMap((x) => x.players));
+    const closing = s ? [ending(turn + Math.floor(turn / 4), team, s), measured(s, earlier, own.find((f) => f.kind === 'split' && f.when.year === year), cfg), ...men, manOfTheYear(turn, year, files, columns, cfg.leaderPlace, toldOf) ?? leaderLine(s, columns), reckoning(src, year, (w) => weekName(w, src.seasons, src.team))] : [];
     const chapter: Chapter = {
       year, title: titleOf(s, prev),
       opening: opening.filter((x): x is Item => !!x).slice(0, short ? cfg.shortOpening : cfg.opening),
@@ -381,5 +312,30 @@ export function writeBook(src: BookSource, cfg: BookConfig = DEFAULT_BOOK_CONFIG
     if (s) earlier.push(s);
     return chapter;
   });
-  return { team: src.title, chapters, facts };
+  // The champion is crowned before the year joins the history: a column on the season as a whole is after it.
+  const over = (c: Column): boolean => c.when.week > 100 && !src.seasons.some((s) => s.year === c.when.year) && all(c).some((i) => i.facts.some((id) => src.facts[id]?.kind === 'season'));
+  const dates = Object.fromEntries(chapters.flatMap((c) => c.columns).map((c) => [dateKey(c.when), cap(over(c) ? 'after the season' : weekName(c.when, src.seasons, src.team))]));
+  return { team: src.title, chapters, facts, dates };
+}
+
+/** What the writer's record holds, as `readWriter` gives it (src/league/writer/read.ts). `mind`: each part's own memory. */
+export interface BookRecord {
+  team: TeamId;
+  columns: readonly Column[];
+  facts: readonly Fact[];
+  mind: Readonly<Record<string, unknown>>;
+  short: readonly number[];
+  nameOf(id: PlayerId): { first: string; last: string } | null;
+}
+
+/** The book of a franchise: the writer's record beside the league's history. It opens with the first year he wrote in. */
+export function bookFrom(r: BookRecord, league: FranchiseState['league'], seasons: readonly BookSeason[], cfg: BookConfig = DEFAULT_BOOK_CONFIG): Book {
+  const memory = <T>(part: string, key: string): T[] => { const m = r.mind[part] as Record<string, unknown> | undefined; return Array.isArray(m?.[key]) ? (m[key] as T[]) : []; };
+  const names: Record<PlayerId, string> = {}, us = league.teams.find((t) => t.id === r.team);
+  for (const id of new Set(r.columns.flatMap(all).flatMap((i) => i.players))) { const n = r.nameOf(id); if (n) names[id] = `${n.first} ${n.last}`.trim(); }
+  const years = r.columns.map((c) => c.when.year);
+  return writeBook({
+    team: r.team, title: us ? teamName(us) : '', teams: shortNames(league.teams), seasons, columns: r.columns, facts: Object.fromEntries(r.facts.map((f) => [f.id, f])),
+    threads: memory('stories', 'stories'), takes: memory('takes', 'takes'), names, short: new Set(r.short), ...(years.length ? { from: Math.min(...years) } : {}),
+  }, cfg);
 }
