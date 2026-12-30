@@ -37,7 +37,7 @@ What each held or merged piece is worth, from full runs tonight (ten others: mid
 
 ## For the guide
 
-- **Main is red until J approves #625.** It is green, reviewed and has no conflict. Deploys from main wait for a green run too.
+- **Main can go red at any run until J approves #625**: `league_run` sits near its limit, so it depends on how busy the runner is. Red at 03:49, green again at 05:19 with nothing done about it. #625 is green, reviewed and has no conflict.
 - #609 is still the biggest thing ready to shrink the queue (117 runs waiting at 02:24). It waits for J.
 - Main had only one full run finish between 00:13 and 01:15; newer merges replace the waiting one. A break on main could take an hour to show.
 
