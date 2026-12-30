@@ -67,7 +67,7 @@ import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
-import { nextInSeason } from '../../league/myseason';
+import { hurtLine, nextInSeason } from '../../league/myseason';
 import { franchiseLook } from '../game/watch3d';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
@@ -189,6 +189,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }));
   registerExploreHooks({
     follow,
+    hurt: (id) => hurtLine(state, id),
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
@@ -435,7 +436,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** Team: this week's game, the season round it (./season.ts), and what's yours. */
   function home(): void {
     openSeason({
-      state: () => state, sim, host: simHost,
+      state: () => state, sim, host: simHost, openPlayer: (id) => player(id, home, 'Team'),
       save: async (next) => { if (simming()) throw new Error('The league is simming: stop it to change your team.'); change(next, false); await persist(); },
       frame: {
         bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation, back: { label: 'Back to your franchises', onClick: leave }, actions: [

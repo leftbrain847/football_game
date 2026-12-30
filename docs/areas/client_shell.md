@@ -7,6 +7,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/app.ts`
 
 - The Players tab's sample men come from `sampleClass` (`src/league/sandbox/samples.ts`), never from a real class (2026-12-30).
+- The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
 ## Contract with other areas
 Depends on: engine, franchise, game_screen, league, teams. Used by: franchise, game_screen, league.
