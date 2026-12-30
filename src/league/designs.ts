@@ -110,6 +110,18 @@ export function teamsWith(state: FranchiseState, id: string): TeamId[] {
 const withoutMine = (book: readonly BookEntry[], mine: (pid: string) => boolean): BookEntry[] =>
   book.flatMap((e) => (e.origin !== 'user' || !mine(e.program.id) ? [e] : e.from ? [{ ...e, origin: 'copied' as const }] : []));
 
+/**
+ * The teams running this design as it was before its last edit: a book keeps the play it was given (`giveDesign`)
+ * until it's given again.
+ */
+export function teamsBehind(state: FranchiseState, d: PlayDesign): TeamId[] {
+  const a = leagueFor(state).adapt;
+  if (!a) return [];
+  const drawn = ({ id: _id, ...rest }: PlayProgram): string => JSON.stringify(rest), now = drawn(programOf(d));
+  const mine = (pid: string): boolean => pid === d.id || pid.startsWith(`${d.id}-`);
+  return Object.values(a.staffs).filter((s) => { const e = s.book.filter((x) => x.origin === 'user' && mine(x.program.id)).at(-1); return !!e && drawn(e.program) !== now; }).map((s) => s.teamId).sort();
+}
+
 export type GiveResult = { ok: true; state: FranchiseState; teams: TeamId[] } | { ok: false; reasons: string[] };
 
 /**
