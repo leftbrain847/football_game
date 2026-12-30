@@ -26,6 +26,13 @@ import { presnapSpots } from '../createPlay';
 import { slotsOf, strongSideOf } from '../playbook';
 import type { PlayState, SimEvent, Situation } from '../state';
 
+/**
+ * Where a throw was aimed to come down, as anyone watching could mark it: yards across from the ball (toward the
+ * strong side of how the offense lined up, so a flipped play is no new spot) and past the line, who it was for by his
+ * spot in the formation, and how long after the snap it went. Plain JSON.
+ */
+export interface Landing { x: number; y: number; to: ReceiverSlot | null; atMs: number }
+
 /** One of your snaps as the other sideline saw it. Plain JSON. */
 export interface AdSnap {
   band: 'short' | 'medium' | 'long';
@@ -37,6 +44,8 @@ export interface AdSnap {
   /** Who the ball was thrown to, by his spot in the formation (null: no throw). */
   to: ReceiverSlot | null;
   yards: number;
+  /** Where the ball came down, when it was thrown. */
+  landing?: Landing;
 }
 
 /** What the film says about this spot. */
@@ -59,6 +68,17 @@ export interface AdRead {
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
+/** How the offense lined up before the snap, as `slotsOf` and `strongSideOf` read it. */
+const linedUpAt = (end: PlayState): Pick<PlayState, 'disks' | 'spotX' | 'mirror'> => ({ disks: end.disks.map((d) => ({ ...d, pos: d.home })), spotX: end.spotX, ...(end.mirror ? { mirror: true as const } : {}) });
+
+/** Where a finished snap's throw came down (null: no pass, or thrown away). `events`: the whole snap's. */
+export function landingOf(end: PlayState, events: readonly SimEvent[]): Landing | null {
+  const thrown = events.find((e) => e.type === 'throw');
+  if (thrown?.type !== 'throw' || end.result?.reason === 'throwaway') return null;
+  const home = linedUpAt(end), r1 = (v: number): number => Math.round(v * 10) / 10 + 0;
+  return { x: r1((thrown.target.x - end.spotX) * strongSideOf(home)), y: r1(thrown.target.y - end.losY), to: slotsOf(home)[thrown.receiverId] ?? null, atMs: thrown.timeMs - (end.snapTimeMs ?? 0) };
+}
+
 /** What a finished snap of yours looked like from the other sideline (null: no play ran). `events`: the whole snap's. */
 export function adSnapOf(end: PlayState, events: readonly SimEvent[], setup: Pick<PlaySetup, 'distance'>, playId: string, config: ResolvedConfig): AdSnap | null {
   const L = config.next.ad.learn, res = end.result;
@@ -69,7 +89,7 @@ export function adSnapOf(end: PlayState, events: readonly SimEvent[], setup: Pic
   const drawn = config.plays.entries.find((p) => p.id === playId);
   const air = thrown?.type === 'throw' ? thrown.target.y - end.losY : null;
   const depth: AdKind = drawn?.type === 'pass' && drawn.depth ? drawn.depth : air === null ? 'medium' : air < L.shortAirYds ? 'short' : air < L.deepAirYds ? 'medium' : 'deep';
-  const home = { disks: end.disks.map((d) => ({ ...d, pos: d.home })), spotX: end.spotX, ...(end.mirror ? { mirror: true as const } : {}) };
+  const home = linedUpAt(end), landing = landingOf(end, events);
   const strong = strongSideOf(home);
   const at = thrown?.type === 'throw' ? thrown.target.x : run && end.ball.status === 'dead' ? end.ball.pos.x : undefined;
   const off = at === undefined ? 0 : (at - end.spotX) * strong, wide = run ? L.sideYds.run : L.sideYds.pass;
@@ -80,6 +100,7 @@ export function adSnapOf(end: PlayState, events: readonly SimEvent[], setup: Pic
     side: off > wide ? 1 : off < -wide ? -1 : 0,
     to: thrown?.type === 'throw' ? (slotsOf(home)[thrown.receiverId] ?? null) : null,
     yards: Math.round(res.yards * 10) / 10,
+    ...(landing ? { landing } : {}),
   };
 }
 

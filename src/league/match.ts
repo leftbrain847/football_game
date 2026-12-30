@@ -5,6 +5,7 @@
  * estimated. Pure and seeded: same franchise, same teams, same seed = the same game.
  */
 import {
+  landingOf,
   DEFAULT_GAME_CONFIG,
   afterPlay,
   aiSnapSeconds,
@@ -88,6 +89,7 @@ import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries,
 import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
+import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
 import { defenseDesignFor } from './adapt/defense_book';
 import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarrier, type PlayProgram } from './adapt/program';
@@ -199,6 +201,11 @@ export interface Tape {
    * where no staff played a design leave it absent; the slim history drops it (staffs read it once, after the season).
    */
   defDesigns?: Record<TeamId, Record<string, TapeLine>>;
+  /**
+   * Where the throws each defense faced came down (./adapt/landing.ts): by the defending team, tape lines by spot on the
+   * field (`landKey`). Only with `GameSimConfig.landing` on (absent otherwise); the slim history drops it.
+   */
+  landings?: Record<TeamId, Record<string, TapeLine>>;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -237,6 +244,18 @@ export function tapeMoves(tape: Tape, events: readonly SimEvent[], onField: Read
   }
 }
 
+type TeamLines = Record<TeamId, Record<string, TapeLine>>;
+/** Two tapes' lines by team, added up. */
+function mergeTeams(a: TeamLines = {}, b: TeamLines = {}): TeamLines {
+  const out: TeamLines = { ...a };
+  for (const [t, lines] of Object.entries(b)) {
+    const into = { ...(out[t] ?? {}) };
+    for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
+    out[t] = into;
+  }
+  return out;
+}
+
 export function mergeTape(a: Tape, b: Tape): Tape {
   const out: Tape = { ...emptyTape(), plays: { ...a.plays }, defense: { ...a.defense }, carriers: { ...a.carriers }, teams: { ...a.teams }, matchups: { ...a.matchups }, sits: { ...a.sits }, defSits: { ...a.defSits }, ep: { ...a.ep } };
   for (const k of TAPE_LINES) for (const [key, l] of Object.entries(b[k] ?? {})) addTapeLine(out[k], key, l);
@@ -262,24 +281,9 @@ export function mergeTape(a: Tape, b: Tape): Tape {
     for (const [key, l] of Object.entries(b.skies ?? {})) addTapeLine(sk, key, l);
     out.skies = sk;
   }
-  if (a.sides || b.sides) {
-    const sd: Record<TeamId, SideFilm> = { ...(a.sides ?? {}) };
-    for (const [t, lines] of Object.entries(b.sides ?? {})) {
-      const into = { ...(sd[t] ?? {}) };
-      for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
-      sd[t] = into;
-    }
-    out.sides = sd;
-  }
-  if (a.defDesigns || b.defDesigns) {
-    const dd: Record<TeamId, Record<string, TapeLine>> = { ...(a.defDesigns ?? {}) };
-    for (const [t, lines] of Object.entries(b.defDesigns ?? {})) {
-      const into = { ...(dd[t] ?? {}) };
-      for (const [key, l] of Object.entries(lines)) addTapeLine(into, key, l);
-      dd[t] = into;
-    }
-    out.defDesigns = dd;
-  }
+  if (a.sides || b.sides) out.sides = mergeTeams(a.sides, b.sides);
+  if (a.defDesigns || b.defDesigns) out.defDesigns = mergeTeams(a.defDesigns, b.defDesigns);
+  if (a.landings || b.landings) out.landings = mergeTeams(a.landings, b.landings);
   const u = mergeUsage(a.usage, b.usage);
   if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
@@ -792,6 +796,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // the defense reads; `next.ao`: the offense reads). It is a staff's film that values a read, so a league with no
   // staffs reads nothing. Off: never written, never read.
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
+  // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
+  const LAND = cfgSim.landing ?? DEFAULT_LANDING_CONFIG;
   const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
   // The last scrimmage snap, for `GameView.snap` (written, never read here).
@@ -1441,6 +1447,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         // The look it read at the line and whether it checked: what came of it, by the look (so film can say if checking pays).
         if (P.line) addTapeLine(dec, decisionKey(CHECK_DECISION, P.line.look, P.line.to === null ? 'stay' : 'check'), line);
       }
+      const landing = LAND.enabled && ownPick ? landingOf(play, counted) : null;
+      if (landing) addTapeLine(((tape.landings ??= {})[offense === 0 ? away : home] ??= {}), landKey(landing, LAND), line);
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
       const who = spot ? onField[spot] : undefined;
