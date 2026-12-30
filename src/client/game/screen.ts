@@ -347,7 +347,7 @@ import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
-import { addSnap, endedQuarter, quarterReport, type QuarterTally } from '../../game/quarter_report';
+import { addSnap, endedQuarter, quarterReport, type QuarterSnap, type QuarterTally } from '../../game/quarter_report';
 import { loadQuarterReport, quarterReportPanel, saveQuarterReport } from '../quarter_report';
 import { quarterCard } from './quarter_card';
 import { el } from '../ui';
@@ -1346,19 +1346,23 @@ export function runGame(
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
   const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep);
   /**
-   * Your drive is over: they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
-   * is idle and never while a ball is live, so the picture never waits for it. Not done by your next snap, it goes on
+   * Your drive is over (a score, a turnover, a kick, whatever ended it): they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
+   * is idle and never while a ball is live or a kick is on its meter, so the picture never waits for it. Not done by your next snap, it goes on
    * between them and is played once it is. One still going at the next break is finished, not started over: a slow
    * phone would never get to the end of one.
    */
   let practicing: Generator<void, void> | null = null;
+  /** A drive of yours has gone on film since they last practiced. */
+  let practiceOwed = false;
+  /** At every new snap's first stage: is the ball theirs, or yours again on a new drive? */
   const practiceForYou = (): void => {
-    if (practicing || !nextHas(nextGame, 'ad')) return;
+    if (!practiceOwed || practicing || (game.series.drive.offense === 0 && game.series.drive.plays > 0) || !nextHas(nextGame, 'ad')) return;
+    practiceOwed = false;
     const run = (practicing = adMemory.practice(game.seed));
     let at = -Infinity;
     const slice = (): void => {
       if (stopped || practicing !== run || !run) return;
-      if (!sliceDue(curr.phase, framesDrawn - at, C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      if (kick.active || !sliceDue(curr.phase, framesDrawn - at, C.spread.holdPhases, C.spread.restFrames)) return later(slice);
       at = framesDrawn;
       perfRun('their practice', () => {
         const t0 = performance.now();
@@ -1371,6 +1375,7 @@ export function runGame(
   /** Your snap is over: on their film, and to whoever asked for it. */
   const sawYours = (end: PlayState): void => {
     adMemory.saw(end, tape, np, playId, filmed.all);
+    practiceOwed = true;
     opts.onYourSnap?.(end, tape, np, playId);
   };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
@@ -1563,6 +1568,10 @@ export function runGame(
   // game by quarter, and the last quarter already reported (or passed over while watching).
   let qrOn = loadQuarterReport(diffStore);
   let qrTally: QuarterTally = {};
+  // On the snap they are lined up on: they saw your loaded box and changed the play.
+  let theySwitched = false;
+  /** What they changed because of you on the snap just played, for the quarter report. Your kneel or spike is no play of yours for them to answer. */
+  const theyDid = (): Pick<QuarterSnap, 'answered' | 'checked'> => ({ answered: np.offense === 0 && !np.config.clockPlays.call ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched });
   let qrShown = 0;
   /** The quarter card's Continue while it shows (keys go to it and nothing else). */
   let qrGo: (() => void) | null = null;
@@ -2528,7 +2537,7 @@ export function runGame(
     else if (lg && lgNext) np = lgNext;
     else {
       // A new game: the defense has seen nothing yet.
-      if (game.series.plays === 0) { adMemory.clear(); practicing = null; }
+      if (game.series.plays === 0) { adMemory.clear(); practicing = null; practiceOwed = false; }
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
       // (A new play offered before its switch went off is still played: its late layer goes after the switches', `difficultyFor`.)
       const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers(), ...extra.filter((l) => l === NEXT_PB.layer)]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
@@ -2740,6 +2749,9 @@ export function runGame(
     onsideOpen = false;
     kick.drop();
     stage = s;
+    // What they changed on the last snap is not this one's (a snap you watch is lined up without a read).
+    adMemory.unread();
+    theySwitched = false;
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
     if (!sameSnap && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       holdS = PRE.holdS;
@@ -2752,7 +2764,7 @@ export function runGame(
     }
     sameSnap = false;
     // A new snap (yours, theirs, watched): this game's depth chart goes in before it is lined up.
-    if (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call')) applyDepth();
+    if (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call')) { applyDepth(); practiceForYou(); }
     if (lg && watching && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       leagueNext();
     } else if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
@@ -2939,6 +2951,7 @@ export function runGame(
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
+    theySwitched = false;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
       const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
@@ -3063,6 +3076,7 @@ export function runGame(
 
   /** They changed the play at the line: the words stay until their snap puts up its own, however long a pause holds it. */
   function theyChecked(): void {
+    theySwitched = true;
     window.clearTimeout(calloutTimer);
     hud.setHint(CHECK_WORDS);
   }
@@ -3979,7 +3993,7 @@ export function runGame(
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ...theyDid(), ruling: houseRuling(after.last, cfg()) });
     }
     const r = g.playYours(l, taken.all, state, lgTry, lgPick);
     let records: PlayRecord[];
@@ -4010,11 +4024,6 @@ export function runGame(
 
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
-    const yours = np.offense === 0 && !watching && !tut && !repRun, record = playOver(state);
-    if (yours && game.series.drive.offense !== 0) practiceForYou();
-    return record;
-  }
-  function playOver(state: PlayState): PlayRecord {
     if (lg && lgTaken) {
       const r = lgTaken.record;
       lgTaken = null;
@@ -4038,7 +4047,7 @@ export function runGame(
     if (game.clock && !watching && !game.try && !tut && !repRun) {
       const last = res.record;
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ...theyDid(), ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
     }
     const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     frames.push(state);
@@ -6171,6 +6180,7 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Is their defense still practicing for you, and what it has kept.
+    hooks['report'] = () => qrTally;
     hooks['practice'] = () => ({ going: !!practicing, kept: adMemory.answers.length });
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     // The quick game's play log itself (its rows and their layers): for the checks that replay it.

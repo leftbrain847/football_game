@@ -189,6 +189,11 @@ export interface FreeAgencyConfig {
 export interface AiTradeConfig {
   /** Trades each team proposes in an offseason (the partner is seeded). */
   attemptsPerTeam: number;
+  /**
+   * The other teams' own trades and draft boards read each team's style off its calls that season (./called_scheme.ts),
+   * as the person's trade sheet always does. Absent: off, a style drawn from the seed (turning it on moves league results).
+   */
+  calledSchemes?: boolean;
   /** Starters per position: a team's strength at a spot is the mean overall of this many best players there. */
   starters: Record<Position, number>;
 }
