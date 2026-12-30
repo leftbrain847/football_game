@@ -211,3 +211,20 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 .fr-worth-lists { margin: 0; color: var(--c-accent); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em; }
 .fr-worth-why { margin: 0; padding-left: 1.2em; color: var(--c-ink-2); font-size: 0.9rem; }
 .fr-worth-film:empty { display: none; }
+
+/* Deals ending (deals.ts) */
+.dl-part h3 { margin: var(--sp-5) 0 var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink); }
+.dl ul { margin: 0; padding: 0; list-style: none; }
+.dl-list > li { border-bottom: 1px solid var(--c-line); }
+.dl-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; gap: var(--sp-2); min-height: var(--tap); padding: var(--sp-2) 0; }
+summary.dl-row { grid-template-columns: 34px minmax(0, 1fr) auto; cursor: pointer; }
+summary.dl-row::-webkit-details-marker { display: none; }
+summary.dl-row::after { content: 'Why'; align-self: center; font-size: var(--fs-xs); font-weight: var(--fw-semi); color: var(--c-accent); }
+details[open] > summary.dl-row::after { content: 'Close'; }
+.dl-pos { padding-top: 2px; font-size: var(--fs-xs); color: var(--c-ink-3); }
+.dl-who { display: grid; font-size: var(--fs-sm); color: var(--c-ink-2); }
+.dl-who b { color: var(--c-ink); font-weight: var(--fw-semi); }
+.dl-why { padding: 0 0 var(--sp-3) calc(34px + var(--sp-2)); font-size: var(--fs-sm); color: var(--c-ink-2); }
+.dl-why li { padding: 2px 0; }
+.dl-why p { margin: var(--sp-2) 0 0; }
+.dl-why .dl-act { color: var(--c-ink); font-weight: var(--fw-semi); }

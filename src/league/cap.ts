@@ -20,6 +20,20 @@ import type { TradeSides } from '../franchise/trade';
 import { answerFor, type StayAnswer, type StayRules } from './mind/stay';
 import type { TxKind, Transaction } from './transactions';
 import { mayStaff, type Hand } from './decide/hand';
+import type { SummerHand } from './decide/types';
+
+/** The person's word on a man whose deal ends: bring him back at his price, or let him go. */
+export type DealCall = 'keep' | 'go';
+
+/** What the person said about a summer (kept and carried by src/league/myseason/summer.ts). */
+export interface SummerCalls extends SummerHand {
+  /** The season just ending (his team, and what he said about the rest of the summer: `SummerHand`, ./decide). */
+  year: number;
+  /** What he said about each man whose deal ends. */
+  deals: Record<PlayerId, DealCall>;
+  /** The men he said nothing about: his staff decides (absent), or they go. */
+  rest?: 'go';
+}
 
 /** What a step is, to name the moves it makes. */
 export type Step = 'draft' | 'freeAgency' | 'trade' | 'cuts' | 'expire' | 'other';
@@ -68,14 +82,17 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
  * `resignMaxAge`) at their market value while it stays `resignRoom` under the cap; the rest walk into free agency.
  * `worth`: what the market prices a man by; `worthTo`: each team's own worth for its men (`UsageConfig.oneWorth`).
  * `stay` (`LeagueSimConfig.stay`, mind/stay.ts): the man has a say, so a team pays what he asks, or he leaves; `answers`
- * are what each wanted man said. Without it a man always takes his market value.
+ * are what each wanted man said. Without it a man always takes his market value. `only`: one team's deals alone (a look ahead).
+ * `calls`: the person's word on his own men. One he keeps skips the staff's own test (good enough, not too old), and he
+ * is signed before the staff's; his say, his price and the room are every team's. A practice squad deal always ends.
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules, only?: TeamId, calls?: Pick<SummerCalls, 'team' | 'deals' | 'rest'>): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
   const answers: StayAnswer[] = [];
   const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
   const s0: FranchiseState = { ...state, players };
   for (const [t, r] of Object.entries(state.rosters)) {
+    if (only !== undefined && t !== only) { rosters[t] = r; continue; }
     const all = [...r.active, ...r.practice, ...r.reserve];
     const ending = all.filter((id) => { const c = players[id]!.contract; return !c || lastYearOf(c) < year; });
     const out = new Set<PlayerId>();
@@ -85,10 +102,11 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     // One worth (`worthTo`): the team's own worth for him orders its list and places him in the market; his price is the market's.
     const value = worthTo ? (p: Player): number => worthTo(t, p) : worth ?? overall;
     const mine: typeof market = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(t, p as Player) }) : market;
-    const order = [...ending].sort((a, b) => value(players[b]!) - value(players[a]!) || (a < b ? -1 : 1));
+    const called = (id: PlayerId): DealCall | undefined => (calls && t === calls.team && !practice.has(id) ? calls.deals[id] ?? calls.rest : undefined);
+    const order = [...ending].sort((a, b) => Number(called(b) === 'keep') - Number(called(a) === 'keep') || value(players[b]!) - value(players[a]!) || (a < b ? -1 : 1));
     for (const id of order) {
-      const p = players[id]!, pct = percentileOf(mine, p);
-      if (!practice.has(id) && pct >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
+      const p = players[id]!, call = called(id);
+      if (call ? call === 'keep' : !practice.has(id) && percentileOf(mine, p) >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
         const say = stay && answerFor(p, t, year, market, stay, cfg, minSalary(p, cfg));
         const c = say ? veteranContract(p, year, market, state.seed, cfg, say.asked) : veteranContract(p, year, market, state.seed, cfg);
         const stays = !say?.ask.leaves && capHit(c, year) <= room;

@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { offseason, startYear, stepYear, summerAsk, type LeagueSimConfig, type LeagueWorld, type YearJob } from '../../../src/league';
+import { afterSeason, startYear, stepYear, summerAsk, type LeagueSimConfig, type LeagueWorld, type YearJob } from '../../../src/league';
 import { newWorld } from '../../../src/league/world';
-import { STAFF_DECIDES, type Area, type SummerCalls, type SummerMove, type SummerStep, type Who } from '../../../src/league/decide';
+import { STAFF_DECIDES, type Area, type SummerMove, type SummerStep, type Who } from '../../../src/league/decide';
+import type { SummerCalls } from '../../../src/league/cap';
 import { transactionsOf } from '../../../src/league/transactions';
 import { payroll } from '../../../src/franchise/contracts';
 import { SMALL, smallFranchise } from '../fixtures';
@@ -20,7 +21,7 @@ beforeAll(() => {
 
 const teams = (): string[] => j.start.franchise.league.teams.map((t) => t.id);
 const calls = (team: string, who: Partial<Record<Area, Who>>): SummerCalls => ({ year: j.season.year, team, deals: {}, who: { ...STAFF_DECIDES, ...who }, said: {} });
-const after = (w: LeagueWorld, cfg: LeagueSimConfig, summer?: SummerCalls) => offseason(w, j.season, cfg, undefined, undefined, undefined, {}, summer ? { calls: summer } : {}).world;
+const after = (w: LeagueWorld, cfg: LeagueSimConfig, summer?: SummerCalls) => afterSeason(w, j.season, cfg, cfg, undefined, undefined, summer ? { summer } : {});
 /** Answer every step with `say`, as the Ask me step does. */
 function through(w: LeagueWorld, cfg: LeagueSimConfig, c: SummerCalls, say: (ideas: SummerMove[], step: SummerStep) => SummerMove[]): { c: SummerCalls; asked: Partial<Record<SummerStep, SummerMove[]>> } {
   const asked: Partial<Record<SummerStep, SummerMove[]>> = {};
@@ -93,7 +94,7 @@ describe('who decides: the summer', () => {
 
   it('a free agent he picks himself signs in turn: his if nobody ahead of him wanted the man, never over the cap', () => {
     for (const t of teams()) {
-      const c = calls(t, { sign: 'me' }), q = summerAsk(j.start, j.season, SMALL, c, undefined, SMALL)!;
+      const c = calls(t, { sign: 'me', trade: 'me', cut: 'me' }), q = summerAsk(j.start, j.season, SMALL, c, undefined, SMALL)!;
       expect(q.step).toBe('sign');
       const on = new Set(Object.values(q.state.rosters).flatMap((r) => [...r.active, ...r.practice, ...r.reserve]));
       const free = Object.keys(q.state.players).filter((id) => !on.has(id)).slice(0, 6);

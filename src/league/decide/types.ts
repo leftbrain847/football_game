@@ -38,9 +38,6 @@ export interface SummerWord { moves: SummerMove[] }
 
 export type Said = Partial<Record<SummerStep, SummerWord>>;
 
-/** What he said about a man whose deal ends. */
-export type DealCall = 'keep' | 'go';
-
 /** The person's word on a summer after the draft, as the offseason reads it (part of `SummerCalls`). */
 export interface SummerHand {
   team: TeamId;
@@ -48,15 +45,6 @@ export interface SummerHand {
   who?: Record<Area, Who>;
   /** What he said at each step after the draft. */
   said?: Said;
-}
-
-/** The person's word on the summer after season `year`, kept with the year in progress (../myseason/summer.ts). */
-export interface SummerCalls extends SummerHand {
-  year: number;
-  /** What he said about each man whose deal ends. */
-  deals: Record<PlayerId, DealCall>;
-  /** Men he said nothing about: his staff decides (absent), or they go. */
-  rest?: 'go';
   /** Every question answered: the run plays the offseason. */
   done?: true;
 }

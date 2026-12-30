@@ -9,17 +9,17 @@ import type { FranchiseState } from '../../franchise/types';
 import type { Hand } from './hand';
 import type { SummerAsk, SummerHand, SummerMove, SummerStep } from './types';
 
-export interface SummerFeed {
+interface StepFeed {
   /** His word so far; absent (or with no `who`): his staff runs the summer. */
-  calls?: SummerHand;
-  /** Sees the first step that waits for him (it may throw to stop there, as `DraftFeed.open`). */
-  open?: (ask: SummerAsk) => void;
+  calls?: SummerHand | undefined;
+  /** Sees the first step that waits for him (it may throw to stop there, as `SummerFeed.open`). */
+  open?: ((ask: SummerAsk) => void) | undefined;
 }
 
 /** One step: `run` makes it on a state, with his hand in it (none: his staff's). */
 export type StepRun = (hand: Hand | undefined, s: FranchiseState) => FranchiseState;
 
-export function summerStep(feed: SummerFeed, year: number, cfg: ContractConfig): (step: SummerStep, s: FranchiseState, run: StepRun) => FranchiseState {
+export function summerStep(feed: StepFeed, year: number, cfg: ContractConfig): (step: SummerStep, s: FranchiseState, run: StepRun) => FranchiseState {
   const { calls, open } = feed, who = calls?.who;
   if (!calls || !who || Object.values(who).every((w) => w === 'staff')) return (_step, s, run) => run(undefined, s);
   return (step, s, run) => {

@@ -32,11 +32,13 @@ import type { Measurables } from '../franchise/scouting/types';
 import type { SandboxSettings } from './sandbox';
 import { mayStaff, type Hand } from './decide/hand';
 import { cutIdeas, trimBy } from './decide/roster';
-import type { SummerMove } from './decide/types';
+import type { SummerAsk, SummerMove } from './decide/types';
 
 const sandboxOf = (state: FranchiseState): SandboxSettings => (state.extra?.sandbox as SandboxSettings | undefined) ?? {};
 import { careerOf, withCareer } from '../franchise/career/record';
-import { capHit, capSpace, cutSavings, marketOf, minimumContract, veteranContract, type WorthFn } from '../franchise/contracts';
+import { capHit, capSpace, cutSavings, marketOf, minimumContract, veteranContract, type ContractConfig, type WorthFn } from '../franchise/contracts';
+import type { SummerCalls } from './cap';
+import type { StayRules } from './mind/stay';
 
 /** Everyone on a roster. */
 export function rosteredIds(state: FranchiseState): Set<PlayerId> {
@@ -185,6 +187,17 @@ export interface DraftFeed {
   open?: (started: FranchiseState) => void;
 }
 
+/** What the person brings to a whole offseason: his draft, his word on the rest (`SummerCalls`), and a look at its deals before they are settled (`deals` may throw to stop there). */
+export interface SummerFeed extends DraftFeed {
+  summer?: SummerCalls;
+  deals?: (at: DealsAt) => void;
+  /** Sees the first step after the draft that waits for his word (./decide/steps.ts; may throw to stop there). */
+  ask?: (ask: SummerAsk) => void;
+}
+
+/** The offseason as its deals are settled: everyone aged, the retired gone, and what `expireContracts` is given. */
+export interface DealsAt { state: FranchiseState; year: number; contracts: ContractConfig; worth?: WorthFn; worthTo?: (t: TeamId, p: Player) => number; stay?: StayRules; retired: readonly Player[] }
+
 /**
  * The draft with fed picks made, in order, as long as each still fits it (the same pick number, team on the clock,
  * a player still in the pool and not taken); from the first that doesn't, the AI picks the rest.
@@ -234,7 +247,9 @@ interface Signing { id: PlayerId; cut?: PlayerId; minimum?: boolean }
  * 4. Free agency (teams in `order`, worst first, take turns). With contracts (`cfg.contracts`), a team signs a player
  * only if his market value fits its cap space (a team below a position's roster minimum may sign there at the minimum
  * over the cap, `minimumOverCap`), and every signing gets his deal; a swap's release frees what the cut saves.
- * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now.
+ * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now. A team gets
+ * one more turn for each of them, to fill the place he left and nothing else: `rounds` turns are what a summer without
+ * them takes, and a place left open is still open the year after.
  * `hand`: the person's word on his own team's turns (./decide): his staff's ideas he said yes to are made at the turns
  * they had them (no other team signs those men first), and his own signings one a turn, the rest after the last round.
  */
@@ -334,7 +349,10 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     make(t, { id: m.player, ...(cut === undefined ? {} : { cut }), minimum: !fit });
   };
   const wishes = yes.filter((m) => m.turn === undefined && m.list === 'active');
-  for (let round = 0; round < F.rounds; round++) for (const t of order) {
+  const lost: Record<TeamId, number> = {};
+  for (const t of leftTeam?.values() ?? []) lost[t] = (lost[t] ?? 0) + 1;
+  for (let round = 0; round < F.rounds + Math.max(0, ...Object.values(lost)); round++) for (const t of order) {
+    if (round >= F.rounds && (round - F.rounds >= (lost[t] ?? 0) || rosters[t]!.active.length >= R.activeMax)) continue;
     if (t === hand?.team) {
       const agreed = yes.find((m) => m.turn === round && m.list === 'active');
       if (agreed) { makeHis(t, agreed); continue; }
