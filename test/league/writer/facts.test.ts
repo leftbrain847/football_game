@@ -170,9 +170,14 @@ describe('the writer’s facts', () => {
 
   it('say a man won a job only if he had none, and lost one only if he has none', () => {
     for (const f of [...every('won_job'), ...every('lost_job')]) {
-      if (f.data['summer']) continue;
-      const y = yearOf(f), d = { year: y.season.year, charts: openingCharts(y.start.franchise), out: [], changes: (y.season.depth ?? []).map((c) => ({ week: c.week, team: c.team, lists: c.lists })) };
+      const y = f.data['summer'] ? years.find((x) => x.season.year === f.when.year - 1)! : yearOf(f), d = { year: y.season.year, charts: openingCharts(y.start.franchise), out: [], changes: (y.season.depth ?? []).map((c) => ({ week: c.week, team: c.team, lists: c.lists })) };
       const first = (w: number): boolean => CFG.starts.some((s) => chartInWeek(d, f.team, w)[s]?.[0] === f.players[0]);
+      if (f.data['summer']) {
+        const now = CFG.starts.some((s) => y.end.franchise.depthCharts[f.team]!.slots[s][0] === f.players[0]);
+        expect(now).toBe(f.kind === 'won_job');
+        if (now) expect(first(y.season.schedule.weeks + 1)).toBe(false);
+        continue;
+      }
       expect([first(f.when.week), first(f.when.week + 1)]).toEqual(f.kind === 'won_job' ? [false, true] : [true, false]);
     }
   });

@@ -30,7 +30,7 @@ export interface FactsConfig {
     lateRound: number;
     /** The person follows him. */
     followed: number;
-    /** By position, for the men fans watch. */
+    /** By position: more for the men fans watch, less for the kickers. */
     position: Partial<Record<Position, number>>;
   };
   /** A share of a fact's weight kept whatever the interest: 0.5 = a man nobody watches still gets half. */
@@ -92,7 +92,7 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   },
   interest: {
     floor: 0.1, starter: 0.3, kept: 0.25, signed: 0.2, fresh: 1, pick: [0.35, 0.2, 0.1], tenure: 0.04, tenureMax: 6, late: 0.15, lateRound: 5, followed: 0.35,
-    position: { QB: 0.2, RB: 0.08, WR: 0.08, TE: 0.05 },
+    position: { QB: 0.2, RB: 0.08, WR: 0.08, TE: 0.05, K: -0.1, P: -0.15 },
   },
   leastShare: 0.35,
   backup: 0.5, practice: 0.15,
@@ -108,7 +108,7 @@ export const DEFAULT_FACTS_CONFIG: FactsConfig = {
   injuryWeeks: 4,
   checkIns: [0.5],
   growth: 4,
-  tenureMarks: [3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+  tenureMarks: [5, 8, 10, 11, 12, 13, 14, 15],
   seasonRank: 32,
   starts: ['QB', 'RB', 'X', 'Z', 'H', 'Y', 'LT', 'LG', 'C', 'RG', 'RT', 'LE', 'LDT', 'RDT', 'RE', 'WLB', 'MLB', 'SLB', 'CB1', 'CB2', 'NB', 'FS', 'SS', 'K', 'P'],
   statsOf: {

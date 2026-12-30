@@ -508,6 +508,8 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
   const lastDepth = depthOf(before, s), starts = new Map<PlayerId, number>();
   for (let w = 1; w <= s.schedule.weeks; w++) if (!byeOf(s, team, w)) for (const id of startersIn(was, lastDepth, w).keys()) starts.set(id, (starts.get(id) ?? 0) + 1);
   const r = s.records[team], games = r ? r.w + r.l + r.t : 0, started = (id: PlayerId): boolean => (starts.get(id) ?? 0) * 2 > games;
+  // His job was his at the end, hurt or not: a starter back from an injury hasn't won anything.
+  const ended = startersIn(was, { ...lastDepth, out: [] }, s.schedule.weeks + 1);
 
   // Who is here now, by his last move onto the team this spring.
   for (const id of rosterNow) {
@@ -526,7 +528,7 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     // Still here: a job won over the summer, a mark of years, the last year of a deal, a leap or a slide.
     if (rosterWas.includes(id)) {
       const old = before.franchise.players[id], rt = root(d, p), slot = open.get(id);
-      if (slot && !started(id)) {
+      if (slot && !started(id) && !ended.has(id)) {
         const lastMan = [...startersIn(was, lastDepth, s.schedule.weeks)].find(([, x]) => x === slot)?.[0], q = lastMan && lastMan !== id ? before.franchise.players[lastMan] : undefined;
         out.push(playerFact(d, when, 'won_job', p, true, { slot, summer: true, ...(q ? { from: fullName(q), gone: !rosterNow.has(q.id) } : {}) }, { ...(q ? { with: [q.id] } : {}), tail: slot }));
       }
@@ -550,7 +552,7 @@ export function offseasonFacts(i: OffseasonInput, cfg: FactsConfig = DEFAULT_FAC
     const m = moves.filter((x) => x.player === id && x.from === team).pop();
     // Dated to the season he won't play: the seasons he gave the team are the ones up to it.
     const here = root(was, p).joined;
-    if (!gone) { if (starts.get(id) || was.followed.has(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) })); continue; }
+    if (!gone) { if (starts.get(id) || was.followed.has(id) || (here ?? year) <= s.year - 2) out.push(playerFact(was, when, 'retired', p, started(id), { ...total, started: starts.get(id) ?? 0, ...(here !== undefined ? { titles: before.history.filter((h) => h.champion === team && here <= h.year).length + (s.champion === team ? 1 : 0) } : {}) }, { share: started(id) ? 1 : cfg.backup })); continue; }
     if (!started(id) && !was.followed.has(id)) continue;
     const to = [...Object.values(after.franchise.rosters)].find((x) => x.active.includes(id) || x.practice.includes(id) || x.reserve.includes(id))?.teamId;
     out.push(playerFact(was, when, 'left', p, true, { way: m?.kind === 'trade' ? 'traded' : m?.kind === 'expire' ? 'expired' : 'released', ...(to ? { to, toName: d.city(to) } : {}), ...total }));
