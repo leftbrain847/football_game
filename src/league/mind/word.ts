@@ -291,6 +291,8 @@ export const himPoints = (kept: number, broken: number, cfg: WordConfig = DEFAUL
 /** What one team's word means to one man: the promises it broke or kept to him, its name with everyone else, and what he is being promised now. */
 export interface WordRead {
   him: { kept: number; broken: number };
+  /** Every promise of the team's that everyone still remembers, his included: what `belief` counts. */
+  lately: { kept: number; broken: number };
   name: TeamName;
   belief: number;
   promised: PromiseKind[];
@@ -307,7 +309,7 @@ export function wordReader(src: WordSource, cfg: WordConfig = DEFAULT_WORD_CONFI
     const all = names[team] ?? none, heard = own.filter((v) => lately(v, src.season, cfg)), name = { ...all, kept: all.kept - heard.filter((v) => v.state === 'kept').length, broken: all.broken - heard.filter((v) => v.state === 'broken').length }, b = belief(all, cfg);
     const promised = [...new Set([...given.filter((v) => v.player === id && v.team === team).map((v) => v.kind), ...also])];
     return {
-      him: { kept, broken }, name, belief: b, promised,
+      him: { kept, broken }, lately: { kept: all.kept, broken: all.broken }, name, belief: b, promised,
       stay: { start: promised.includes('start') ? b : 0, safe: promised.includes('safe') ? b * cfg.safePoints : 0, him: himPoints(kept, broken, cfg), name: namePoints(name, cfg) },
     };
   };

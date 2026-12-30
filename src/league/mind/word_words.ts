@@ -24,13 +24,15 @@ export interface PromiseOffer {
   leaves: StayRange['leaves'];
   /** The least he will ask holds some of it back. */
   floor: boolean;
+  /** Whoever he turns out to be, he would ask the least he will. */
+  least: boolean;
 }
 
 /** What a promise not made yet would do. `read`: his word reader with that promise in it (`wordReader(…)(id, team, [kind])`). */
 export function offerOf(p: Pick<StayPreview, 'facts' | 'range' | 'market'>, kind: PromiseKind, read: WordRead, man: Player, known: KnownMind = {}, stay: StayConfig = DEFAULT_STAY_CONFIG, contracts: ContractConfig = DEFAULT_CONTRACT_CONFIG): PromiseOffer {
   const alone = stayRange({ ...p.facts, word: { start: kind === 'start' ? read.stay.start : 0, safe: kind === 'safe' ? read.stay.safe : 0, him: 0, name: 0 } }, known, stay);
   const then = stayRange({ ...p.facts, word: read.stay }, known, stay), min = minSalary(man, contracts);
-  return { kind, share: alone.points.promise!, asked: { lo: askedPrice(p.market, then.total.lo, min), hi: askedPrice(p.market, then.total.hi, min) }, leaves: then.leaves, floor: then.total.lo <= -stay.mostOff || askedPrice(p.market, then.total.lo, 0) < min };
+  return { kind, share: alone.points.promise!, asked: { lo: askedPrice(p.market, then.total.lo, min), hi: askedPrice(p.market, then.total.hi, min) }, leaves: then.leaves, floor: then.total.lo <= -stay.mostOff || askedPrice(p.market, then.total.lo, 0) < min, least: then.total.hi <= -stay.mostOff || askedPrice(p.market, then.total.hi, 0) < min };
 }
 
 export const PROMISE_TITLES: Record<PromiseKind, string> = { start: "You'll start next season", safe: "We won't trade or cut you next season" };
@@ -40,20 +42,17 @@ export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'ra
   const share = shareWords(o.share), price = o.asked.lo === o.asked.hi ? moneyWords(o.asked.lo) : `${moneyWords(o.asked.lo)} to ${moneyWords(o.asked.hi)}`;
   const ask = o.leaves === 'yes' ? 'He would still leave.' : `He would ask ${price} a season${o.leaves === 'maybe' ? ', and might still leave' : was.range.leaves !== 'no' ? ', and stay' : ''}.`;
   // At the least he will ask, a promise can only take off what is left.
-  const least = o.asked.lo === was.asked.lo && o.asked.hi === was.asked.hi, size = share?.replace(' less', '').replace('up to ', '');
+  const least = o.least && o.asked.lo === was.asked.lo && o.asked.hi === was.asked.hi, size = share?.replace(' less', '').replace('up to ', '');
   const effect = share && least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price. ${ask}` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
   return {
     title: PROMISE_TITLES[o.kind], effect,
-    believes: `He believes ${pct(read.belief)} of what you promise. ${record(read.him, read.name)}`,
-    keep: o.kind === 'start' ? `Kept if he is first in a spot on your depth chart for ${pct(cfg.startShare)} of the weeks he is healthy. Your staff holds a spot for him unless you lock or move him elsewhere.` : 'Kept if he is still yours when next season ends. Your staff won’t trade or cut him, even to get under the cap.',
+    believes: `He believes ${pct(read.belief)} of what you promise. ${record(read.lately)}`,
+    keep: o.kind === 'start' ? `Kept if he is first in a spot on your depth chart for ${pct(cfg.startShare)} of the weeks he is healthy, and still yours at the end. If he is healthy for fewer than ${cfg.minWeeks} weeks it counts for nothing. Your staff holds a spot for him unless you lock or move him elsewhere.` : 'Kept if he is still yours when next season ends. Your staff won’t trade or cut him, even to get under the cap.',
     breaks: `Break it and he asks ${points(cfg.himBroken)} more to stay, or won’t sign with you once he is gone. Every other man asks ${points(cfg.nameBroken)} more, up to ${points(cfg.nameMost)} in all. They remember for ${times(cfg.memoryYears, 'summer')}, he at least until his next deal.`,
   };
 }
 
-const record = (him: WordRead['him'], name: TeamName): string => {
-  const kept = him.kept + name.kept, broken = him.broken + name.broken;
-  return kept + broken ? `Lately you have kept ${kept} and broken ${broken}.` : 'You have no record yet.';
-};
+const record = ({ kept, broken }: WordRead['lately']): string => (kept + broken ? `Lately you have kept ${kept} and broken ${broken}.` : 'You have no recent record.');
 
 /** A promise as it stands. `v`: as `standing` reads it today; `was`: its state on file (an open one can already be lost). */
 export function vowWords(v: Vow, was: Vow['state'] = v.state, cfg: WordConfig = DEFAULT_WORD_CONFIG): string {

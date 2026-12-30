@@ -308,6 +308,8 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // What was promised for the season is settled by it before anyone retires or moves (`cfg.word`, mind/word.ts).
   const W = C ? wordRules(cfg) : null;
   if (W) f = settleVows(f, season, W);
+  // What teams are known for is read here too: a man traded away who retires this summer takes his record with him.
+  const wordSrc = { franchise: f, ledger: w.ledger, season: season.year };
   const step = (before: FranchiseState, after: FranchiseState, kind: Step): FranchiseState => {
     const x = settle(before, after, year, kind, C ?? DEFAULT_CONTRACT_CONFIG);
     moves.push(...x.moves);
@@ -338,7 +340,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // With `cfg.stay` on, each man they want has a say: what he asks, or that he leaves (mind/stay.ts).
   // With `cfg.word` on too, what was promised for the season is settled already, and what a team's word is worth is part of what he weighs.
   const S = cfg.stay ?? DEFAULT_STAY_CONFIG;
-  const wordSrc = { franchise: f, ledger: w.ledger, season: season.year }, read = W ? wordReader(wordSrc, W) : null, terms = W ? wordTerms(wordSrc, W) : undefined;
+  const read = W ? wordReader(wordSrc, W) : null, terms = W ? wordTerms(wordSrc, W) : undefined;
   const stay: StayRules | undefined = S.enabled ? { cfg: S, facts: stayFacts({ franchise: withCharts(w.franchise, season.charts), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters, ...(read ? { word: (id: PlayerId, t: TeamId) => read(id, t).stay } : {}) }, year) } : undefined;
   let leftTeam: ReadonlyMap<PlayerId, TeamId> | undefined;
   if (C) {
