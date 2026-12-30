@@ -5,9 +5,10 @@ import { lastYearOf, marketOf, payroll, DEFAULT_CONTRACT_CONFIG as C } from '../
 import { autoDepthChart } from '../../../src/franchise/generate';
 import { pinOf, pinPlayer } from '../../../src/franchise/pins';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, weekStep, type LeagueSeason, type LeagueWorld } from '../../../src/league';
-import { DEFAULT_STAY_CONFIG, answersOf, packAnswer, startersOf, stayAsk, stayFacts, stayPoints, unpackAnswer, type StayFacts } from '../../../src/league/mind/stay';
+import { DEFAULT_STAY_CONFIG, answersOf, packAnswer, startersOf, stayAsk, stayFacts, stayPoints, stayRange, unpackAnswer, type StayFacts } from '../../../src/league/mind/stay';
 import { DEFAULT_WORD_CONFIG as W, asSettled, belief, countWeek, heldMen, holdSpots, namePoints, promise, settleVows, standing, takeBack, teamNames, vowsAfterSigning, vowsOf, vowsToTell, whyNot, withVows, wordReader, wordTerms, type Vow } from '../../../src/league/mind/word';
 import { nameWords, offerOf, offerWords, vowCost, vowWords } from '../../../src/league/mind/word_words';
+import { beforeWords } from '../../../src/league/mind/stay_words';
 import { stayPreview } from '../../../src/league/mind/stay_before';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
 import { startYear, stepYear } from '../../../src/league/runner';
@@ -323,6 +324,18 @@ describe('in words', () => {
   it('a man already asking the least he will is said to be', () => {
     const p = { facts: { ...base, won: 17, lost: 0, tied: 0, years: 9, wouldStart: false }, range, market: 10_000, asked: { lo: 7500, hi: 7500 } }, sure = { loyalty: { lo: 100, hi: 100 }, ambition: { lo: 90, hi: 90 } };
     expect(offerWords(offerOf(p, 'safe', wordReader({ franchise: f0, season: year })(sits, team, ['safe']), f0.players[sits]!, sure), p, read).effect).toBe('Changes nothing: he already asks the least he will.');
+  });
+  it('a range held at both ends is not a man asking his least, and the line says what the promise can take', () => {
+    // Little known of him: he might ask the least, he might want more than any team pays.
+    const f = { ...base, years: 8, won: 17, lost: 0, tied: 0 }, none = stayRange(f, {}), p = { facts: f, range: none, market: 10_000, asked: { lo: 7500, hi: 10_000 * (1 + none.total.hi / 100) } };
+    const o = offerOf(p, 'start', read, f0.players[sits]!, {});
+    expect(o.least).toBe(false);
+    expect(offerWords(o, p, read).effect).toMatch(/^Takes up to \d+% off his price\./);
+  });
+  it('promised a job, he is not said to come down again by as much for starting now', () => {
+    const p = { player: sits, facts: { ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, range: stayRange({ ...base, word: { start: 0.75, safe: 0, him: 0, name: 0 } }, known), market: 10_000, asked, staff: 'wants' as const, gamesLeft: 5, open: true };
+    expect(beforeWords(p).act ?? '').not.toContain('starter');
+    expect(beforeWords({ ...p, facts: base, range: stayRange(base, known) }).act).toContain('starter');
   });
   it('a promise says how it stands and how it ended', () => {
     expect(vowWords(vow({ state: 'broken', weeks: [5, 12] }))).toBe('Broken. First in a spot 5 of the 12 weeks he was healthy, and he needed 75%.');
