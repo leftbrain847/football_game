@@ -249,7 +249,7 @@ export function draftCuts(state: FranchiseState, teamId: TeamId, cfg: DraftConfi
   if (!d || !was || d.kind !== 'rookie') return { practice: [], released: [] };
   const r: Roster = { ...was, active: [...was.active, ...picksOf(d, teamId).map((p) => p.playerId)], practice: [...was.practice], reserve: [...was.reserve] };
   const all = [...r.active, ...r.practice];
-  cutDown(state, r, cfg, fcfg, d.usagePoints?.[teamId]);
+  cutDown(state, r, cfg, fcfg, d.usagePoints?.[teamId], new Set(d.hold));
   return { practice: r.practice.filter((id) => !was.practice.includes(id)), released: all.filter((id) => !r.active.includes(id) && !r.practice.includes(id)) };
 }
 
