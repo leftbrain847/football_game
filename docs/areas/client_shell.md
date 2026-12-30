@@ -11,10 +11,12 @@ Depends on: engine, franchise, game_screen, league, teams. Used by: franchise, g
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
 - `src/client/faces` (used by franchise, game_screen, league)
 - `src/client/kit` (used by franchise, game_screen, league)
+- League rules › Players: ticking "reshape every player now" lists each shaped position's average before and after (`reshapeWords`, `src/client/sandbox/index.ts`, 2026-12-30).
 - `src/client/ui` (used by franchise, game_screen, league)
 - `src/client/ds/components` (used by franchise, league)
 - `src/client/faces/plan` (used by franchise, game_screen)
 - `src/client/insight` (used by franchise, league)
+- The designers say when a design is used (`playedOnWords`, `playbookWords` in `src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)).
 - `src/client/nav/keep` (used by franchise, league)
 - `src/client/plays/source` (used by franchise, league)
 - `src/client/plays/store` (used by franchise, league)
@@ -26,8 +28,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
-- Roster's `teamTools` (`src/client/roster/index.ts`, 2026-12-30): buttons about your own team go at the top of Players, beside "My team"; that row wraps. `tools` is the bottom row, which is full at 390 px: a fifth button there is cut off.
-- A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since. The Deals ending sheet takes a host for the same reason (`openDeals(host, team)`): with promises on it saves too (`test/client/deals.test.ts`).
+- Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
+- A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
 - `test/client/sim_pool.test.ts` has a pool whose worker answers with an error (its stand-in, `standIn`, breaks through `onerror` instead): use it for what a thrown job does (2026-12-30).
 - **House rules, three formats on trial** (J, 2026-12-29, [decision](../decisions/house_rules_formats.md)): the tab has a switch, Sentence, Chain or Idea. `src/client/sandbox/index.ts` stays the one shared page and owns the draft, the practice snaps and saving; a format (`formats/<id>/`, listed in `formats/index.ts`, the interface in `formats/types.ts`) only draws the rules and changes them in place. **Dropping one:** delete its folder, `test/client/house_rule_<id>.test.ts` and its line in `FORMATS`, and take it out of `house_rule_formats.test.ts`. Its CSS is all under `:where(.hr-<id>)`; sheets hang outside the tab, so each carries that class. `picker.ts`'s `openPicker` is for Chain and Idea only.
 - The house rules list has "a move that caused a broken tackle" (its step picks the move, as "a move" does). "Learning the new rules" also shows "Teams are practicing your house rules: N%" (2026-12-28).
@@ -43,6 +45,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - The office TV (`src/client/office_tv.ts`, `OFFICE_TV`): hangs in the title screen's right wall at 5 reels over all shelves and loops their snaps on the 3D field through the replay's `embed`. Gotcha: it polls `isConnected` to stop when the menu goes; anything that re-renders the menu starts it again after `startMs`.
 - The title screen's backdrop is the corner office (`src/client/office.ts` + `office.css`, numbers in `OFFICE`; [decision](../decisions/title_office.md)); `stadium.ts` is now only the first-run intro's. Next: the TV in the right wall that loops saved reels once there are five clips.
 - **House-rule picker on a phone** (J, 2026-12-25; `src/client/sandbox/picker.ts` `focusesField`, `showStep`): opening a When… / Then… sheet no longer focuses the search box (or the number field of the second step) on a touch device, so the keyboard stays down until a field is tapped; at a desk it still takes focus. Each step starts scrolled to its top with its last control on screen. Measured on an emulated iPhone 13: the move and points steps end 20 px above the bottom edge. Not seen on a real iPhone here: J's cut-off Done button is taken to be the keyboard's leftover offset (a guess).
+- Player card, "Who he is" (2026-12-30, [decision](../decisions/who_he_is.md)): `explore/who.ts`, rows from the league area's `characterIn` and `impactsOf`. A new effect shows here by joining `IMPACTS`, with no change to the card. The card's last line no longer lists labels: one that does something has a row, the rest did nothing.
 - 3d_engine 0.50's default look changes (joint skinning, a soft planted knee) are held off in `src/client/faces/engine_look.ts` (`ENGINE_LOOK`), applied when the player files load. Turning them on needs J's look and a phone timing. Test: `test/client/engine_look.test.ts`.
 - **Navigation** (J, 2026-12-22, docs/decisions/reorg_2026_12_22.md): `src/client/shell/routes.ts` has two bars, `HOME_ROUTES` (Play, League, Design, Film; opened from `main.ts`) and `FRANCHISE_ROUTES` (Team, Roster, League, Film, Design; the hub registers them). The title screen (`menu.ts`) has Quick game, Daily Gauntlet, Oklahoma Run and Learn to play; Daily Drive and Season Gauntlet are off it, their code kept. The insight section's pages with a home on another tab go there through `InsightCtx.elsewhere`; `noTabs` hides its own tab row. A new place in the app belongs to one of these tabs, not a new tile.
 - Design's hosts (`src/client/designer/host.ts`) refuse every change while the league sims (`busy`), before anything says it was kept.
@@ -88,6 +91,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Design without a franchise (J, 2026-12-22; docs/decisions/reorg_2026_12_22.md): `openDesignHome` (`src/client/design/index.ts`, Plays / Defenses / Teams / Rules; nav wires it in). Device library `design/library.ts` (`football-game.designs.v1`, strict readers), copies by value `design/copy.ts`. The designers work through a host (`designer/host.ts`: franchise or device). Quick games and Oklahoma Run ask before using bent rules (`design/ask.ts`, list in `quick_rules.ts`); adjusted Oklahoma sets no best; the Gauntlet is always standard. Dev page `dev/design.html`; tests `test/client/design_*.test.ts` (stand-in DOM `fake_dom.ts`).
 
 - **New moves** tile (`menu.ts`, `tutorial.ts`; lessons in `src/game/next_drills.ts`): the drills for the Next gameplay features that are on; not shown while Next gameplay is off. Test setup (`test_setup.ts`) has quick-size buttons, 1 to 13 feet, only with Every body size on.
+- Roster's `teamTools` (`src/client/roster/index.ts`, 2026-12-30): buttons about your own team go at the top of Players, beside "My team"; that row wraps. `tools` is the bottom row, which is full at 390 px: a fifth button there is cut off.
 
 ## Next
 - Design: library defenses don't reach quick games (`runGame` takes no defense design); the team editor's back button still says "Back to the menu" (teams area).

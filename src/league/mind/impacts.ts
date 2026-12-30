@@ -13,10 +13,10 @@ import { ageOf, careerAges, overall } from '../../franchise/player';
 import type { Player } from '../../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
-import { DEFAULT_MENTOR_CONFIG, canTeach, teachingShare } from './mentor';
 import { DEFAULT_STAY_CONFIG, stayPoints, type StayFacts } from './stay';
 import { shareWords } from './stay_words';
 import { DEFAULT_WORD_CONFIG, belief, wordRules } from './word';
+import { DEFAULT_MENTOR_CONFIG, canTeach, teachingShare } from './mentor';
 
 export interface ImpactContext {
   /** Read his body, age, position and contract from it; never `personality`, and `devCurve`, `potential`, `traits` only when `known` allows. */
@@ -82,23 +82,6 @@ function hurtLine(c: ImpactContext, label: TraitId): string | null {
   return `${pct}% ${m > 1 ? 'more' : 'less'} likely than another man to be hurt by the same hit.`;
 }
 
-/** Overall points a year a share of growth from a teacher is worth to the usual pupil at a position. */
-export const lessonPoints = (position: Player['position'], share: number, aging: LeagueSimConfig['aging']): number => {
-  const pupil = { position, devCurve: 'standard' as const }, avg = DEFAULT_CHARACTER_CONFIG.prior.mean;
-  return growthShown(pupil, aging) * (growthRate(pupil, avg, aging, share) - growthRate(pupil, avg, aging));
-};
-
-function teachLine(c: ImpactContext, from: PersonalityKey | TraitId): string {
-  const M = c.cfg.mentor ?? DEFAULT_MENTOR_CONFIG, e = c.character.leadership, at = (share: number): number => lessonPoints(c.player.position, share, c.cfg.aging);
-  const when = canTeach(c.player, M) ? '' : `From season ${M.minSeasons} of his career: `;
-  const who = `${when ? 'y' : 'Y'}oung men at his position who aren't as good as him yet`;
-  if (from === 'mentor') { const more = at(M.label); return `${when}${who} grow another ${points(more, more)} a year faster with him on the team, unless someone there teaches better.`; }
-  const lo = at(teachingShare(Math.max(0, e.mean - e.sd), false, M)), hi = at(teachingShare(Math.min(100, e.mean + e.sd), false, M));
-  const labelled = (c.known ? c.known.traits ?? [] : c.player.traits).includes('mentor');
-  if (hi < SHOWN) return labelled ? 'His leadership adds nothing to what he teaches.' : "Not enough of a leader to speed up anyone's growth.";
-  return `${when}${who} ${lo < SHOWN ? `may grow up to ${points(hi, hi)}` : `grow ${points(lo, hi)}`} a year faster with him on the team, unless someone there teaches better.`;
-}
-
 /** A man with nothing to weigh but what is asked about. */
 const EVEN: StayFacts = { years: DEFAULT_STAY_CONFIG.usualYears, atLeast: false, won: 0, lost: 0, tied: 0, starts: true, wouldStart: true, age: 26, pct: 0 };
 
@@ -119,6 +102,23 @@ function wordLine(c: ImpactContext): string | null {
   const S = c.cfg.stay ?? DEFAULT_STAY_CONFIG, W = c.cfg.word ?? DEFAULT_WORD_CONFIG, e = c.character.loyalty, word = { start: 0, safe: W.safePoints * belief({ kept: 0, broken: 0 }, W), him: 0, name: 0 };
   const v = [Math.max(0, e.mean - e.sd), Math.min(100, e.mean + e.sd)].map((loyalty) => stayPoints({ ...EVEN, word }, { loyalty, ambition: S.middle }, S).promise!), size = shareWords({ lo: Math.min(...v), hi: Math.max(...v) });
   return size ? `Promised he won't be traded or cut, he asks ${size}, if you have no record of breaking your word.` : null;
+}
+
+/** Overall points a year a share of growth from a teacher is worth to the usual pupil at a position. */
+export const lessonPoints = (position: Player['position'], share: number, aging: LeagueSimConfig['aging']): number => {
+  const pupil = { position, devCurve: 'standard' as const }, avg = DEFAULT_CHARACTER_CONFIG.prior.mean;
+  return growthShown(pupil, aging) * (growthRate(pupil, avg, aging, share) - growthRate(pupil, avg, aging));
+};
+
+function teachLine(c: ImpactContext, from: PersonalityKey | TraitId): string {
+  const M = c.cfg.mentor ?? DEFAULT_MENTOR_CONFIG, e = c.character.leadership, at = (share: number): number => lessonPoints(c.player.position, share, c.cfg.aging);
+  const when = canTeach(c.player, M) ? '' : `From season ${M.minSeasons} of his career: `;
+  const who = `${when ? 'y' : 'Y'}oung men at his position who aren't as good as him yet`;
+  if (from === 'mentor') { const more = at(M.label); return `${when}${who} grow another ${points(more, more)} a year faster with him on the team, unless someone there teaches better.`; }
+  const lo = at(teachingShare(Math.max(0, e.mean - e.sd), false, M)), hi = at(teachingShare(Math.min(100, e.mean + e.sd), false, M));
+  const labelled = (c.known ? c.known.traits ?? [] : c.player.traits).includes('mentor');
+  if (hi < SHOWN) return labelled ? 'His leadership adds nothing to what he teaches.' : "Not enough of a leader to speed up anyone's growth.";
+  return `${when}${who} ${lo < SHOWN ? `may grow up to ${points(hi, hi)}` : `grow ${points(lo, hi)}`} a year faster with him on the team, unless someone there teaches better.`;
 }
 
 export const IMPACTS: readonly Impact[] = [

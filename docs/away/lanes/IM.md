@@ -14,6 +14,10 @@
 
 - 01:16 PT | merged: #618 (your depth chart edits count all season), #637 (the height words). #634 now aims at main.
 - `league_run`'s setup ran out of time on #627 and #636. FC's #625 speeds it up and waits for J.
+- 12-30, 01:20 to 07:30 PT: merged #627 and #640. Opened #668 (try a rule first, the reshape warning). Fixed what the guide's 03:25 and 06:50 orders named on #622, #631 and #668.
+- 12-30, 12:20 PT: J approved this lane's held PRs (orders.md). Merged #650, #626 and #628 on green. The fresh review of #622 failed it: with "Start him" ticked, a receiver often didn't start. Being fixed, then reviewed again.
+- Notes lines that several of this lane's PRs add at the top of one file clash after every merge, so each PR now adds its own at a different place in the list.
+
 ## Questions for J
 
 1. Your own defense is used every time your team calls one it fits, even over a call you make yourself. Should your staff choose between it and the normal call? Recommendation: yes, but only for calls your staff makes. Default taken: left as it is; #636 only says so.
