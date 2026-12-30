@@ -65,15 +65,21 @@ export const CHARACTER_WORDS: Record<PersonalityKey, readonly [string, string, s
   workEthic: ['a man who does the minimum', 'a light worker', 'an ordinary worker', 'a hard worker', 'one of the hardest workers around'],
   composure: ['easily rattled', 'quick to lose his cool', 'steady enough', 'calm', 'unshakeable'],
   leadership: ['a man who keeps to himself', 'more follower than leader', 'one voice among many', 'a leader', 'a man the whole room follows'],
-  loyalty: ['out for himself', 'not one for ties', 'no more loyal than most', 'loyal', 'loyal to the bone'],
+  loyalty: ['out for himself', 'quick to move on', 'no more loyal than most', 'loyal', 'loyal to the bone'],
   ambition: ['content where he is', 'easygoing about his career', 'as ambitious as most', 'ambitious', 'never satisfied'],
 };
 
+/** One score as a screen lays it out: the hedge ('' when you are sure) apart from the words it hedges. */
+export function readOf(key: PersonalityKey, e: Estimate, cfg: CharacterConfig = DEFAULT_CHARACTER_CONFIG): { hedge: string; words: string } {
+  const level = levelOf(e.mean, cfg), words = CHARACTER_WORDS[key][level]!, how = surenessOf(e, cfg);
+  if (how === 'guess') return level === 2 ? { hedge: 'Nothing stands out yet', words: '' } : { hedge: 'Might be', words };
+  return how === 'likely' ? { hedge: 'Looks to be', words } : { hedge: '', words: words[0]!.toUpperCase() + words.slice(1) };
+}
+
 /** One score in words, hedged by how sure you are: "Might be a hard worker", "Looks to be a hard worker", "A hard worker". */
 export function wordsOf(key: PersonalityKey, e: Estimate, cfg: CharacterConfig = DEFAULT_CHARACTER_CONFIG): string {
-  const level = levelOf(e.mean, cfg), words = CHARACTER_WORDS[key][level]!, how = surenessOf(e, cfg);
-  if (how === 'guess') return level === 2 ? 'Nothing stands out yet' : `Might be ${words}`;
-  return how === 'likely' ? `Looks to be ${words}` : words[0]!.toUpperCase() + words.slice(1);
+  const r = readOf(key, e, cfg);
+  return [r.hedge, r.words].filter(Boolean).join(' ');
 }
 
 const seasons = (n: number): string => `${n} season${n === 1 ? '' : 's'}`;

@@ -63,9 +63,11 @@ function growthLine(c: ImpactContext): string {
     until = `until he is ${peakAge}`;
   }
   const { lo, hi } = growthEdge(c);
-  if (lo >= SHOWN) return `Grows ${points(lo, hi)} a year faster than an average worker ${until}, up to his ceiling.`;
+  if (lo >= SHOWN) return `Grows ${points(lo, hi)} a year faster than an average worker ${until}, never past his ceiling.`;
   if (hi <= -SHOWN) return `Grows ${points(-hi, -lo)} a year slower than an average worker ${until}.`;
   if (hi < SHOWN && lo > -SHOWN) return `Grows about as fast as an average worker ${until}.`;
+  if (lo > -SHOWN) return `Grows up to ${points(hi, hi)} a year faster than an average worker ${until}, never past his ceiling.`;
+  if (hi < SHOWN) return `Grows up to ${points(-lo, -lo)} a year slower than an average worker ${until}.`;
   return `Could grow anywhere from ${Math.abs(lo).toFixed(1)} overall points a year slower than an average worker to ${Math.abs(hi).toFixed(1)} faster, ${until}.`;
 }
 

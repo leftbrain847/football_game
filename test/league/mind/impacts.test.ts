@@ -25,10 +25,12 @@ describe('work ethic', () => {
     expect(Math.abs(real - said.lo)).toBeLessThan(0.1);
   });
   it('is said in points, as a range when you are not sure', () => {
-    expect(say(young(), char(93))).toEqual([`Grows 0.6 overall points a year faster than an average worker until he is ${careerAges(young()).peakAge}, up to his ceiling.`]);
+    expect(say(young(), char(93))).toEqual([`Grows 0.6 overall points a year faster than an average worker until he is ${careerAges(young()).peakAge}, never past his ceiling.`]);
     expect(say(young(), char(80, 9))[0]).toMatch(/^Grows 0\.\d to 0\.\d overall points a year faster/);
     expect(say(young(), char(20))[0]).toMatch(/^Grows 0\.\d overall points a year slower/);
     expect(say(young(), char(53, 9))[0]).toMatch(/^Could grow anywhere from/);
+    expect(say(young(), char(62, 9))[0]).toMatch(/^Grows up to 0\.\d overall points a year faster/);
+    expect(say(young(), char(44, 9))[0]).toMatch(/^Grows up to 0\.\d overall points a year slower/);
     expect(say(young(), char(53))[0]).toMatch(/^Grows about as fast/);
   });
   it('says when it no longer matters', () => {
