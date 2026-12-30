@@ -194,7 +194,8 @@ export function* measureRun(input: MeasureInput, year: number, cfg: AdjustedConf
     for (let taken = 0; taken < cfg.snapsPerGame;) {
       const next = run.peek();
       if (!next || next.kind === 'over') break;
-      if (next.kind === 'snap' && next.snap.kind === 'scrimmage') {
+      // Not a kneel or a spike (docs/decisions/kneel_and_spike.md): nobody plays those, so no rating can show in one.
+      if (next.kind === 'snap' && next.snap.kind === 'scrimmage' && !next.snap.config.clockPlays.call) {
         for (let r = 0; r < cfg.draws; r++) samplePair(sums, next.snap, next.series, deriveSeed(g.seed, 'pair', next.n, r), value, map, cfg, only);
         taken++;
         yield (i * cfg.snapsPerGame + taken) / total;
