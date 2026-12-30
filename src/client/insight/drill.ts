@@ -27,10 +27,13 @@ import { watch3dButton } from '../game/watch3d';
 import { entryOf } from '../../league/store/reels';
 import { COL } from '../../league/playlog';
 import { PLAYOFF_WEEK } from '../../league/season';
+import { weekWords } from '../../league/playweek';
 import { saveToReel } from './reels';
 
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const within = (rs: readonly SeasonRollup[], from: number, to: number): SeasonRollup[] => rs.filter((r) => r.season >= from && r.season <= to);
+/** A week in a sentence: "week 4", "playoffs, round 1". */
+const lowerWeek = (week: number): string => weekWords(week).toLowerCase();
 const page = (cls: string, kids: (Node | null)[]): HTMLElement => el('div', { className: `ins-page ${cls}` }, kids.filter((k): k is Node => !!k));
 const missing = (what: string): HTMLElement => page('ins-missing', [head('Not here', what)]);
 
@@ -135,7 +138,7 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
     rec.longest || rec.biggestEpa || s.firsts.length ? section('Records and firsts', [
       ...(rec.longest ? [snapLine(nav, rec.longest.season, rec.longest.row, `Longest play: ${rec.longest.yards} yards`, v.team(rec.longest.team).name)] : []),
       ...(rec.biggestEpa ? [snapLine(nav, rec.biggestEpa.season, rec.biggestEpa.row, `Biggest play: ${epa(rec.biggestEpa.epa / 100)} points added`, v.team(rec.biggestEpa.team).name)] : []),
-      ...s.firsts.map((f) => snapLine(nav, f.at.season, f.at.row, `First ${f.label}`, `${v.team(f.at.team).name}, week ${f.at.week}`)),
+      ...s.firsts.map((f) => snapLine(nav, f.at.season, f.at.row, `First ${f.label}`, `${v.team(f.at.team).name}, ${lowerWeek(f.at.week)}`)),
     ]) : null,
     standings.length ? section('Standings', [table(
       [{ label: 'Team' }, { label: 'W-L', num: true }, { label: 'PF', num: true }, { label: 'PA', num: true }],
@@ -177,7 +180,7 @@ export function familyPageView(nav: Nav, r: Extract<Route, { k: 'family' }>): HT
   const famId = findId(src.dictionary(), 'families', r.key);
   return page('ins-family', [
     head(`${kind} · ${int(p.snaps)} snaps`, p.label, [
-      born ? `First run by ${v.team(born.team).name} in ${born.season}, week ${born.week}.` : null,
+      born ? `First run by ${v.team(born.team).name} in ${born.season}, ${lowerWeek(born.week)}.` : null,
       life ? `Peaked at ${pct(life.peak.share, 1)} of snaps in ${life.peak.season}${life.declined ? `, faded by ${life.declined}` : ''}; last run in ${life.last}.` : null,
       lead,
     ].filter(Boolean).join(' ')),
@@ -338,7 +341,7 @@ export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElemen
       el('div', { className: 'ins-reel-bar' }, [save]),
       ...(exact ? [] : [el('p', { className: 'ins-note', text: 'This replay doesn\'t match the record of the snap (another engine version?).' })]),
       grid([
-        kpi('Situation', f.situation, { sub: `Q${f.quarter}${f.week !== null ? ` · week ${f.week}` : ''}` }),
+        kpi('Situation', f.situation, { sub: `Q${f.quarter}${f.week !== null ? ` · ${lowerWeek(f.week)}` : ''}` }),
         kpi('Offense', f.offense), kpi('Defense', f.defense),
         kpi('Play', f.program, { sub: f.family, ...(playOpen ? { onClick: playOpen } : {}) }), kpi('Call', f.call),
         kpi('Result', f.outcome, { sub: `${one(f.yards)} yards · ${epa(f.epa)} points added` }),
