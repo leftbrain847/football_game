@@ -3,6 +3,8 @@
  * week's facts are found (facts.ts), stories take them in (threads.ts), opinions meet them and may be made (takes.ts),
  * and the column is written from all of it (column.ts). Each part's memory is its own key of `mind`.
  */
+import { teamIds } from '../../franchise/contracts';
+import type { PlayerId } from '../../franchise/types';
 import { PLAYOFF_WEEK } from '../season';
 import { emptyPress, writeColumn, type Press } from './column';
 import type { Setting, WriterParts, Written } from './desk';
@@ -17,13 +19,17 @@ const storiesIn = (m: WriterMind): StoryBook => (m['stories'] as StoryBook | und
 const takesIn = (m: WriterMind): TakeState => (m['takes'] as TakeState | undefined) ?? noTakes();
 const pressIn = (m: WriterMind): Press => (m['press'] as Press | undefined) ?? emptyPress();
 
-/** A moment's facts followed, judged and written up. `now`: every fact of the moment, the ones already kept included. */
-function told(x: Setting, when: When, facts: readonly Fact[], now: readonly Fact[] = facts): Written {
+/** A moment's facts followed, judged and written up. `now`: every fact of the moment, the ones already kept included; `men`: who is on the team, when that has just changed. */
+function told(x: Setting, when: When, facts: readonly Fact[], now: readonly Fact[] = facts, men?: readonly PlayerId[]): Written {
   const { franchise: f } = x.world, all = [...x.past, ...facts];
-  const stories = followStories(storiesIn(x.mind), now, when);
+  // Who is on the team is for the stories only, so men long gone are forgotten: nobody prints it and it isn't kept.
+  const roster: Fact[] = men ? [{ id: `${x.team}.${when.year}.${when.week}.roster`, when, kind: 'roster', team: x.team, players: [...men], data: {}, weight: 0 }] : [];
+  const stories = followStories(storiesIn(x.mind), [...now, ...roster], when);
   const { takes, through } = takesThrough(takesIn(x.mind), all, when, x.team, f.seed);
-  const { column, press } = writeColumn({ when, city: f.league.teams.find((t) => t.id === x.team)?.city ?? x.team, facts: now, past: all, seed: f.seed }, pressIn(x.mind));
-  return { facts, mind: { ...x.mind, stories, takes: { takes, through }, press }, column };
+  const { column, press } = writeColumn({ when, city: f.league.teams.find((t) => t.id === x.team)?.city ?? x.team, facts: now, past: all, book: stories, takes, seed: f.seed }, pressIn(x.mind));
+  // An opinion the column had no room for never ran: he is only ever held to what a reader saw.
+  const ran = takes.filter((t) => t.settled || press.said[t.id]);
+  return { facts, mind: { ...x.mind, stories, takes: { takes: ran, through }, press }, column };
 }
 
 export const WRITER_PARTS: WriterParts = {
@@ -41,7 +47,7 @@ export const WRITER_PARTS: WriterParts = {
     return told(x, when, facts, [...x.past.filter((f) => f.when.year === when.year && f.when.week === when.week), ...facts]);
   },
   offseason({ before, season, ...x }) {
-    return told(x, { year: x.world.franchise.clock.year, week: 0 }, offseasonFacts({ before, season, after: x.world, team: x.team, past: x.past }));
+    return told(x, { year: x.world.franchise.clock.year, week: 0 }, offseasonFacts({ before, season, after: x.world, team: x.team, past: x.past }), undefined, teamIds(x.world.franchise, x.team));
   },
   needs(mind) {
     const out = factsNeeded(storiesIn(mind));
