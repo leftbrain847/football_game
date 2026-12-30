@@ -12,16 +12,19 @@ J, 2026-12-29 (away run, lane B2): break the game on the ground, find the cause 
   | the computer's own back, same play | 5.8, +0.18 | 5.0, +0.04 | 3.7, -0.09 |
 
   Each ± 0.05.
-- **Why:** the corner's job on a run outside is to come up outside the ball and turn it back in. He waited out his read of any run first, about 1.3 seconds from the snap, while the safety beside him reads an outside run in about half that (`next.rf.alley`: the pitch and the ball going his way are plain to see). By the time the corner believed it the ball was round him.
-- **The fix** (`next.rf.alley.corners`, **off** until its switch-on): the corner on that side reads it when the safety does. No new number. Same 300 snaps, off to on:
+- **Against the defense that learns over a game** (Pro, 16 games of 40 snaps, fourth quarter): held flat 1.5 seconds it falls to +0.16. Held flat 0.9 seconds and then cut up the best way he sees, it goes **up**, +0.52 to +0.75 (11 yards a snap), and the sweep the same way +0.48 to +0.74: once the secondary comes sooner, two men run themselves out of the play sooner.
+- **Why, two men:**
+  1. **The corner** comes up outside the ball and turns it back in. He waited out his read of any run first, about 1.3 seconds from the snap, while the safety beside him reads an outside run in about half that (the pitch and the ball going his way are plain to see). By the time he believed it the ball was round him.
+  2. **The safety in the alley** is meant to stay a yard inside the ball, so a cut back runs into him. He aimed a yard inside where the ball *would* cross his path, and for a ball run flat that is the sideline. He ran there, and the cut went in behind him.
+- **The fix** (`next.rf.alley.corners` and `.hip`, both **off** until their switch-on): the corner on that side reads it when the safety does, and the safety keeps his place on the ball where it is. No new number. 300 snaps, off to on:
 
-  | run | off | on | change |
-  | --- | --- | --- | --- |
-  | toss, flat 1.5 s, Pro | +0.75 | +0.36 | -0.39 ± 0.06 |
-  | toss, flat 1.5 s, All-Pro | +0.64 | +0.32 | -0.32 ± 0.06 |
-  | toss, flat 1.5 s, Legend | +0.46 | +0.13 | -0.33 ± 0.05 |
-  | sweep, flat 0.9 s | +0.56 | +0.45 | -0.10 ± 0.05 |
-  | toss, flat 0.9 s, then the best way he sees | +0.52 | +0.53 | +0.01 ± 0.05 |
-  | inside zone, outside zone, power, counter, an ordinary toss | | | none over 0.04 |
+  | run, All-Pro | off | corners | hip | both |
+  | --- | --- | --- | --- | --- |
+  | toss, flat 1.5 s | +0.64 | -0.32 ± 0.06 | -0.36 ± 0.05 | **-0.58 ± 0.06** |
+  | toss, flat 0.9 s, then his best way | +0.52 | +0.01 ± 0.05 | -0.12 ± 0.05 | -0.05 ± 0.06 |
+  | sweep, flat 0.9 s, then his best way | +0.56 | -0.10 ± 0.05 | -0.27 ± 0.05 | **-0.22 ± 0.06** |
+  | inside zone, outside zone, sweep, an ordinary toss | | under 0.02 | under 0.02 | under 0.04 |
 
-- Like the rest of the alley it is only against a carrier a person steers (`personOnly`), so league and watched games do not move.
+  Against the defense that learns, fourth quarter (12 games): the toss held 1.5 seconds +0.16 to -0.28, held 0.9 seconds +0.75 to +0.38, the sweep +0.74 to +0.16.
+- **What's left:** the toss cut up after 0.9 seconds still pays about +0.4 to +0.5. One likely part, not settled: a defender playing the run curves round where a runner or a man in coverage plants his foot (lane B2’s log, 2026-12-30).
+- Like the rest of the alley both are only against a carrier a person steers (`personOnly`), so league and watched games do not move.

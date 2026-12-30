@@ -1,4 +1,4 @@
-/** A corner who reads a run outside in time (`next.rf.alley.corners`), as the game is played: a toss held flat for the sideline stops paying, and a run inside is as it was. */
+/** The edge on a run outside (`next.rf.alley`: `corners`, `hip`), as the game is played: a toss held flat for the sideline stops paying, and a run inside is as it was. */
 import { describe, expect, it } from 'vitest';
 import type { DeepPartial, LayeredConfig } from '../../../engine/src';
 import { measureCell, paired, type CellSpec } from '../../realism/next/measure';
@@ -10,10 +10,10 @@ const wide: CellSpec['script'] = () => {
   let from: number | null = null;
   return (s) => (s.yac ? [{ type: 'steer', ...(s.timeMs - (from ??= s.timeMs) < FLAT_MS ? { x: s.call.type === 'run' ? s.call.dir : 1, y: 0 } : { x: 0, y: 1 }) }] : []);
 };
-const corners: DeepPartial<LayeredConfig> = { next: { rf: { alley: { corners: true } } } };
-const both = (spec: CellSpec, n: number) => paired(measureCell({ ...spec, extra: { next: { rf: { alley: { corners: false } } } } }, n, 17), measureCell({ ...spec, extra: corners }, n, 17));
+const edge: DeepPartial<LayeredConfig> = { next: { rf: { alley: { corners: true, hip: true } } } };
+const both = (spec: CellSpec, n: number) => paired(measureCell({ ...spec, extra: { next: { rf: { alley: { corners: false, hip: false } } } } }, n, 17), measureCell({ ...spec, extra: edge }, n, 17));
 
-describe('the corner on a run outside', () => {
+describe('the edge on a run outside', () => {
   it('takes the points out of a toss held flat for the sideline', () => {
     const { diff, se } = both({ playId: 'toss', person: ORDINARY, script: wide, features: 'ready', level: 'allPro' }, 150);
     expect(diff + 2 * se).toBeLessThan(0);

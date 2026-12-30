@@ -24,6 +24,11 @@ export interface NextAlleyConfig {
   pullers: number;
   /** He aims this far inside the ball, so a cut back runs into him and the corner has the outside. */
   insideYds: number;
+  /**
+   * He keeps that inside hip on the ball where it is, never on where it would cross his path. Off, a ball run flat for the
+   * sideline has him running to the sideline himself, and the cut up the field goes in behind him.
+   */
+  hip: boolean;
   /** He comes no closer to the line than this, in yards (less near the goal). */
   fillYds: number;
   /** The finish: a linebacker, safety or corner in front of the carrier and this near him plays the ball he sees, with no reaction delay, and runs through it, in yards. */
@@ -42,6 +47,7 @@ export const DEFAULT_NEXT_ALLEY: NextAlleyConfig = {
   acrossYps: 1.5,
   pullers: 2,
   insideYds: 1,
+  hip: false,
   fillYds: 2,
   closeYds: 5,
 };

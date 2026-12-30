@@ -63,5 +63,6 @@ export function alleyCommand(state: PlayState, d: Stone, key: { pos: Vec; vel: V
   if (side === 0 || (d.home.x - state.spotX) * side <= 0 || d.pos.y <= key.pos.y) return null;
   if (state.timeMs < alleyReadAt(rf.startMs, rf.readAt[d.id]!, d, config)) return null;
   const meet = pursuitPoint(d.pos, key.pos, key.vel, speed, config, state.yac !== null);
-  return { type: 'seek', point: { x: meet.x - side * A.insideYds, y: Math.max(state.losY + A.fillYds * depthScale(state.losY, config), meet.y) }, speed, arrive: false };
+  const x = A.hip ? side * Math.min(side * meet.x, side * key.pos.x) : meet.x;
+  return { type: 'seek', point: { x: x - side * A.insideYds, y: Math.max(state.losY + A.fillYds * depthScale(state.losY, config), meet.y) }, speed, arrive: false };
 }
