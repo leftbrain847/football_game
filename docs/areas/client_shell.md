@@ -6,15 +6,19 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/`
 - `src/app.ts`
 
+- The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
+
 ## Contract with other areas
 Depends on: engine, franchise, game_screen, league, teams. Used by: franchise, game_screen, league.
 Files other areas import (changing these can break them; typecheck and tests catch it in CI):
 - `src/client/faces` (used by franchise, game_screen, league)
 - `src/client/kit` (used by franchise, game_screen, league)
+- League rules › Players: ticking "reshape every player now" lists each shaped position's average before and after (`reshapeWords`, `src/client/sandbox/index.ts`, 2026-12-30).
 - `src/client/ui` (used by franchise, game_screen, league)
 - `src/client/ds/components` (used by franchise, league)
 - `src/client/faces/plan` (used by franchise, game_screen)
 - `src/client/insight` (used by franchise, league)
+- The designers say when a design is used (`playedOnWords`, `playbookWords` in `src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)).
 - `src/client/nav/keep` (used by franchise, league)
 - `src/client/plays/source` (used by franchise, league)
 - `src/client/plays/store` (used by franchise, league)
@@ -43,6 +47,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - The office TV (`src/client/office_tv.ts`, `OFFICE_TV`): hangs in the title screen's right wall at 5 reels over all shelves and loops their snaps on the 3D field through the replay's `embed`. Gotcha: it polls `isConnected` to stop when the menu goes; anything that re-renders the menu starts it again after `startMs`.
 - The title screen's backdrop is the corner office (`src/client/office.ts` + `office.css`, numbers in `OFFICE`; [decision](../decisions/title_office.md)); `stadium.ts` is now only the first-run intro's. Next: the TV in the right wall that loops saved reels once there are five clips.
 - **House-rule picker on a phone** (J, 2026-12-25; `src/client/sandbox/picker.ts` `focusesField`, `showStep`): opening a When… / Then… sheet no longer focuses the search box (or the number field of the second step) on a touch device, so the keyboard stays down until a field is tapped; at a desk it still takes focus. Each step starts scrolled to its top with its last control on screen. Measured on an emulated iPhone 13: the move and points steps end 20 px above the bottom edge. Not seen on a real iPhone here: J's cut-off Done button is taken to be the keyboard's leftover offset (a guess).
+- Player card, "Who he is" (2026-12-30, [decision](../decisions/who_he_is.md)): `explore/who.ts`, rows from the league area's `characterIn` and `impactsOf`. A new effect shows here by joining `IMPACTS`, with no change to the card. The card's last line no longer lists labels: one that does something has a row, the rest did nothing.
 - 3d_engine 0.50's default look changes (joint skinning, a soft planted knee) are held off in `src/client/faces/engine_look.ts` (`ENGINE_LOOK`), applied when the player files load. Turning them on needs J's look and a phone timing. Test: `test/client/engine_look.test.ts`.
 - **Navigation** (J, 2026-12-22, docs/decisions/reorg_2026_12_22.md): `src/client/shell/routes.ts` has two bars, `HOME_ROUTES` (Play, League, Design, Film; opened from `main.ts`) and `FRANCHISE_ROUTES` (Team, Roster, League, Film, Design; the hub registers them). The title screen (`menu.ts`) has Quick game, Daily Gauntlet, Oklahoma Run and Learn to play; Daily Drive and Season Gauntlet are off it, their code kept. The insight section's pages with a home on another tab go there through `InsightCtx.elsewhere`; `noTabs` hides its own tab row. A new place in the app belongs to one of these tabs, not a new tile.
 - Design's hosts (`src/client/designer/host.ts`) refuse every change while the league sims (`busy`), before anything says it was kept.
