@@ -1,3 +1,4 @@
+import { DEFAULT_STAY_CONFIG } from '../../src/league/mind/stay';
 import { describe, expect, it } from 'vitest';
 import { generateFranchise } from '../../src/franchise';
 import {
@@ -221,8 +222,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.oneWorth).not.toBe(DEFAULT_USAGE_CONFIG.oneWorth);
     expect(snapshotOf(w0, { ...TINY, oneWorth: OFF }).config.oneWorth).toEqual(OFF);
     expect(configOfSnapshot(said)).toBe(said.config);
-    // As one taken before the second switch-on would be: no one worth, no engine defaults (the league's own switches too).
-    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = said.config.game, { engineDefaults: _e, ...rest } = said, { oneWorth: _o, ...config } = said.config;
+    // As one taken before the second switch-on would be: no one worth, no say for a man whose deal ends, no engine defaults (the league's own switches too).
+    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = said.config.game, { engineDefaults: _e, ...rest } = said, { oneWorth: _o, stay: _s, ...config } = said.config;
     const old = JSON.parse(JSON.stringify({ ...rest, config: { ...config, game } }));
     expect(configOfSnapshot(old).oneWorth).toEqual(OFF);
     // One taken after the switch-on and before snapshots stated it (it carries the engine defaults): on, as shipped then.
@@ -232,16 +233,17 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     // A year of the league (the season's film of who played where is read in its offseason): one worth moves the league it leaves.
     // In a league where it does: in about half of leagues this small it changes nothing, and since overtime waits for its
     // try (2026-12-30) the file's own league (seed 21) is one of those.
-    const wd = start(22), saidOf = JSON.parse(JSON.stringify(snapshotOf(wd, TINY)));
-    const on = JSON.stringify(simYear(wd, TINY)), off = JSON.stringify(simYear(wd, { ...TINY, oneWorth: OFF }));
+    // Its summer is played with no say for a man whose deal ends (`stay`): that moves the same signings one worth does, and this is about one worth.
+    const ALONE = { ...TINY, stay: { ...DEFAULT_STAY_CONFIG, enabled: false } }, wd = start(22), saidOf = JSON.parse(JSON.stringify(snapshotOf(wd, ALONE)));
+    const on = JSON.stringify(simYear(wd, ALONE)), off = JSON.stringify(simYear(wd, { ...ALONE, oneWorth: OFF }));
     expect(off).not.toBe(on);
-    expect(JSON.stringify(simYear(wd, { ...TINY, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);
+    expect(JSON.stringify(simYear(wd, { ...ALONE, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);
     expect(JSON.stringify(simYear(wd, configOfSnapshot(saidOf)))).toBe(on);
     // The field off is exactly the league with the default itself off (how it stood before the switch-on).
     const shipped = DEFAULT_USAGE_CONFIG.oneWorth.enabled;
     try {
       DEFAULT_USAGE_CONFIG.oneWorth.enabled = false;
-      expect(JSON.stringify(simYear(wd, TINY))).toBe(off);
+      expect(JSON.stringify(simYear(wd, ALONE))).toBe(off);
     } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = shipped; }
     // So a snapshot that states nothing plays its year on under its own settings: one worth off (its game switches stated as the league's here).
     expect(JSON.stringify(simYear(saidOf.world, { ...configOfSnapshot(old), game: TINY.game }))).toBe(off);
