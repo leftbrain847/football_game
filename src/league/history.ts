@@ -92,6 +92,10 @@ export interface CareerTotals { gp: number; seasons: number; first: number; last
 /** A notable retired player. `born` and `jersey` keep his face (entries written before them have none). */
 export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: number; jersey?: number; first: number; last: number; gp: number; line: StatLine; teams: TeamId[] }
 
+/** A man as he is remembered once he has retired: who he was and his league career. */
+export const retiredEntry = (p: Player, c: CareerTotals): HallEntry =>
+  ({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
+
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
 /** Season leaders kept in the history; the last five: tackles broken by a juke, spin, stiff-arm, truck, hurdle. */

@@ -5,7 +5,6 @@
  */
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { fullName } from '../franchise/player';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { physicsKey, standardPhysics } from './physics_change';
@@ -15,14 +14,15 @@ import type { TraitState } from './usage/traits';
 import type { EpModel } from './adapt/epa';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
-import { addCareers, isNotable, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
+import { addCareers, isNotable, retiredEntry, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
 import { addRecords, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
 import { inSeasonDepth } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
 import type { Tendencies } from '../../engine/src';
 import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
-import { addMoments } from '../franchise/career/record';
+import { addMoments, careerFollowSet } from '../franchise/career/record';
+import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
 import { evolveSchemes, schemeCounts } from './adapt/scheme';
@@ -66,6 +66,8 @@ export interface LeagueWorld {
   careers: Record<PlayerId, CareerTotals>;
   /** Notable players who retired. */
   hall: HallEntry[];
+  /** Men you followed who retired short of the hall: their entry, so their story can still be read. Absent until there is one. */
+  kept?: HallEntry[];
   /** Free agents: seasons in a row nobody signed them. */
   unsigned: Record<PlayerId, number>;
   /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next game played on. */
@@ -287,8 +289,9 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   f = healOffseason(f, cfg.game.injury);
   f = addMoments(f, healedMoments(hurt, f, cfg.game.injury));
   f = developAll(f, cfg, fcfg);
-  // The hall of fame's retirees keep their career moments (and a follow); everyone else's go.
+  // The hall of fame's retirees and the men you followed keep their career moments and the follow; everyone else's go.
   const inHall = (p: Player): boolean => { const c = w.careers[p.id]; return !!c && isNotable(c, cfg); };
+  const followed = careerFollowSet(f);
   // Each step's roster moves are settled against the cap and logged (cap.ts); without contracts, just logged.
   const C = cfg.contracts, moves: Transaction[] = [];
   const step = (before: FranchiseState, after: FranchiseState, kind: Step): FranchiseState => {
@@ -296,13 +299,18 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     moves.push(...x.moves);
     return C ? x.state : after;
   };
-  const r = retirements(f, w.unsigned, cfg, fcfg, inHall);
+  const r = retirements(f, w.unsigned, cfg, fcfg, (p) => inHall(p) || followed.has(p.id));
   f = step(f, r.state, 'other');
-  const careers = { ...w.careers }, hall = [...w.hall];
+  const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
   for (const p of r.retired) {
     const c = careers[p.id];
     delete careers[p.id];
-    if (c && isNotable(c, cfg)) hall.push({ id: p.id, name: fullName(p), pos: p.position, born: p.birthYear, jersey: p.jersey, first: c.first, last: c.last, gp: c.gp, line: c.line, teams: c.teams });
+    if (c && isNotable(c, cfg)) hall.push(retiredEntry(p, c));
+    else if (followed.has(p.id)) {
+      // Followed without a league game to his name: he left from wherever he was.
+      const last = whereIs(w.franchise, p.id)?.teamId;
+      kept.push(retiredEntry(p, c ?? { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }));
+    }
   }
   // Deals that ended: re-signed if he's valued and fits, else he walks into free agency.
   // An adaptive league's staffs value players by production as well as ratings, positions by what the film says
@@ -341,7 +349,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, unsigned, ledger }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
