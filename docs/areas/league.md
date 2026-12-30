@@ -7,9 +7,12 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/league/`
 - `src/client/league/`
 - `sims/`
+- A rule change can be tried on its review (`src/league/rule_trial.ts` pure, `src/client/league/rule_trial.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): 24 games under each rulebook, same teams and seeds, engine callers; a count is told only past 3 of its own standard errors. Kicks aren't counted: a league box keeps none.
+- `reshapeEffect` (`sandbox/players.ts`, 2026-12-30) says what "reshape every player now" would do. Reshaping always starts from the players as they are, so it stacks: that is told, not fixed.
 
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
 - A job that throws in a sim worker rejects its own caller too (`pool.ts`, 2026-12-30): a lone one (an offseason, a digest) used to wait forever.
+- `summerOf` (`src/league/summer.ts`, 2026-12-30): one team's last offseason (stayed, came, left, cap) read from the ledger's week-0 moves; a new offseason step must go through `settle` to show up in it.
 - Your own game opened before any sim (`learn_first.ts`) learns the rules in workers it opens for that (`learnRulesOnce`, 2026-12-29). The one-page build has workers too (`sim_worker_url.inline.ts`, a blob; 2026-12-30).
 - House rules practice skips replays no rule can touch (`houseWorth` in `trait_practice.ts`, 2026-12-30): a new condition the snap alone settles goes in `SITUATION` (`engine/src/rules/custom.ts`).
 - `sims/time.ts` times a 32-team season, a stage at a time, and hashes the world it ends in ([decision](../decisions/season_speed.md)). Speed work: same hash before and after.
