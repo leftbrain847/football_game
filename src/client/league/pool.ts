@@ -92,7 +92,8 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
       busy.delete(i);
       const r = e.data, slot = waiting.get(r.id);
       waiting.delete(r.id);
-      if (r.type === 'error') { fail(new Error(r.message)); return; }
+      // The job that threw is out of `waiting` already: tell it too, or its caller waits forever.
+      if (r.type === 'error') { const e = new Error(r.message); slot?.fail(e); fail(e); return; }
       slot?.ok(r);
       pump();
     };
