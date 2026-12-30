@@ -25,6 +25,7 @@ import {
   kickChance,
   tryOptions,
   xflTryCall,
+  savesGame,
   type CallContext,
   type FourthDownCall,
   type KickResult,
@@ -219,6 +220,7 @@ export function fourthWpValues(film: DecisionFilm | undefined, sit: string, view
 /**
  * The staff's fourth-down call: the engine's chart (with the staff's `risk`) is the prior, the film of each call in
  * this situation moves it. A punt needs room (`puntMinYardsToGoal`), a field goal a chance (`minFieldGoalChance`).
+ * Behind in overtime, with `fourthDown.overtimeLastBall` on, nothing that gives the ball up without a chance to tie or win is allowed (`savesGame`).
  * With the league's win-probability model ready (`w`, and a game clock), each option is valued by ΔWP (`view`);
  * otherwise by its EPA film, as before. `one` (one expected-points source, ./ep_table.ts): the league's expected points
  * and their reader under this game's rules. With it, the win-probability view reads that config, and without a ready
@@ -227,7 +229,7 @@ export function fourthWpValues(film: DecisionFilm | undefined, sit: string, view
  */
 export function callFourth(staff: TeamStaff, series: SeriesState, config: ResolvedConfig, ctx: CallContext, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, dcfg: DecisionsConfig = DEFAULT_DECISIONS_CONFIG, w?: WpContext, one?: { ep: EpModel; ecfg: EpaConfig }): { call: FourthDownCall; sit: string; view?: FourthView } {
   const rule = fourthDownCall(series, config, ctx, undefined, staff.style.risk);
-  const allowed = allowedOf(series, config, dcfg);
+  const open = allowedOf(series, config, dcfg), allowed = (o: string): boolean => open(o) && savesGame(o as FourthDownCall, series, config, ctx);
   const sit = fourthSituation(series, config, ctx, dcfg);
   const a = cfg.adaptive, priors = rulePriors(FOURTH_OPTIONS, rule, a, allowed);
   if (w && ctx.secondsLeft !== null && wpReady(w.model)) {
