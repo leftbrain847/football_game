@@ -18,7 +18,7 @@ import {
   houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, reshapeEffect, shapeIsEmpty, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
   tidySandbox, withPreset, type ReshapeRow, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
-import { addScoutingClass } from '../../league/offseason';
+import { sampleClass } from '../../league/sandbox/samples';
 import '../league/league.css';
 import { overallOf } from '../../franchise';
 import { rulesTab } from '../league/rules';
@@ -234,10 +234,8 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     now.addEventListener('change', () => { reshapeNow = now.checked; paintBar(); paintEffect(); if (reshapeNow) effect.firstElementChild?.scrollIntoView({ block: 'nearest' }); });
     paintEffect();
     const preview = el('div', { className: 'sb-preview' });
-    const previewBtn = button('Preview next draft class', () => {
-      const st = ctx.state!();
-      const withShape = { ...st, extra: { ...st.extra, sandbox: tidySandbox(draft) } };
-      const { state, ids, testing } = addScoutingClass(withShape, st.clock.year + 1);
+    const previewBtn = button('Show sample players', () => {
+      const { state, ids, testing } = sampleClass(ctx.state!(), tidySandbox(draft));
       const at = ids.map((id) => state.players[id]!).filter((p) => p.position === pos).slice(0, 8);
       preview.replaceChildren(el('table', { className: 'ds-table sb-preview-table' }, [
         el('thead', {}, [el('tr', {}, ['Player', 'Ht', 'Wt', '40', 'Spd', 'Str', 'Ovr'].map((h) => el('th', { text: h })))]),
@@ -250,7 +248,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     return el('div', { className: 'sb-players' }, [
       section({ title: 'Position', sub: ctx.setup ? 'Each position has its own shapes. Every player in the league, this draft’s pool included, is reshaped when you apply.' : 'Each position has its own shapes. Draft classes from the next offseason come out this way.' }, [posPick]),
       el('div', { className: 'sb-editors' }, editors),
-      section({ title: 'Sample players', sub: `What ${pos}s in next year’s class would look like (seeded: the same class every time).` }, [previewBtn, preview]),
+      section({ title: 'Sample players', sub: `What ${pos}s look like in these shapes. They’re made up: none of them will be in your drafts.` }, [previewBtn, preview]),
       ...(ctx.setup ? [] : [el('label', { className: 'sb-check' }, [now, el('span', { text: 'Also reshape every player in the league now (a brand-new league under these shapes).' })]), effect]),
     ]);
   }

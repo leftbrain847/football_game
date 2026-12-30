@@ -6,6 +6,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/client/`
 - `src/app.ts`
 
+- The Players tab's sample men come from `sampleClass` (`src/league/sandbox/samples.ts`), never from a real class (2026-12-30).
 - The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 - The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
@@ -31,7 +32,6 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
-- **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. `tipBox` on a screen that waits, `waitCard` over the page, `beforeGame` around a game's start. A tip names a feature: change, rename or switch one off and its check in `test/client/tips.test.ts` fails until the tip in `tips/list.ts` follows.
 - The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.
 - Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
@@ -97,6 +97,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Design without a franchise (J, 2026-12-22; docs/decisions/reorg_2026_12_22.md): `openDesignHome` (`src/client/design/index.ts`, Plays / Defenses / Teams / Rules; nav wires it in). Device library `design/library.ts` (`football-game.designs.v1`, strict readers), copies by value `design/copy.ts`. The designers work through a host (`designer/host.ts`: franchise or device). Quick games and Oklahoma Run ask before using bent rules (`design/ask.ts`, list in `quick_rules.ts`); adjusted Oklahoma sets no best; the Gauntlet is always standard. Dev page `dev/design.html`; tests `test/client/design_*.test.ts` (stand-in DOM `fake_dom.ts`).
 
 - **New moves** tile (`menu.ts`, `tutorial.ts`; lessons in `src/game/next_drills.ts`): the drills for the Next gameplay features that are on; not shown while Next gameplay is off. Test setup (`test_setup.ts`) has quick-size buttons, 1 to 13 feet, only with Every body size on.
+- **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. `tipBox` on a screen that waits, `waitCard` over the page, `beforeGame` around a game's start. A tip names a feature: change, rename or switch one off and its check in `test/client/tips.test.ts` fails until the tip in `tips/list.ts` follows.
 
 ## Next
 - Design: library defenses don't reach quick games (`runGame` takes no defense design); the team editor's back button still says "Back to the menu" (teams area).

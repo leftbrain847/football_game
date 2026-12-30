@@ -79,7 +79,7 @@ const CHECKS: Record<string, () => void> = {
   your_play: () => { expect(DESIGN_WORDS.sections.map((s) => s.label)).toContain('Plays'); says('src/client/designer/designer.ts', "text: 'Add to playbook'"); says('src/client/designer/host.ts', 'Staffs copy what works'); },
   house_rule: () => { rulesTab(false, 'House rules'); rulesTab(true, 'House rules'); expect(RULE_MOVES).toContain('hurdle'); expect(conditionSpec('move')).toBeTruthy(); expect(outcomeSpec('offensePoints')!.param).toMatchObject({ kind: 'number', min: 1, max: 12 }); says('src/client/sandbox/formats/sentence/index.ts', "'Try it'"); },
   anyone_catches: () => { rulesTab(true, 'Rulebook'); expect(HOUSE_FORMATION_RULES.find((h) => h.id === 'anyEligible')?.title).toBe('Anyone can catch'); expect(RULEBOOK.some((r) => r.id === 'formation.house.anyEligible')).toBe(true); },
-  big_backs: () => { rulesTab(true, 'Players'); expect(limitsOf('RB', 'weightLb')[1]).toBeGreaterThanOrEqual(300); says('src/client/sandbox/index.ts', "'Preview next draft class'"); },
+  big_backs: () => { rulesTab(true, 'Players'); expect(limitsOf('RB', 'weightLb')[1]).toBeGreaterThanOrEqual(300); says('src/league/offseason.ts', 'reshapeProspect('); },
   office_tv: () => { expect(OFFICE_TV.minReels).toBe(5); expect(tvOn(Array.from({ length: 5 }, () => ({ entries: [] })))).toBe(true); says(CALLS, "save: 'Save to reel'", 'text: PAUSE_WORDS.save'); says('src/client/office.ts', 'officeTv()'); },
   save_video: () => { tab('Film'); expect(VIDEO_WORDS.reelButton).toBe('Save video of the reel'); says('src/client/film/reels.ts', 'VIDEO_WORDS.reelButton'); },
 };

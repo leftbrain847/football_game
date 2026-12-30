@@ -57,6 +57,7 @@ import {
   type ThrowStyle,
   type Vec,
   callContext,
+  type FourthDownCall,
 } from '../../../engine/src';
 import {
   advance,
@@ -330,6 +331,7 @@ import { POINTERS, RADAR, aimAtPointer, edgePointers, radarPick, radarView, type
 import type { TeamSpec } from '../../teams';
 import type { Warehouse } from '../../league/playlog';
 import type { GameRun, PeekedStep } from '../../league/match';
+import { DEFAULT_FOURTH_ASK, fourthAsk, type FourthAsk } from '../../game/fourth_ask';
 import { isRefused, LeagueGame, TakenInputs, type Banner, type LayersFor, type LeagueKick, type SnapPlayback, type YourLineup } from '../../game/league_game';
 import { drawLogo } from '../teams/draw';
 import { mount, type SvgNode } from '../teams/svg';
@@ -345,7 +347,7 @@ import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
-import { addSnap, endedQuarter, quarterReport, type QuarterTally } from '../../game/quarter_report';
+import { addSnap, endedQuarter, quarterReport, type QuarterSnap, type QuarterTally } from '../../game/quarter_report';
 import { loadQuarterReport, quarterReportPanel, saveQuarterReport } from '../quarter_report';
 import { quarterCard } from './quarter_card';
 import { el } from '../ui';
@@ -556,6 +558,8 @@ export function runGame(
      * plays it; the snaps you play are its rows (with your inputs and layers). Its rules are the run's; `base` is ignored.
      */
     run?: GameRun;
+    /** Ask you on your fourth downs in `run` (src/game/fourth_ask.ts). Absent: as shipped (`DEFAULT_FOURTH_ASK.enabled`). */
+    fourthAsk?: boolean;
     /**
      * Your team in `run`: 0, its home team (the default), or 1, its away team (an away game). `home` is still you on the
      * screen (team 0 of what it draws, `LeagueGame.seated`); `lineups`, if given, are yours first. `onFinal`'s score is
@@ -1559,6 +1563,10 @@ export function runGame(
   // game by quarter, and the last quarter already reported (or passed over while watching).
   let qrOn = loadQuarterReport(diffStore);
   let qrTally: QuarterTally = {};
+  // On the snap they are lined up on: they saw your loaded box and changed the play.
+  let theySwitched = false;
+  /** What they changed because of you on the snap just played, for the quarter report. Your kneel or spike is no play of yours for them to answer. */
+  const theyDid = (): Pick<QuarterSnap, 'answered' | 'checked'> => ({ answered: np.offense === 0 && !np.config.clockPlays.call ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched });
   let qrShown = 0;
   /** The quarter card's Continue while it shows (keys go to it and nothing else). */
   let qrGo: (() => void) | null = null;
@@ -2144,6 +2152,7 @@ export function runGame(
   }
 
   function showPicker(easeMs = 0): void {
+    if (fourthOpen()) return showFourth(easeMs);
     const cards = pickerCards(), kneelNow = kneelCard();
     hud.controls(
       hud.easeIn(easeMs, F.pickerRisePx, hud.picker(
@@ -2156,7 +2165,7 @@ export function runGame(
         },
         (id) => void (id === 'kneel' ? callClock('kneel') : call(id)),
         tut ? null : suggestRow(),
-        [...kickRow(), ...flipRow(), ...hurryRow()],
+        [...kickRow(), ...(fourth ? [fourthRow(false)] : []), ...flipRow(), ...hurryRow()],
       )),
     );
     hud.setHint(skyHint());
@@ -2208,6 +2217,42 @@ export function runGame(
     ({ flip, carrier, calling, stage } = had);
     presnapControls();
     callout(refused);
+  }
+
+  // --- your fourth down in a league game (src/game/fourth_ask.ts) ----------------------------------------------------
+  // The question on the snap lined up now (null: none), and the step you have answered "go" to.
+  let fourth: FourthAsk | null = null, fourthGo = 0;
+  const fourthOpen = (): boolean => !!fourth && !watching && fourthGo !== lg!.view().n + 1;
+  /** Go / Field goal / Punt, with your staff's say and the odds. Go is the play picker, its kicks still on offer over it. */
+  function showFourth(easeMs = 0): void {
+    const d = game.series.drive;
+    hud.controls(hud.easeIn(easeMs, F.pickerRisePx, el('div', { className: 'picker fourth-ask' }, [
+      el('div', { className: 'picker-head' }, [el('span', { className: 'picker-title', text: `${downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, home.abbreviation, away.abbreviation, sport.field.lengthYds)}` })]),
+      el('p', { className: 'fourth-staff', text: fourth!.staff }),
+      fourthRow(true),
+      el('p', { className: 'fourth-odds', text: fourth!.odds }),
+      ...pickerActsRow(),
+    ])));
+    hud.setHint(skyHint());
+  }
+  function fourthRow(withGo: boolean): HTMLElement {
+    return el('div', { className: 'kick-offers' }, fourth!.buttons.filter((b) => withGo || b.call !== 'go').map((b) => {
+      const e = el('button', { className: `try-opt${withGo && b.staff ? ' staff' : ''}`, onClick: () => answerFourth(b.call) }, [el('b', { text: b.label }), ...b.lines.map((text) => el('span', { text }))]);
+      e.dataset['fourth'] = b.call;
+      return e;
+    }));
+  }
+  function answerFourth(call: FourthDownCall): void {
+    if (!fourth || stage.kind !== 'call' || watching || kick.active) return;
+    if (call === 'go') {
+      fourthGo = lg!.view().n + 1;
+      return showPicker();
+    }
+    const p = lg!.yourKick(call);
+    // Not expected (the question was drawn for this step).
+    if (!p || p.kind !== 'kick') return showPicker();
+    if (leagueKicks()) return strikeLeagueKick(p, showPicker);
+    leagueNext(p);
   }
 
   /** Over your picker, Flip (src/game/flip.ts): pressed, the cards are drawn again to the side you'll run them. */
@@ -2316,7 +2361,7 @@ export function runGame(
     else game = setHurry(game, cfg0Of(), true);
     goOn();
     // The gap may have gone elsewhere: a quarter's card, your staff's kick, the half.
-    if (stage.kind !== 'call' || qrGo) return;
+    if (stage.kind !== 'call' || qrGo || fourthOpen()) return;
     const plays = pickerPlays(), has = (id: string) => plays.some((p) => p.id === id);
     if (kind === 'hurry') {
       if (lastCall && has(lastCall.id)) {
@@ -2623,6 +2668,10 @@ export function runGame(
     lgPlay = null;
     aiPlay = null;
     theirSnapAt = null;
+    // Your fourth down: the snap you would go for it on is lined up, and the question goes over it.
+    const f = opts.fourthAsk ?? DEFAULT_FOURTH_ASK.enabled ? g.yourFourth() : null;
+    fourth = f && fourthAsk(f, !!g.view().clock.overtime);
+    if (fourth) g.goForIt();
     const l = g.lineUp({}, leagueLayers);
     if (leagueKicks() && l && !isRefused(l) && !('ov' in l) && l.kind === 'kick' && g.side(l.team) === 0) {
       game = g.state(l);
@@ -2695,6 +2744,9 @@ export function runGame(
     onsideOpen = false;
     kick.drop();
     stage = s;
+    // What they changed on the last snap is not this one's (a snap you watch is lined up without a read).
+    adMemory.unread();
+    theySwitched = false;
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
     if (!sameSnap && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       holdS = PRE.holdS;
@@ -2894,6 +2946,7 @@ export function runGame(
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
+    theySwitched = false;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
       const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
@@ -3018,6 +3071,7 @@ export function runGame(
 
   /** They changed the play at the line: the words stay until their snap puts up its own, however long a pause holds it. */
   function theyChecked(): void {
+    theySwitched = true;
     window.clearTimeout(calloutTimer);
     hud.setHint(CHECK_WORDS);
   }
@@ -3806,8 +3860,8 @@ export function runGame(
       onDone: () => leagueKicked(k, before),
     });
   }
-  /** Your staff kicks on fourth down: you strike it, and the step is taken under your press. */
-  function strikeLeagueKick(p: { call: 'punt' | 'fieldGoal' }): void {
+  /** A kick on your fourth down, your staff's or (with `back`, the way out of it) the one you called: you strike it, and the step is taken under your press. */
+  function strikeLeagueKick(p: { call: 'punt' | 'fieldGoal' }, back?: () => void): void {
     const before = game;
     let k: LeagueKick | null = null;
     putKickUp({
@@ -3821,6 +3875,7 @@ export function runGame(
         return { done: k, config: resolveConfig(base, ...layers), ret: { yds: k.call === 'punt' ? k.kick.returnYds : 0 } };
       },
       onDone: () => { if (k) leagueKicked(k, before); },
+      ...(back ? { onBack: back } : {}),
     });
   }
   /** Your extra point in a league game: struck by you, and the touchdown's step taken with it; then the whistle goes on. */
@@ -3933,7 +3988,7 @@ export function runGame(
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ...theyDid(), ruling: houseRuling(after.last, cfg()) });
     }
     const r = g.playYours(l, taken.all, state, lgTry, lgPick);
     let records: PlayRecord[];
@@ -3992,7 +4047,7 @@ export function runGame(
     if (game.clock && !watching && !game.try && !tut && !repRun) {
       const last = res.record;
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ...theyDid(), ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
     }
     const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     frames.push(state);
@@ -5783,6 +5838,11 @@ export function runGame(
     // Your clock from a picker: O a timeout, H the hurry-up (clocked games).
     if (YC.keys.timeout.includes(key) && (stage.kind === 'call' || (stage.kind === 'theirs' && stage.step === 'call'))) return pressTimeout();
     if (YC.keys.hurry.includes(key) && stage.kind === 'call') return toggleHurry();
+    if (stage.kind === 'call' && fourthOpen()) {
+      const b = digit === null ? undefined : fourth!.buttons[digit - 1];
+      if (b) answerFourth(b.call);
+      return;
+    }
     if (stage.kind === 'call') {
       const list = pickerCards().filter((c) => c.play.type === tab);
       if (digit !== null && list[digit - 1]) call(list[digit - 1]!.play.id);
@@ -6120,12 +6180,15 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Is their defense still practicing for you, and what it has kept.
+    hooks['report'] = () => qrTally;
     hooks['practice'] = () => ({ going: !!practicing, kept: adMemory.answers.length });
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     // The quick game's play log itself (its rows and their layers): for the checks that replay it.
     hooks['wh'] = () => liveLog?.wh ?? null;
     hooks['kick'] = () => kick;
     hooks['callKick'] = callKick;
+    hooks['fourth'] = () => (fourthOpen() ? fourth!.buttons.map((b) => b.call) : null);
+    hooks['answerFourth'] = answerFourth;
     hooks['watch'] = startWatching;
     hooks['send'] = (input: PlayerInput) => pending.push(input);
     // Whose energy bar is up, and how full.
