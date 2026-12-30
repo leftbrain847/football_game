@@ -49,7 +49,7 @@ export interface CoverageMarks {
 export interface DefenseCallsConfig {
   plays: DefensivePlay[];
   /** Your own defenses' cards: the standard call (by id) that a man you gave no job plays, and the words on the card. */
-  yours: { under: string; mark: string; rest: string; any: string };
+  yours: { under: string; mark: string; rest: string; own: string };
   marks: CoverageMarks;
 }
 
@@ -65,7 +65,7 @@ export const DEFAULT_DEFENSE_CALLS: DefenseCallsConfig = {
     { id: 'sink', label: 'Cover 2 sink', blurb: 'Wall the digs, give the drags', coverage: 'sink', blitzers: 0, packageId: null },
     { id: 'runBlitz', label: 'Run blitz', blurb: 'Safety down, fire the gaps', coverage: 'runBlitz', blitzers: 0, packageId: 'base43' },
   ],
-  yours: { under: 'cover2', mark: '✎ ', rest: 'others play {x}', any: 'Your own' },
+  yours: { under: 'cover2', mark: '✎ ', rest: '{x} for the rest', own: 'Your own' },
   marks: { zoneRadiusYds: 3.2, deepRadiusYds: 4.5, segments: 20, rushYds: 3, colors: { zone: '#7fd3ff', deep: '#a7b8ff', man: '#ff9f6b', rush: '#ff6b6b' } },
 };
 
@@ -82,9 +82,9 @@ export interface YourDefense extends DefensivePlay { entry: Pick<DefenseBookEntr
 export function yourDefenses(entries: readonly Pick<DefenseBookEntry, 'design' | 'turns'>[], base: GameConfig, cfg: DefenseCallsConfig = DEFAULT_DEFENSE_CALLS): YourDefense[] {
   const under = cfg.plays.find((p) => p.id === cfg.yours.under) ?? cfg.plays[0]!;
   return entries.filter((e) => isDefenseLegal(e.design, base)).map((e) => {
-    const d = e.design, pkg = base.formation.defensePackages.find((p) => p.id === d.packageId)?.label ?? cfg.yours.any, rest = d.men.some((m) => !m.duty);
+    const d = e.design, pkg = base.formation.defensePackages.find((p) => p.id === d.packageId)?.label, rest = d.men.some((m) => !m.duty);
     return {
-      id: `design:${d.id}`, label: `${cfg.yours.mark}${d.name || 'My defense'}`, blurb: rest ? `${pkg}, ${cfg.yours.rest.replace('{x}', under.label)}` : pkg,
+      id: `design:${d.id}`, label: `${cfg.yours.mark}${d.name || 'My defense'}`, blurb: [...(pkg ? [pkg] : []), ...(rest ? [cfg.yours.rest.replace('{x}', under.label)] : [])].join(', ') || cfg.yours.own,
       coverage: under.coverage, blitzers: under.blitzers, packageId: d.packageId ?? null, entry: e,
     };
   });

@@ -65,7 +65,7 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
   const legal = el('div', { className: 'dz-legal' });
   legal.setAttribute('aria-live', 'polite');
   const bookBtn = el('button', { text: 'Put it in my book', onClick: () => give() });
-  const outBtn = el('button', { className: 'ghost', text: 'Take it out of my book', onClick: () => take() });
+  const outBtn = el('button', { className: 'ghost', text: 'Take it out', onClick: () => take() });
   let svg: SVGSVGElement | null = null;
   let seats = seatsOf(rulesNow(), d.packageId);
 
@@ -224,7 +224,7 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
       : [el('p', { text: book ? DEFENSE_UI.text.legal : HOST_WORDS.deviceDefenseLegal })]));
     bookBtn.disabled = broken.length > 0 || !book?.team();
     outBtn.hidden = !book?.has(d.id);
-    bookBtn.textContent = book?.has(d.id) ? 'Update it in my book' : 'Put it in my book';
+    bookBtn.textContent = book?.has(d.id) ? 'Update my book' : 'Put it in my book';
   }
 
   function give(): void {

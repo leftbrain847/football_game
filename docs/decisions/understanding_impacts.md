@@ -36,7 +36,7 @@ Left to other lanes: the Team page, the player card, the title screen.
 ## What was fixed
 
 Added as each lands.
-- **Your own plays and defenses** (held for J): a defense in your book says which calls it plays on (all of them, unless another names that call first, and yours too), or that it never plays. A play says when a team still runs it as it was before your last change, and that deleting it leaves it in the playbooks that have it.
+- **Your own plays and defenses**: a defense in your book says how often your staff plays it, on which calls, and what your other defenses take from it ([your defenses](your_defenses.md)). A play says when a team still runs it as it was before your last change, and that deleting it leaves it in the playbooks that have it.
 
 - **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
 - **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; "reshape every player now" stacking when used twice; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.

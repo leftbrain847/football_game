@@ -26,7 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
-- The designers say when a design is used (`playedOnWords`, `playbookWords` in `src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)).
+- The designers say when a design is used (`playbookWords` in `src/client/designer/host.ts`; `usedWords` in `designer/defense_use.ts`), and a defense's page sets it: how often, package, down, yards to go, each tap kept at once (2026-12-30, [decision](../decisions/your_defenses.md)).
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
 - `test/client/sim_pool.test.ts` has a pool whose worker answers with an error (its stand-in, `standIn`, breaks through `onerror` instead): use it for what a thrown job does (2026-12-30).
 - **House rules, three formats on trial** (J, 2026-12-29, [decision](../decisions/house_rules_formats.md)): the tab has a switch, Sentence, Chain or Idea. `src/client/sandbox/index.ts` stays the one shared page and owns the draft, the practice snaps and saving; a format (`formats/<id>/`, listed in `formats/index.ts`, the interface in `formats/types.ts`) only draws the rules and changes them in place. **Dropping one:** delete its folder, `test/client/house_rule_<id>.test.ts` and its line in `FORMATS`, and take it out of `house_rule_formats.test.ts`. Its CSS is all under `:where(.hr-<id>)`; sheets hang outside the tab, so each carries that class. `picker.ts`'s `openPicker` is for Chain and Idea only.
