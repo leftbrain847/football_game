@@ -30,7 +30,10 @@ function whenWords(u: DefenseUse, cfg: DefenseUseConfig): string {
 
 /** Your staff's own or copied design, left to it: its coach weighs it against the plain call each snap (`pickDesign`), so there is no share to say. */
 export const coachs = (e: Pick<DefenseBookEntry, 'use' | 'origin'>, learns: boolean): boolean => learns && e.origin !== 'user' && !e.use;
-export const COACHS_WORDS = 'Your staff’s own: it plays it when practice and film say it helps. Set how often to decide yourself';
+const LAST = 'Another defense comes first for your staff, so this one is played only when you call it. Set how often to change that';
+/** `left`: whether your own designs leave any call it fits. */
+export const coachsWords = (left: boolean): string => (left ? COACHS_WORDS : LAST);
+const COACHS_WORDS = 'Left to your staff: it plays it when practice and film say it helps. Set how often to decide yourself';
 
 /** How often a defense in your book is played, as it comes out beside the others: one line, for the list and its page. */
 export function usedWords(e: Pick<DefenseBookEntry, 'use'>, used: DesignUsed, packs: readonly { id: string; label: string }[], cfg: DefenseUseConfig = DEFAULT_DEFENSE_USE): string {
@@ -42,6 +45,6 @@ export function usedWords(e: Pick<DefenseBookEntry, 'use'>, used: DesignUsed, pa
     const less = used.max - used.min > 0.005 ? `, ${pct(used.min)} where your other defenses want the same snaps` : used.max < e.use.often - 0.005 ? `, not ${pct(e.use.often)}: your other defenses want the same snaps` : '';
     return `Your staff plays it on ${share}${whenWords(e.use, cfg)}${less}`;
   }
-  if (!used.on.length) return 'Another defense comes first for your staff, so this one is played only when you call it. Set how often to change that';
+  if (!used.on.length) return LAST;
   return used.min >= 1 ? `Your staff plays it on every ${some}call` : `Your staff plays it on the ${some}calls your other defenses leave`;
 }

@@ -25,6 +25,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `withCharts` (`usage/inseason.ts`) leaves out men no longer on the team; `store/charts.ts` puts the season's chart into the file before an edit (2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - A file can hold its league before its first draft ends (rules, practice games): `worldOf` (`src/league/saved.ts`) signs any rostered man with no deal (`contracted`, 2026-12-30), as `newWorld` does. Before, the class drafted then had none and most walked after a year.
 - Speed (2026-12-28): a game keeps its config laid once (`resolver`, `resolved(...)` in `match.ts`) and its staffs' film shrunk once a call and play (`cellsOf` in `adapt/ingame.ts`, `CounterMemo.cells`); a staff's film must not change during a game.
+- `GameRun.fourthDown` (`match.ts`, 2026-12-30): what the staff with the ball would do on fourth down and the odds it weighed, for a screen to ask a person; no step reads it ([decision](../decisions/your_fourth_down.md)).
 
 - Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, off in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Its screen is "Where it went" at the top of a drawn play's page (`src/client/league/spread.ts`, behind the same switch).
 

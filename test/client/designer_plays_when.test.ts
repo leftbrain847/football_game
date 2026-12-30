@@ -2,12 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '../../engine/src';
 import { startFranchise, type FranchiseState } from '../../src/franchise';
-import { designsUsed, type DefenseBookEntry, type DefenseUse } from '../../src/league/adapt/defense_book';
+import { callsLeft, defenseTitle, designsUsed, type DefenseBookEntry, type DefenseUse } from '../../src/league/adapt/defense_book';
 import { newDefenseDesign } from '../../src/league/adapt/defense_design';
 import { designOf, giveDesign, newDesign, saveDesign, teamsBehind, teamsWith } from '../../src/league';
 import { franchiseDefenseHost, playbookWords } from '../../src/client/designer/host';
 import { fakePage } from './fake_dom';
-import { coachs, toggled, usedWords, useWith } from '../../src/client/designer/defense_use';
+import { coachs, coachsWords, toggled, usedWords, useWith } from '../../src/client/designer/defense_use';
 
 const packs = DEFAULT_GAME_CONFIG.formation.defensePackages, ids = packs.map((p) => p.id);
 const entry = (id: string, packageId?: string): DefenseBookEntry => ({ design: { ...newDefenseDesign(id, id), ...(packageId ? { packageId } : {}) }, since: 2026, origin: 'user' }) as DefenseBookEntry;
@@ -41,6 +41,13 @@ describe('when a defense in your book plays, in words', () => {
   it('one the staff drew up is left to it while its coach learns, until you set it', () => {
     const own = { ...entry('own'), origin: 'invented' as const };
     expect([coachs(own, true), coachs(own, false), coachs({ ...own, use: { often: 0.5 } }, true), coachs(entry('mine'), true)]).toEqual([true, false, false, false]);
+    // What your own leave it: nothing under one that takes every call, the rest beside one with a share.
+    expect(callsLeft({ defenseBook: [entry('mine')] }, ids, 4)).toEqual([]);
+    expect(callsLeft({ defenseBook: [set(entry('mine'), { often: 1 })] }, ids, 4)).toEqual([]);
+    expect(callsLeft({ defenseBook: [set(entry('mine', 'nickel'), { often: 0.25 })] }, ids, 4)).toEqual(ids);
+    expect(coachsWords(false)).toContain('only when you call it');
+    const bare = { ...own, design: { ...own.design, name: '' } };
+    expect([defenseTitle(bare, [own, bare]), defenseTitle(own, [own, bare]), defenseTitle({ ...bare, origin: 'user' }, [])]).toEqual(['Staff defense 1', 'own', 'New defense']);
   });
 
   it('the chips: none or all of a kind is any', () => {

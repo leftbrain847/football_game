@@ -145,10 +145,13 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
     const st = staffs[t]!, book = defenseEntriesOf(st);
     const at = book.findIndex((e) => e.design.id === design.id);
     if (at < 0 && book.length >= cfg.max) continue;
-    const was = book[at], used = use ?? was?.use;
-    // One that turns with the offense still does while its men are as they were (only its name or package changed).
-    const turns = was?.turns && JSON.stringify(was.design.men) === JSON.stringify(design.men);
-    const entry: DefenseBookEntry = { design, since: year, origin: 'user', ...(used ? { use: used } : {}), ...(turns ? { turns: true as const } : {}) };
+    const was = book[at], sameMen = !!was && JSON.stringify(was.design.men) === JSON.stringify(design.men);
+    // Your own staff's design, only renamed: still its own, chosen as it was. Redrawn, or put with another package, it is yours,
+    // and starts at a new design's share (never on every call by itself).
+    const ofStaff = was && was.origin !== 'user' && t === by, only = ofStaff && sameMen && was.design.packageId === design.packageId;
+    const used = use ?? was?.use ?? (ofStaff && !only ? DEFAULT_DEFENSE_USE.fresh : undefined), kept = used ? { use: used } : {};
+    // One that turns with the offense still does while its men are as they were.
+    const entry: DefenseBookEntry = only ? { ...was, design, ...kept } : { design, since: year, origin: 'user', ...kept, ...(was?.turns && sameMen ? { turns: true as const } : {}) };
     staffs[t] = { ...st, defenseBook: at < 0 ? [...book, entry] : book.map((e, i) => (i === at ? entry : e)) };
     given.push(t);
   }
@@ -232,6 +235,17 @@ export function setDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { pack
   for (const x of on) { u -= x.share; if (u < 0) return x.entry; }
   // Together they ask for every snap: rounding never leaves one over.
   return on.reduce((n, x) => n + x.share, 0) > 1 - 1e-9 ? on[on.length - 1]!.entry : null;
+}
+
+/** The packages with calls left once the owner's designs have had theirs (`staff`'s book: only his). */
+export const callsLeft = (staff: Pick<TeamStaff, 'defenseBook'>, packages: readonly string[], downs: number, allowed: (d: DefenseDesign) => boolean = () => true, cfg: DefenseUseConfig = DEFAULT_DEFENSE_USE): string[] =>
+  packages.filter((packageId) => !defenseDesignFor(staff, { packageId }) && Array.from({ length: downs }, (_, i) => i + 1).some((down) => cfg.toGo.some((g) =>
+    setShares(staff, { packageId }, { down, distance: g.max ?? Infinity }, allowed, cfg).reduce((n, x) => n + x.share, 0) < 1 - 1e-9)));
+
+/** What a design in a book is called: its name, else that it's the staff's, by number (an idea the staff drew has none). */
+export function defenseTitle(e: Pick<DefenseBookEntry, 'design'> & { origin?: DefenseBookEntry['origin'] }, book: readonly (Pick<DefenseBookEntry, 'design'> & { origin?: DefenseBookEntry['origin'] })[]): string {
+  const staffs = (x: typeof e): boolean => !x.design.name && x.origin !== undefined && x.origin !== 'user';
+  return e.design.name || (staffs(e) ? `Staff defense ${book.filter(staffs).findIndex((x) => x.design.id === e.design.id) + 1}` : 'New defense');
 }
 
 /** How much a staff plays a design on the calls it fits: the least and the most over packages, downs and distances. `on`: the packages it is played with. */

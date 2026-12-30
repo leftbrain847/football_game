@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, franchiseOf, leagueOf, newSeason, newWorld, replayPlay, stateCheck, weekJobs, worldOf } from '../../src/league';
 import { defenseBookEntries, defenseDesignsOf, giveDefenseDesign, newDefenseDesignId, takeBackDefenseDesign, teamsWithDefenseDesign, useDefenseDesign } from '../../src/league/defense_designs';
-import { defenseBookOf, defenseDesignFor, defenseFilmOf, designsUsed, readDefenseBook, setDesignFor, takeBackDefense, type DefenseBookEntry, type DefenseUse } from '../../src/league/adapt/defense_book';
+import { DEFAULT_DEFENSE_USE, giveDefense, defenseBookOf, defenseDesignFor, defenseFilmOf, designsUsed, readDefenseBook, setDesignFor, takeBackDefense, type DefenseBookEntry, type DefenseUse } from '../../src/league/adapt/defense_book';
 import { newDefenseDesign, type DefenseDesign } from '../../src/league/adapt/defense_design';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, type AdaptConfig } from '../../src/league/adapt/learn';
 import { pickDesign } from '../../src/league/adapt/defense_learn';
@@ -232,6 +232,19 @@ describe('a design its owner has said when to use', () => {
     const a = leagueOf(set)!.adapt!, held = { ...a, staffs: { ...a.staffs, [me]: st } };
     expect(takeBackDefense(held, 'def.1', [me]).staffs[me]!.defenseBook).toEqual([copied]);
     expect(takeBackDefense(held, 'def.1', [me], me).staffs[me]!.defenseBook).toEqual([]);
+  });
+});
+
+describe('a design your staff drew, touched by you', () => {
+  const w = adaptedWorld(), a = w.adapt!, me = Object.keys(a.staffs)[0]!;
+  const own: DefenseBookEntry = { design: sample('def.9', 'nickel'), since: 1, origin: 'invented', practiced: [90, -9, 40], turns: true };
+  const after = (d: DefenseDesign) => { const r = giveDefense({ ...a, staffs: { ...a.staffs, [me]: { ...a.staffs[me]!, defenseBook: [own] } } }, d, [me], 2, undefined, me); if (!r.ok) throw new Error(r.reasons.join()); return r.adapt.staffs[me]!.defenseBook![0]!; };
+  it('renamed it is still the staff\'s; put with another package or redrawn it is yours, at a new one\'s share, never on every call', () => {
+    expect(after({ ...own.design, name: 'Mine now' })).toEqual({ ...own, design: { ...own.design, name: 'Mine now' } });
+    expect(after({ ...own.design, packageId: 'dime' })).toMatchObject({ origin: 'user', use: DEFAULT_DEFENSE_USE.fresh, turns: true });
+    const moved = after({ ...own.design, men: own.design.men.map((m, i) => (i === 5 ? { at: { x: 1, y: 6 }, duty: null } : m)) });
+    expect(moved).toMatchObject({ origin: 'user', use: DEFAULT_DEFENSE_USE.fresh });
+    expect(moved.turns).toBeUndefined();
   });
 });
 

@@ -41,7 +41,7 @@ export function defenseSection(host: DefenseHost, open: (d: DefenseDesign) => vo
     el('div', { className: 'dz-new' }, [el('button', { text: 'New defense', onClick: create })]),
     ...(lib ? [el('button', { className: 'ghost dz-lib-add', text: HOST_WORDS.addFromLibrary, onClick: () => lib.openAdd(redraw) })] : []),
     designs.length
-      ? list(designs.map((e) => row({ title: e.design.name || 'New defense', sub: e.note, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => open(e.design) })))
+      ? list(designs.map((e) => row({ title: e.design.name || e.title || 'New defense', sub: e.note, trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => open(e.design) })))
       : emptyState('🛡', host.empty.title, host.empty.body),
   ];
 }
@@ -262,7 +262,7 @@ export function editDefense(host: DefenseHost, start: DefenseDesign, back: () =>
     drawLegal();
     drawPlaced();
     const lib = host.library, remove = host.remove;
-    render(page(appBar({ kicker: `${host.owner} · Defense designer`, title: d.name || 'New defense', back: { label: backLabel, onClick: back } }), [
+    render(page(appBar({ kicker: `${host.owner} · Defense designer`, title: d.name || host.designs().find((x) => x.design.id === d.id)?.title || 'New defense', back: { label: backLabel, onClick: back } }), [
       el('div', { className: 'dz-top' }, [name]),
       fieldBox,
       hint,

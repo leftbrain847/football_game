@@ -30,7 +30,9 @@ import {
   techniquesOf,
   extraPoint,
   fieldGoal,
+  fieldGoalDistance,
   fourthDownCall,
+  kickChance,
   kickoff,
   playSetupOf,
   punt,
@@ -90,7 +92,7 @@ import { decisionKey, pickIndex } from './adapt/choose';
 import { DEFAULT_INGAME_CONFIG, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
 import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, kneelsToEnd, lateKneel, lateMode, lateNoPunt, latePlaysFirst, lateSetUpKick, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
-import { callFourth, callLateral, callTry, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
+import { callFourth, callLateral, callTry, fourthAllowed, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
 import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, type WpSpot } from './adapt/wp';
 import { familyOf } from './adapt/family';
 import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
@@ -503,6 +505,27 @@ export type PeekedStep = { n: number; series: Readonly<SeriesState>; clock: Read
   | { kind: 'over' }
 );
 
+/** Fourth down as a staff sees it (`GameRun.fourthDown`). */
+export interface FourthAdvice {
+  /** The step it is about (`GameView.n` plus one). */
+  n: number;
+  /** The team with the ball. */
+  team: Team;
+  /** What its staff would call with the ball and clock as they stand after the gap, the end of a half included: what it does when you watch. */
+  call: FourthDownCall;
+  /** It would go by taking a knee (`LateConfig.clockPlays`): the game or the half is over with it. */
+  kneel?: true;
+  /** The calls on the staff's menu: a punt needs room, a field goal a chance. */
+  allowed: readonly FourthDownCall[];
+  /** The field goal: how far, and its chance with this kicker under this sky. */
+  kick: { yards: number; chance: number };
+  /**
+   * The league's own win odds after each call (0–1), and whether the best two are a toss-up. Null before the league has
+   * enough film to know (`wpReady`), without staffs, and in overtime, whose ending the odds know nothing of.
+   */
+  odds: { wp: Readonly<Record<FourthDownCall, number>>; tossUp: boolean } | null;
+}
+
 /** True when two JSON-like values are the same all the way down (keys, numbers by `Object.is`). */
 function sameJson(a: unknown, b: unknown): boolean {
   if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return Object.is(a, b);
@@ -654,6 +677,12 @@ export interface GameRun {
    * then take the step. Checks the override as `step` does. Null once the game is over.
    */
   peek(override?: SnapOverride): PeekedStep | null;
+  /**
+   * Fourth down as the staff of the team with the ball sees it, before the next step taken with `override` (its gap, so a
+   * timeout pressed counts): the call it would make and what it weighed. For a screen that asks a person (his answer is
+   * `SnapOverride.fourth`); no step reads it. Null on any other down, once the game is over or when it ends in the gap.
+   */
+  fourthDown(override?: SnapOverride): FourthAdvice | null;
   /** The result, once `done` (the same object on every call). */
   finish(): GameResult;
   /**
@@ -1402,6 +1431,30 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     return Object.freeze({ ...head, kind: 'snap' as const, snap: p.snap });
   };
 
+  const fourthDown = (ov?: SnapOverride): FourthAdvice | null => {
+    if (broken) throw new Error(`this game run is broken (${broken.message}): start it again with startGame`);
+    if (open) throw new Error('a live step is still open: finish it, or start the game again with startGame');
+    checkOverride(ov);
+    // A gap can take the ball away from a last down (a half's end), never bring one.
+    if (done || n + 1 > cfgSim.maxPlays || over() || series.drive.down < cfg.sport.series.downsPerSeries) return null;
+    const p = plan(ov), sr = p.gap.series, ck = p.gap.clock, team = sr.drive.offense;
+    if (p.kind === 'over' || sr.drive.down < cfg.sport.series.downsPerSeries) return null;
+    const f = ownFourth(sr, ck, team, p.s), view = ck.overtime ? undefined : f.staff?.view, yards = fieldGoalDistance(sr.drive.yardsToGoal, kickCfg[team]);
+    // `plan` leaves the end of a half to a person; his staff would not (the same rules, on the same spot).
+    const lv = lateOn ? lateView(sr, ck, cfg) : null, kicker = kick[team].kicker;
+    let call = f.call;
+    if (lv && call === 'go' && lateKick(lv, kickCfg[team], kicker, AO)) call = 'fieldGoal';
+    else if (lv && call === 'punt' && lateNoPunt(lv, AO)) call = 'go';
+    const kneel = !!lv && lateKneel(sr, ck, lv, lateMode(lv, AO), LATE, cfg) && clockPlaySafe('kneel', sr, p.s, kneelsToEnd(sr, ck, cfg) ?? 1);
+    if (kneel) call = 'go';
+    else if (lv && lateSetUpKick(lv, ck, true, LATE, kickCfg[team], kicker)) call = 'fieldGoal';
+    const may = fourthAllowed(sr, kickCfg[team], callContext(ck, cfg));
+    return {
+      n: p.n, team, call, ...(kneel ? { kneel: true as const } : {}), allowed: may.includes(call) ? may : [...may, call], kick: { yards, chance: kickChance(yards, kickCfg[team], kicker) },
+      odds: view ? { wp: Object.fromEntries(view.options.map((o) => [o.option, o.wp])) as Record<FourthDownCall, number>, tossUp: view.tossUp } : null,
+    };
+  };
+
   function* body(ov: SnapOverride | undefined, used: Set<OverrideField>): Generator<PreparedSnap, StepResult, readonly TimedInput[] | undefined> {
     const rows0 = logW ? logW.wh.plays.length : 0;
     if (done) return { done, n: 0, rows: [] };
@@ -1720,6 +1773,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     },
     live,
     peek,
+    fourthDown,
     finish,
     relineup: (team: Team, lineup: TeamLineup): void => {
       if (broken) throw new Error(`this game run is broken (${broken.message}): start it again with startGame`);

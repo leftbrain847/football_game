@@ -19,7 +19,7 @@ import {
   type Vec,
 } from '../../engine/src';
 import { defenseDesignLayer, defenseProgramOf, isDefenseLegal } from '../league/adapt/defense_design';
-import type { DefenseBookEntry } from '../league/adapt/defense_book';
+import { defenseTitle, type DefenseBookEntry } from '../league/adapt/defense_book';
 
 /** One call in your defensive book. */
 export interface DefensivePlay {
@@ -82,12 +82,12 @@ export function yourDefenseCall(play: DefensivePlay | YourDefense, situation: Si
 export interface YourDefense extends DefensivePlay { entry: Pick<DefenseBookEntry, 'design' | 'turns'> }
 
 /** Your designs as cards beside the standard calls: each legal one, on the call that fills in the men it gives no job. */
-export function yourDefenses(entries: readonly Pick<DefenseBookEntry, 'design' | 'turns'>[], base: GameConfig, cfg: DefenseCallsConfig = DEFAULT_DEFENSE_CALLS): YourDefense[] {
+export function yourDefenses(entries: readonly (Pick<DefenseBookEntry, 'design' | 'turns'> & { origin?: DefenseBookEntry['origin'] })[], base: GameConfig, cfg: DefenseCallsConfig = DEFAULT_DEFENSE_CALLS): YourDefense[] {
   const under = cfg.plays.find((p) => p.id === cfg.yours.under) ?? cfg.plays[0]!;
   return entries.filter((e) => isDefenseLegal(e.design, base)).map((e) => {
     const d = e.design, pkg = base.formation.defensePackages.find((p) => p.id === d.packageId)?.label, rest = d.men.some((m) => !m.duty);
     return {
-      id: `design:${d.id}`, label: `${cfg.yours.mark}${d.name || 'My defense'}`, blurb: [...(pkg ? [pkg] : []), ...(rest ? [cfg.yours.rest.replace('{x}', under.label)] : [])].join(', ') || cfg.yours.own,
+      id: `design:${d.id}`, label: `${cfg.yours.mark}${defenseTitle(e, entries)}`, blurb: [...(pkg ? [pkg] : []), ...(rest ? [cfg.yours.rest.replace('{x}', under.label)] : [])].join(', ') || cfg.yours.own,
       coverage: under.coverage, blitzers: under.blitzers, packageId: d.packageId ?? null, entry: e,
     };
   });

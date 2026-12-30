@@ -9,7 +9,7 @@ import {
   benchedDesigns, defenseBookEntries, defenseDesignsOf, defenseViolationsOf, deleteDesign, designsOf, giveDefenseDesign,
   giveDesign, leagueOf, leagueProgramOf, leagueRulesOf, legalityOf, newDefenseDesign, newDefenseDesignId, newDesign,
   newDesignId, programOf, saveDesign, takeBack, takeBackDefenseDesign, teamsBehind, teamsWith, tryProgram, useDefenseDesign,
-  DEFAULT_DEFENSE_BOOK, DEFAULT_DEFENSE_USE, designsUsed, type DefenseDesign, type DefenseUse, type PlayDesign, type Tryout,
+  DEFAULT_DEFENSE_BOOK, DEFAULT_DEFENSE_USE, callsLeft, defenseTitle, designsUsed, type DefenseDesign, type DefenseUse, type PlayDesign, type Tryout,
 } from '../../league';
 import { teamName } from '../../teams';
 import { copyDefenseToFranchise, copyDefenseToLibrary, copyToFranchise, copyToLibrary } from '../design/copy';
@@ -23,7 +23,7 @@ import { el } from '../ui';
 import { DEFAULT_DEFENSE_IDEAS } from '../../league/adapt/defense_ideas';
 import { DEFAULT_ADAPT_CONFIG } from '../../league/adapt/learn';
 import { forBook } from './defense';
-import { COACHS_WORDS, coachs, usedWords } from './defense_use';
+import { coachs, coachsWords, usedWords } from './defense_use';
 
 /** "In 2 playbooks. They run it as it was before your last change: add it again to update them." */
 export function playbookWords(teams: number, behind: number): string {
@@ -74,7 +74,8 @@ export interface PlayHost {
 export interface DefenseHost {
   owner: string;
   rules(): GameConfig;
-  designs(): { design: DefenseDesign; note: string }[];
+  /** `title`: what to call one that has no name (absent: a new defense). */
+  designs(): { design: DefenseDesign; title?: string; note: string }[];
   /** A new defense's draft, or why there can't be one. */
   create(name: string): DefenseDesign | { reason: string };
   /** After each edit (a franchise keeps drafts in memory until they're put in the book). */
@@ -247,10 +248,11 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
     const bad = new Set(entries.filter((e) => defenseViolationsOf(e.design, rules).length).map((e) => e.design.id));
     // With its own ideas on, the staff weighs what it drew up or copied itself, on calls none of yours took.
     const learns = DEFAULT_DEFENSE_IDEAS.enabled;
-    const used = designsUsed({ defenseBook: entries.filter((e) => !coachs(e, learns)) }, packs.map((p) => p.id), rules.sport.series.downsPerSeries, (d) => !bad.has(d.id));
+    const yours = { defenseBook: entries.filter((e) => !coachs(e, learns)) }, ids = packs.map((p) => p.id), downs = rules.sport.series.downsPerSeries, ok = (d: DefenseDesign): boolean => !bad.has(d.id);
+    const used = designsUsed(yours, ids, downs, ok), left = callsLeft(yours, ids, downs, ok);
     return (id) => {
       const e = entries.find((x) => x.design.id === id);
-      return !e ? '' : bad.has(id) ? 'Not legal under today’s rules, so it isn’t played' : coachs(e, learns) ? COACHS_WORDS : usedWords(e, used[id]!, packs);
+      return !e ? '' : bad.has(id) ? 'Not legal under today’s rules, so it isn’t played' : coachs(e, learns) ? coachsWords(left.some((p) => e.design.packageId === undefined || e.design.packageId === p)) : usedWords(e, used[id]!, packs);
     };
   };
   return {
@@ -260,7 +262,7 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
     rules: () => leagueRulesOf(o.state()),
     designs: () => {
       const words = wordsNow();
-      return book().map((e) => ({ design: e.design, note: words(e.design.id) }));
+      return book().map((e, _i, all) => ({ design: e.design, title: defenseTitle(e, all), note: words(e.design.id) }));
     },
     create: (name) => {
       if (o.busy?.()) return { reason: HOST_WORDS.busy };
@@ -291,6 +293,7 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
         if (locked(o)) return false;
         const s = o.state(), team = s.userTeamId, now = book().find((e) => e.design.id === id)?.design;
         if (!team || !now) return false;
+        if (now.packageId === packageId) return true;
         const { packageId: _was, ...rest } = now, next = { ...rest, ...(packageId !== undefined ? { packageId } : {}) };
         const r = giveDefenseDesign(s, forBook(next, now), [team]);
         if (!r.ok) { toast(r.reasons[0] ?? 'It can\'t go with that package.', 'bad'); return false; }
