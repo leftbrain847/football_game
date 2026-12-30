@@ -95,7 +95,9 @@ const EXPECTED = {
   // games, long (and PLAY_LOG.engineVersion's second half): kick returns played in simmed games (`DEFAULT_KICKING_CONFIG`), held for J by PR number
   // (docs/decisions/kick_returns.md). Ablation = that one default off returns 5d516c89… and b5b04c10…; plays and inputs did not move.
   // games: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): those two, and the stamp's first half moved, so the one expected-points table draws its bootstrap afresh (`epRulesKey`). Ablation = both defaults back under the previous stamp returns e2d07d5c….
-  games: '3268bad4bb850d0c1e6f9df50f5b8506',
+  // games, long (and PLAY_LOG.engineVersion's second half): computer teams kneel and spike by the clock (`DEFAULT_LATE_CLOCK_PLAYS`), held
+  // for J by PR number (docs/decisions/kneel_and_spike.md). Ablation = that one default off returns 3268bad4… and e3d2701e…; plays and inputs did not move.
+  games: 'ecf3a75c4dfb87a3e4661f6d40337ff4',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -113,7 +115,8 @@ const EXPECTED = {
   // long: switch on, fourth pass (J, 2026-12-28; docs/decisions/switch_on_4.md): contact physics, carriers moving by expected points,
   // real bodies, the person's tackle bonus off. Ablation = the four defaults back returns the previous pin (2076100a…).
   // long: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): as games, and its seasons are played with records. Ablation = the same returns 9f893323….
-  long: 'e3d2701ebebb0364ac8227d1d1de7f4d',
+  // long: computer teams kneel and spike by the clock (see games above).
+  long: '2720401bc96c32ae24511a72844270a3',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
