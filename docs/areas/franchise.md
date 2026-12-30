@@ -18,6 +18,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/bridge` (used by game_screen, league)
 - `src/franchise/explore` (used by client_shell, league)
 - `src/franchise/positions` (used by game_screen, league)
+- The trade sheet says what a trade does to your team (`src/franchise/trade/impact.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): made on a copy, read with the depth chart's and the cap's own functions. `executeTrade` never starts the man you get; the sheet's checkbox does (`lineupAfter`: fill what the trade emptied, start him, fill what that emptied, never his spot).
 - `src/franchise/season` (used by game_screen, league)
 - `src/client/depth/layout` (used by client_shell)
 - `src/client/franchise/career` (used by league)
@@ -31,7 +32,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/franchise/chart/config` (used by league)
 
 ## Current state
-- The trade sheet says what a trade does to your team (`src/franchise/trade/impact.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): made on a copy, read with the depth chart's and the cap's own functions. `executeTrade` never starts the man you get; the sheet's checkbox does (`startHim`).
+- The draft room says who goes when the draft ends (`draftCuts`, the draft's own cut on a copy; My team sheet) and that Round, Picks and To end pick for you too (2026-12-30, [decision](../decisions/draft_room_list.md)). Your own picks in it are counted, never named: naming them would leak what `known.ts` hides.
 - The depth chart screen says when each group plays, which spots no game reads (`UNUSED_SLOTS`: take a spot out once a game uses it) and what your coach changed this season (`src/client/depth/words.ts`, 2026-12-30, [decision](../decisions/in_season_depth_charts.md)).
 - Any edit to your team's chart from a screen starts from `withChartInForce` (`src/league/store/charts.ts`, 2026-12-30): your staff's in-season chart is played over the file's own, so an edit made on the file's alone is ignored.
 - The first draft's men are signed as the room closes (`contracted`, league's `saved.ts`, 2026-12-30; [decision](../decisions/contracts_and_the_cap.md)): `finishDraft` itself gives no contracts.
@@ -65,6 +66,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 3. `yourStaff` with season film (#241 item 2 rest); the log doesn't mark who called a snap (`liveFilmOf(log, 0)` films watched snaps as yours).
 4. J: Standard's 15-minute quarters on a phone (see the decision).
 
+- `showHome` (`src/client/franchise/screen.ts`) starts a new league's practice games as its hub opens (`learnAhead`, league area; 2026-12-30).
 - The hub passes `tradeBusy` and `onTradeBusy` (sim `start`/`done`) to the explorer, so a card's Trade for him is greyed with "Simming: stop it to trade" while the league sims and re-enables after (A5; `src/client/explore/trade_button.ts`, `test/client/trade_button.test.ts`).
 
 ## Gotchas
