@@ -47,6 +47,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- Staffs forget more after a rule change, the clock alone aside: `sameFootball` in `adapt/learn.ts` (2026-12-30); a path the clock rule newly writes goes in `CLOCK_PRESET_PATHS`.
 - What pays keeps only its measurement: `withMeasurement` (`src/client/league/what_pays.ts`, 2026-12-30) puts it onto the franchise as it stands when the measuring ends.
 - **He has a say** (2026-12-30, [decision](../decisions/he_has_a_say.md)): `mind/stay.ts` is the rule (called by `expireContracts` when `LeagueSimConfig.stay` is on; off as shipped), `mind/stay_before.ts` the preview, `mind/stay_words.ts` the words. A new reason goes in `STAY_REASONS` (added at the end: `extra.stay` rows are stored in that order). A snapshot states it only when on (`snapshotOf`). Next: a screen, then J's switch-on.
 - **The end of a game** (2026-12-30, three switches in the engine's config, all off; engine notes): `kickOff` in `match.ts` (`noTimeToKick`), `callFourth` (`savesGame`: behind in overtime a staff never punts), and `NOT_THE_FILM` in `adapt/ep_table.ts`: settings left out of the expected-points film's key, so stating them on an old season keeps its film.
