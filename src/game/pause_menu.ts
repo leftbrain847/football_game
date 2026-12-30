@@ -10,6 +10,7 @@
  * copies (no RNG, no step of the run). Pure: no DOM, no clock.
  */
 import { DEFAULT_GAME_CONFIG, deepMerge, SERIES_OUTCOMES, type GameConfig, type PlayState, type Team } from '../../engine/src';
+import { PB_PLAYS } from '../../engine/src/config/next/pb';
 import { shortName, type LineupPlayer, type TeamLineup } from '../franchise/bridge';
 import type { GameBox, StatLine } from '../franchise/career/stats';
 import { COL, isKickRow, PLAY_KINDS, type Warehouse } from '../league/playlog';
@@ -95,6 +96,9 @@ const pretty = (id: string): string => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
+/** A called play by its id, the new plays' too (read option, RPOs, screens, shots): its card's name, and whether it is a pass. */
+const knownPlay = (id: string) => DEFAULT_GAME_CONFIG.plays.entries.find((e) => e.id === id) ?? PB_PLAYS.find((e) => e.id === id);
+
 /** The field's length for `wh`'s game `g` (a sandbox's may not be 100). */
 function fieldLength(wh: Warehouse, g: number): number {
   const base = deepMerge(DEFAULT_GAME_CONFIG, ...(wh.games[g]?.engine ?? [])) as GameConfig;
@@ -122,7 +126,7 @@ export function pbpLine(wh: Warehouse, i: number, abbr: readonly [string, string
     const text = kind === 'punt' ? `Punt · ${yds} yards` : kind === 'fieldGoal' ? `${yds}-yard field goal ${good ? 'good' : 'no good'}` : kind === 'extraPoint' ? `Extra point ${good ? 'good' : 'no good'}` : at('layer') >= 0 && yds > 0 && yds < ONSIDE_MAX_YDS ? `Onside kick · ${good ? 'recovered' : 'the receivers have it'}` : 'Kickoff';
     return { row: i, offense, situation: `${who} · ${kind === 'kickoff' ? 'kickoff' : where}`, text, big: good && (kind === 'fieldGoal'), replay: 'none' };
   }
-  const p = wh.programs[at('program')]!, known = p.kind === 'program' ? null : DEFAULT_GAME_CONFIG.plays.entries.find((e) => e.id === p.id);
+  const p = wh.programs[at('program')]!, known = p.kind === 'program' ? null : knownPlay(p.id);
   const name = p.kind === 'program' ? p.program.name : (known?.label ?? pretty(p.id));
   const replay: ReplaySource = buffered(i) ? 'frames' : 'row';
   if (kind === 'twoPoint') {
