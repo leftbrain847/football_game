@@ -142,7 +142,7 @@ export type BallState =
       targetId: string;
       style: ThrowStyle;
       /** A lateral after a catch (the carry it continues), or `null` for a pass. */
-      lateral: (Omit<CarryState, 'carrierId' | 'bestY' | 'bestMs'> & { fromId: string }) | null;
+      lateral: (Omit<CarryState, 'carrierId' | 'bestY' | 'bestMs'> & { fromId: string; /** Not a toss but the snap itself, on its way to a man lined up wide (`next.pb.farSnap`): it is his when it gets there. */ snap?: true }) | null;
       /** Absolute times, in ms. */
       launchMs: number;
       arriveMs: number;
@@ -437,6 +437,8 @@ export interface QbState {
 
 /** The carry after a catch or a handoff. */
 export interface CarryState {
+  /** The snap was thrown out wide to him (`next.pb.farSnap`): played as a catch out there would be, not as a run between the blockers. */
+  far?: true;
   /** A carry after a catch, or a run (after the handoff). */
   kind: 'catch' | 'run';
   /** A run's lane: the auto carrier heads for `x` until he is past `untilY`, then runs to daylight (`null` = daylight now). */

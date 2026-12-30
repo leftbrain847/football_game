@@ -4,9 +4,9 @@ import { createPlay, step, type PlayerInput, type PlayState } from '../../../eng
 import { isRefused, LeagueGame, TakenInputs, type LayersFor } from '../../../src/game/league_game';
 import { CLEAR_SKY, skyLayers, type GameSky } from '../../../src/game/next/wx_weather';
 import { COL, replayPlay, startJob, stateCheck } from '../../../src/league';
-import { parityGames } from '../../league/stepper_fixtures';
+import { standardGames } from '../../league/stepper_fixtures';
 
-const g = parityGames().find((x) => x.name === 'standard 2')!;
+const g = standardGames().find((x) => x.name === 'standard 2')!;
 const SNOW: GameSky = { sky: 'snow', strength: 1, towardDeg: 60 };
 
 /** Your first `n` snaps (both sides of the ball) under `sky`: each one's result and whether its row was the snap played. */
