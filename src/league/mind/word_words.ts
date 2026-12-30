@@ -35,9 +35,8 @@ export const PROMISE_TITLES: Record<PromiseKind, string> = { start: 'You’ll st
 /** Before: what it does, what keeps it, and what breaking it costs. */
 export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'range'>, read: WordRead, cfg: WordConfig = DEFAULT_WORD_CONFIG): { title: string; effect: string; believes: string; keep: string; breaks: string } {
   const share = shareWords(o.share), size = share?.replace(' less', '').replace('up to ', '');
-  // No price: given, the promise is in the summers run ahead (./stay_before.ts), and the page shows what it did to them.
-  const ask = was.range.leaves === 'no' ? '' : ' That makes him less likely to leave.';
-  const effect = share && o.least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price.${ask}` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
+  // No price and no odds: given, the promise is in the summers run ahead (./stay_before.ts), and the page shows what it did to them.
+  const effect = share && o.least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price.` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
   return {
     title: PROMISE_TITLES[o.kind], effect,
     believes: `He believes ${pct(read.belief)} of what you promise. ${record(read.lately)}`,
@@ -72,7 +71,7 @@ export function vowCost(v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG, heard = t
 
 /** For a man whose deal ends while a promise to him is still running: what the end of the season will add to his price. */
 export const runningWords = (cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
-  `What you promised him for this season isn’t settled yet, so it is not counted here. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it.`;
+  `What you promised him for this season isn’t settled yet, so it is not counted here. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it, which can be more than any team pays.`;
 
 /** What a team is known for: what it comes to, then each count behind it. */
 export function nameWords(n: TeamName, cfg: WordConfig = DEFAULT_WORD_CONFIG): { headline: string; lines: string[] } {

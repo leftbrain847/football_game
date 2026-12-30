@@ -280,6 +280,13 @@ describe('two summers with it on', () => {
     expect(vowsToTell(signed(old.season + 1), team, year).map((v) => v.player)).toEqual([sits]);
     expect(vowsToTell(without(signed(old.season), sits), team, year).map((v) => v.player)).toEqual([starts]);
   });
+  it('given on the page, a promise is in the summers it runs: he leaves less often', () => {
+    const base = newSeason(w0.franchise, ON), season = { ...base, week: 17, champion: me, records: { ...base.records, [me]: { ...base.records[me]!, w: 8, l: 9 } } }, known = () => ({ loyalty: { lo: 50, hi: 60 }, ambition: { lo: 80, hi: 90 } });
+    const at = (f: FranchiseState) => stayPreview(f, me, season, known, ON).find((x) => x.player === man.id)!.odds, before = at(w0.franchise), after = at(promise(w0.franchise, me, man.id, 'start'));
+    expect(before.leaves).toBeGreaterThan(0.1);
+    expect(after.leaves).toBeLessThan(before.leaves);
+    expect([after.retires, after.letGo]).toEqual([before.retires, before.letGo]);
+  });
   it('traded once the season is over, a promise it kept stays kept', () => {
     const f = withVows(f0, [vow({ kind: 'safe' })]), done = asSettled(f, { year, champion: team });
     expect(vowsOf(settleVows(without(done, starts), { year }))).toMatchObject([{ state: 'kept' }]);

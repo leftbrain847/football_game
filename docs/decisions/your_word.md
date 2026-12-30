@@ -39,6 +39,8 @@ Four leagues of 32 teams, 12 years each (2026-12-30, `npm run tune -- test/reali
 
 ## Not done
 
+- The page's look ahead leaves out promises the season hasn't settled yet: up to 10% for the man himself (his row says so), 2% for each other man (it doesn't).
+- "Takes 3% off his price" forgets the league's minimum: a man already at it can't ask less.
 - An old save's next summer differs a little even if you promise nothing: names from the last three years' trades and cuts move prices by about 1%.
 - If you save a new depth chart in the middle of your own game, that week counts on the chart you saved.
 - A man you release to make room in your own trade isn't counted in your team's name (a promise to him is). The file doesn't keep what he was owed.

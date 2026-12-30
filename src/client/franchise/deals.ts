@@ -74,6 +74,12 @@ export function openDeals(host: DealsHost, team: TeamId): void {
   const part = (title: string, items: HTMLElement[]): HTMLElement | null => (items.length ? el('section', { className: 'dl-part' }, [el('h3', { text: title }), el('ul', { className: 'dl-list' }, items)]) : null);
   const counted = (title: string, items: HTMLElement[]): HTMLElement | null => part(`${title} (${items.length})`, items);
 
+  /** What each man said last summer. */
+  const lastSummer = (): HTMLElement | null => {
+    const book = stayBookOf(state);
+    const said = answersOf(state, team).map((a) => { const w = afterWords(a); return man(a.player, w.headline, [reasons(w.lines)]); });
+    return book ? counted(DEALS_WORDS.last(book.year), said) : null;
+  };
   /** The rows last worked out, and the franchise they are for. */
   let worked: { state: FranchiseState; rows: StayPreview[] } | null = null;
   /** Only the newest working out goes on. */
@@ -89,6 +95,8 @@ export function openDeals(host: DealsHost, team: TeamId): void {
       if (r.done) { worked = { state: of, rows: r.value }; draw(); } else setTimeout(step);
     };
     note.textContent = `${DEALS_WORDS.wait}…`;
+    // Last summer's answers need no working out: there from the start.
+    if (!root.children.length) { const last = lastSummer(); if (last) root.appendChild(last); }
     for (const c of root.children) (c as HTMLElement).inert = true;
     root.insertBefore(note, root.firstChild);
     setTimeout(step);
@@ -133,11 +141,10 @@ export function openDeals(host: DealsHost, team: TeamId): void {
         ...(said.length ? [el('ul', { className: 'dl-list' }, said)] : []),
       ]);
     };
-    const all = rows.map((r) => ({ r, w: beforeWords(r) })), book = stayBookOf(state);
-    const said = answersOf(state, team).map((a) => { const w = afterWords(a); return man(a.player, w.headline, [reasons(w.lines)]); });
+    const all = rows.map((r) => ({ r, w: beforeWords(r) }));
     const parts = [
       rows.length ? el('p', { className: 'ui-note', text: BEFORE_NOTE }) : el('p', { className: 'ui-note', text: DEALS_WORDS.none }),
-      counted(DEALS_WORDS.wanted, all.filter((x) => x.w.likely).map(before)), word(), counted(DEALS_WORDS.gone, all.filter((x) => !x.w.likely).map(before)), book ? counted(DEALS_WORDS.last(book.year), said) : null,
+      counted(DEALS_WORDS.wanted, all.filter((x) => x.w.likely).map(before)), word(), counted(DEALS_WORDS.gone, all.filter((x) => !x.w.likely).map(before)), lastSummer(),
     ];
     root.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
   };
@@ -147,4 +154,4 @@ export function openDeals(host: DealsHost, team: TeamId): void {
 }
 
 /** Does the promise move his price by anything a person would see? */
-const moves = (o: PromiseOffer): boolean => Math.round(o.share.lo) !== 0 || Math.round(o.share.hi) !== 0;
+const moves = (o: PromiseOffer): boolean => !o.least && (Math.round(o.share.lo) !== 0 || Math.round(o.share.hi) !== 0);

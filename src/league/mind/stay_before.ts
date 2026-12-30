@@ -72,7 +72,7 @@ const middle = (xs: number[], tail: number): Range | null => {
 /**
  * The summer to come, run many times under dice that are not the game's own: everyone ages (`developAll`), some retire,
  * the rest of the season is won and lost, and the staff and the man settle it (`expireContracts`). His hidden scores are
- * drawn from what you know of him, never read. What it leaves out: depth chart changes, and before the first game, the season's film.
+ * drawn from what you know of him, never read. What it leaves out: depth chart changes, promises the season hasn't settled yet (the page says so), and before the first game, the season's film.
  */
 function* summers(w: LeagueWorld, f: FranchiseState, team: TeamId, season: PreviewSeason, known: (id: PlayerId) => KnownMind, gamesLeft: number, cfg: LeagueSimConfig, how: typeof LOOK_AHEAD): Generator<void, { runs: { gone: Set<PlayerId>; answers: StayAnswer[] }[] }, void> {
   const year = season.year + 1, C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, S = cfg.stay ?? DEFAULT_STAY_CONFIG, r = f.rosters[team]!, ids = [...r.active, ...r.practice, ...r.reserve];

@@ -287,7 +287,8 @@ export function openRosterHome(o: RosterHomeOptions): void {
   // What pays: the commissioner's measured weights and adjusted overall (src/client/league/what_pays.ts).
   function whatPays(): HTMLElement {
     return whatPaysSection({
-      state: () => state, openPlayer: openCareer,
+      // The franchise as it stands, not as this screen was drawn: what it measures is saved back over it.
+      state: o.state, openPlayer: openCareer,
       ...(o.edit ? { save: (next: FranchiseState) => { o.edit!(next); state = o.state(); if (panel) panel.setTable(withAdjusted(withStats(base, out), state)); } } : {}),
     });
   }
