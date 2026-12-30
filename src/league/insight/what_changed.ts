@@ -27,6 +27,8 @@ export const WHAT_CHANGED_CONFIG = {
   rule: { scale: 2, floor: 1 },
   /** The most-run concept changing hands. */
   newLeader: 1.5,
+  /** Other teams running a play you drew for the first time (`spreadLine`): your news, so above anything the league's own can score. */
+  yourPlay: 1000,
   /** `whatChanged` facts in the span, by kind (the warehouse already judged them big). */
   fact: { tookOver: 1.6, faded: 1.1, firstAppeared: 0.6, shifted: 1.2, ruleChanged: 0 } as Record<Fact['kind'], number>,
 };
@@ -38,6 +40,7 @@ export type ChangeTarget =
   | { k: 'call'; key: string }
   | { k: 'rule'; season: number }
   | { k: 'season'; season: number }
+  | { k: 'play'; id: string }
   | { k: 'trends'; view: 'concepts' | 'defenses' | 'mix' | 'bodies' | 'moves' | 'scoring' };
 
 export interface ChangeLine {
@@ -86,9 +89,9 @@ function movers(a: SeasonRollup, b: SeasonRollup, cube: 'family' | 'call'): { ke
 
 /**
  * The card for seasons `from`–`to` of a league (null: no season of the span has plays on record). `lines`: the season
- * lines (standings, points a game, rules in force).
+ * lines (standings, points a game, rules in force). `more`: lines the caller counted (your own play spreading).
  */
-export function whatChangedCard(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], span: { from: number; to: number }, vocab: Vocabulary, cfg: WhatChangedConfig = WHAT_CHANGED_CONFIG): ChangeCard | null {
+export function whatChangedCard(rollups: readonly SeasonRollup[], lines: readonly SeasonLine[], span: { from: number; to: number }, vocab: Vocabulary, cfg: WhatChangedConfig = WHAT_CHANGED_CONFIG, more: readonly ChangeLine[] = []): ChangeCard | null {
   const rs = [...rollups].sort((a, b) => a.season - b.season), { from, to } = span;
   const end = [...rs].reverse().find((r) => r.season >= from && r.season <= to);
   if (!end) return null;
@@ -100,6 +103,7 @@ export function whatChangedCard(rollups: readonly SeasonRollup[], lines: readonl
     if (i < 0) out.push(l); else if (l.score > out[i]!.score) out[i] = l;
   };
   const was = base.season;
+  for (const l of more) add(l);
 
   if (base !== end) {
     // The run/pass mix.
