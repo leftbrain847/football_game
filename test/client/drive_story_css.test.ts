@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const css = (path: string): string => readFileSync(new URL(`../../src/client/${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = (path: string): string => readFileSync(`src/client/${path}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe('the drive strip keeps to itself', () => {
   // Its stylesheet is in every page's, and the design system's stat tiles have the same names: a rule on the bare name
