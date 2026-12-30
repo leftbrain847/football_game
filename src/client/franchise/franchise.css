@@ -231,7 +231,10 @@ button.wr-name:active { transform: none; background: none; color: var(--c-accent
 .wr-year { padding: var(--sp-4) 0; border-top: 1px solid var(--c-line); }
 .wr-year h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: 0; text-transform: none; color: var(--c-ink); font-variant-numeric: tabular-nums; }
 .wr-rec { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-body); color: var(--c-ink-2); font-variant-numeric: tabular-nums; }
-.wr-rec + .wr-lines { margin-top: var(--sp-3); }
+.wr-recs + .wr-lines { margin-top: var(--sp-3); }
+.wr-year.quiet { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: baseline; padding: var(--sp-3) 0; }
+.wr-year.quiet + .wr-year.quiet { padding-top: 0; border-top: 0; }
+.wr-year.quiet h2 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semi); color: var(--c-ink-2); }
 .wr-lines { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-4); }
 .wr-wk { display: block; margin-bottom: 2px; font-size: var(--fs-sm); color: var(--c-ink-3); font-variant-numeric: tabular-nums; }
 .wr-more summary { display: flex; align-items: center; min-height: var(--tap); color: var(--c-ink-2); font-size: var(--fs-sm); cursor: pointer; }
