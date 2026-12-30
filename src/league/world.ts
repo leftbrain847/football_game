@@ -22,7 +22,7 @@ import { inSeasonDepth, withCharts } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
 import type { Tendencies } from '../../engine/src';
 import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
-import { addMoments, careerFollowSet } from '../franchise/career/record';
+import { addMoments, careerFollowSet, letGoIn } from '../franchise/career/record';
 import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
@@ -371,8 +371,11 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     draft.deals?.({ state: f, year, contracts: C, ...(advice ? { worth: advice.worth } : {}), ...(advice?.worthTo ? { worthTo: advice.worthTo } : {}), ...(stay ? { stay } : {}), retired: r.retired });
     const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo, stay, undefined, draft.summer);
     f = e.state; moves.push(...e.moves);
-    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left').map((a) => [a.player, a.team])); }
+    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left' || a.outcome === 'letGo').map((a) => [a.player, a.team])); }
   }
+  // Nor does a man the person cut this past season come back to that team by his staff's hand (my_moves.ts `youCut`).
+  const cutByHim = [...letGoIn(f, season.year)].flatMap(([id, teams]) => [...teams].map((t) => [id, t] as const));
+  if (cutByHim.length) leftTeam = new Map([...cutByHim, ...(leftTeam ?? [])]);
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();

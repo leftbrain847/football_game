@@ -8,6 +8,7 @@ import { fullName, type FranchiseState, type Player, type PlayerId, type TeamId 
 import { apyOf, capHit, capSpace, DEFAULT_CONTRACT_CONFIG, makeContract, minSalary, yearsFor } from '../../franchise/contracts';
 import type { Estimate } from '../../franchise/scouting/types';
 import type { DealsRoom, DealsRow } from '../../league';
+import { withChartInForce } from '../../league/store/charts';
 import { ifHeGoes } from '../../league/my_moves';
 import { dealsRoomFor, dealsSettled, seasonView, summerOf, withDealCall, type DealCall, type SummerCalls } from '../../league/myseason';
 import { characterIn } from '../../league/mind/know';
@@ -31,7 +32,7 @@ export const DEALS_WORDS = {
   without: 'Without him:', nobody: 'Without him, your starters and unit ratings stay as they are.',
   keep: 'Bring him back', go: 'Let him go', tagKeep: 'You want him back', tagGo: 'You let him go',
   kept: 'You pay what he asks when the season is over, if he would stay and it fits. Change your mind until the draft starts.',
-  let: 'He becomes a free agent when his deal ends. Change your mind until the draft starts.',
+  let: 'He becomes a free agent when his deal ends. If your staff wanted him, he won’t sign with you again before the summer after. Change your mind until the draft starts.',
   open: 'You haven’t said, so your staff decides.', settled: 'The draft has started, so this is settled.',
   real: 'The season is over. These are their answers.', back: 'Staying', leaving: 'Leaving',
   retired: (names: readonly string[]): string => `Retired: ${names.join(', ')}.`,
@@ -107,7 +108,7 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
   const decide = (m: Man, room: Range | null): (HTMLElement | null)[] => {
     if (!edit || !state.players[m.id]) return [];
     const call = calls()[m.id], h = m.hit;
-    const gone = ifHeGoes(state, team, m.id), moved = [...spotWords(state, gone, ''), ratingWords(gone) ?? ''].filter(Boolean);
+    const gone = ifHeGoes(withChartInForce(state, team), team, m.id), moved = [...spotWords(state, gone, ''), ratingWords(gone) ?? ''].filter(Boolean);
     const button = (which: DealCall, text: string): HTMLElement => {
       const b = el('button', { className: `x-chip mv-tab${call === which ? ' on' : ''}`, text, onClick: () => say(m.id, which) });
       b.setAttribute('aria-pressed', String(call === which));

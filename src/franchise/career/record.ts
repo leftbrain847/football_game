@@ -313,6 +313,13 @@ export function addMoments(state: FranchiseState, ms: readonly (readonly [Player
   return withCareer(state, { ...c, players });
 }
 
+/** The men the person let go in season `year` (his cuts, and those released to make a trade fit): by which teams. No staff's own cut writes one. */
+export function letGoIn(state: FranchiseState, year: number): Map<PlayerId, ReadonlySet<TeamId>> {
+  const out = new Map<PlayerId, Set<TeamId>>();
+  for (const [id, c] of Object.entries(careerOf(state).players)) for (const m of c.m) if (m.k === 'released' && m.y === year) out.set(id, (out.get(id) ?? new Set()).add(m.from));
+  return out;
+}
+
 /** A trade's pieces in words, as of the trade: "Jo Smith", "a 2027 4th-round pick". */
 function assetWords(state: FranchiseState, a: Asset): string {
   if (a.kind === 'player') { const p = state.players[a.playerId]; return p ? `${p.position} ${fullName(p)}` : 'a player'; }

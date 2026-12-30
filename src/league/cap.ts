@@ -104,8 +104,10 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     const called = (id: PlayerId): DealCall | undefined => (calls && t === calls.team && !practice.has(id) ? calls.deals[id] ?? calls.rest : undefined);
     const order = [...ending].sort((a, b) => Number(called(b) === 'keep') - Number(called(a) === 'keep') || value(players[b]!) - value(players[a]!) || (a < b ? -1 : 1));
     for (const id of order) {
-      const p = players[id]!, call = called(id);
-      if (call ? call === 'keep' : !practice.has(id) && percentileOf(mine, p) >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
+      const p = players[id]!, call = called(id), wants = !practice.has(id) && percentileOf(mine, p) >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge;
+      // Let go though his staff wanted him: he had his say all the same, so nobody signs him back round it this summer.
+      if (call === 'go' && wants && stay) { const say = answerFor(p, t, year, market, stay, cfg, minSalary(p, cfg)); answers.push({ player: id, team: t, outcome: say.ask.leaves ? 'left' : 'letGo', market: say.market, asked: say.asked, years: say.years, points: say.ask.points }); }
+      if (call ? call === 'keep' : wants) {
         const say = stay && answerFor(p, t, year, market, stay, cfg, minSalary(p, cfg));
         const c = say ? veteranContract(p, year, market, state.seed, cfg, say.asked) : veteranContract(p, year, market, state.seed, cfg);
         const stays = !say?.ask.leaves && capHit(c, year) <= room;

@@ -40,23 +40,24 @@ export const MOVES_WORDS = {
   // The same words in every place a man is let go: what can't be taken back.
   gone: 'He becomes a free agent, and won’t sign with you again until next summer is over.',
   market: 'The market sets his price. Every team would pay the same.',
-  minimum: 'Nobody at his position fits your cap room and you are short there, so he signs for the minimum, over the cap if need be. Every team can do that.',
+  minimum: 'You are short at his position and nobody there fits your cap room. A team may then go over the cap for the cheapest man there, at the minimum.',
 };
 
 /** Why a move can't be made, in words. */
 export function whyNot(c: MoveCheck, over = false): string {
   const R = DEFAULT_ROSTER_CONFIG;
   switch (c.why) {
-    case 'draft': return 'Finish the draft first. Nobody can be signed or cut until then.';
+    case 'draft': return 'The draft is on. Nobody can be signed or cut until it is finished and the new season is open.';
     case 'seasonOver': return 'The season is over. Free agents sign after the draft.';
     case 'notFree': return 'He isn’t a free agent.';
     case 'notYours': return 'He isn’t on your team.';
     case 'left': return 'He chose to leave you this summer. He won’t sign with you again before the next one.';
+    case 'letGo': return 'You let him go when his deal ended. He won’t sign with you again before next summer.';
     case 'youCut': return 'You let him go this season. He won’t sign with you again until next summer is over.';
     case 'rosterFull': return `You have ${R.activeMax} players, the most a team can have. Someone has to go first.`;
     case 'noRoom': return `He costs ${moneyWords(-c.room.after)} more than you have room for.`;
     case 'needHim': return `Every team needs at least ${c.at!.min} at ${at(c.at!.position)}. ${over ? 'Nobody can be signed until after the draft, so he stays for now.' : 'Sign another one first, or sign one in his place.'}`;
-    case 'dealUp': return 'His deal ends with this season, so there is nothing to cut. He is on Deals ending.';
+    case 'dealUp': return 'His deal ends with this season, so there is nothing to cut.';
     case 'costsRoom': return `Cutting him takes ${moneyWords(-c.cut!.saves)} more room in ${c.year} than keeping him, and you don’t have it.`;
     default: return '';
   }

@@ -6,7 +6,7 @@ import { DEALS_WORDS, openDeals, roomHeadline } from '../../src/client/franchise
 import { MOVES_WORDS, openMoves, openMoveSheet, roomWords, whyNot, type MovesHost } from '../../src/client/franchise/moves';
 import { franchiseOf, newSeason, newWorld } from '../../src/league';
 import { checkMove } from '../../src/league/my_moves';
-import { summerOf } from '../../src/league/myseason';
+import { dealsRoomOf, summerOf, withDealCall } from '../../src/league/myseason';
 import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { smallFranchise } from '../league/fixtures';
 import { fakePage, type FakeNode } from './fake_dom';
@@ -77,6 +77,11 @@ describe('your word on Deals ending', () => {
     const rows = page.body.all().filter((n) => n.tagName === 'details'), room = page.body.byClass('mv-room')[0]!.textContent;
     const first = rows[0]! as FakeNode & { open: boolean };
     first.open = true; first.fire('toggle');
+    // The rooms shown for him are what the summer comes to each way.
+    const tiles = first.byClass('mv-room')[0]!.children.map((c) => c.textContent), id = dealsRoomOf(state).rows.find((r) => first.textContent.includes(base.players[r.player]!.lastName))!.player;
+    const roomIf = (call: 'keep' | 'go'): string => roomWords(dealsRoomOf(withDealCall(state, id, call)).room.after);
+    expect(tiles[0]).toContain(roomIf('go'));
+    if (dealsRoomOf(withDealCall(state, id, 'keep')).rows.find((r) => r.player === id)!.ends === 'signed') expect(tiles[1]).toContain(roomIf('keep'));
     first.button(DEALS_WORDS.go).click();
     const said = summerOf(state, year)!.deals;
     expect(Object.values(said)).toEqual(['go']);

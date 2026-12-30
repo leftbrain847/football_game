@@ -234,8 +234,8 @@ export function stayFacts(src: StaySource, year: number): (p: Player, team: Team
 
 // ---- after: what he did, and why ----
 
-/** `signed`: he stayed at his price; `left`: he would not stay; `noRoom`: he would have, but there was no room for his price. */
-export const STAY_OUTCOMES = ['signed', 'left', 'noRoom'] as const;
+/** `signed`: he stayed at his price; `left`: he would not stay; `noRoom`: he would have, but there was no room for his price; `letGo`: he would have, his staff wanted him, and the person let him go. Stored by place: new ones go on the end. */
+export const STAY_OUTCOMES = ['signed', 'left', 'noRoom', 'letGo'] as const;
 export type StayOutcome = (typeof STAY_OUTCOMES)[number];
 
 export interface StayAnswer { player: PlayerId; team: TeamId; outcome: StayOutcome; market: number; asked: number; /** Seasons here, 0 when the league's memory can't say. */ years: number; points: StayPoints }

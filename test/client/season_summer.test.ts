@@ -1,9 +1,10 @@
 /** The person's word on the men whose deals end: kept in the file, priced as the summer will, and carried out by it. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lastYearOf, teamIds } from '../../src/franchise/contracts';
-import { releasePlayer, type FranchiseState } from '../../src/franchise';
+import { releasePlayer, whereIs, type FranchiseState } from '../../src/franchise';
 import { checkpointIn } from '../../src/league';
 import { dealsRoomOf, dealsSettled, summerOf, withDealCall, withSummer } from '../../src/league/myseason';
+import { answersOf } from '../../src/league/mind/stay';
 import { checkMove, cutsThatFit } from '../../src/league/my_moves';
 import { carryYear, usableCheckpoint } from '../../src/league/store/rewind';
 import { openPool } from '../../src/client/league/pool';
@@ -70,6 +71,22 @@ describe('your word on the summer', () => {
     expect(ours(end).has(cut)).toBe(false);
     expect(room.rows.filter((r) => up.includes(r.player)).every((r) => r.ends === 'letGo')).toBe(true);
     expect((await leg(end, false)).clock.year).toBe(year + 1);
+  }, 300_000);
+
+  it('a man you cut, or let go though he was wanted, never comes back to you that summer', async () => {
+    const room = dealsRoomOf(over, TINY), wanted = room.rows.filter((r) => r.staff === 'wants').map((r) => r.player);
+    let s = over;
+    for (const id of wanted) s = withDealCall(s, id, 'go');
+    const cut: string[] = [];
+    for (const id of over.rosters[over.userTeamId!]!.active) { const x = checkMove(s, over.userTeamId!, { kind: 'cut', player: id }, TINY); if (x.ok && cut.length < 10) { s = carryYear(x.next!); cut.push(id); } }
+    expect(cut).toHaveLength(10);
+    const after = await leg(s, false), left = ours(after);
+    for (const id of [...cut, ...wanted]) expect(left.has(id)).toBe(false);
+    const book = answersOf(after, after.userTeamId!);
+    expect(wanted.every((id) => ['left', 'letGo'].includes(book.find((a) => a.player === id)!.outcome))).toBe(true);
+    const free = wanted.find((id) => after.players[id] && !whereIs(after, id));
+    if (free) expect(['left', 'letGo']).toContain(checkMove(after, after.userTeamId!, { kind: 'sign', player: free }, TINY).why);
+    expect(after.rosters[after.userTeamId!]!.active.length).toBeGreaterThan(45);
   }, 300_000);
 
   it('Me: whoever he says nothing about goes', () => {
