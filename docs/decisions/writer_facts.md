@@ -14,9 +14,9 @@ J, 2026-12-29: "Less accounts, more depth, and stories followed over years. I ca
 | `streak` | week | `won` `n` `over` (true: it just ended) |
 | `first_place` | week | `place` `was` `took` (in the division) |
 | `rematch` | week | the playoff game against them last year: `vs` `year` `round` `us` `them` |
-| `playoffs` | last week | `made` `seed` `place` `w` `l` `t` |
+| `playoffs` | last week | `made` `seed` `place` `w` `l` `t`; `before` (seasons the league had played), `lastPlayoffs` and `lastTitle` (the years before this one; absent: never) |
 | `champion` | the final | `vs` `us` `them` `titles`; `players` are the starters |
-| `season` | the final's week | `w` `l` `t` `pf` `pa` `place` `playoffs` `seed` `champion` `lostRound` `rounds`, last year's `pw` `pl` `pt`; `before` = seasons the league has played, `best` / `worst` = more or fewer wins than all of them |
+| `season` | the final's week | `w` `l` `t` `pf` `pa` `place` `playoffs` `seed` `champion` `lostRound` `rounds`, last year's `pw` `pl` `pt`; `before` `lastPlayoffs` `lastTitle` as above; `best` / `worst` = more or fewer wins than every season before |
 | `drafted` | week 0 | `origin` `starts` (first on the opening chart) `active` |
 | `signed` | week 0, or the week the person did it | `apy` (thousands) `years` `starts` `rookie` `undrafted` `from` `fromName` `back` (he was here last) |
 | `kept` | week 0 | signed again when his deal was up: `apy` `years` `starts`, last season's `started` of `of` games |
