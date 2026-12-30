@@ -233,7 +233,7 @@ export const tableLayer = (table: EpaTable, ruled: ResolvedConfig, one: OneEpCon
  * Engine settings that say only how a game is ended, not what a spot is worth: left out of the key, so a league's film
  * stays its own when a season played before one of them is played again with it stated (`configOfSnapshot`).
  */
-const NOT_THE_FILM: readonly (readonly string[])[] = [['clock', 'overtime', 'tryDecides']];
+const NOT_THE_FILM: readonly (readonly string[])[] = [['clock', 'overtime', 'tryDecides'], ['clock', 'noKickAfterTime']];
 
 /** `v` without the setting at `path`, and without an object that held nothing else. */
 function without(v: unknown, path: readonly string[]): unknown {

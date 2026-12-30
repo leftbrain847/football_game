@@ -22,6 +22,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `engine/src/sim/moves` (used by game_screen)
 
 ## Current state
+- `noTimeToKick` (`series/clock.ts`, `clock.noKickAfterTime`, on, 2026-12-30): with a half's or the game's time gone a league game's kickoff is never run back, kicked onside or scored on. The row is still logged. A new end-of-game setting like these also goes in `engineDefaults` (`store/season_log.ts`) and, if it says nothing of what a spot is worth, in `NOT_THE_FILM` (`adapt/ep_table.ts`), or old seasons replay wrongly.
 - Overtime waits for a try that can still tie or win it (`clock.overtime.tryDecides`, on; read in `series/clock.ts`, 2026-12-30; a season snapshot says how it stood, `engineDefaults.overtimeTry`): `afterPlay` leaves the game on after such a touchdown, the try's own `afterPlay` ends it, and `beforeSnap` ends it when no try is run (a league game's kick return touchdown).
 - **The kneel and the spike** (2026-12-30, [decision](../decisions/kneel_and_spike.md); `sim/clockPlay.ts`, `config/clockPlays.ts`): lay `clockPlaySnap(kind, config).layer` last on a snap's config and that snap is the clock play (nobody moves, no roll). `clockPlays.call` is null on every other snap. Events `kneel`, `spike`; end reasons the same.
 - `landingOf` (`sim/next/ad_learn.ts`, 2026-12-29, [decision](../decisions/defenses_learn.md)) marks where a throw was aimed, toward the offense's strong side; `AdSnap.landing` keeps it. Nothing in the engine reads it.

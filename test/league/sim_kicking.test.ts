@@ -168,3 +168,25 @@ describe('the onside kick in a league game', () => {
     for (const row of plain.log!.plays) if (PLAY_KINDS[row[COL.kind]!] === 'kickoff' && row[COL.layer]! >= 0) expect(row[COL.quarter]).toBe(4);
   });
 });
+
+describe('no time left', () => {
+  it('after a score at 0:00 of a half or the game nobody runs the kickoff back', () => {
+    // One-minute quarters: the time runs out on a score often. With the rule off it was run back (as it was before 2026-12-30).
+    const late = (noKickAfterTime: boolean): [number, number] => {
+      let scores = 0, back = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const wh = playGame(f, A, B, seed, { config: game(true, { clock: { noKickAfterTime } }, 60), log: true }).log!, rows = returnsOf(wh);
+        wh.plays.forEach((r, i) => {
+          if (r[COL.clock] !== 0 || ![2, 4].includes(r[COL.quarter]!)) return;
+          if (rows.includes(i) && idOf(wh, i) === LEAGUE_RETURN_ID.kickoff) back++;
+          else if (PLAY_KINDS[r[COL.kind]!] === 'kickoff') scores++;
+        });
+      }
+      return [scores, back];
+    };
+    const [touchbacks, none] = late(true);
+    expect(none).toBe(0);
+    expect(touchbacks).toBeGreaterThan(0);
+    expect(late(false)[1]).toBeGreaterThan(0);
+  });
+});

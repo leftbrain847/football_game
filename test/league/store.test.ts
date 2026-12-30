@@ -165,7 +165,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.game.late).toEqual(DEFAULT_LATE_CONFIG);
     expect(said.config.game.conditions).toEqual(DEFAULT_CONDITIONS_CONFIG);
     expect(said.config.game.kicking).toEqual(DEFAULT_KICKING_CONFIG);
-    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled, moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled, legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, ownMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled, overtimeTry: DEFAULT_GAME_CONFIG.clock.overtime.tryDecides });
+    expect(said.engineDefaults).toEqual({ duAi: DEFAULT_GAME_CONFIG.next.du.ai.enabled, contact: DEFAULT_GAME_CONFIG.moves.contact.enabled, moveEv: DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, bodies: DEFAULT_GAME_CONFIG.run.bodies.enabled, legalBlocks: DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, ownMoves: DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled, overtimeTry: DEFAULT_GAME_CONFIG.clock.overtime.tryDecides, noLateKick: DEFAULT_GAME_CONFIG.clock.noKickAfterTime });
     // The third switch-on (2026-12-27, docs/decisions/switch_on_3.md): the one expected-points table is a league switch, written out too, and on as shipped.
     expect(UNSAID.game.oneEp).toBeUndefined();
     expect(said.config.game.oneEp).toEqual(DEFAULT_ONE_EP);
@@ -175,7 +175,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect([DEFAULT_LINE_CHECK_CONFIG.enabled, DEFAULT_LATE_CONFIG.enabled, DEFAULT_CONDITIONS_CONFIG.enabled, DEFAULT_KICKING_CONFIG.enabled, DEFAULT_GAME_CONFIG.next.du.ai.enabled]).toEqual([true, true, true, true, false]);
     expect([DEFAULT_GAME_CONFIG.moves.contact.enabled, DEFAULT_GAME_CONFIG.moves.ai.ev.enabled, DEFAULT_GAME_CONFIG.run.bodies.enabled, DEFAULT_GAME_CONFIG.next.ki.returns.block.noneInTheBack, DEFAULT_GAME_CONFIG.moves.ai.ev.record.enabled]).toEqual([true, true, true, true, true]);
     // Since 2026-12-30: overtime waits for a try that can still tie or win it.
-    expect(DEFAULT_GAME_CONFIG.clock.overtime.tryDecides).toBe(true);
+    // And no kickoff is run back once a half's time is gone.
+    expect([DEFAULT_GAME_CONFIG.clock.overtime.tryDecides, DEFAULT_GAME_CONFIG.clock.noKickAfterTime]).toEqual([true, true]);
     expect(configOfSnapshot(said)).toBe(said.config);
     // A league a season in, every Next feature on in the engine (the switches read it): each of them moves its games.
     const w1 = logged.world!, FULL = { ...TINY, game: { ...TINY.game, engine: { ...TINY.game.engine, ...NEXT_ALL_ON } } };
@@ -183,7 +184,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     const OFF = { lineCheck: offOf(DEFAULT_LINE_CHECK_CONFIG), late: offOf(DEFAULT_LATE_CONFIG), conditions: offOf(DEFAULT_CONDITIONS_CONFIG), kicking: offOf(DEFAULT_KICKING_CONFIG) };
     // The one table was off then as well (a league switch a snapshot from then does not state): the league before states it off.
     const ONE_OFF = offOf(DEFAULT_ONE_EP);
-    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false, record: { enabled: false } } } }, run: { bodies: { enabled: false } }, next: { ki: { returns: { block: { noneInTheBack: false } } } }, clock: { overtime: { tryDecides: false } } };
+    const on = allOnRows(), ENGINE_OFF = { moves: { contact: { enabled: false }, ai: { ev: { enabled: false, record: { enabled: false } } } }, run: { bodies: { enabled: false } }, next: { ki: { returns: { block: { noneInTheBack: false } } } }, clock: { overtime: { tryDecides: false }, noKickAfterTime: false } };
     const off = rowsOf({ ...FULL, game: { ...FULL.game, ...OFF, oneEp: ONE_OFF, engine: deepMerge(FULL.game.engine as never, ENGINE_OFF as never) } });
     expect(on).not.toBe(off);
     for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { kicking: OFF.kicking }, { oneEp: ONE_OFF }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
@@ -246,20 +247,21 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(JSON.stringify(simYear(saidOf.world, { ...configOfSnapshot(old), game: TINY.game }))).toBe(off);
   }, 480_000);
 
-  it('a season played before overtime waited for its try replays as it was played, its own expected-points film and all', () => {
-    const O = DEFAULT_GAME_CONFIG.clock.overtime, shipped = O.tryDecides, w1 = logged.world!;
+  it('a season played before overtime waited for its try, and before a kickoff needed time on the clock, replays as it was played, its own expected-points film and all', () => {
+    const C = DEFAULT_GAME_CONFIG.clock, O = C.overtime, shipped = O.tryDecides, kicked = C.noKickAfterTime, w1 = logged.world!;
     expect(w1.adapt?.epKey).toBeDefined();
     // The plays and the finals (a game's row also states the overrides it was replayed under).
     const said = (wh: Warehouse): string => JSON.stringify([wh.plays, wh.games.map((g) => g.final)]);
     let was: string, snap: ReturnType<typeof snapshotOf>;
     try {
       O.tryDecides = false;
+      C.noKickAfterTime = false;
       was = said(unpackWarehouse(JSON.parse(rowsOf(TINY)) as PackedWarehouse));
       snap = snapshotOf(w1, TINY);
-    } finally { O.tryDecides = shipped; }
+    } finally { O.tryDecides = shipped; C.noKickAfterTime = kicked; }
     // As one taken then: it does not say how the rule stood.
-    const { overtimeTry, ...then } = snap.engineDefaults!;
-    expect(overtimeTry).toBe(false);
+    const { overtimeTry, noLateKick, ...then } = snap.engineDefaults!;
+    expect([overtimeTry, noLateKick]).toEqual([false, false]);
     const again = regenerateSeason(JSON.parse(JSON.stringify({ ...snap, engineDefaults: then })));
     expect(said(unpackWarehouse(again))).toBe(was);
   }, 240_000);

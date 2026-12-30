@@ -21,6 +21,11 @@ export interface ClockConfig {
   /** A first down stops the clock (college) or not (pro). */
   firstDownStops: boolean;
   /**
+   * After a score as a half or the game runs out (`noTimeToKick`) the kickoff is only a touchback. Off: it could be run
+   * back, for a touchdown even, with 0:00 on the clock (seasons played before 2026-12-30 replay so).
+   */
+  noKickAfterTime: boolean;
+  /**
    * A scrimmage play that doesn't end in an incompletion takes at least this many game seconds, snap to whistle. The
    * sim's play ends the instant the carrier is down and its runs are over in about 2 s, where a pro run takes 4–5 s
    * from the snap to the whistle (the play clock starts at the whistle). 0 = the sim's own time.
@@ -60,6 +65,7 @@ export const DEFAULT_CLOCK: ClockConfig = {
   twoMinuteWarningSeconds: 120,
   outOfBoundsStopsWithin: { firstHalf: 120, secondHalf: 300 },
   firstDownStops: false,
+  noKickAfterTime: true,
   minPlaySeconds: 4.5,
   kickSeconds: { punt: 8, fieldGoal: 4, kickoffReturn: 6 },
   // 38 of the 40-second play clock: a pro offense in no hurry snaps late, and the sim plays no penalties, replays or

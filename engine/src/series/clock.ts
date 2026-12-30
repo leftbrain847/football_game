@@ -215,6 +215,17 @@ export function beforeSnap(series: SeriesState, clock: GameClock, seconds: numbe
   return endPeriod(series, c, config);
 }
 
+/**
+ * A kickoff now would mean nothing: the time is gone and what comes next (a half, overtime, the final) starts with its own or
+ * not at all. A score at the end of any other period is kicked off as the next one starts.
+ */
+export function noTimeToKick(series: SeriesState, clock: GameClock, config: ResolvedConfig): boolean {
+  const C = config.clock;
+  if (!C.noKickAfterTime || clock.secondsLeft > 0) return false;
+  if (clock.quarter <= C.quarters) return clock.quarter === halfQuarters(config) || clock.quarter === C.quarters;
+  return series.score[0] !== series.score[1] || clock.quarter - C.quarters >= C.overtime.maxPeriods;
+}
+
 /** The period has run out: on to the next quarter, halftime, overtime or the final. */
 function endPeriod(series: SeriesState, clock: GameClock, config: ResolvedConfig): { series: SeriesState; clock: GameClock } {
   const C = config.clock;
