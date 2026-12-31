@@ -4,6 +4,7 @@
  * concepts' share over every season, the decades, and the league's shape in small multiples. Rollups only, so it
  * paints at once for any number of seasons. Every number comes from src/league/insight.
  */
+import { countOf } from '../../franchise/words';
 import { decadesOf, erasOf, headlineFacts, leagueLines, PEOPLE_CONFIG, ruleChangeWords, ruleChanges, rulePage, shareStream, subEra, thenAndNow, type Era, type RuleChange } from '../../league/insight';
 import { movesStory } from './moves';
 import { erasPeopleSection } from './people';
@@ -28,9 +29,9 @@ function lede(rows: NonNullable<ReturnType<typeof thenAndNow>>['rows'], seasons:
   if (run?.then !== null && run?.now !== null && run) bits.push(`runs from ${pct(run.then)} to ${pct(run.now)} of calls`);
   const car = by.get('carrier');
   if (car?.then !== null && car?.now !== null && car) bits.push(`the median ball carrier from ${lb(car.then)} to ${lb(car.now)}`);
-  if (!bits.length) return `${seasons} seasons, ${first}–${last}.`;
+  if (!bits.length) return `${countOf(seasons, 'season')}, ${first === last ? first : `${first}–${last}`}.`;
   const last2 = bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0]!;
-  return `Over ${seasons} seasons, ${last2}.`;
+  return `Over ${countOf(seasons, 'season')}, ${last2}.`;
 }
 
 export function story(nav: Nav): HTMLElement {

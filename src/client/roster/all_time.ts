@@ -1,7 +1,7 @@
 /** Roster's All time section: the hall of fame (and its pages), career leaders, and the insight People pages. */
 import { careerWords } from '../franchise/career';
 import { kicksNote } from '../franchise/kicking';
-import type { FranchiseState } from '../../franchise';
+import { countOf, type FranchiseState } from '../../franchise';
 import { hallRows, leagueOf, type AlmanacSource, type HallRow } from '../../league';
 import { facePortrait } from '../faces';
 import { drawPage, leagueSource } from '../insight';
@@ -65,7 +65,7 @@ function hall(o: AllTimeOptions, rows: HallRow[]): HTMLElement {
   return el('div', { className: 'rh-list' }, [
     ...rows.slice(0, o.shown).map((r) => el('button', { className: 'rh-row', onClick: () => o.openHall(r.entry.id) }, [
       facePortrait(r.entry.id, 'thumb'),
-      el('span', { className: 'rh-row-main' }, [el('b', { text: `${r.entry.pos} ${r.entry.name}` }), el('span', { className: 'muted', text: `${r.years} · ${r.teams.map((t) => t.abbr).join(', ')} · ${r.entry.gp} games` })]),
+      el('span', { className: 'rh-row-main' }, [el('b', { text: `${r.entry.pos} ${r.entry.name}` }), el('span', { className: 'muted', text: `${r.years} · ${r.teams.map((t) => t.abbr).join(', ')} · ${countOf(r.entry.gp, 'game')}` })]),
     ])),
     ...(rows.length > o.shown ? [el('button', { className: 'rh-see', text: `Show more (${rows.length - o.shown} left)`, onClick: o.more })] : []),
   ]);
