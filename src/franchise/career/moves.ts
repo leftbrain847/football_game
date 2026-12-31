@@ -3,6 +3,7 @@
  * broken by each move, the win rate, and on defense the moves that beat him and the ones he stopped. Counted from the
  * box keys the engine's own `move` events fill (stats.ts `MOVE_STAT_KEYS`); a rate needs `minTries` tries. Pure.
  */
+import { countOf } from '../words';
 import type { StatKey, StatLine } from './stats';
 
 export const MOVE_LINE_CONFIG = {
@@ -60,6 +61,6 @@ export function moveWords(l: StatLine): string[] {
   const s = movesOf(l, { minTries: Infinity }), out: string[] = [];
   const kinds = s.kinds.filter((k) => k.tries).map((k) => `${k.won} of ${k.tries} ${k.tries === 1 ? k.label.toLowerCase() : MOVE_STATS.find((m) => m.move === k.move)!.plural}`);
   if (kinds.length) out.push(`Moves: ${kinds.join(', ')}`);
-  if (s.beaten || s.stopped) out.push(`Beaten by ${s.beaten} move${s.beaten === 1 ? '' : 's'}, stopped ${s.stopped}`);
+  if (s.beaten || s.stopped) out.push(`Beaten by ${countOf(s.beaten, 'move')}, stopped ${s.stopped}`);
   return out;
 }

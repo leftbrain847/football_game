@@ -5,6 +5,7 @@
  * each row opening its page. Questions one rollup cube holds are answered from the rollups at once; the rest scan the
  * season indexes, read a few seasons at a time (`data.ts`).
  */
+import { countOf } from '../../franchise/words';
 import { MEASURES, type Filter, type Measure, type Query, type QueryColumn, type ResultKind } from '../../league/warehouse';
 import { modeSwitch, PANEL_MOVES, resultIn, searchOf, searchPanel, setSearch } from '../film/panel';
 import { freshSearch, toExplore, type SearchState } from '../film/search';
@@ -111,7 +112,7 @@ export function explore(nav: Nav): HTMLElement {
   void run(nav, st, out);
   // The question comes back with the page (back from a player's franchise page, which remounts the section).
   return keepState(el('div', { className: 'ins-page ins-explore' }, [
-    head(`${src.label} · ${seasons.length} seasons`, 'Count snaps', 'Any question of every snap: filter, group, measure. Tap a row to open it.'),
+    head(`${src.label} · ${countOf(seasons.length, 'season')}`, 'Count snaps', 'Any question of every snap: filter, group, measure. Tap a row to open it.'),
     modeSwitch(nav, 'count'),
     section('Question', [filters, shape]),
     out,

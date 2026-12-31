@@ -255,7 +255,7 @@ export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<st
 export const counterMemo = (): CounterMemo => ({ byCall: null, byKey: new Map() });
 
 /** Each call's film against every play (`<call>|<play>`), summed in the film's order (the same sums as adding them up call by call). */
-function filmByCall(defense: Readonly<Record<string, Belief>>): Map<string, Belief> {
+export function filmByCall(defense: Readonly<Record<string, Belief>>): Map<string, Belief> {
   const out = new Map<string, Belief>();
   for (const [k, v] of Object.entries(defense)) {
     const bar = k.indexOf('|');
@@ -302,9 +302,10 @@ export function callOptions(staff: Pick<TeamStaff, 'style'>, sit: Pick<Situation
  * `mixNow` (./ingame.ts: the opponent's mix as of now, the season's film blended with what it has called in this game)
  * stands in for `oppMix` in the value, and nothing else changes: the same film values it, the same chooser weighs it,
  * the same draw picks. With it, `note.own` gets the call the same draw would have made from `oppMix` alone. Absent or
- * null: the call as it always was.
+ * null: the call as it always was. `note.values`, a map to fill, gets what each call is worth here (the value it was weighed
+ * by) less the average of the calls this staff would make (./defense_evo.ts reads it).
  */
-export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'> }, mixNow?: Readonly<Record<string, number>> | null): DefenseCall {
+export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> }, mixNow?: Readonly<Record<string, number>> | null): DefenseCall {
   const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive, who = chooserOf(staff.style);
   const shown = resolveConfig(deepMerge(base, withOffense as DeepPartial<GameConfig>));
   const wr = receiversOnField(shown);
@@ -347,14 +348,14 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
     return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
   });
   const priors = options.map((o) => o.w), chosen = chooseWeights(priors, values, who, a), r = unit(seed, 3);
-  let w = chosen;
+  let w = chosen, now = values;
   if (mixNow) {
     // The same value against the mix as it stands now (not kept in the memo: it moves with every snap of the game).
     let nowTotal = 0;
     for (const f of Object.values(mixNow)) nowTotal += f;
     if (nowTotal > 0) {
       const kept = (memo.cells ??= new Map());
-      w = chooseWeights(priors, options.map((o) => {
+      now = options.map((o) => {
         const key = callKey(o), mean = memo.byKey.get(key)!.mean;
         // Each matchup's film is the game's: worked out once a call and play (`memo.cells`).
         let cells = kept.get(key);
@@ -366,10 +367,12 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
           e += (mixNow[pid]! / nowTotal) * v;
         }
         return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
-      }), who, a);
+      });
+      w = chooseWeights(priors, now, who, a);
     }
     if (note) { const o = options[pickIndex(chosen, r)]; note.own = { coverage: o?.coverage ?? 'zone', blitzers: o?.blitzers ?? 0 }; }
   }
+  if (note?.values) { const usual = now.reduce((x, v, i) => x + v * w[i]!, 0); options.forEach((o, i) => note.values!.set(callKey(o), now[i]! - usual)); }
   const pick = options[pickIndex(w, r)] ?? { coverage: 'zone' as CoverageType, blitzers: 0 };
   return { packageId: packageId ?? '', coverage: pick.coverage, blitzers: pick.blitzers };
 }

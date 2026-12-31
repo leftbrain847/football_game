@@ -14,7 +14,7 @@ import { DEFAULT_TRADE_CONFIG, type TradeConfig } from './config';
 import type { TradeSides } from './evaluate';
 
 /** Drop players who left from a team's stored chart and refill the holes (a team without a stored chart derives one). */
-function scrubChart(state: FranchiseState, teamId: TeamId): FranchiseState {
+export function scrubChart(state: FranchiseState, teamId: TeamId): FranchiseState {
   const stored = depthDataOf(state).teams[teamId], active = new Set(state.rosters[teamId]?.active ?? []);
   if (!stored) return state;
   const packages = { ...stored.packages };

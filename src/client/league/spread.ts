@@ -49,7 +49,7 @@ export function firstWords(s: PlaySpread, n: Pick<SpreadNames, 'team'>): string 
 /** The line under it: how many took it and still have it; with none, how a play gets taken. */
 export function spreadWords(s: PlaySpread): string {
   const n = s.takers.length, still = s.takers.filter((t) => t.still).length;
-  if (!n) return 'Other staffs take a play in the offseason, after enough film of it shows it beating what they already run.';
+  if (!n) return 'Other staffs take a play in the offseason, where offenses adapt, after enough film of it shows it beating what they already run.';
   const held = still === n ? (n === 1 ? 'It still has it.' : 'All still have it.') : still ? `${still} still ${still === 1 ? 'has' : 'have'} it.` : n === 1 ? 'It has since dropped it.' : 'None has it now.';
   return `${plural(n, 'team')} on record took it. ${held}`;
 }

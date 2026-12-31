@@ -15,7 +15,7 @@ import { DOUBTS } from './takes';
 import type { Mention, Story } from './threads';
 import type { Column, Fact, Item, Take, When } from './types';
 import { DEFAULT_PAIR_CONFIG, pairsOf, type Pairs } from './pairs';
-import { nameOf, PHRASES, record, slotsOf, type Phrase, type Place, type Raw } from './words';
+import { lastOf, nameOf, PHRASES, record, slotsOf, type Phrase, type Place, type Raw } from './words';
 import { YEARS } from './words_years';
 
 const BANK: readonly Phrase[] = [...PHRASES, ...YEARS];
@@ -42,8 +42,8 @@ export interface ColumnConfig {
   story: { turn: number; beat: number };
   /** In season, a second subject runs only when it weighs this share of the first: two lines about one thing beat three about three. */
   near: number;
-  /** The weight of an opinion the week it is made, and the week it is settled: owning up comes near the top. */
-  take: { made: number; settled: number };
+  /** The weight of an opinion the week it is made, and the week it is settled: owning up comes near the top. `summer`: a new one comes no later than this in the summer's column. */
+  take: { made: number; settled: number; summer: number };
   /** What a fact's kind takes off or leaves of its weight: housekeeping never leads a week in which something happened. */
   worth: Readonly<Record<string, number>>;
   /** What a playoff game weighs: the season hangs on it, so it comes before what any man did in it. */
@@ -59,16 +59,20 @@ export interface ColumnConfig {
   quarterback: number;
   /** After `days` of the kind in a season, one that isn't his best nor in the league's top `rank` that week `keeps` this share of its weight. */
   usual: { days: number; rank: number; keeps: number };
-  /** The summer has more to tell than a week. */
-  summer: { items: number; words: number };
+  /** The summer has more to tell than a week. `kept`: the most men who only signed again; the draft and who left need room too. */
+  summer: { items: number; words: number; kept: number };
+  /** A followed man who goes leads the column after this many seasons here; before that he is one of the summer's moves. */
+  farewell: number;
+  /** What a first-round pick's weight is raised by: who the team chose is the summer's news. */
+  firstRound: number;
   /** A man named in the last column counts for this much less, so the column gets round the team. */
   again: number;
   /** The same point about the same man (how he came, what he is paid) is made again only after this many columns, about two seasons. */
   told: number;
 }
 
-export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75 }, worth: { lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
-  playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110 },
+export const DEFAULT_COLUMN_CONFIG: ColumnConfig = { items: 3, words: 75, headline: 9, gap: 12, floor: 0.36, single: 0.6, followed: 2, score: 0.25, story: { turn: 0.45, beat: 0.25 }, near: 0.8, take: { made: 0.45, settled: 0.75, summer: 3 }, worth: { lost_job: 0.6, contract_year: 0.6, moved: 0.8, won_job: 0.85, stand_in: 0.8 },
+  playoff: 0.95, final: 1.5, title: 1.6, season: 1.3, led: 0.3, quarterback: 0.98, usual: { days: 2, rank: 3, keeps: 0.5 }, summer: { items: 4, words: 110, kept: 2 }, farewell: 3, firstRound: 1.5,
   again: 0.1, told: 40 };
 
 /** What the writer remembers of what was printed: when each phrase was last used, when each point was last made about each man (`id:point`), and who the last column named. */
@@ -139,9 +143,12 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     const his = (w.past ?? []).filter((x) => x.kind === 'big_game' && x.players[0] === f.players[0] && x.when.year === f.when.year && x.when.week < f.when.week && x.data['st'] === f.data['st']);
     return his.length >= cfg.usual.days && his.some((x) => Number(x.data['n']) >= Number(f.data['n']));
   };
-  const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.title : f.kind === 'season' || f.kind === 'playoffs' ? cfg.season : f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : (f.kind === 'player_season' && f.data['rank'] === 1 ? cfg.led : 0) + f.weight * (cfg.worth[f.kind] ?? 1) * (ordinary(f) ? cfg.usual.keeps : 1));
+  const worth = (f: Fact): number => (f.kind === 'champion' ? cfg.title : f.kind === 'season' || f.kind === 'playoffs' ? cfg.season : f.kind === 'game' && f.data['round'] !== undefined ? (f.data['final'] === true ? cfg.final : cfg.playoff) : newPasser(f) ? cfg.quarterback : (f.kind === 'player_season' && f.data['rank'] === 1 ? cfg.led : 0) + f.weight * (cfg.worth[f.kind] ?? 1) * (f.kind === 'drafted' && f.data['round'] === 1 ? cfg.firstRound : 1) * (ordinary(f) ? cfg.usual.keeps : 1));
   const newPasser = (f: Fact): boolean => (f.kind === 'won_job' && f.data['slot'] === 'QB') || ((f.kind === 'signed' || f.kind === 'traded_for') && f.data['pos'] === 'QB' && f.data['starts'] === true);
-  for (const [f, weight] of w.facts.map((f) => [f, worth(f)] as const).sort((a, b) => b[1] - a[1] || (a[0].id < b[0].id ? -1 : 1))) {
+  // Once the season is over a short absence keeps nobody out of anything.
+  const over = w.facts.some((f) => f.kind === 'season' || f.kind === 'champion' || (f.kind === 'playoffs' && f.data['made'] === false) || (f.kind === 'game' && f.data['round'] !== undefined && f.data['won'] === false));
+  const moot = (f: Fact): boolean => over && (f.kind === 'return' || (f.kind === 'injury' && f.data['seasonEnding'] !== true));
+  for (const [f, weight] of w.facts.filter((f) => !moot(f)).map((f) => [f, worth(f)] as const).sort((a, b) => b[1] - a[1] || (a[0].id < b[0].id ? -1 : 1))) {
     // A team's fact may list men (a title, its starters); a man's always carries his name.
     const who = nameOf(f.data) ? f.players[0] ?? null : null, key = who ?? (f.kind === 'season' ? 'season' : ''), s = by.get(key);
     if (s) s.facts.push(f);
@@ -157,7 +164,7 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     // Nobody recorded him going: the story ends all the same, and in print.
     if (m.why === 'closed' && story.player && story.closed?.how === ('faded' as string)) {
       if ((press.stories[story.id] ?? 0) < cfg.followed) continue; by.set(story.player, { weight: 1, who: story.player, facts: [], story, mention: m }); continue; }
-    if (s) Object.assign(s, { story, mention: m, weight: s.weight + (m.why === 'closed' ? 1 : extra) });
+    if (s) Object.assign(s, { story, mention: m, weight: s.weight + (m.why === 'closed' ? (Number(s.facts[0]?.data['seasons'] ?? cfg.farewell) >= cfg.farewell ? 1 : 0) : extra) });
     // A group's end is told with the man who left it; a question asked again stands alone.
     else if (!story.player && m.why === 'closed') { const f = w.facts.find((x) => m.facts.includes(x.id) && (x.kind === 'left' || x.kind === 'retired')), t = f && by.get(f.players[0] ?? ''); if (t && !t.story) Object.assign(t, { story, mention: m, weight: t.weight + extra }); }
     else if (m.why === 'back' || (!story.player && m.why === 'opened')) by.set(`story:${story.id}`, { weight: extra + cfg.floor, who: story.player, facts: [], story, mention: m });
@@ -171,7 +178,14 @@ function subjectsOf(w: Week, press: Press, cfg: ColumnConfig): Subject[] {
     if (t.about) by.delete(t.about);
     by.set(`take:${t.id}`, { weight: settled ? cfg.take.settled : Math.max(cfg.take.made, his?.weight ?? 0), who: t.about, facts: [], take: t });
   }
-  return [...by.values()].sort((a, b) => b.weight - a.weight || ((a.who ?? '') < (b.who ?? '') ? -1 : 1));
+  const out = [...by.values()].sort((a, b) => b.weight - a.weight || ((a.who ?? '') < (b.who ?? '') ? -1 : 1));
+  // What he put in print is answered in print: an opinion just settled comes right behind the lead, however full the week.
+  const [lead, ...rest] = out, owed = rest.filter((s) => s.take?.settled);
+  const order = lead && owed.length ? [lead, ...owed, ...rest.filter((s) => !owed.includes(s))] : out;
+  // The summer is when he looks years ahead: a new opinion has a place among its moves, though no news stands behind it.
+  const i = order.findIndex((s) => s.take && !s.take.settled);
+  if (w.when.week === 0 && i >= cfg.take.summer) order.splice(cfg.take.summer - 1, 0, ...order.splice(i, 1));
+  return order;
 }
 
 /** The week's column, or null when there is nothing to print: a week of the offseason or the playoffs the team had no part in. */
@@ -212,6 +226,11 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   /** The lines opinions ran as; those of opinions no longer held are let go. */
   const printed = Object.fromEntries(Object.entries(press.said).filter(([id]) => w.takes?.some((t) => t.id === id)));
 
+  /** Was the writer here for every game of these seasons? */
+  const sawSince = (from: number, to: number): boolean => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).every((y) => {
+    const end = all.find((f) => f.kind === 'season' && f.when.year === y);
+    return end !== undefined && all.filter((f) => f.kind === 'game' && f.when.year === y && f.when.week < 100).length === Number(end.data['w']) + Number(end.data['l']) + Number(end.data['t']);
+  });
   /** What a story's sentence may say besides his news. */
   const storyRaw = (s: Story, m: Mention): Raw => {
     const turn = m.why === 'answered' ? [...s.turns].reverse().find((t) => t.answer && same(t.answer.when, m.since)) : s.turns[s.turns.length - 1];
@@ -230,8 +249,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const since = his.filter((f) => f.when.year >= asked), counted_ = since.filter((f) => f.data['st'] === his[0]?.data['st'] && Number(f.data['n']) > 0);
     const bought = m.why === 'answered' && since.length === w.when.year - asked + 1 ? { bought: counted_.reduce((a, f) => a + Number(f.data['n']), 0), boughtSt: his[0]?.data['st'], boughtYears: since.length, startsSince: since.reduce((a, f) => a + Number(f.data['starts']), 0) } : {};
     const lost = w.when.year - asked > 2 || all.some((f) => f.kind === 'lost_job' && f.players[0] === s.player && f.when.year >= asked);
-    const best = Math.max(0, ...his.slice(1).filter((f) => f.data['st'] === his[0]?.data['st']).map((f) => Number(f.data['n']) || 0));
-    return { ...terms, ...bought, bestBefore: his[0]?.when.year === w.when.year && best > 0 ? best : undefined, ...(lost && s.asks === 'can_he_keep_it' && m.why === 'back' ? {} : { asked: turn?.when.year }), nowYear: w.when.year, rows, lineSince: together.length ? Math.min(...together) : undefined, together: together.length };
+    const best = Math.max(0, ...his.slice(1).map((f) => Number(f.data['st'] === his[0]?.data['st'] ? f.data['n'] : f.data[String(his[0]?.data['st'])]) || 0));
+    return { ...terms, ...bought, bestBefore: his[0]?.when.year === w.when.year && best > 0 && typeof his[0].data['joined'] === 'number' && his.length === w.when.year - his[0].data['joined'] + 1 && sawSince(his[0].data['joined'], w.when.year) ? best : undefined, ...(lost && s.asks === 'can_he_keep_it' && m.why === 'back' ? {} : { asked: turn?.when.year }), nowYear: w.when.year, rows, lineSince: together.length ? Math.min(...together) : undefined, together: together.length };
   };
   const dealsOf = (s: Story, year: number): string[] => all.filter((f) => (f.kind === 'kept' || f.kind === 'signed') && f.players[0] === s.player && f.when.year === year).map((f) => f.id);
   const storyLine = (s: Story, m: Mention, lead: Fact): Said | null => {
@@ -244,11 +263,15 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   /** What a man did here, when his story ends: his seasons added up, and his best day. */
   const summing = (id: PlayerId, lead: Fact): Said[] => {
     const his = all.filter((f) => f.players[0] === id && f.data['name'] !== undefined && f.when.week > 0), years = his.filter((f) => f.kind === 'player_season' && Number(f.data['n']) > 0).sort((a, b) => a.when.year - b.when.year);
-    const st = years.at(-1)?.data['st'], same_ = years.filter((f) => f.data['st'] === st), over = (f: Fact): number => Number(f.data['n']) / (DEFAULT_PAIR_CONFIG.marks[f.data['st'] as StatKey] ?? Infinity);
+    const st = years.at(-1)?.data['st'], over = (f: Fact): number => Number(f.data['n']) / (DEFAULT_PAIR_CONFIG.marks[f.data['st'] as StatKey] ?? Infinity);
     const day = his.filter((f) => f.kind === 'big_game').sort((a, b) => over(b) - over(a) || (a.id < b.id ? -1 : 1))[0], out: Said[] = [];
-    const sum = same_.length ? say(lead, 'story.sum', 'also', false, { sumSeasons: same_.length, sumN: same_.reduce((a, f) => a + Number(f.data['n']), 0), sumSt: st }) : null;
-    if (sum) out.push({ ...sum, facts: same_.map((f) => f.id) });
-    const best = day && over(day) > 1 ? say(lead, 'story.day', 'also', false, { dayN: day.data['n'], daySt: day.data['st'], dayYear: day.when.year, dayVs: day.data['vsName'] }) : null;
+    // Every year he was here, the ones he sat or played another position included. With one missing (he was here before the writer was), nothing is summed up and no day is called his best.
+    const rows = his.filter((f) => f.kind === 'player_season'), since = lead.data['joined'], end = Math.max(...rows.map((f) => f.when.year));
+    // Only in the summer: a man who goes in the middle of a season has games in it that no year's line has counted yet.
+    const whole = w.when.week === 0 && end === w.when.year - 1 && typeof since === 'number' && sawSince(since, end) && rows.length === end - since + 1 && rows.length === new Set(rows.map((f) => f.when.year)).size;
+    const sum = whole && st !== undefined ? say(lead, 'story.sum', 'also', false, { sumSeasons: rows.length, sumN: rows.reduce((a, f) => a + Number(f.data['st'] === st ? f.data['n'] : f.data[String(st)] ?? 0), 0), sumSt: st }) : null;
+    if (sum) out.push({ ...sum, facts: rows.map((f) => f.id) });
+    const best = whole && day && over(day) > 1 ? say(lead, 'story.day', 'also', false, { dayN: day.data['n'], daySt: day.data['st'], dayYear: day.when.year, dayVs: day.data['vsName'] }) : null;
     if (best) out.push({ ...best, facts: [day!.id] });
     const titles = say(lead, 'story.titles', 'also', false);
     if (titles) out.push(titles);
@@ -276,8 +299,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (!by) return null;
     const since = (k: string): number => Number(by.data[k] ?? 0) - Number(test[k] ?? 0), left = test['left'] !== undefined;
     const came = say(by, 'take.came', 'also', false, {
-      settledBy: by.kind, ranked: by.kind === 'player_season' && test['top'] !== undefined, top: test['top'], name: first?.data['name'],
-      ...(t.about ? {} : left ? { rest: record(since('w'), since('l'), since('t')) } : { rec0: record(test['w'], test['l'], test['t']) }),
+      settledBy: by.kind, jobWeek: by.when.week, ranked: by.kind === 'player_season' && test['top'] !== undefined, top: test['top'], name: first?.data['name'], take: t.kind, ...(t.kind === 'next_step' && by.kind === 'player_season' && by.data['st'] === test['st'] ? { passed: true } : {}),
+      ...(t.about ? {} : left ? { rest: record(since('w'), since('l'), since('t')) } : t.kind === 'will_slip' || t.kind === 'will_climb' ? { rec0: record(test['w'], test['l'], test['t']) } : {}),
     });
     const when = ran.when.year === w.when.year ? (ran.when.week ? `in week ${ran.when.week}` : 'before the season') : ran.when.year === w.when.year - 1 && ran.when.week >= 100 ? 'after last season' : `in ${ran.when.year}`;
     const text = say(first, t.settled!.right ? 'take.right' : 'take.wrong', 'item', false, { ran: when, ranLow: when, quote: ran.line, came: came?.text ?? '' });
@@ -291,6 +314,12 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     const out = [who];
     for (const f of facts.map((id) => byId.get(id)!)) for (const k of ['from', 'to', 'for']) { const name = f.data[k], id = f.players[1]; if (id && !out.includes(id) && typeof name === 'string' && text.includes(name)) out.push(id); }
     return out;
+  };
+
+  /** Would "He" be read as him? Not when another man was the last one named ("Jonas Wickham had been. He was pick 5"). */
+  const heIsHim = (f: Fact, text: string, facts: readonly string[]): boolean => {
+    const at = (name: unknown): number => (typeof name === 'string' && name.includes(' ') ? text.lastIndexOf(lastOf(name)) : -1), own = at(f.data['name']);
+    return !facts.some((id) => ['from', 'to', 'for'].some((k) => { const other = byId.get(id)!.data[k]; return other !== f.data['name'] && at(other) > own; }));
   };
 
   /** A subject told: its first fact in full, then one more thing about him or the game, then (when due) how he came. */
@@ -318,7 +347,9 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     // Then what else there is, the heaviest first: the playoffs before a run of wins.
     if (lead && !alone && !s.story) for (const f of open) {
       if (parts.length >= (items.length ? 2 : 3)) break;
-      if (f === lead || f.kind === lead.kind) continue;
+      if (f === lead || f.kind === lead.kind || (s.who && !heIsHim(lead, parts.join(' '), facts))) continue;
+      // The last time they met was that playoff game: it has just been told.
+      if (f.kind === 'rematch' && facts.some((id) => { const g = byId.get(id); return g?.kind === 'game' && g.when.year === f.data['year'] && g.when.week >= 100; })) continue;
       const text = say(f, f.kind, 'also', false);
       if (!text) continue;
       two = true;
@@ -327,13 +358,13 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     }
     if (!lead) return null;
     if (s.story) {
-      const more = storyLine(s.story, s.mention!, lead);
+      const more = heIsHim(lead, parts.join(' '), facts) ? storyLine(s.story, s.mention!, lead) : null;
       if (more) { parts.push(more.text); facts.push(...more.facts); }
-      if (s.who && s.mention!.why === 'closed') for (const x of summing(s.who, lead)) { parts.push(x.text); facts.push(...x.facts); }
+      if (s.who && s.mention!.why === 'closed') for (const x of heIsHim(lead, parts.join(' '), facts) ? summing(s.who, lead) : []) { parts.push(x.text); facts.push(...x.facts); }
       return { text: parts.join(' '), facts: [...new Set(facts)], ...(more || s.mention!.why === 'closed' ? { thread: s.story.id } : {}), players: s.who ? [s.who] : [] };
     }
     if (items.length && !two && s.weight < cfg.single) return null;
-    if (s.who && !alone && parts.length === 1 && !FRESH.has(lead.kind)) {
+    if (s.who && !alone && parts.length === 1 && !FRESH.has(lead.kind) && heIsHim(lead, parts[0]!, facts)) {
       const text = say(lead, String(lead.data['how']), 'past', false);
       if (text !== null) { parts.push(text.text); facts.push(...text.facts); }
     }
@@ -348,7 +379,7 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     if (s.story && !s.facts.length) return with_(say(factOf(s.story.beats), s.mention!.why === 'closed' ? 'story.faded' : s.mention!.why === 'back' ? `story.back.${s.story.asks}` : `story.opened.${s.story.kind}`, 'headline', false));
     for (const f of [...s.facts].sort((a, b) => b.weight - a.weight)) {
       if (!item.facts.includes(f.id)) continue;
-      const text = say(f, f.kind, 'headline', false);
+      const text = say(f, f.kind, 'headline', false, { under: item.text });
       if (text !== null) return { text: text.text, facts: text.facts, players: item.players };
     }
     return null;
@@ -356,18 +387,23 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
 
   const lines: { headline: Item | null; item: Item }[] = [];
   let size = 0, ended = false;
-  const most = w.when.week === 0 ? cfg.summer : cfg;
+  // Two or more opinions answered at once (a season's end) get the longer column: an answer left out is one he never gives.
+  const owed = (w.takes ?? []).filter((t) => t.settled && same(t.settled.when, w.when) && press.said[t.id]).length;
+  const most = w.when.week === 0 ? cfg.summer : owed > 1 ? { ...cfg, words: cfg.summer.words } : cfg;
   // The summer and the look back at a year have many people in them; a week has one subject.
-  let top_ = 0;
+  let top_ = 0, kept = 0;
   const busy = w.when.week > 0 && !w.facts.some((f) => f.kind === 'season' || f.kind === 'playoffs');
   for (const s of subjectsOf(w, press, cfg)) {
     // A story's end has the column to itself.
-    if (items.length >= most.items || (items.length && (s.weight < cfg.floor || ended || (busy && !s.take && s.weight < cfg.near * top_)))) break;
+    if ((items.length >= most.items && !s.take?.settled) || (items.length && (s.weight < cfg.floor || ended || (busy && !s.take && s.weight < cfg.near * top_)))) break;
+    const again = w.when.week === 0 && !s.story && !s.take && s.facts[0]?.kind === 'kept';
+    if (again && kept >= cfg.summer.kept) continue;
     const before = { ...used }, points = { ...told }, had: boolean = said, item: Item | null = tell(s), more = item ? wordsIn(item.text) : 0;
     if (!item || (items.length && size + more > most.words)) { restore(used, before); restore(told, points); said = had; if (s.take) { delete printed[s.take.id]; if (press.said[s.take.id]) printed[s.take.id] = press.said[s.take.id]!; } continue; }
     // The first item that has a headline goes under it.
     const headline = lines.some((l) => l.headline) ? null : headlineOf(s, item);
     if (!items.length) top_ = s.weight;
+    if (again) kept++;
     size += more + (headline ? wordsIn(headline.text) : 0);
     items.push(item);
     lines.push({ headline, item });
@@ -379,9 +415,11 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
   if (top > 0) items.unshift(...items.splice(top, 1));
   if (top >= 0) return { column: { when: w.when, headline: lines[top]!.headline!, items }, press: press2 };
   if (!w.facts.length && !(w.when.week > 0 && w.when.week < 100)) return { column: null, press };
-  // Every headline is worn: the plainest one there is, the score or his name.
-  const game = w.facts.find((f) => f.kind === 'game'), man = factOf(items[0]?.facts.slice(0, 1) ?? []), text = game ? say(game, 'score', 'headline', false) : items.length ? man && say(man, 'name', 'headline', false) : say(null, 'quiet', 'headline', false);
-  return { column: { when: w.when, headline: { text: text?.text ?? w.city, facts: text?.facts ?? [], players: [] }, items }, press: press2 };
+  // Every headline is worn: the plainest one there is, about what the first item is about. The score, when that is the game; else his name.
+  const game = w.facts.find((f) => f.kind === 'game');
+  if (!items.length && game) { const line = say(game, 'score', 'item', false); if (line) items.push({ text: line.text, facts: line.facts, players: [] }); }
+  const man = factOf(items[0]?.facts.slice(0, 1) ?? []), his = man && nameOf(man.data) ? say(man, 'name', 'headline', false) : null, text = his ?? (game ? say(game, 'score', 'headline', false) : items.length ? null : say(null, 'quiet', 'headline', false));
+  return { column: { when: w.when, headline: { text: text?.text ?? w.city, facts: text?.facts ?? [], players: his ? items[0]!.players : [] }, items }, press: press2 };
 }
 
 /** The number each position is known by. */

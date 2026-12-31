@@ -8,7 +8,7 @@ import {
   afterPlay, applyReturn, clockEventOfKick, drawer, fieldPunt, kickoff, newDrive, punt, resolveConfig, kickoffRunBack, returnKick, returnSetup, tryOptions,
   type DeepPartial, type GameConfig, type KickResult, type LayeredConfig, type PlayState, type ReturnSpec, type SimEvent, type StruckPunt,
 } from '../../../engine/src';
-import { kickersOf } from '../../franchise';
+import { kickersOf, tallyKick } from '../../franchise';
 import type { FlowConfig } from '../config';
 import type { LiveLog } from '../live_log';
 import { betweenSnaps, describePlay, nextPlay, playSeed, possession, type GameState, type Lineups, type NextPlay, type PlayRecord } from '../session';
@@ -114,14 +114,16 @@ export function finishReturn(p: KickToReturn, np: NextPlay, play: PlayState, eve
     detail: safety ? 'Two points the other way' : [against ? 'Touchdown the other way' : '', off ? 'Kickoff' : `${Math.round(kick.distanceYds)}-yard punt`, by].filter((x) => x && x !== 'Run').join(' · '),
   };
   let row: number | null = null;
+  const slots = lineups?.[kicking].slots, punter = slots?.P[0] ?? slots?.K[0];
   if (log) {
-    const at = atCatch(p, base), slots = lineups?.[kicking].slots, fielded: Layers = [...p.layers, { next: { ki: { returns: { fielded: true } } } }];
+    const at = atCatch(p, base), fielded: Layers = [...p.layers, { next: { ki: { returns: { fielded: true } } } }];
     const men = lineups ? kickersOf(lineups[kicking]).punter : {};
     // The inputs you gave are the return's: the log hands them to the next snap row, which it is.
-    if (!off) log.kick(g, 'punt', p.seed, slots?.P[0] ?? slots?.K[0], punt(g.series, resolveConfig(base, ...fielded), p.seed, men), fielded);
+    if (!off) log.kick(g, 'punt', p.seed, punter, punt(g.series, resolveConfig(base, ...fielded), p.seed, men), fielded);
     row = log.snap(at, np, RETURN_PLAY_ID[p.spec.kind], play, events, { ...at, series: { ...series, last: { outcome: record.outcome, yards: record.yards } } }, 'return');
   }
-  const done: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
+  // The punt is the punter's, run back or not (a kickoff names nobody).
+  const done: GameState = { ...g, log: [...g.log, record], box: tallyKick(g.box, punter?.id, p.kick), ...(clock ? { clock, clockNote: null } : {}) };
   // A touchdown is followed by a try, as after any snap (`finishPlay`).
   const tries = cfg.specialTeams.tries.mode === 'xfl' ? tryOptions(cfg).length > 0 : !!g.kickTries;
   if (kick.returnTd && tries) return { game: { ...done, series, try: { team: receiver, after: series, option: null } }, record, row };
