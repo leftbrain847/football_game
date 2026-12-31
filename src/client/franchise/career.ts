@@ -11,6 +11,7 @@ import { storyOf } from '../../league/mind/story';
 import { moveProgress, progressWords } from '../../league/moved_snaps';
 import { hurtLine } from '../../league/myseason/hurt';
 import { leagueOf } from '../../league/saved';
+import { checkpointIn } from '../../league/store/rewind';
 import { graderSection } from '../nfldata/grade';
 import { teachingSection } from '../explore/teaching';
 import { facePortrait } from '../faces';
@@ -111,6 +112,9 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   const memory = memoryOf(state, id).reverse();
   // His simmed seasons (src/league): the league keeps every player's totals.
   const league = leagueOf(state)?.careers[id] ?? null;
+  // This season's games so far: they join `league` only when the season is over.
+  const cp = checkpointIn(state), now = cp && cp.year === state.clock.year && (league?.last ?? 0) < cp.year ? cp.season.players[id] ?? null : null;
+  const kicks = p.position === 'K' || p.position === 'P';
 
   const story = storyOf(state, id), habit = habitOf(state, id), lean = habit && habitWords(habit, p.position);
 
@@ -132,8 +136,11 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     ...(league ? [graderSection(state, id)] : []),
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...((m) => (m ? [el('p', { text: `${progressWords(m)}.` })] : []))(moveProgress(state, id, move.position)), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
-    ...(totals.games || !league ? [section('Career',
-      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),
+    ...(now ? [section('This season',
+      el('p', { text: `${count(now.gp, 'game')} in ${cp!.year}` }),
+      ...statWords(now.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
+    ...(totals.games || (!league && !now) ? [section(now || league ? 'Games you played' : 'Career',
+      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : kicks ? 'Kicks and punts aren’t counted on this page yet.' : 'No games yet. Play or sim one from Team.' }),
       ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     ...(league ? [section('League seasons',
       el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
