@@ -8,6 +8,7 @@ import { mountNflData, type ModelOutput } from '../../../vendor/nfl_data/index.t
 import { draftKnowledge, draftOf, isDraftDone, type FranchiseState } from '../../franchise';
 import { buildTable, moveStatsProvider, PRESETS, sourceFromFranchise, type Table, type View } from '../../franchise/explore';
 import { leagueOf } from '../../league';
+import { idleLabels } from '../../league/mind/impacts';
 import { carryYear, usableCheckpoint } from '../../league/store/rewind';
 import { simLabels } from '../../league/nfldata/adapter';
 import { exploreHooks } from '../explore/hooks';
@@ -87,6 +88,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
   const careers = leagueOf(state)?.careers ?? {};
   const knowledge = draftKnowledge(state);
   const base: Table = buildTable(sourceFromFranchise(state, {
+    idleTraits: new Set(idleLabels()),
     stats: moveStatsProvider(state, careers, undefined, leagueOf(state)?.history.at(-1)?.year ?? null),
     ...(knowledge ? { knowledge } : {}),
   }));
