@@ -224,3 +224,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [Adaptation speed](adaptation_speed.md): J, 2026-12-30: Off, Slow, Normal or Fast for each side of the ball, in each league's rules; everything that adapts, whose it is, and what each speed does to it.
 - [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
 - [The defenses a staff starts with](base_defenses.md): J, 2026-12-30: 23 whole defenses as data, what each is for, and whether it does it (paired snaps, with the ones dropped); off with the rest of defenses that evolve.
+- [New learning beside the old, with a way back](new_learning.md): J, 2026-12-31: one new way of learning, off beside today's; the three ways back; what the coaches and players sliders mean at 0, 1.0 and 2.0.

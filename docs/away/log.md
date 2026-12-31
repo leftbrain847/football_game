@@ -1,1 +1,3 @@
-# Log: one line per merge
+# Log
+
+One line per merge.
