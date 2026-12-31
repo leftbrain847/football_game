@@ -66,9 +66,9 @@ export function faceJob(state: FranchiseState, playerId: PlayerId, rookie = fals
   };
 }
 
-/** A retired man's face, in the hall or one you followed: his last season's (no birth year kept: he's taken to have come in at 22). */
+/** A retired man's face, in the hall, one you followed or one who coaches: his last season's (no birth year kept: he's taken to have come in at 22). */
 function hallJob(state: FranchiseState, playerId: PlayerId): FaceJob | null {
-  const l = leagueOf(state), e = [...(l?.hall ?? []), ...(l?.kept ?? [])].find((x) => x.id === playerId); if (!e) return null;
+  const l = leagueOf(state), e = [...(l?.hall ?? []), ...(l?.kept ?? [])].find((x) => x.id === playerId) ?? l?.coaching?.men[playerId]?.entry; if (!e) return null;
   const teamId = e.teams[e.teams.length - 1], team = teamId ? state.league.teams.find((t) => t.id === teamId) ?? null : null;
   return {
     playerId, face: faceOf({ seed: state.seed, clock: { ...state.clock, year: e.last } }, { id: e.id, position: e.pos, birthYear: e.born ?? e.first - FACE_UI.hallRookieAge }),

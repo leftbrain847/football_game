@@ -9,6 +9,7 @@ import { leagueOf, seasonRows, seasonPage, loreRow, loreRows, playsOfTheYear, co
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { statWords } from '../franchise/career';
+import { coachedLines } from '../franchise/coach';
 import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs, teamBandEl } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -433,7 +434,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   // --- hall of fame (a retired player's page; the list is in Roster) -------------------------------------------------
   function hallPage(r: HallRow, back: () => void): void {
     const lastTeam = teamOf(r.teams[r.teams.length - 1]);
-    const words = statWords(r.entry.line);
+    const words = statWords(r.entry.line), coached = coachedLines(o.state(), r.entry.id);
     const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
     page(back, 'Back', 'Hall of fame', r.entry.name,
       el('div', { className: 'cr-head' }, [
@@ -448,6 +449,7 @@ export function openLeague(o: LeagueScreenOptions): void {
       ]),
       sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
       ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
+      ...(coached.length ? [sec('Coaching', ...coached)] : []),
       // What the league remembers of him, newest first (kept when he went into the hall).
       ...(r.moments.length ? [sec('Memory', el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })]))))] : []),
     );

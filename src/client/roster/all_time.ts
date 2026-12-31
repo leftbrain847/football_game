@@ -1,5 +1,6 @@
 /** Roster's All time section: the hall of fame (and its pages), career leaders, and the insight People pages. */
 import { statWords } from '../franchise/career';
+import { coachedLines } from '../franchise/coach';
 import { countOf, type FranchiseState } from '../../franchise';
 import { hallRows, leagueOf, type AlmanacSource, type HallRow } from '../../league';
 import { facePortrait } from '../faces';
@@ -31,8 +32,8 @@ const almanacOf = (f: FranchiseState): AlmanacSource | null => {
   return l ? { franchise: f, history: l.history, hall: l.hall, adapt: l.adapt } : null;
 };
 
-function hallPage(r: HallRow): HTMLElement {
-  const last = r.teams[r.teams.length - 1], words = statWords(r.entry.line);
+function hallPage(state: FranchiseState, r: HallRow): HTMLElement {
+  const last = r.teams[r.teams.length - 1], words = statWords(r.entry.line), coached = coachedLines(state, r.entry.id);
   const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
   return el('div', { className: 'rh-hallpage' }, [
     el('div', { className: 'cr-head' }, [
@@ -47,6 +48,7 @@ function hallPage(r: HallRow): HTMLElement {
     ]),
     sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don’t reach.' })])),
     ...(r.honours.length ? [sec('Honours', el('ul', {}, r.honours.map((x) => el('li', { text: x }))))] : []),
+    ...(coached.length ? [sec('Coaching', ...coached)] : []),
     ...(r.moments.length ? [sec('Memory', el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })]))))] : []),
   ]);
 }
@@ -60,7 +62,7 @@ function teamBandOf(id: string, r: HallRow): SVGElement | null {
 function hall(o: AllTimeOptions, rows: HallRow[]): HTMLElement {
   if (!rows.length) return emptyState('★', 'Nobody yet', 'Players with long careers or big numbers go into the hall when they retire.');
   const open = rows.find((r) => r.entry.id === o.hallId);
-  if (open) return hallPage(open);
+  if (open) return hallPage(o.state, open);
   return el('div', { className: 'rh-list' }, [
     ...rows.slice(0, o.shown).map((r) => el('button', { className: 'rh-row', onClick: () => o.openHall(r.entry.id) }, [
       facePortrait(r.entry.id, 'thumb'),
