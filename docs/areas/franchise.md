@@ -7,11 +7,12 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/franchise/`
 - `src/client/franchise/`
 - `src/client/depth/`
+- `ExploreSource.idleTraits` (2026-12-30): labels the Traits column leaves out because nothing acts on them; the Roster table passes the league area's `idleLabels`.
 - Career page (`src/client/franchise/career.ts`, 2026-12-30, [decision](../decisions/player_card_parts.md)): his background line, his Habit (league area's `habitOf`), and his rookie face beside today's from 32 (`CAREER_UI.thenAndNow`).
 
 - Who decides (`src/client/franchise/decides.ts`) and the summer's questions (`desk.ts`; `goOn` in `season.ts` asks the next one), 2026-12-30, [decision](../decisions/who_decides.md). Look at them with `dev/decides.html`. New franchises get their settings in `screen.ts` (`withNewDecides`).
 - A prospect's story lines (`scouting/prospects.ts`) are read again years later by the league area's `storyOf`: a change to the draws or the words there changes men already in a league.
-- `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. No screen shows it yet.
+- `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. The player card shows it after his first season.
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
 - The first man you follow brings a line saying what following does (`followWords`, `hub.ts`; 2026-12-30): keep it true when that changes.
 - Snaps at a new position: games you play credit them at once (`recordGame`); simmed ones at the year's end (`src/league/moved_snaps.ts`). Say progress with `learningLine`/`progressWords` (2026-12-30, [decision](../decisions/move_to_position.md)).

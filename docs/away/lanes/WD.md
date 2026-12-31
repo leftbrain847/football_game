@@ -43,19 +43,11 @@ export interface SummerWord { moves: SummerMove[] }
 - 12:42 | independent review: FAIL, four real holes (a setting changed part-way still held the staff back; a page that could lock; an old list of cuts filled up by the staff; a long run that lost its seasons on a reload). All fixed, with tests.
 - With #678's switch turned off here, the league's pinned results are main's: none of this moves a pin.
 - 13:20 | second review by another fresh agent: two things to fix, both done (a man traded for after the deals page could be let go unasked; three ways a long run still lost seasons), with tests for the page and the first draft.
-- Waits on #678 and #696 (LD), which this stands on through SG's branch.
+- 17:25 | #678 landed; the PR is open. It carries SG's plumbing (`sg-summer`) for his word on the deals, which this needs.
 
 ## For SG
 
 - Deals ending, during a season, says "Your staff will likely want them back". With deals on Me nobody comes back unless he says so: `decidesOf(state).who.resign` tells you which to say.
-
-## For the guide, LD and M2 (#678)
-
-Merged with main, #678's switch turns two more tests red that #696 doesn't cover, both seen on this branch and both green with only that switch off:
-- `test/league/checks.test.ts`, "a team an override speaks for keeps its own call": the league it plays on had one summer, which the switch changes, and a computer team now kneels in it (#673's clock plays).
-- `test/client/explore/who.test.ts` (#652): it expects "Composure, leadership, loyalty and ambition change nothing", and #678 gives loyalty and ambition something to change.
-
-I leave both alone: the tests are theirs and J's. This lane's PR waits on #678.
 
 ## Questions for J
 
