@@ -64,3 +64,16 @@ These drawings weren't kept in the repo, so their numbers (seed 1, 128 to 384 sn
 - **Man coverage stops the run too well.** Every man defense beats the coordinator on runs, even Dime 2 Man with one linebacker (-0.42 ±0.03 on inside runs), and none has a kind of play it is clearly bad against; every zone but Drop Eight has one. In the snaps watched as traced paths, the man covering a tight end who blocks follows him straight into the hole and nobody blocks him. That is the engine as it plays today, not something this book adds.
 - **The engine lines up nickel wrong against an offense strong to the left:** the third corner goes over the tight end, 0.2 yards from a linebacker, and nobody is over the slot receiver. It does so with no defense from this book on the field. Not fixed here: it would move every league game.
 - **One was left out for that reason:** Dime 2 Man with a tackle dropped into the middle gave up less on nearly everything (-0.21 ±0.03 a snap over every play on seed 1). Staffs that draw their own may well find it.
+
+## Each staff's share
+
+- **12 of the 23** (`giveStartingBooks`, `src/league/adapt/defense_start.ts`; sizes and weights in `DEFAULT_DEFENSE_START`): one for every situation, at least two for each package, and the rest by its scheme, its men and a seeded taste. In two 32-team leagues every book was different, and two staffs shared between 6 and 7 of their 12 on average.
+- **Given once a league** (`DefenseBook.started`): to a new league, or to one part-way when its next offseason asks. A staff keeps what it holds. The defenses a user draws don't compete with these for room (`addedDefenses`), and none of them is ever laid on another call.
+- **Its men count by package, not by one speed or weight.** I first wrote "heavy tackles for the bear front, fast corners for man" and tested it (`test/realism/defense_men.tune.ts` is the tool as it stands now): 16 pounds or 8 points of speed either way helped the defenses that asked for them no more than the ones that didn't (6,000 paired snaps each, all four within one standard error or so). What does tell defenses apart is who is on the field. Every team's men made 12 points better against 12 worse, points a snap (9,200 paired snaps each):
+
+  | men | 4-3 | nickel | dime |
+  | --- | --- | --- | --- |
+  | corners from the third best on | 0.00 | -0.04 ±0.01 | -0.04 ±0.02 |
+  | linebackers from the second best on | -0.08 ±0.02 | -0.05 ±0.01 | -0.04 ±0.01 |
+
+  So a staff leans to the package whose extra men stand highest beside the league's (`packageFits`). Corners' speed helped man coverage a little more than zone (-0.03 ±0.01 against 0.00 ±0.01): a hint, not used.
