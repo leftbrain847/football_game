@@ -2,7 +2,7 @@
  * The sandbox: everything a person can bend in a league, kept in the franchise (`extra.sandbox`, no save version
  * bump: absent = nothing bent, and the league plays bit for bit as before).
  * - **players** (`players.ts`): body and rating distributions per position, for draft classes from the next offseason
- *   on (and, on request, a whole new league's players).
+ *   on (and, on request, every player now, each remembering his own body: `memory.ts`).
  * - **coaches** (`coaches.ts`): innovation and learning distributions, drawn per staff.
  * - **physics** (`physics.ts`) and **house rules** (engine `config/customRules.ts`): engine settings, written into the
  *   league's rules, so they take effect next season like the commissioner's rulebook.
@@ -13,14 +13,18 @@ import type { FranchiseState } from '../../franchise/types';
 import { CUSTOM_PRESET, RULEBOOK, copyRule, ruleValue, withRule, withRules, type RuleValue } from '../rulebook';
 import type { LeagueWorld } from '../world';
 import { SANDBOX_LIMITS } from './config';
+import { trimSpeed, type LeagueSpeed } from '../adapt/speed';
 import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
 import { physicsLayer, trimPhysics, type PhysicsValues } from './physics';
 import { PRACTICE, practiceSnapsOf } from './practice';
-import { reshapePlayers, shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
+import { remembered, reshapePlayers, tidyBook } from './memory';
+import { shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
 
 export * from './config';
 export * from './dist';
 export * from './players';
+export * from './memory';
+export * from './arrivals';
 export * from './coaches';
 export * from './physics';
 export * from './practice';
@@ -28,6 +32,8 @@ export * from './practice';
 export interface SandboxSettings {
   players?: PlayerShape;
   coaches?: CoachShape;
+  /** How fast each side of the league adapts (../adapt/speed.ts); a side left out is Normal. */
+  speed?: LeagueSpeed;
   physics?: PhysicsValues;
   houseRules?: CustomRule[];
   /** Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire. */
@@ -50,6 +56,8 @@ export function tidySandbox(s: SandboxSettings): SandboxSettings {
   if (Object.keys(players).length) out.players = players;
   const coaches = s.coaches ? trimCoachShape(s.coaches) : {};
   if (Object.keys(coaches).length) out.coaches = coaches;
+  const speed = trimSpeed(s.speed);
+  if (Object.keys(speed).length) out.speed = speed;
   const physics = s.physics ? trimPhysics(s.physics) : {};
   if (Object.keys(physics).length) out.physics = physics;
   if (s.houseRules?.length) out.houseRules = s.houseRules.map((r) => ({ ...r, when: r.when.map((c) => ({ ...c })), then: { ...r.then } }));
@@ -112,12 +120,15 @@ export const rulebookPart = (rules: DeepPartial<GameConfig>, sandboxWrites: Deep
 /**
  * A league with the sandbox applied: saved in the franchise; engine settings into the rules (from the next game on,
  * with the commissioner's rulebook kept); coaches drawn onto the staffs now (a dial set back gives each staff its own value again). Players change as draft classes arrive
- * (`addScoutingClass` reads the saved shape); `reshapeNow` moves every current player too (a brand-new league).
+ * (`addScoutingClass` reads the saved shape). `reshapeNow` puts every current player in the shape too, each from his own
+ * body: twice moves nobody twice, and with the shapes at the standard everyone gets his own body back (`memory.ts`).
  */
 export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshapeNow?: boolean } = {}): LeagueWorld {
   const t = tidySandbox(s);
-  let franchise = withSandbox(w.franchise, t);
-  if (opts.reshapeNow && t.players) franchise = reshapePlayers(franchise, t.players);
+  // Before the shapes change: a league bent before the record was kept writes it from the shapes it has.
+  let franchise = remembered(w.franchise);
+  if (opts.reshapeNow) franchise = reshapePlayers(franchise, t.players ?? {});
+  franchise = tidyBook(withSandbox(franchise, t));
   const engine = sandboxEngine(t);
   // The commissioner's rules as set by hand (not what the old sandbox wrote), on top of the sandbox's engine part: where
   // both write a path (a touchback spot the field length scales), the commissioner's own pick wins.
@@ -125,6 +136,11 @@ export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshape
   const rules = (Object.keys(engine).length ? deepMerge(engine as GameConfig, book) : book) as DeepPartial<GameConfig>;
   const adapt = w.adapt ? shapeStaffs(w.adapt, w.franchise.seed, t.coaches ?? {}, sandboxOf(w.franchise).coaches) : w.adapt;
   return { ...w, franchise, rules, adapt };
+}
+
+/** `applySandbox` with the rulebook picks a preset made (`book`, rulebook id → value) put into the league's rulebook first: what Apply does. */
+export function applyPicks(w: LeagueWorld, s: SandboxSettings, book: Readonly<Record<string, RuleValue>>, opts: { reshapeNow?: boolean } = {}): LeagueWorld {
+  return applySandbox(Object.keys(book).length ? { ...w, rules: withPreset({ rules: w.rules, sandbox: {} }, { id: 'x', label: '', blurb: '', rulebook: { ...book }, settings: {} }).rules } : w, s, opts);
 }
 
 /**

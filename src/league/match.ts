@@ -77,19 +77,20 @@ import {
   kickUnitsOn,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
-import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyKick, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import { ageOf } from '../franchise/player';
 import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
-import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
+import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICK_STATS, DEFAULT_KICKING_CONFIG, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { CLEAR_SKY, skyFor, skyLayers, type GameSky } from '../game/next/wx_weather';
 import { addWork, settle as settleStamina, staminaPool, tiredLayer, type StaminaGame, type WorkTally } from '../game/next/wx_stamina';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
 import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, drawnStrength, flipKey, flipSituation, sideLeanLayer } from './adapt/flip';
+import { NORMAL_RATES, type AdaptRates } from './adapt/speed';
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
-import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { callCounter, callOptions, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, offenseView, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey, pickIndex } from './adapt/choose';
-import { DEFAULT_INGAME_CONFIG, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
+import { DEFAULT_INGAME_CONFIG, type InGameConfig, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
 import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, kneelsToEnd, lateKneel, lateMode, lateNoPunt, latePlaysFirst, lateSetUpKick, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
 import { callFourth, callLateral, callTry, fourthAllowed, tryOptionsOf, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, kickEpa, LATERAL_DECISION, TRY_DECISION } from './adapt/decisions';
@@ -97,8 +98,11 @@ import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, typ
 import { familyOf } from './adapt/family';
 import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
 import { DEFAULT_DEFENSE_IDEAS, placedLayer } from './adapt/defense_ideas';
+import { OWN, callOf, evoCell, evoKey, evoMemo, facedKey, pickDefense, runShareOf, startingShare } from './adapt/defense_evo';
+import { DEFAULT_DEFENSE_EVO } from './adapt/defense_evo_config';
+import { playKindOf } from './adapt/play_kinds';
 import { DESIGN_DECISION, OWN_CALL, packageSeats, pickDesign } from './adapt/defense_learn';
-import { defenseDesignFor } from './adapt/defense_book';
+import { defenseDesignFor, type DefenseBookEntry } from './adapt/defense_book';
 import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarrier, type PlayProgram } from './adapt/program';
 import { applyLineChange, lineChangeViolations, presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
@@ -214,6 +218,11 @@ export interface Tape {
    * field (`landKey`). Only with `GameSimConfig.landing` on (absent otherwise); the slim history drops it.
    */
   landings?: Record<TeamId, Record<string, TapeLine>>;
+  /**
+   * What each defense faced (./adapt/defense_evo.ts): by the defending team, tape lines by situation and kind of play
+   * (`facedKey`). Only with `GameSimConfig.defenseEvo` on (absent otherwise); the slim history drops it.
+   */
+  faced?: Record<TeamId, Record<string, TapeLine>>;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -292,6 +301,7 @@ export function mergeTape(a: Tape, b: Tape): Tape {
   if (a.sides || b.sides) out.sides = mergeTeams(a.sides, b.sides);
   if (a.defDesigns || b.defDesigns) out.defDesigns = mergeTeams(a.defDesigns, b.defDesigns);
   if (a.landings || b.landings) out.landings = mergeTeams(a.landings, b.landings);
+  if (a.faced || b.faced) out.faced = mergeTeams(a.faced, b.faced);
   const u = mergeUsage(a.usage, b.usage);
   if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
@@ -396,6 +406,8 @@ export interface PlayGameOptions {
 /** A staff as a game needs it: who it is, and the mix of plays it has seen the other team call. */
 export interface GameStaff {
   staff: TeamStaff; opponentMix: Readonly<Record<string, number>>;
+  /** How fast each side of the league learns (./adapt/speed.ts): what it makes of this game while it is played. Absent: as ever. */
+  rates?: AdaptRates;
   /** The opponent's side record this season (`Tape.sides`): the defense leans on it (./adapt/flip.ts `sideLeanLayer`). */
   opponentSides?: Readonly<SideFilm>;
   /**
@@ -843,14 +855,23 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // staffs reads nothing. Off: never written, never read.
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
   // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
-  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, LAND = { ...land, enabled: land.enabled || DI.enabled };
-  const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
+  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, evoSet = cfgSim.defenseEvo ?? DEFAULT_DEFENSE_EVO, EVO = { ...evoSet, enabled: evoSet.enabled && !!o.staffs }, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
+  const evos = [home, away].map((t) => evoMemo(EVO.enabled ? startingShare(state.seed, t, base, 0, EVO) : undefined));
+  // How fast each side of the league learns (./adapt/speed.ts): a side that doesn't reads nothing of the game either, a
+  // slower one needs more snaps of it to be moved as far, a faster one fewer.
+  const RT = o.staffs?.[0].rates ?? NORMAL_RATES;
+  const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled && RT.defense > 0, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled && RT.offense > 0;
+  const readAt = (rate: number): InGameConfig => (rate === 1 || rate <= 0 ? IG : { ...IG, seasonSnaps: IG.seasonSnaps / rate, sitSnaps: IG.sitSnaps / rate });
+  const IGO = readAt(RT.offense), IGD = readAt(RT.defense);
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
   // The last scrimmage snap, for `GameView.snap` (written, never read here).
   let snapNote: SnapNote | null = null;
   // What each staff's own film says, in the form the read uses (it does not change during a game): worked out when first read.
   const filmMemos: [FilmMemo | null, FilmMemo | null] = [null, null];
   const filmOf = (team: Team): FilmMemo => (filmMemos[team] ??= filmMemo(o.staffs![team].staff));
+  // The same for its offense: its own copy of that film, when the league's two sides learn at different speeds.
+  const offViews = o.staffs?.map((x) => offenseView(x.staff)), offMemos: [FilmMemo | null, FilmMemo | null] = [null, null];
+  const offFilm = (team: Team): FilmMemo => (offViews![team] === o.staffs![team].staff ? filmOf(team) : (offMemos[team] ??= filmMemo(offViews![team]!)));
   // Conditions (`next.wx`, docs/decisions/next_gameplay.md): with the league's switch on the run itself plays them, in
   // every game: one sky from the game's seed (the one the game screen draws for this game) as a layer on every snap, and
   // each man's energy kept from whistle to whistle, his tiredness a layer on the next snap he is in. Off: none of it.
@@ -876,7 +897,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // engine's own rules (`next.ao`), so every league plays it. Both read the game's film or clock
   // and write nothing a peek could not: a peek, a live step and a straight step agree.
   const LC = cfgSim.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, LATE = cfgSim.late ?? DEFAULT_LATE_CONFIG;
-  const AO = cfg.next.ao, checksOn = LC.enabled && !!o.staffs && AO.enabled, lateOn = LATE.enabled && AO.enabled;
+  const AO = cfg.next.ao, checksOn = LC.enabled && !!o.staffs && AO.enabled && RT.offense > 0, lateOn = LATE.enabled && AO.enabled;
   const lineCounts: [LineCounts, LineCounts] | null = checksOn ? [[0, 0], [0, 0]] : null;
   // Snaps whose play the clock picked (the end of a half), by team: kept off the play film (below).
   const clockPicks: [number, number] | null = lateOn ? [0, 0] : null;
@@ -943,6 +964,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   let series: SeriesState = startSeries(cfg);
   let clock: GameClock = startClock(series, cfg);
   let box = emptyBox(), plays = 0;
+  /** A kick goes on its kicker's line (`GameSimConfig.kickStats`). */
+  const kickStats = (cfgSim.kickStats ?? DEFAULT_KICK_STATS).enabled;
+  const boxKick = (who: LineupPlayer | undefined, k: KickResult): void => { if (kickStats) box = tallyKick(box, who?.id, k); };
   const over = (): boolean => clock.phase === 'final';
   // Win probability (staffs only): each scrimmage snap's sample waits for the result; fourth-down calls are filmed in ΔWP.
   const gameSeconds = cfg.clock.quarters * cfg.clock.quarterSeconds;
@@ -1206,13 +1230,13 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
-    const pkgNote: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'> } = {};
+    const pkgNote: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
     let side: { sit: string } | null = null, leanLayer: DeepPartial<LayeredConfig> | null = null;
     // The defense's own design (spots and jobs), when its team has one and the league's rules allow it.
-    let designLayer: DeepPartial<LayeredConfig> | null = null, designId: string | null = null, designO: string | null = null;
+    let designLayer: DeepPartial<LayeredConfig> | null = null, designId: string | null = null, designO: string | null = null, evoFilm: { sit: string; packageId: string; option: string } | null = null;
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
@@ -1244,7 +1268,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       else if (readO) {
         // Its chooser's weights with each play valued against the calls this defense is making today (its own film says
         // what each play makes against each call); the draw is the one its own call used.
-        const w = wNow = playWeightsNow(offS.staff, sit, situationOf(sit, base), base, film[offense], filmOf(offense), IG);
+        const w = wNow = playWeightsNow(offViews![offense]!, sit, situationOf(sit, base), base, film[offense], offFilm(offense), IGO);
         const e = w ? offS.staff.book[pickIndex(w, saltedUnit(s * 13, 2))] : undefined;
         if (e) { read.play = e.program.id !== pcall.entry.program.id; if (read.play) pcall = programCall(offS.staff, e.program.id, s * 13); }
       }
@@ -1278,9 +1302,22 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
       // The defense's read: the opponent mix its chooser weighs is the season's blended with what this offense has
       // called today (the same film values it, the same draw picks).
-      const mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IG) : null;
+      const mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IGD) : null;
+      if (EVO.enabled) pkgNote.values = new Map();
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[defTeam], undefined, pkgNote, mix);
       if (mix) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);
+      // Its own book of whole defenses (./adapt/defense_evo.ts): one of them in place of the coordinator's call, on the
+      // package he sent. Where the user gave the team a design for this package, that is played as ever and nothing is
+      // weighed; a person's own call is his, and what goes on it is worked out below as it always was.
+      let evo: DefenseBookEntry | null = null;
+      if (EVO.enabled && !def.defenseDesign && !mine?.against && !theirs?.defense) {
+        const gift = defenseDesignFor({ defenseBook: (def.staff.defenseBook ?? []).filter((e) => e.origin === 'user') }, dcall);
+        if (!gift || !designAllowed(gift)) {
+          evo = pickDefense(def.staff, dcall, sk, runShareOf(mix ?? def.opponentMix, offS.staff.book), new Map(callOptions(def.staff, sit, base).map((x) => [callKey(x), x.w])), pkgNote.values ?? new Map(), [...(sit.yardsToGoal <= EVO.call.goalLineYds ? ['goalLine'] : []), ...(lv && (mode === 'twoMinute' || mode === 'lastPlay') ? ['twoMinute'] : [])], saltedUnit(s, 11), designAllowed, EVO, DEFAULT_CALLER_CONFIG, evos[defTeam]!).entry;
+          evoFilm = { sit: sk, packageId: dcall.packageId, option: evo?.design.id ?? OWN };
+          if (evo?.design.call) dcall = callOf(evo.design);
+        }
+      }
       if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
       // The defense's lean on the side this offense favours (its own call only; a player's call is played as he made it,
@@ -1291,9 +1328,11 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
       // A design handed to the game wins; else the staff's own book entry for the call's package (none: no layer).
       // With its own ideas on (./adapt/defense_learn.ts) the chooser weighs what the staff drew up against the call as it is.
-      const weighed = DI.enabled && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
-      const dd = def.defenseDesign ?? (weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
-      if (dd && designAllowed(dd)) { designLayer = weighed?.entry?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer) designId = dd.id; }
+      const weighed = DI.enabled && !EVO.enabled && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
+      const dd = def.defenseDesign ?? (evoFilm ? evo?.design ?? null : weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
+      if (dd && designAllowed(dd)) { designLayer = (weighed?.entry ?? evo)?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer || evo) designId = dd.id; }
+      // A whole defense (one with its own `call`) is what was played: the film, the log and the notes say so.
+      if (designLayer && dd?.call && !evo) { leanLayer = null; dcall = { packageId: dd.packageId ?? dcall.packageId, ...dd.call }; }
       if (weighed?.chose) designO = designId ?? OWN_CALL;
       const famL = familiarityLayer(def.staff, playId, teams, base, fam);
       // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
@@ -1312,7 +1351,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // reads where the men stand (`shown`), never `dcall`. Not while it runs the clock out (as the engine's check).
       const personSnap = !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || ov.against !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
       if (checksOn && ownCall && person !== offense && !personSnap && mode !== 'milk' && saltedUnit(s, LC.salt) < LC.chance) {
-        const memo = filmOf(offense), K = AO.check;
+        const memo = offFilm(offense), K = AO.check, reader = offViews![offense]!;
         personnelNow = personnelOf(pc, raw, offense, s);
         const setupNow = personnelNow.setup, look = shownLook(createPlay(pc, setupNow), K), called = pcall;
         // How each call on its film lines up against this formation, from here (the engine's own alignment, no disguise;
@@ -1324,16 +1363,16 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           return shownLook(linedUp(against(defenseLayer({ packageId: dcall.packageId, coverage, blitzers }), ...(flipLayer ? [flipLayer] : []), HONEST), setupNow), K);
         };
         // The calls it expects: its season film, with this game's calls counted in when its offense reads the game (the in-game read's own switch).
-        const q = callsBehind(look, (aoOn ? tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IG) : null) ?? memo.calls, lookOf);
+        const q = callsBehind(look, (aoOn ? tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IGO) : null) ?? memo.calls, lookOf);
         if (q) {
-          const edges = playEdges(offS.staff, q, memo), book = offS.staff.book, i0 = book.indexOf(called.entry);
+          const edges = playEdges(reader, q, memo), book = offS.staff.book, i0 = book.indexOf(called.entry);
           // Film that says nothing of this look (a staff with none): nothing read, the call stands.
           const told = i0 >= 0 && edges.some((x) => x !== 0);
           let to: number | null = null;
           if (told) {
             const first = w0 ?? drawnFrom(), seen = playWeights(offS.staff, sit, base, DEFAULT_CALLER_CONFIG, sk, edges);
             const form = LC.sameFormation ? JSON.stringify(called.entry.program.formation) : null;
-            to = checkTo(book, i0, first, factors ? lateWeights(seen, factors) : seen, u13, lookValues(offS.staff, q, memo), (i) => form === null || JSON.stringify(book[i]!.program.formation) === form, LC);
+            to = checkTo(book, i0, first, factors ? lateWeights(seen, factors) : seen, u13, lookValues(reader, q, memo), (i) => form === null || JSON.stringify(book[i]!.program.formation) === form, LC);
             line = { look, from: called.entry.program.id, to: to === null ? null : book[to]!.program.id };
           }
           if (to !== null) {
@@ -1372,7 +1411,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (clockPlay) {
       const cp = clockPlaySnap(clockPlay, cfg);
       playId = cp.playId; clockL = cp.layer; entry = null; clockPicked = false;
-      latKey = null; latLayer = null; flipK = null; flipLayer = null; leanLayer = null; designLayer = null; side = null; designId = null; designO = null;
+      latKey = null; latLayer = null; flipK = null; flipLayer = null; leanLayer = null; designLayer = null; side = null; designId = null; designO = null; evoFilm = null;
       line = null; read.play = null; read.call = null; personnelNow = null;
       lined = [defenseLayer(dcall), ...wxL, clockL];
       pc = resolved(...lined, ...own);
@@ -1413,7 +1452,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       );
     }
     const snapNow: PreparedSnap = { kind: 'scrimmage', n: n1, offense, config: pc, setup: p.setup, playId, defense: dcall, onField: p.onField, inputs: audible ? audibledInputs(simInputs(playId, audible.carrierId ?? carrierIdOf(entry?.program), motionsOf(entry?.program)), audible) : simInputs(playId, carrierIdOf(entry?.program), motionsOf(entry?.program)) };
-    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, designO, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked, clockPlay, drives, sg };
+    return { ...head, kind: 'snap' as const, offense, fourth, raw, dcall, pc, playId, entry, pkgNote, latKey, flipK, side, designId, designO, evoFilm, extra, personnel: p, snap: snapNow, audible, read, defTeam, line, clockPicked, clockPlay, drives, sg };
   };
 
   const peek = (ov?: SnapOverride): PeekedStep | null => {
@@ -1482,12 +1521,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           const fielded: DeepPartial<LayeredConfig>[] = [...own, { next: { ki: { returns: { fielded: true } } } }];
           logKick(n, 'punt', series, s * 17, kickMen[offense]!.punter, punt(series, resolved(...fielded), s * 17, kick[offense].punter), fielded);
           // The return's own seed is a whole number; a punt struck by hand comes down where it was aimed, seen from the other end.
+          boxKick(kickMen[offense]!.punter, f.kick);
           const width = kcfg.sport.field.widthYds, struck = press.length ? punt(series, kcfg, s * 17, kick[offense].punter).struck : undefined;
           const spec: ReturnSpec = { ...f.spec, seed: (s * 17) >>> 0, ...(struck ? { catchX: width - Math.max(1, Math.min(width - 1, struck.landX)) } : {}) };
           k = playReturn(series, { ...f.kick, returnYds: 0, returnTd: false, points: 0, scoredBy: null }, spec, own);
         } else {
           k = call === 'punt' ? punt(series, kcfg, s * 17, kick[offense].punter) : fieldGoal(series, kcfg, s * 17, kick[offense].kicker);
           logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k, own);
+          boxKick(call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k.kick);
         }
         if (fourthKey) {
           const d = series.drive, e = kickEpa(ep, d, offense, k, ecfg);
@@ -1562,6 +1603,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (latKey) addTapeLine(dec, latKey, line);
         if (flipK) addTapeLine(dec, flipK, line);
         if (P.designO) addTapeLine(dec, decisionKey(DESIGN_DECISION, playId, P.designO), line);
+        // By the play that was really run: a check at the line can turn a run into a pass.
+        if (P.evoFilm && ownPick && entry) addTapeLine(dec, evoKey(evoCell(P.evoFilm.sit, entry.program.kind, P.evoFilm.packageId), P.evoFilm.option), line);
         // The side apart from the play (a call and its mirror are one play above): whichever way it actually ran.
         if (side) addSide(((tape.sides ??= {})[team] ??= {}), side.sit, pc.formation.mirror, line);
         // The defense design played on this snap, by the team that defended (on film once enough snaps are on it).
@@ -1570,6 +1613,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (P.line) addTapeLine(dec, decisionKey(CHECK_DECISION, P.line.look, P.line.to === null ? 'stay' : 'check'), line);
       }
       const landing = LAND.enabled && ownPick ? landingOf(play, counted) : null;
+      if (EVO.enabled && ownPick && entry) addTapeLine(((tape.faced ??= {})[offense === 0 ? away : home] ??= {}), facedKey(sk, playKindOf(entry.program)), line);
       if (landing) addTapeLine(((tape.landings ??= {})[offense === 0 ? away : home] ??= {}), landKey(landing, LAND), line);
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
@@ -1660,6 +1704,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const x = extraPoint(series, press.length ? resolved(...own) : kickCfg[scorer], s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
         logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
+        boxKick(kickMen[scorer]!.kicker, x.kick);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }
     }

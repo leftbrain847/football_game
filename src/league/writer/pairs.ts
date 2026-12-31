@@ -57,12 +57,30 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     if (f.kind === 'playoffs') {
       const years = new Map(past.filter((x) => x.kind === 'playoffs' && x.when.year < year).map((x) => [x.when.year, x])), dry: Fact[] = [];
       for (let y = year - 1; years.get(y)?.data['made'] === false; y--) dry.push(years.get(y)!);
-      if (dry.length >= 2) put({ dry: dry.length, dryNow: dry.length + 1, dryLast: years.has(year - dry.length - 1) ? year - dry.length - 1 : undefined }, [...dry, ...(years.get(year - dry.length - 1) ? [years.get(year - dry.length - 1)!] : [])]);
+      // The league's own record says how long it has really been: a writer who came later has not seen all of it, and then says nothing.
+      const since = n(f, 'lastPlayoffs'), really = Number.isNaN(since) ? n(f, 'before') : year - 1 - since;
+      if (dry.length >= 2 && (Number.isNaN(really) || really === dry.length)) put({ dry: dry.length, dryNow: dry.length + 1, dryLast: years.has(year - dry.length - 1) ? year - dry.length - 1 : undefined }, [...dry, ...(years.get(year - dry.length - 1) ? [years.get(year - dry.length - 1)!] : [])]);
     }
     if (f.kind === 'game') {
       const met = past.filter((x) => x.kind === 'game' && before(x.when, f.when) && x.data['vs'] === f.data['vs']).sort((a, b) => (before(a.when, b.when) ? 1 : -1))[0];
       if (met && met.data['tie'] !== true) put({ metYear: met.when.year, metWeek: met.when.week < PLAYOFFS ? met.when.week : undefined, metSame: met.when.year === year, metHi: Math.max(n(met, 'us'), n(met, 'them')), metLo: Math.min(n(met, 'us'), n(met, 'them')), metWon: met.data['won'] === true }, [met]);
       const earlier = games.filter((g) => g !== f);
+      if (whole && week < PLAYOFFS) {
+        const tally = (gs: readonly Fact[]): string => record(gs);
+        // Last year after as many games, when that much of it was seen and it was another sort of year.
+        const last = past.filter((x) => x.kind === 'game' && x.when.year === year - 1 && x.when.week < PLAYOFFS).sort((a, b) => a.when.week - b.when.week), then = last.slice(0, games.length), end = then[then.length - 1];
+        if (games.length >= 4 && end && then.length === games.length && n(end, 'w') + n(end, 'l') + n(end, 't') === then.length && Math.abs(share(games) - share(then)) >= 0.3) put({ yearAgo: tally(then) }, [...then, ...games]);
+        const home = games.filter((g) => g.data['home'] === true), away = games.filter((g) => g.data['home'] === false);
+        if (home.length >= 3 && away.length >= 3 && Math.abs(share(home) - share(away)) >= 0.5) put({ atHome: tally(home), onRoad: tally(away) }, games);
+        const narrow = games.filter((g) => n(g, 'us') < n(g, 'them') && n(g, 'them') - n(g, 'us') <= 3);
+        if (narrow.length >= 3 && narrow.includes(f)) put({ narrow: narrow.length }, narrow);
+        const low = Math.min(...earlier.map((g) => n(g, 'them')));
+        if (earlier.length >= cfg.highAfter && n(f, 'them') < low) put({ lowThem: low }, earlier);
+      }
+      const same = past.filter((x) => x.kind === 'game' && x.data['vs'] === f.data['vs'] && !before(f.when, x.when)).sort((a, b) => (before(a.when, b.when) ? 1 : -1)), run: Fact[] = [];
+      for (const g of same) { if (g.data['tie'] === true || g.data['won'] !== f.data['won']) break; run.push(g); }
+      // The ones seen: a run that began before the writer did was at least this long.
+      if (run.length >= 3) put({ runWith: run.length }, run);
       if (whole && week < PLAYOFFS && earlier.length >= cfg.highAfter) {
         const top = (k: string): number => Math.max(...earlier.map((g) => n(g, k)));
         if (n(f, 'us') > top('us')) put({ highUs: top('us') }, earlier);
@@ -96,8 +114,10 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     const of = (x: Fact): number => (x.data['st'] === f.data['st'] ? n(x, 'n') : n(x, String(f.data['st'])));
     const such = [...earlier.filter((x) => x.kind === 'big_game' && x.when.year === year && x.when.week < PLAYOFFS), f].filter((x) => of(x) >= mark);
     const high = such.filter((x) => x !== f).sort((a, b) => of(b) - of(a))[0];
-    if (whole && games.length > cfg.highAfter && high && of(high) < of(f)) put({ yearHigh: of(high) }, [high]);
-    if (whole && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
+    // A man who came during the season had games elsewhere that nobody here counted.
+    const allYear = n(f, 'joined') !== year || f.data['how'] === 'here' || his.some((x) => x.when.year === year && x.when.week === 0 && ['drafted', 'signed', 'traded_for'].includes(x.kind));
+    if (whole && allYear && week < PLAYOFFS && games.length > cfg.highAfter && high && of(high) < of(f)) put({ yearHigh: of(high) }, [high]);
+    if (whole && allYear && week < PLAYOFFS && such.length >= 2 && such.includes(f)) {
       const theirs = such.map((x) => games.find((g) => g.when.week === x.when.week)).filter((g): g is Fact => !!g);
       if (theirs.length === such.length) put({ times: such.length, mark, timesWon: theirs.filter((g) => g.data['won'] === true).length }, [...such, ...theirs]);
     }
@@ -117,7 +137,8 @@ export function pairsOf(f: Fact, past: readonly Fact[], cfg: PairConfig = DEFAUL
     const joined = n(f, 'joined'), known = !Number.isNaN(joined) && Array.from({ length: Math.max(0, year - joined) }, (_, i) => joined + i).every((y) => past.some((x) => x.kind === 'season' && x.when.year === y));
     if (years.length && known) put({ startedYears: years.length }, years);
     const best = earlier.filter((x) => x.kind === 'player_season' && n(x, 'rank') <= cfg.rank).sort((a, b) => n(a, 'rank') - n(b, 'rank') || a.when.year - b.when.year)[0];
-    if (best) put({ bestYear: best.when.year, bestRank: n(best, 'rank'), bestN: n(best, 'n'), bestSt: best.data['st'] as string | undefined }, [best]);
+    // "His best year here" can only be said when none is missing.
+    if (best && known) put({ bestYear: best.when.year, bestRank: n(best, 'rank'), bestN: n(best, 'n'), bestSt: best.data['st'] as string | undefined }, [best]);
   }
   return { raw, from };
 }

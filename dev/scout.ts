@@ -1,5 +1,5 @@
 /**
- * Dev-only page (never built into the app): the staff report on you over a small new league, with its switch on, served
+ * Dev-only page (never built into the app): the staff report on you over a small new league, served
  * by `vite` at /football-game/dev/scout.html. The snaps are the engine's own, run here with your roster and its passer
  * throwing (nobody played them). `?habit=run|slants|mix` picks what was called, `?off=1` turns Smarter defense off,
  * `?fresh=1` starts with none, to play a game and see its snaps come back.
@@ -7,7 +7,7 @@
 import { DEFAULT_GAME_CONFIG, runPlay, type SimEvent } from '../engine/src';
 import { generateFranchise, matchLineups, type FranchiseState } from '../src/franchise';
 import { NEXT_AD } from '../src/game/next/ad';
-import { DEFAULT_SCOUT_CONFIG, scoutSnapOf, withScouted, type ScoutSnap } from '../src/game/scout_report';
+import { scoutSnapOf, withScouted, type ScoutSnap } from '../src/game/scout_report';
 import { newGame, nextPlay } from '../src/game/session';
 import { setFaceSource } from '../src/client/faces';
 import { openSeason } from '../src/client/franchise/season';
@@ -18,7 +18,6 @@ import { installShell, setShellFranchise } from '../src/client/shell/shell';
 import { worldKey } from '../src/league/store/chunks';
 import { teamName } from '../src/teams';
 
-DEFAULT_SCOUT_CONFIG.enabled = true;
 const q = new URLSearchParams(location.search), nothing = (): void => {};
 if (q.get('off')) localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: ['ad'] })); else localStorage.removeItem(NEXT_STORE.key);
 const f0 = generateFranchise(21, { league: { conferences: 2, divisionsPerConference: 2, teamsPerDivision: 2 } });

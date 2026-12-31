@@ -1,5 +1,6 @@
 /** Franchise mode: players, rosters, depth charts, the season clock and the save shape. Pure, deterministic, no DOM. */
 export * from './types';
+export * from './words';
 export * from './positions';
 export * from './ratings';
 export * from './config';

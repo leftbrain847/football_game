@@ -4,6 +4,7 @@
  * lines: most broken by a move, best win rate with a minimum of tries), and the facts worth telling (the season a move
  * peaked, the career leader in each). Counted from the engine's own `move` events, never invented. Pure.
  */
+import { countOf } from '../../franchise/words';
 import type { Line, SeasonRollup } from '../warehouse';
 import type { PlayerSeasonRow } from './source';
 
@@ -228,7 +229,7 @@ export function moveCareerLeaders(seasons: readonly { season: number; rows: read
     if (!a) return [];
     return [{
       id: `moveLeader:${b.move}`, kind: 'careerLeader' as const, move: b.move, player: { id: a.player_id, name: a.name },
-      text: `${a.name} has broken the most tackles with a ${b.label.toLowerCase()}: ${a.won} in ${a.tries} tries over ${a.seasons} season${a.seasons === 1 ? '' : 's'}${next ? ` (next: ${next.name}, ${next.won})` : ''}.`,
+      text: `${a.name} has broken the most tackles with a ${b.label.toLowerCase()}: ${a.won} in ${countOf(a.tries, 'try', 'tries')} over ${countOf(a.seasons, 'season')}${next ? ` (next: ${next.name}, ${next.won})` : ''}.`,
       score: next && next.won ? a.won / next.won - 1 : 1,
       evidence: { won: a.won, tries: a.tries, next: next?.won ?? 0 },
     }];

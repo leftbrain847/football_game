@@ -9,6 +9,7 @@
  * carries `PLAY_LOG.engineVersion` and a re-sim under another engine is refused.
  */
 import { deepMerge, DEFAULT_GAME_CONFIG, SERIES_OUTCOMES, type DeepPartial, type GameConfig } from '../../../engine/src';
+import { DEFAULT_DEFENSE_EVO } from '../adapt/defense_evo_config';
 import { DEFAULT_INGAME_CONFIG } from '../adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../adapt/line';
@@ -83,6 +84,8 @@ function saidGame(g: GameSimConfig): GameSimConfig {
     conditions: { ...(g.conditions ?? DEFAULT_CONDITIONS_CONFIG) },
     kicking: { ...(g.kicking ?? DEFAULT_KICKING_CONFIG) },
     oneEp: { ...one, bootstrap: { ...one.bootstrap }, fit: { ...one.fit } },
+    // Defenses that evolve are written only when on, so a snapshot without them was played with them off.
+    ...((g.defenseEvo ?? DEFAULT_DEFENSE_EVO).enabled ? { defenseEvo: { ...(g.defenseEvo ?? DEFAULT_DEFENSE_EVO) } } : {}),
   };
 }
 
@@ -92,7 +95,7 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
   return {
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
-    // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
+    // Every league switch that plays a part in the football is always written out (never left to the default; `kickStats` isn't one, docs/decisions/kicking_stats.md), and the engine default a config does not carry: see `configOfSnapshot`.
     config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}), ...((config.mentor ?? DEFAULT_MENTOR_CONFIG).enabled ? { mentor: { ...(config.mentor ?? DEFAULT_MENTOR_CONFIG) } } : {}), ...((config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG).enabled ? { freaks: { ...(config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG) } } : {}) },
     engineDefaults: engineDefaultsNow(),
   };
@@ -140,6 +143,8 @@ const engineDefaultsNow = () => ({
  * in a league config; a season from before they went on is told apart only by its engine stamp (`checkEngine`).
  */
 export function configOfSnapshot(snap: Pick<SeasonSnapshot, 'config' | 'engineDefaults'>): LeagueSimConfig {
+  // Defenses that evolve (adapt/defense_evo.ts) are written only when on: a snapshot without them was played with them off.
+  if (DEFAULT_DEFENSE_EVO.enabled && !snap.config.game.defenseEvo) return configOfSnapshot({ ...snap, config: { ...snap.config, game: { ...snap.config.game, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: false } } } });
   const g = snap.config.game, engine = g.engine as DeepPartial<GameConfig>;
   // A man's say when his deal ends is written only when on, so a snapshot without it was played with it off.
   const stayed: LeagueSimConfig = snap.config.stay || !DEFAULT_STAY_CONFIG.enabled ? snap.config : { ...snap.config, stay: { ...DEFAULT_STAY_CONFIG, enabled: false } };

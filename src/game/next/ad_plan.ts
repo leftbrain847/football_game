@@ -4,6 +4,7 @@
  * (engine/src/sim/next/ad_learn.ts); this is the memory and the words. With the switch off a snap is handed back as it
  * came. Pure but for the memory itself: same film and snap, same line-up.
  */
+import { onFilm } from '../../league/adapt/speed';
 import { adCall, adLayer, adLook, adMen, adSnapOf, adSpotCall, adSpotLayer, type AdBoard, type AdRead, type AdSnap, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayState, type ReceiverSlot, type SimEvent } from '../../../engine/src';
 import type { AdSpotId } from '../../../engine/src/config/next/ad_spot';
 import type { NextPlay } from '../session';
@@ -57,12 +58,16 @@ export class AdMemory {
   /** The spot it plays on the snap lined up now. */
   private spot: AdSpotId | null = null;
 
-  /** `ideas`: drawing up answers between drives (on as shipped); `ep`: what situations are worth in this league. */
-  constructor(ideas: AdIdeasConfig = DEFAULT_AD_IDEAS, ep: EpModel = {}) { this.ideas = ideas.enabled ? new AdIdeas(ideas, ep) : null; }
+  /** Your snaps so far this game, on their film or not. */
+  private snaps = 0;
+
+  /** `rate`: how fast this league's defenses learn (src/league/adapt/speed.ts): at 0 nothing you do goes on film, so they play their own calls. `ideas`: drawing up answers between drives (on as shipped); `ep`: what situations are worth in this league. */
+  constructor(ideas: AdIdeasConfig = DEFAULT_AD_IDEAS, ep: EpModel = {}, private readonly rate = 1) { this.ideas = ideas.enabled && rate > 0 ? new AdIdeas(ideas, ep) : null; }
 
   /** A new game: it knows nothing about you. */
   clear(): void {
     this.ideas?.clear();
+    this.snaps = 0;
     this.plain = null;
     this.drawn = false;
     this.film = [];
@@ -75,6 +80,7 @@ export class AdMemory {
   /** One of your snaps, over: it goes on film (the last `learn.window` are kept). `taken`: what the engine took from you, tick by tick. */
   saw(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: readonly Rep['inputs'][number][]): void {
     const s = adSnapOf(end, events, np.setup, playId, np.config);
+    if (s && !onFilm(this.snaps++, this.rate)) return;
     if (s) this.film = [...this.film, s].slice(-np.config.next.ad.learn.window);
     const plain = this.plain ?? np;
     this.ideas?.saw(end, events, this.drawn ? plain : np, playId, taken, plain);
