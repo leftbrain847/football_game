@@ -84,8 +84,15 @@ export function runShareOf(mix: Readonly<Record<string, number>>, book: TeamStaf
   return all > 0 ? runs / all : null;
 }
 
-/** What the call as it is gives up in a cell, EPA a snap: with little film of it, what every defense gives up there (third and long costs them all). */
-const ownIn = (film: EvoFilm, cell: string, c: DefenseEvoConfig['call']): number => { const all = film.get(ALL)?.get(cell); return shrink(film.get(OWN)?.get(cell), all && all[0] > 0 ? all[1] / all[0] : 0, c.sitPriorSnaps); };
+/**
+ * What a defense's snaps in a cell are held against, EPA a snap. One with its own call: what every defense in the league
+ * gives up there, the same average its call's worth is measured from (`callEdges`). One laid on the coordinator's call:
+ * what that gives up as it is; with little film of it, again what all of them do (third and long costs everyone).
+ */
+function heldTo(film: EvoFilm, d: DefenseDesign, cell: string, c: DefenseEvoConfig['call']): number {
+  const all = film.get(ALL)?.get(cell), usual = all && all[0] > 0 ? all[1] / all[0] : 0;
+  return d.call ? usual : shrink(film.get(OWN)?.get(cell), usual, c.sitPriorSnaps);
+}
 
 /**
  * What each coverage and blitz count saves beside the average call, EPA a snap, by all the film there is of it (the
@@ -122,7 +129,7 @@ const sitOf = (cell: string): string => cell.slice(0, cell.indexOf(':'));
  */
 function addsOn(film: EvoFilm, d: DefenseDesign, edge: CallEdge, start: number, c: DefenseEvoConfig['call'], drawn?: DefenseBookEntry['drawn']): number {
   let n = 0, saved = 0;
-  for (const [cell, b] of film.get(d.id) ?? []) { n += b[0]; saved += b[0] * (ownIn(film, cell, c) - edge(d, sitOf(cell)) - (drawn && cell.startsWith(`${drawn.sit}:`) ? drawn.gain : 0)) - b[1]; }
+  for (const [cell, b] of film.get(d.id) ?? []) { n += b[0]; saved += b[0] * (heldTo(film, d, cell, c) - edge(d, sitOf(cell)) - (drawn && cell.startsWith(`${drawn.sit}:`) ? drawn.gain : 0)) - b[1]; }
   return shrink([n, saved], start, c.priorSnaps);
 }
 
@@ -183,7 +190,7 @@ export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' |
     if (w === undefined) memo.adds.set(id, (w = addsOn(film, e.design, edges, e.start ?? 0, c, e.drawn)));
     // What practice showed counts only where it was shown.
     const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
-    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * (ownIn(film, cell, c) - edge) - b[1]], first, c.sitPriorSnaps); }, here);
+    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * (heldTo(film, e.design, cell, c) - edge) - b[1]], first, c.sitPriorSnaps); }, here);
   });
   // One of the starting defenses is called less where it isn't meant for (./defense_base.ts `answers`): film decides from there.
   // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does; a design with no

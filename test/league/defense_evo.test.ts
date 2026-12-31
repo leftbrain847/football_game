@@ -116,7 +116,8 @@ describe('the call', () => {
     const d = nickel[0]!, k = callKey(d.call!), cell = evoCell(sit, 'pass', 'nickel'), defense: TeamStaff['defense'] = { [`${k}|p`]: [4000, 0], [`${k}@${sit}`]: [4000, -800], ['man+1|p']: [4000, 0], [`man+1@${sit}`]: [4000, 800] };
     const book: DefenseBookEntry[] = [{ design: d, since: 1, origin: 'invented' }], calls = new Map([[k, 0.2]]);
     const known = (film: Record<string, [number, number]>): number => Array.from({ length: 400 }, (_, i) => pickDefense({ style, defense, defenseBook: book, decisions: { ...film, [evoKey(cell, OWN)]: [4000, 0] } }, { packageId: 'nickel' }, sit, null, odds, calls, [], (i + 0.5) / 400, () => true, on).entry).filter(Boolean).length / 400;
-    expect(known({ [evoKey(cell, d.id)]: [2000, -400] })).toBeCloseTo(known({}), 1);
+    // (Somebody's man blitz gives up as much more there, so the league's average is what the calls' film says it is.)
+    expect(known({ [evoKey(cell, d.id)]: [2000, -400], [evoKey(cell, 'def.other')]: [2000, 400] })).toBeCloseTo(known({}), 1);
   });
   it('film of this situation moves it: beside the call as it is on the same snaps, not against zero', () => {
     const id = nickel[0]!.id, cell = evoCell(sit, 'pass', 'nickel'), film = (d: number, o: number) => ({ [evoKey(cell, id)]: [80, d] as [number, number], [evoKey(cell, OWN)]: [400, o] as [number, number] });
