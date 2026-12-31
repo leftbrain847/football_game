@@ -32,5 +32,7 @@ it('what practice keeps', { timeout: 7_200_000 }, () => {
     out.push({ kept: !cut && x[1] / x[0] <= -cfg.invent.keepMargin, cut, gain: -m, x: -x[1] / x[0], sd: Math.sqrt(y[2] / y[0] - m * m) });
   }
   const mean = (a: number[]): number => a.reduce((p, q) => p + q, 0) / Math.max(1, a.length), kept = out.filter((o) => o.kept), show = (xs: typeof out): string => `${xs.length}, truly worth ${mean(xs.map((o) => o.gain)).toFixed(3)} a snap, better than its parent ${(100 * mean(xs.map((o) => (o.gain > 0 ? 1 : 0)))).toFixed(0)}%, by 0.1 or more ${(100 * mean(xs.map((o) => (o.gain > 0.1 ? 1 : 0)))).toFixed(0)}%`;
-  console.log(`ideas ${show(out)}\ncut early ${out.filter((o) => o.cut).length}\nkept ${show(kept)}\nspread of a pair ${mean(out.map((o) => o.sd)).toFixed(2)} | ${(practice / Math.max(1, snaps)).toFixed(1)} ms a snap, all ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+  // How much of what practice shows is there: the slope of true worth on what practice said, over every full practice.
+  const full = out.filter((o) => !o.cut), mx = mean(full.map((o) => o.x)), mg = mean(full.map((o) => o.gain)), slope = mean(full.map((o) => (o.x - mx) * (o.gain - mg))) / mean(full.map((o) => (o.x - mx) ** 2));
+  console.log(`practice said ${mean(kept.map((o) => o.x)).toFixed(3)} for the kept; of what practice says, ${(100 * slope).toFixed(0)}% is there\nideas ${show(out)}\ncut early ${out.filter((o) => o.cut).length}\nkept ${show(kept)}\nspread of a pair ${mean(out.map((o) => o.sd)).toFixed(2)} | ${(practice / Math.max(1, snaps)).toFixed(1)} ms a snap, all ${((performance.now() - t0) / 1000).toFixed(0)} s`);
 });

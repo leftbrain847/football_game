@@ -99,6 +99,8 @@ describe('the call', () => {
     expect(share(film(20, 0))[id] ?? 0).toBeLessThan(none * 0.7);
     // Third and long costs everyone: giving up what the call gives up is no mark against it.
     expect(share(film(20, 100))[id]!).toBeCloseTo(none, 1);
+    // Nor with little film of the call itself: a hard situation is no mark against a defense, an easy one none for it.
+    for (const epa of [0.4, -0.4]) expect(Math.abs(share({ [evoKey(cell, id)]: [60, 60 * epa], [evoKey(cell, OWN)]: [20, 20 * epa] })[id]! - none)).toBeLessThan(0.02);
   });
   it('what practice showed of an idea counts in the situation it was drawn for, and only there', () => {
     const idea = (at: string): DefenseBookEntry => ({ design: { ...nickel[0]!, id: 'def.x' }, since: 1, origin: 'invented', turns: true, start: 0, drawn: { sit: at, gain: 0.2 } });
@@ -149,6 +151,22 @@ describe('an offseason', () => {
     expect(new Set(left).size).toBe(left.length);
     expect(left.length).toBe(new Set(parents.map((d) => d.packageId)).size);
   });
+  it('ideas: kept past the bar with their parent, their aim and what practice showed, none past a bar nobody clears; the same twice', () => {
+    const plays = facedPlays(baseBook().slice(0, 4).map((program) => ({ program, snaps: 1 }))), faced = Object.fromEntries(plays.map((p) => [`early-long|${p.family}`, [40, 300, 20, 2, 1, 900] as [number, number, number, number, number, number]]));
+    const ideas = (keepMargin: number) => run({ plays, faced }, { style: { runLean: 0, trust: 1, curiosity: 1, copycat: 0 } }, { ...on, invent: { ...on.invent, snaps: 4, screen: { snaps: 2, margin: 99 }, keepMargin } });
+    const all = ideas(-99), kept = all.book.filter((e) => e.origin === 'invented');
+    expect(all.report.tried).toBeGreaterThan(0);
+    expect(kept).toHaveLength(all.report.tried);
+    expect(all.born.map((l) => l.design.id)).toEqual(kept.map((e) => e.design.id));
+    for (const e of kept) {
+      expect(book.map((b) => b.design.id)).toContain(e.parent);
+      expect(e.drawn!.sit).toBe('early-long');
+      expect(e.drawn!.gain).toBeCloseTo(-e.practiced![1] / (e.practiced![0] + on.invent.doubtSnaps), 2);
+    }
+    expect(ideas(-99)).toEqual(all);
+    expect(ideas(99).report).toMatchObject({ kept: 0 });
+    expect(ideas(99).book).toHaveLength(book.length);
+  }, 60_000);
   it('a gift from the user is left alone', () => {
     const gift: DefenseBookEntry = { design: { ...theirs, id: 'def.1' }, since: 1, origin: 'user' };
     expect(run({}, { defenseBook: [gift, ...book] }).book[0]).toEqual(gift);

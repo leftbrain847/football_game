@@ -6,7 +6,7 @@
  * - **ideas** (./defense_mutate.ts) are drawn from its better defenses, two crossed or one edited, each for a situation
  *   where this defense was hurt and the kind of play that hurt it there;
  * - **practice** runs an idea beside the defense it came from, on the same snaps, in that situation: only the
- *   difference counts, so few snaps say a lot. It is kept on promise, by the bar plays are held to;
+ *   difference counts, so few snaps say a lot. It is kept on promise: plays' own margin and snaps, over its parent;
  * - **real games** decide. In a game the one chooser (./choose.ts) weighs each defense against the call as the
  *   coordinator makes it, by what each has given up in this situation against runs and passes. The worst go, and a
  *   defense that beats a staff's own middle one is copied.
@@ -50,8 +50,9 @@ const PREFIX = `${EVO_DECISION}@`;
 /** What each team's defense faced and gave up (`Tape.faced`): by situation and the play's family (./family.ts). */
 export const facedKey = (sit: string, family: string): string => `${sit}|${family}`;
 
-/** Film by option, then by cell. */
+/** Film by option, then by cell; `ALL` pools every option's. */
 type EvoFilm = ReadonlyMap<string, ReadonlyMap<string, Belief>>;
+const ALL = '*';
 function evoFilm(decisions: Readonly<Record<string, Belief>> | undefined): EvoFilm {
   const out = new Map<string, Map<string, Belief>>();
   for (const [k, b] of Object.entries(decisions ?? {})) {
@@ -61,7 +62,9 @@ function evoFilm(decisions: Readonly<Record<string, Belief>> | undefined): EvoFi
     if (!m) out.set(id, (m = new Map()));
     m.set(k.slice(PREFIX.length, bar), b);
   }
-  return out;
+  const all = new Map<string, Belief>();
+  for (const cells of out.values()) for (const [cell, b] of cells) { const x = all.get(cell) ?? [0, 0]; all.set(cell, [x[0] + b[0], x[1] + b[1]]); }
+  return out.set(ALL, all);
 }
 
 /** What a staff's film says of its defenses, worked out once (a game's staff doesn't change while it is played). */
@@ -71,7 +74,7 @@ export const evoMemo = (): EvoMemo => ({ film: null, worth: new Map(), book: nul
 /** The share of all the film that is runs (half, with none). */
 function runsOnFilm(film: EvoFilm): number {
   let runs = 0, all = 0;
-  for (const cells of film.values()) for (const [cell, b] of cells) { all += b[0]; if (cell.includes(':run:')) runs += b[0]; }
+  for (const [cell, b] of film.get(ALL) ?? []) { all += b[0]; if (cell.includes(':run:')) runs += b[0]; }
   return all > 0 ? runs / all : 0.5;
 }
 /** The share of an offense's plays (`mix`, by play) that are runs; null when none of them is in its book. */
@@ -81,16 +84,17 @@ export function runShareOf(mix: Readonly<Record<string, number>>, book: TeamStaf
   return all > 0 ? runs / all : null;
 }
 
-/** The call as it is in a cell: EPA a snap, shrunk toward an average snap. */
-const ownIn = (film: EvoFilm, cell: string, c: DefenseEvoConfig['call']): number => shrink(film.get(OWN)?.get(cell), 0, c.sitPriorSnaps);
+/** What the call as it is gives up in a cell, EPA a snap: with little film of it, what every defense gives up there (third and long costs them all). */
+const ownIn = (film: EvoFilm, cell: string, c: DefenseEvoConfig['call']): number => { const all = film.get(ALL)?.get(cell); return shrink(film.get(OWN)?.get(cell), all && all[0] > 0 ? all[1] / all[0] : 0, c.sitPriorSnaps); };
 
 /**
  * What a defense saves, EPA a snap beside the call as it is on the same kind of snap (above 0: gives up less): its film
- * over every cell, shrunk toward what it was thought worth when it joined the book.
+ * over every cell, shrunk toward what it was thought worth when it joined the book. `drawn`: leave out what it was
+ * expected to save in its own situation, so that isn't counted twice.
  */
-function worthOn(film: EvoFilm, id: string, start: number, c: DefenseEvoConfig['call']): number {
+function worthOn(film: EvoFilm, id: string, start: number, c: DefenseEvoConfig['call'], drawn?: DefenseBookEntry['drawn']): number {
   let n = 0, saved = 0;
-  for (const [cell, b] of film.get(id) ?? []) { n += b[0]; saved += b[0] * ownIn(film, cell, c) - b[1]; }
+  for (const [cell, b] of film.get(id) ?? []) { n += b[0]; saved += b[0] * (ownIn(film, cell, c) - (drawn && cell.startsWith(`${drawn.sit}:`) ? drawn.gain : 0)) - b[1]; }
   return shrink([n, saved], start, c.priorSnaps);
 }
 
@@ -128,7 +132,7 @@ export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' |
   const values = book.map((e) => {
     const id = e.design.id;
     let w = memo.worth.get(id);
-    if (w === undefined) memo.worth.set(id, (w = worthOn(film, id, e.start ?? 0, c)));
+    if (w === undefined) memo.worth.set(id, (w = worthOn(film, id, e.start ?? 0, c, e.drawn)));
     // What practice showed counts only where it was shown.
     const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
     return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * ownIn(film, cell, c) - b[1]], first, c.sitPriorSnaps); }, 0);
@@ -186,7 +190,7 @@ export function practiceSnap(f: PracticeField, aim: Aim, seed: number, i: number
   if (!lineups) return null;
   const s = deriveSeed(seed, i), r = seeded(s), sit = spotIn(aim.sit, base, r), u = r();
   const there = f.faced.filter((c) => c.sit === aim.sit && f.plays.some((p) => p.family === c.family));
-  // The first of every few snaps are the aimed ones, so a short practice has its share of both.
+  // The aimed snaps are spread evenly through the practice, so a short one has its share of both.
   const aimed = there.length === 0 || Math.floor((i + 1) * aimedShare) > Math.floor(i * aimedShare);
   const family = aimed ? aim.family : there[pickIndex(there.map((c) => c.snaps), u)]!.family;
   const pool = f.plays.filter((p) => p.family === family);
@@ -282,7 +286,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   const better = (xs: readonly DefenseBookEntry[]): DefenseDesign[] => best(xs).slice(0, Math.max(cfg.mutate.minParents, Math.ceil(xs.length * cfg.mutate.parentShare))).map((e) => e.design);
   const usable = book.filter((e) => legal(e.design)), partners = better(usable), packages = [...new Set(usable.map((e) => e.design.packageId!))].sort();
   // How often each package is on the field in a situation, by the league's film: an idea is drawn for men who will be out there.
-  const outThere = (sit: string): number[] => packages.map((x) => { let n = 0; for (const cells of film.values()) for (const kind of ['run', 'pass'] as const) n += cells.get(evoCell(sit, kind, x))?.[0] ?? 0; return n; });
+  const outThere = (sit: string): number[] => packages.map((x) => { let n = 0; for (const kind of ['run', 'pass'] as const) n += film.get(ALL)?.get(evoCell(sit, kind, x))?.[0] ?? 0; return n; });
   const known = new Set(book.map((e) => defenseText(e.design)));
   for (let i = 0; i < ideas; i++) {
     const c = aims[pickIndex(aims.map((x) => (hurt.length ? x.epa : x.snaps)), rand())]!, aim: Aim = { sit: c.sit, family: c.family }, id = `def.${t}.${year}.${i}`;
@@ -290,7 +294,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     const made = defenseIdeaFrom(better(usable.filter((e) => e.design.packageId === packageId)), partners, id, rand, { seatsOf: (x) => deepSeats(base, x), base, hits: p.hits }, cfg.mutate);
     if (!made || known.has(defenseText(made.idea))) continue;
     report.tried++;
-    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${defenseText(made.idea)}|${defenseText(made.from)}`;
+    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.family}|${defenseText(made.idea)}|${defenseText(made.from)}`;
     const practiced = (from: number, to: number, into: Paired): Paired => {
       const k = `${key}|${from}-${to}`, hit = p.memo?.get(`${k}|n`);
       if (hit !== undefined) return [hit, p.memo!.get(`${k}|d`)!, p.memo!.get(`${k}|q`)!];
@@ -304,7 +308,8 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     x = practiced(screen, full, x);
     if (!x[0] || x[1] / x[0] > -cfg.invent.keepMargin) continue;
     // Believed to be worth what its parent is, and in its own situation what practice showed beyond that, as film would be.
-    const worthNow = r3(worth(made.from.id)), drawn = { sit: aim.sit, gain: r3(-shrink([x[0], x[1]], 0, cfg.call.priorSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
+    const was = book.find((e) => e.design.id === made.from.id)!, worthNow = r3(worthOn(film, was.design.id, was.start ?? 0, cfg.call, was.drawn));
+    const drawn = { sit: aim.sit, gain: r3((was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
     p.names.add(design.name);
     known.add(defenseText(design));
     start.set(id, worthNow);
@@ -313,11 +318,13 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     report.kept++;
   }
 
-  // The trim: the worst on film first, never a package's last few, never one that hasn't had a season.
+  // The trim: one the rules no longer allow first, then the worst on film; never a package's last few that can be played,
+  // never one that hasn't had a season.
+  const playable = new Set(book.filter((e) => legal(e.design)));
   while (book.length > cfg.book.max) {
-    const left = new Map<string, number>();
-    for (const e of book) left.set(e.design.packageId!, (left.get(e.design.packageId!) ?? 0) + 1);
-    const worst = best(book.filter((e) => e.since < year && left.get(e.design.packageId!)! > cfg.book.keepPackage)).at(-1);
+    const left = new Map<string, number>(), old = book.filter((e) => e.since < year);
+    for (const e of book) if (playable.has(e)) left.set(e.design.packageId!, (left.get(e.design.packageId!) ?? 0) + 1);
+    const worst = best(old.filter((e) => !playable.has(e))).at(-1) ?? best(old.filter((e) => left.get(e.design.packageId!)! > cfg.book.keepPackage)).at(-1);
     if (!worst) break;
     book = book.filter((e) => e !== worst);
     report.dropped++;

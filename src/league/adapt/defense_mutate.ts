@@ -121,10 +121,11 @@ function edit(d: DefenseDesign, kind: DefenseEdit, rand: Rand, f: IdeaField, cfg
   if (roll === 0) { const dx = by(2.5); for (const s of line) { const p = spotOf(s); men[s.seat]!.at = at(p.x + dx, p.y); } return; }
   if (roll === 1) { const s = pick(rand, line), p = spotOf(s); men[s.seat]!.at = at(p.x + by(3), p.y); return; }
   if (roll === 2) { const lbs = of('LB'); if (!lbs.length) return; const s = pick(rand, lbs), p = spotOf(s); men[s.seat]!.at = at(p.x + by(4), p.y + by(3)); return; }
-  men[pick(rand, of('S')).seat]!.at = at(by(8), 4 + rand() * 5);
+  const deep = of('S');
+  if (deep.length) men[pick(rand, deep).seat]!.at = at(by(8), 4 + rand() * 5);
 }
 
-/** The men who can be thrown to, by the engine's own ids (passer, line, then these). */
+/** The men who can be thrown to, by the engine's own ids (`o0` is the passer, then these, then the line). */
 const receiversOf = (base: GameConfig): string[] => {
   const n = base.formation.offenseCount, from = 1, k = n - 1 - base.formation.lineCount;
   return Array.from({ length: k }, (_, i) => `o${from + i}`);
