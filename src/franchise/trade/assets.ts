@@ -29,7 +29,12 @@ export const assetKey = (a: Asset): string => (a.kind === 'player' ? `player:${a
 export interface TradeLedger {
   /** Traded picks only: pick id → the team that owns it now. */
   pickOwners: Record<string, TeamId>;
+  /** What the person paid for what he got in trades (./terms.ts), by asset key. */
+  paid?: Record<string, Paid>;
 }
+
+/** One thing the person traded for: what the other team counted his side as, and the man's games when he came. */
+export interface Paid { value: number; games: number }
 
 export const emptyLedger = (): TradeLedger => ({ pickOwners: {} });
 
