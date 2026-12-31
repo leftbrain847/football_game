@@ -104,6 +104,9 @@ export const defenseBookOf = (a: AdaptState): DefenseBook => (a.defenses && a.de
 /** A team's designs, in book order. */
 export const defenseEntriesOf = (staff: Pick<TeamStaff, 'defenseBook'>): readonly DefenseBookEntry[] => staff.defenseBook ?? [];
 
+/** The designs that count against `max`: everything but the whole defenses the staff itself keeps (./defense_evo.ts has its own limit). */
+const givenIn = (book: readonly DefenseBookEntry[]): number => book.filter((e) => e.origin === 'user' || !e.design.call).length;
+
 /** A fresh id (`def.<n>`) and the league with its counter moved on. */
 export function newDefenseId(a: AdaptState): { id: string; adapt: AdaptState } {
   const b = defenseBookOf(a);
@@ -124,7 +127,7 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
   for (const t of valid) {
     const st = staffs[t]!, book = defenseEntriesOf(st);
     const at = book.findIndex((e) => e.design.id === design.id);
-    if (at < 0 && book.length >= cfg.max) continue;
+    if (at < 0 && givenIn(book) >= cfg.max) continue;
     const entry: DefenseBookEntry = { design, since: year, origin: 'user' };
     staffs[t] = { ...st, defenseBook: at < 0 ? [...book, entry] : book.map((e, i) => (i === at ? entry : e)) };
     given.push(t);
@@ -233,7 +236,7 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
     const eager = Math.max(1, st.style.copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
     let n = 0;
     for (const f of onFilm) {
-      if (n >= cap || book.length >= bcfg.max) break;
+      if (n >= cap || givenIn(book) >= bcfg.max) break;
       if (have.has(f.id) || f.snaps < needs) continue;
       const design = lore[f.id]!.design;
       if (defenseLegalityOf(design, base).length) continue;

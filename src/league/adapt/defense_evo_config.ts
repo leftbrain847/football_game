@@ -3,6 +3,9 @@
  * tries, how much practice they get, what is kept, copied and dropped, and how fast film moves its calls. The defense's
  * side of `AdaptConfig`'s `invent`, `copy`, `book` and `caller.adaptive`, and starts at the offense's numbers.
  */
+/** The decision its film is kept under (`Tape.decisions`, ./defense_evo.ts `evoKey`). */
+export const EVO_DECISION = 'evo';
+
 export interface DefenseEvoConfig {
   /** Off: no staff has a book of defenses, nothing is drawn, filmed or practiced, and the league is as it was. */
   enabled: boolean;

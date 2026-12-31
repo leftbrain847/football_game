@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '../../engine/src';
 import { COL, coachingOf, newSeason, playGame, replayPlay, stateCheck, weekJobs } from '../../src/league';
 import { BASE_DEFENSES } from '../../src/league/adapt/defense_base';
-import type { DefenseBookEntry } from '../../src/league/adapt/defense_book';
-import { decodeDefenseDesign, defenseLegalityOf, encodeDefenseDesign, isDefenseLegal, type DefenseDesign } from '../../src/league/adapt/defense_design';
+import { giveDefense, type DefenseBookEntry } from '../../src/league/adapt/defense_book';
+import { decodeDefenseDesign, defenseLegalityOf, encodeDefenseDesign, isDefenseLegal, newDefenseDesign, type DefenseDesign } from '../../src/league/adapt/defense_design';
 import { OWN, deepSeats, evoBookOf, evoCell, evoKey, evolveDefenses, facedKey, facedPlays, pickDefense, practicePaired, startingBook, type EvoOffseason } from '../../src/league/adapt/defense_evo';
 import { DEFAULT_DEFENSE_EVO, type DefenseEvoConfig } from '../../src/league/adapt/defense_evo_config';
 import { crossDefenses, defenseIdeaFrom, defenseText, type IdeaField } from '../../src/league/adapt/defense_mutate';
@@ -16,7 +16,7 @@ import { DEFAULT_EPA_CONFIG } from '../../src/league/adapt/epa';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, practicePrep, type AdaptConfig, type PracticeMemo } from '../../src/league/adapt/learn';
 import { baseBook } from '../../src/league/adapt/program';
 import { DEFAULT_CALLER_CONFIG, callKey, callOptions, type TeamStaff } from '../../src/league/adapt/staff';
-import { emptyTape, type Tape, type TapeLine } from '../../src/league/match';
+import { emptyTape, startGame, type Tape, type TapeLine } from '../../src/league/match';
 import { staffsOf } from '../../src/league/season';
 import { seeded } from '../../src/teams';
 import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
@@ -109,6 +109,12 @@ describe('the call', () => {
     const idea = (at: string): DefenseBookEntry => ({ design: { ...nickel[0]!, id: 'def.x' }, since: 1, origin: 'invented', turns: true, start: 0, drawn: { sit: at, gain: 0.2 } });
     const has = (at: string): number => share(undefined, [...startingBook(0), idea(at)])['def.x']!;
     expect(has(sit)).toBeGreaterThan(2 * has('early-long'));
+  });
+  it('a copy of a user\'s design, with no coverage of its own, is weighed with the rest', () => {
+    const copy: DefenseBookEntry = { design: { ...newDefenseDesign('def.2'), packageId: 'nickel' }, since: 1, origin: 'copied' }, s = share(undefined, [...startingBook(0), copy]);
+    expect(s['def.2']!).toBeGreaterThan(0);
+    expect(nickel.some((d) => (s[d.id] ?? 0) > 0)).toBe(true);
+    expect(share(undefined, [...startingBook(0), copy], on, 'dime')['def.2']).toBeUndefined();
   });
   it('is held to the defenses the league allows', () => {
     expect(pickDefense({ style }, { packageId: 'nickel' }, sit, 0.5, odds, 0.99, () => false, on).entry).toBeNull();
@@ -207,6 +213,35 @@ describe('in the league', () => {
     expect(n['def.1']![0]).toBeGreaterThan(0);
     expect(Object.keys(n).filter((id) => inPackage('nickel').some((d) => d.id === id))).toEqual([]);
     expect(play(false, startingBook(0)).defDesigns).toBeUndefined();
+  }, 60_000);
+
+  it('a person\'s own call is his: the package and coverage he names, with his gift for that package on it and nothing of the staff\'s', () => {
+    const [h, a] = staffsOf(c, job.home, job.away, season.tape)!, gift: DefenseBookEntry = { design: { ...inPackage('nickel')[0]!, id: 'def.1' }, since: 1, origin: 'user' };
+    delete (gift.design as { call?: unknown }).call;
+    gift.design.men = gift.design.men.map((m, i) => (i === 9 ? { at: { x: 0, y: 14 }, duty: null } : m));
+    const play = (packageId: string) => {
+      const run = startGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: on }, staffs: [h, { ...a, staff: { ...a.staff, defenseBook: [...startingBook(0), gift] } }], ep: c.ep, log: { season: 1, week: 1 } });
+      while (!run.step({ team: 1, defense: { packageId, coverage: 'quarters', blitzers: 1 } }).done);
+      return run.finish();
+    };
+    const dime = play('dime').tape, nickel = play('nickel').tape;
+    expect(dime.defDesigns?.[job.away]).toBeUndefined();
+    expect(dime.defense['quarters+1']![0]).toBeGreaterThan(0);
+    expect(Object.keys(nickel.defDesigns![job.away]!)).toEqual(['def.1']);
+    expect(nickel.defDesigns![job.away]!['def.1']![0]).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('a full book of the staff\'s own leaves room for the user\'s designs', () => {
+    const team = job.home, st = w.adapt!.staffs[team]!, full = { ...w.adapt!, staffs: { ...w.adapt!.staffs, [team]: { ...st, defenseBook: Array.from({ length: 20 }, (_, i): DefenseBookEntry => ({ design: { ...parents[0]!, id: `def.x.${i}` }, since: 1, origin: 'invented' })) } } };
+    const g = giveDefense(full, newDefenseDesign('def.1', 'Mine'), [team], 1);
+    expect(g.ok && g.adapt.staffs[team]!.defenseBook!.length).toBe(21);
+  });
+
+  it('film goes under the play that was run, checked at the line or not', () => {
+    const t = playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: on }, staffs: staffsOf(c, job.home, job.away, season.tape)!, ep: c.ep }).tape, runs = (m: Record<string, TapeLine>, is: (k: string) => boolean): number => Object.entries(m).reduce((n, [k, l]) => n + (is(k) ? l[0] : 0), 0);
+    const facedRuns = Object.values(t.faced!).reduce((n, m) => n + runs(m, (k) => k.includes('|run:')), 0);
+    expect(facedRuns).toBeGreaterThan(0);
+    expect(runs(t.decisions!, (k) => k.startsWith('evo@') && k.includes(':run:'))).toBe(facedRuns);
   }, 60_000);
 
   it('the offseason keeps ideas with their family and what they were for, the same worked out ahead, and does nothing when off', () => {

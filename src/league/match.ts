@@ -1219,7 +1219,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
     let side: { sit: string } | null = null, leanLayer: DeepPartial<LayeredConfig> | null = null;
     // The defense's own design (spots and jobs), when its team has one and the league's rules allow it.
-    let designLayer: DeepPartial<LayeredConfig> | null = null, designId: string | null = null, designO: string | null = null, evoFilm: string | null = null;
+    let designLayer: DeepPartial<LayeredConfig> | null = null, designId: string | null = null, designO: string | null = null, evoFilm: { sit: string; packageId: string; option: string } | null = null;
     // The override's own layers (a live snap's), after everything the sim puts on it.
     const own = ov?.layers?.length ? ov.layers : [];
     if (own.length) used.push('layers');
@@ -1289,13 +1289,16 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[defTeam], undefined, pkgNote, mix);
       if (mix) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);
       // Its own book of whole defenses (./adapt/defense_evo.ts): one of them in place of the coordinator's call, on the
-      // package he sent. Where the user gave the team a design for this package, that is played as ever and nothing is weighed.
-      const gift = EVO.enabled ? defenseDesignFor({ defenseBook: (def.staff.defenseBook ?? []).filter((e) => e.origin === 'user') }, dcall) : null;
+      // package he sent. Where the user gave the team a design for this package, that is played as ever and nothing is
+      // weighed; a person's own call is his, and what goes on it is worked out below as it always was.
       let evo: DefenseBookEntry | null = null;
-      if (EVO.enabled && !def.defenseDesign && !mine?.against && !theirs?.defense && !gift) {
-        evo = pickDefense(def.staff, dcall, sk, runShareOf(mix ?? def.opponentMix, offS.staff.book), new Map(callOptions(def.staff, sit, base).map((x) => [callKey(x), x.w])), saltedUnit(s, 11), designAllowed, EVO, DEFAULT_CALLER_CONFIG, evos[defTeam]).entry;
-        evoFilm = evoKey(evoCell(sk, pcall.entry.program.kind, dcall.packageId), evo?.design.id ?? OWN);
-        if (evo) dcall = callOf(evo.design);
+      if (EVO.enabled && !def.defenseDesign && !mine?.against && !theirs?.defense) {
+        const gift = defenseDesignFor({ defenseBook: (def.staff.defenseBook ?? []).filter((e) => e.origin === 'user') }, dcall);
+        if (!gift || !designAllowed(gift)) {
+          evo = pickDefense(def.staff, dcall, sk, runShareOf(mix ?? def.opponentMix, offS.staff.book), new Map(callOptions(def.staff, sit, base).map((x) => [callKey(x), x.w])), saltedUnit(s, 11), designAllowed, EVO, DEFAULT_CALLER_CONFIG, evos[defTeam]).entry;
+          evoFilm = { sit: sk, packageId: dcall.packageId, option: evo?.design.id ?? OWN };
+          if (evo?.design.call) dcall = callOf(evo.design);
+        }
       }
       if (mine?.against) { dcall = mine.against; used.push('against'); }
       if (theirs?.defense) { dcall = theirs.defense; used.push('defense'); }
@@ -1308,7 +1311,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // A design handed to the game wins; else the staff's own book entry for the call's package (none: no layer).
       // With its own ideas on (./adapt/defense_learn.ts) the chooser weighs what the staff drew up against the call as it is.
       const weighed = DI.enabled && !EVO.enabled && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
-      const dd = def.defenseDesign ?? (EVO.enabled ? evo?.design ?? gift : weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
+      const dd = def.defenseDesign ?? (evoFilm ? evo?.design ?? null : weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
       if (dd && designAllowed(dd)) { designLayer = (weighed?.entry ?? evo)?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer || evo) designId = dd.id; }
       // A whole defense (one with its own `call`) is what was played: the film, the log and the notes say so.
       if (designLayer && dd?.call && !evo) { leanLayer = null; dcall = { packageId: dd.packageId ?? dcall.packageId, ...dd.call }; }
@@ -1580,7 +1583,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (latKey) addTapeLine(dec, latKey, line);
         if (flipK) addTapeLine(dec, flipK, line);
         if (P.designO) addTapeLine(dec, decisionKey(DESIGN_DECISION, playId, P.designO), line);
-        if (P.evoFilm && ownPick) addTapeLine(dec, P.evoFilm, line);
+        // By the play that was really run: a check at the line can turn a run into a pass.
+        if (P.evoFilm && ownPick && entry) addTapeLine(dec, evoKey(evoCell(P.evoFilm.sit, entry.program.kind, P.evoFilm.packageId), P.evoFilm.option), line);
         // The side apart from the play (a call and its mirror are one play above): whichever way it actually ran.
         if (side) addSide(((tape.sides ??= {})[team] ??= {}), side.sit, pc.formation.mirror, line);
         // The defense design played on this snap, by the team that defended (on film once enough snaps are on it).

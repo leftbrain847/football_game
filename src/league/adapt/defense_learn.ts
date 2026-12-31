@@ -60,7 +60,7 @@ export interface DesignPick { design: DefenseDesign | null; entry: DefenseBookEn
 export function pickDesign(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' | 'style'>, call: Pick<DefenseCall, 'packageId'>, mix: Readonly<Record<string, number>>, draw: number, allowed: (d: DefenseDesign) => boolean, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): DesignPick {
   const book = defenseEntriesOf(staff), given = defenseDesignFor({ defenseBook: book.filter((e) => e.origin === 'user') }, call);
   if (given) return { design: given, entry: null, chose: false };
-  const mine = book.filter((e) => e.origin !== 'user' && (e.design.packageId === undefined || e.design.packageId === call.packageId) && allowed(e.design));
+  const mine = book.filter((e) => e.origin !== 'user' && !e.design.call && (e.design.packageId === undefined || e.design.packageId === call.packageId) && allowed(e.design));
   if (!mine.length) return { design: null, entry: null, chose: false };
   const a = cfg.adaptive, options = [OWN_CALL, ...mine.map((e) => e.design.id)];
   const e = mine[pickIndex(chooseWeights(rulePriors(options, OWN_CALL, a), [0, ...mine.map((x) => savedBy(staff, x, mix, a))], chooserOf(staff.style), a), draw) - 1] ?? null;

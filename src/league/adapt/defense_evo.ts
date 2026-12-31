@@ -25,7 +25,7 @@ import { chooseWeights, decisionKey, pickIndex, shrink, type Belief } from './ch
 import { BASE_DEFENSES } from './defense_base';
 import type { DefenseBookEntry, DefenseLore } from './defense_book';
 import { isDefenseLegal, type DefenseDesign } from './defense_design';
-import { DEFAULT_DEFENSE_EVO, type DefenseEvoConfig } from './defense_evo_config';
+import { DEFAULT_DEFENSE_EVO, EVO_DECISION, type DefenseEvoConfig } from './defense_evo_config';
 import { placedLayer } from './defense_ideas';
 import { defenseIdeaFrom, defenseText, type DeepSeat } from './defense_mutate';
 import type { EpModel, EpaConfig } from './epa';
@@ -39,8 +39,8 @@ import { DEFAULT_CALLER_CONFIG, callKey, chooserOf, type CallerConfig, type Team
 
 // --- Film -------------------------------------------------------------------------------------------------------------
 
-/** The decision its film is kept under, and the option that is the coordinator's call as it is. */
-export const EVO_DECISION = 'evo', OWN = 'own';
+/** The option that is the coordinator's call as it is. */
+export const OWN = 'own';
 export type PlayKind = 'run' | 'pass';
 /** A film cell: the situation, the kind of play and the package (`late-long:pass:nickel`). */
 export const evoCell = (sit: string, kind: PlayKind, packageId: string): string => `${sit}:${kind}:${packageId}`;
@@ -111,6 +111,9 @@ export function evoBookOf(staff: Pick<TeamStaff, 'defenseBook'>): readonly Defen
   return mine.length ? mine : STARTING;
 }
 
+/** Spots and jobs without a coverage of their own, that aren't the user's gift (a copy of one): laid on the coordinator's call, and weighed like the rest. */
+const looseOf = (staff: Pick<TeamStaff, 'defenseBook'>): DefenseBookEntry[] => (staff.defenseBook ?? []).filter((e) => e.origin !== 'user' && !whole(e.design));
+
 // --- The call ---------------------------------------------------------------------------------------------------------
 
 /** What a staff called: one of its defenses, or (null) the coordinator's call as it is. */
@@ -122,7 +125,7 @@ export interface EvoPick { entry: DefenseBookEntry | null }
  * shared as the coordinator's own rule weighs each one's coverage and blitzers here (`odds`: `callOptions` by `callKey`).
  */
 export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' | 'style'>, call: Pick<DefenseCall, 'packageId'>, sit: string, runs: number | null, odds: ReadonlyMap<string, number>, draw: number, allowed: (d: DefenseDesign) => boolean, cfg: DefenseEvoConfig = DEFAULT_DEFENSE_EVO, caller: CallerConfig = DEFAULT_CALLER_CONFIG, memo: EvoMemo = evoMemo()): EvoPick {
-  const c = cfg.call, book = (memo.book ??= evoBookOf(staff)).filter((e) => e.design.packageId === call.packageId && allowed(e.design));
+  const c = cfg.call, book = (memo.book ??= [...evoBookOf(staff), ...looseOf(staff)]).filter((e) => (e.design.packageId ?? call.packageId) === call.packageId && allowed(e.design));
   if (!book.length || !(c.share > 0)) return { entry: null };
   const film = (memo.film ??= evoFilm(staff.decisions));
   const cells = (['run', 'pass'] as const).map((k) => evoCell(sit, k, call.packageId));
@@ -137,8 +140,9 @@ export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' |
     const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
     return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * ownIn(film, cell, c) - b[1]], first, c.sitPriorSnaps); }, 0);
   });
-  // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does.
-  const least = Math.min(...odds.values()), rule = book.map((e) => odds.get(callKey(e.design.call!)) ?? (odds.size ? least : 1)), ruled = rule.reduce((x, y) => x + y, 0), share = Math.min(1, c.share);
+  // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does; a design with no
+  // call of its own goes on whatever he called, so it is weighed as an average one.
+  const rated = [...odds.values()], least = Math.min(...rated), average = rated.reduce((x, y) => x + y, 0) / rated.length, rule = book.map((e) => (!rated.length ? 1 : e.design.call ? odds.get(callKey(e.design.call)) ?? least : average)), ruled = rule.reduce((x, y) => x + y, 0), share = Math.min(1, c.share);
   const w = chooseWeights([1 - share, ...rule.map((x) => (share * x) / ruled)], [0, ...values], chooserOf(staff.style), { ...caller.adaptive, perEpa: c.perEpa, explore: c.explore });
   return { entry: book[pickIndex(w, draw) - 1] ?? null };
 }
@@ -335,7 +339,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
 /** A staff's film without the defenses it doesn't hold (they were read to choose what to copy): a save stays small. */
 export function forgetOthers(staff: TeamStaff): TeamStaff {
   if (!staff.decisions) return staff;
-  const mine = new Set([OWN, ...evoBookOf(staff).map((e) => e.design.id)]);
+  const mine = new Set([OWN, ...evoBookOf(staff).map((e) => e.design.id), ...looseOf(staff).map((e) => e.design.id)]);
   return { ...staff, decisions: Object.fromEntries(Object.entries(staff.decisions).filter(([k]) => !k.startsWith(PREFIX) || mine.has(k.slice(k.indexOf('|') + 1)))) };
 }
 

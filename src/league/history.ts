@@ -8,6 +8,7 @@ import { addLines, type StatKey, type StatLine } from '../franchise/career/stats
 import { fullName, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
+import { EVO_DECISION } from './adapt/defense_evo_config';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { Tape } from './match';
 import { tallyInjuries, type InjuryTally } from './injury';
@@ -188,5 +189,6 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
 function withoutUsage(t: Tape): Tape {
   if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.epBy) return t;
   const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, epBy: _e, ...rest } = t;
-  return rest;
+  // Which of its own defenses each staff played (./adapt/defense_evo.ts) is read once too, after the season.
+  return t.faced && rest.decisions ? { ...rest, decisions: Object.fromEntries(Object.entries(rest.decisions).filter(([k]) => !k.startsWith(`${EVO_DECISION}@`))) } : rest;
 }
