@@ -9,6 +9,7 @@ import { addLines, type StatKey, type StatLine } from '../franchise/career/stats
 import { fullName, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
+import { EVO_DECISION } from './adapt/defense_evo_config';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import type { Tape } from './match';
 import { tallyInjuries, type InjuryTally } from './injury';
@@ -186,11 +187,12 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
 
 /**
  * The season's film without who played where (`Tape.usage`), the win-probability samples (`Tape.wp`) or the side record
- * (`Tape.sides`), the defense designs' snaps (`Tape.defDesigns`) or where throws came down (`Tape.landings`): the staffs read the first two once, after the season, and the defense reads the side record only
+ * (`Tape.sides`), the defense designs' snaps (`Tape.defDesigns`) or where throws came down (`Tape.landings`, `Tape.faced`): the staffs read the first two once, after the season, and the defense reads the side record only
  * within its own season (`staffsOf`); the history keeps the rest.
  */
 function withoutUsage(t: Tape): Tape {
-  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.epBy) return t;
-  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, epBy: _e, ...rest } = t;
-  return rest;
+  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.epBy) return t;
+  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, epBy: _e, ...rest } = t;
+  // Which of its own defenses each staff played (./adapt/defense_evo.ts) is read once too, after the season.
+  return t.faced && rest.decisions ? { ...rest, decisions: Object.fromEntries(Object.entries(rest.decisions).filter(([k]) => !k.startsWith(`${EVO_DECISION}@`))) } : rest;
 }

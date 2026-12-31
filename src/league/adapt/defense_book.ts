@@ -41,7 +41,7 @@ export interface DefenseBookEntry {
   from?: TeamId;
   /** Lineage: the defense it grew from (./defense_evo.ts); a copy carries its source's. */
   parent?: string;
-  /** What it was thought to be worth when it joined the book (EPA a snap saved beside the call as it is), before film of its own: its parent's worth. */
+  /** What it was thought to add to its own call when it joined the book (EPA a snap saved), before film of its own: what its parent added to its. */
   start?: number;
   /** The situation it was drawn for, and what practice there said it saves beyond its parent (EPA a snap). */
   drawn?: { sit: string; gain: number };
@@ -66,7 +66,7 @@ export interface DefenseLore {
   parent?: string;
   crossed?: string;
   /** The situation and the kind of play it was drawn for (./defense_evo.ts `Aim`). */
-  aim?: { sit: string; family: string };
+  aim?: { sit: string; playKind: string };
   /** As its first entry's (`DefenseBookEntry.start`, `drawn`). */
   start?: number;
   drawn?: { sit: string; gain: number };
@@ -104,6 +104,9 @@ export const defenseBookOf = (a: AdaptState): DefenseBook => (a.defenses && a.de
 /** A team's designs, in book order. */
 export const defenseEntriesOf = (staff: Pick<TeamStaff, 'defenseBook'>): readonly DefenseBookEntry[] => staff.defenseBook ?? [];
 
+/** The designs that count against `max`: everything but the whole defenses the staff itself keeps (./defense_evo.ts has its own limit). */
+const givenIn = (book: readonly DefenseBookEntry[]): number => book.filter((e) => e.origin === 'user' || !e.design.call).length;
+
 /** A fresh id (`def.<n>`) and the league with its counter moved on. */
 export function newDefenseId(a: AdaptState): { id: string; adapt: AdaptState } {
   const b = defenseBookOf(a);
@@ -124,7 +127,7 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
   for (const t of valid) {
     const st = staffs[t]!, book = defenseEntriesOf(st);
     const at = book.findIndex((e) => e.design.id === design.id);
-    if (at < 0 && book.length >= cfg.max) continue;
+    if (at < 0 && givenIn(book) >= cfg.max) continue;
     const entry: DefenseBookEntry = { design, since: year, origin: 'user' };
     staffs[t] = { ...st, defenseBook: at < 0 ? [...book, entry] : book.map((e, i) => (i === at ? entry : e)) };
     given.push(t);
@@ -170,12 +173,14 @@ function withTeamCounts(a: AdaptState, year?: number): DefenseBook {
 
 /**
  * Which design a staff plays on a snap, for the defense call it made: the first book entry that names the call's
- * package, else the first with no package, else none. No learning: a later PR chooses by film.
+ * package, else the first with no package, else none. No learning: a later PR chooses by film. (A staff's own whole
+ * defenses, ./defense_evo.ts, are only ever weighed: in a league with that off they aren't played.)
  */
 export function defenseDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { packageId: string }): DefenseDesign | null {
   const book = staff.defenseBook;
   if (!book?.length) return null;
-  return (book.find((e) => e.design.packageId === call.packageId) ?? book.find((e) => e.design.packageId === undefined))?.design ?? null;
+  const plays = (e: DefenseBookEntry): boolean => e.origin === 'user' || !e.design.call;
+  return (book.find((e) => plays(e) && e.design.packageId === call.packageId) ?? book.find((e) => plays(e) && e.design.packageId === undefined))?.design ?? null;
 }
 
 /** The packages each design in a book is played on (`defenseDesignFor` asked for every one): empty, and it never plays. */
@@ -231,7 +236,7 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
     const copycat = st.style.copycat * rate, eager = Math.max(1, copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
     let n = 0;
     for (const f of onFilm) {
-      if (n >= cap || book.length >= bcfg.max) break;
+      if (n >= cap || givenIn(book) >= bcfg.max) break;
       if (have.has(f.id) || f.snaps < needs) continue;
       const design = lore[f.id]!.design;
       if (defenseLegalityOf(design, base).length) continue;
