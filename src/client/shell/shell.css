@@ -101,7 +101,7 @@ body:has(.tut, .game) .shell-nav { display: none; }
 @media (prefers-reduced-motion: reduce) { .shell-chip-dot { animation: none; } }
 /* Under full-screen tools, and where the sim's own panel already shows it. */
 body:has(#app > :is(.game, .intro, .xp, .dc, .te)) .shell-chip,
-body:has(.tut, .game, .lg-sim.live, .lg-look-page) .shell-chip { display: none; }
+body:has(.tut, .game, .lg-sim.live, .lg-look-page, .lg-look-row) .shell-chip { display: none; }
 @media (min-width: 900px) {
   .shell-chip { top: max(var(--sp-3), var(--safe-t)); bottom: auto; }
 }

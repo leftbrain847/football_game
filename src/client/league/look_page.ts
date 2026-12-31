@@ -67,7 +67,7 @@ export const LOOK_WORDS = {
   winnersWhy: (y: number): string => `The average starter in ${y}.`,
   noBodies: 'No position’s starters ended up clearly bigger or smaller.',
   plays: 'Which plays took over',
-  playsWhy: (y: number): string => `Share of all snaps in ${y}, the biggest gaps first. This is what happened in these two histories, not proof: luck alone has moved a play by ${Math.round(100 * 3 * Math.SQRT2 * LOOK_LUCK.play)} points of share.`,
+  playsWhy: (y: number): string => `Share of all snaps in ${y}, the biggest gaps first. This is what happened in these two histories, not proof: luck alone can move a play by ${Math.round(100 * 3 * Math.SQRT2 * LOOK_LUCK.play)} points of share.`,
   noPlays: 'Both sides ran much the same plays.',
   history: 'Season by season',
   underlined: 'Underlined: where the two parted. Champions and best players part by luck too, so read them as two stories, not as proof.',
@@ -156,7 +156,7 @@ export function lookRow(world: string, open: () => void): HTMLElement | null {
   const r = lookOnFile();
   if (!r || r.world !== world) return null;
   const text = r.state === 'done' ? `${LOOK_WORDS.title}: ${r.result!.seasons.length} season${r.result!.seasons.length === 1 ? '' : 's'}, side by side` : `${LOOK_WORDS.title}: ${r.state === 'paused' ? 'paused' : 'running'}, ${LOOK_WORDS.seasons(r.span)}`;
-  return el('button', { className: 'ui-row lg-look-row', onClick: open }, [el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text }), el('span', { className: 'ui-row-sub', text: 'Played on copies, not in your league' })]), el('span', { className: 'fr-chev', text: '›' })]);
+  return el('button', { className: 'ui-row ui-card lg-look-row', onClick: open }, [el('span', { className: 'ui-row-main' }, [el('span', { className: 'ui-row-title', text }), el('span', { className: 'ui-row-sub', text: 'Played on copies, not in your league' })]), el('span', { className: 'fr-chev', text: '›' })]);
 }
 
 // --- the page ---------------------------------------------------------------------------------------------------
@@ -180,7 +180,7 @@ export function lookHistories(r: LookRecord, x: LookResult): HTMLElement[] {
     block(LOOK_WORDS.winners, ...(bodies.length ? [note(LOOK_WORDS.winnersWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], bodies.map((b) => ({ cells: [b.pos, say(b.now), say(b.after)] })))] : [note(LOOK_WORDS.noBodies)])),
     block(LOOK_WORDS.plays, ...(x.plays.length ? [note(LOOK_WORDS.playsWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], x.plays.map((p) => ({ cells: [p.label, pct(p.now, 1), pct(p.after, 1)] })))] : [note(LOOK_WORDS.noPlays)]),
       ...(x.top.now.length ? [chartOf(x, w, last)] : [])),
-    block(LOOK_WORDS.history, note(LOOK_WORDS.underlined), el('div', { className: 'ins lg-look-ins' }, whatIfSeasons(x.what, w))),
+    block(LOOK_WORDS.history, note(LOOK_WORDS.underlined), el('div', { className: 'lg-look-ins' }, whatIfSeasons(x.what, w))),
   ];
 }
 const chartOf = (x: LookResult, w: WhatIfWords, year: number): HTMLElement => el('div', { className: 'lg-look-charts' }, (['now', 'after'] as const).map((k) =>

@@ -75,6 +75,8 @@ export function lookAhead(): LookJob {
     window.addEventListener('pagehide', () => j.hidden());
     window.addEventListener('pageshow', () => { if (document.visibilityState !== 'hidden') j.shown(); });
   }
+  // A look finished before this visit, not opened yet.
+  chip();
   return j;
 }
 
