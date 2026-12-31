@@ -128,6 +128,8 @@ describe('your word on Deals ending', () => {
     const man = openOn(withSeasonDraft(given, { year, picks: [{ no: 1, round: 1, teamId: other, playerId: 'x', by: 'ai' }], done: false }));
     expect(man().textContent).toContain(DEALS_WORDS.settled);
     expect(page.body.textContent).not.toContain('Take it back');
+    expect(page.body.textContent).not.toContain('take it back');
+    expect(page.body.textContent).toContain(DEALS_WORDS.inAnswer);
     expect(page.body.byClass('dl-offer')).toHaveLength(0);
   });
 

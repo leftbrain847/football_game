@@ -30,7 +30,7 @@ export const DEALS_WORDS = {
   wanted: 'Your staff will likely want them back', gone: 'Your staff will likely let them go', last: (year: number): string => `What they said before ${year}`,
   none: 'No deals end this season.', word: 'Your word',
   moved: 'Your season has moved on. Here is how things stand now.', again: 'Running the summer ahead with that in it',
-  ask: 'What would he say?', withIt: 'Promised that:',
+  ask: 'What would he say?', withIt: 'Promised that:', inAnswer: 'It was counted in his answer. If he signed, it holds from next season.',
   // Your word on each man.
   before: (year: number): string => `Cap room for ${year}, none of them back`, after: 'With everyone wanted back',
   would: (price: string | null, leaves: number): string => (price ? `Asked back by you, he would want ${price} a season${leaves >= BEFORE_ODDS.might ? ', and might leave all the same' : ''}.` : 'Asked back by you, he would likely leave all the same.'),
@@ -147,7 +147,7 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
     if (!rules) return null;
     const { f, src } = heard(), nm = nameWords(teamNames(src, rules)[team]!, rules), said = [...vowsToTell(f, team, season.year, rules)].reverse().map((v) => {
       const now = standing(state, v, season.word, rules), cost = v.state === 'open' && !now.gone ? null : vowCost(now, rules, everyoneRemembers(v, season.year, rules), !!state.players[v.player]), p = state.players[v.player];
-      return el('li', { className: 'dl-vow' }, [el('b', { text: p ? fullName(p) : 'A player no longer in the league' }), el('span', { text: `“${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}”` }), el('span', { text: vowWords(now, v.state, rules) }), cost ? el('span', { className: 'dl-cost', text: cost }) : null, v.state === 'given' && !dealsSettled(state) ? press('Take it back', () => give((x) => takeBack(x, team, v.player, v.kind)), true) : null].filter((x): x is HTMLElement => !!x));
+      return el('li', { className: 'dl-vow' }, [el('b', { text: p ? fullName(p) : 'A player no longer in the league' }), el('span', { text: `“${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}”` }), el('span', { text: v.state === 'given' && dealsSettled(state) ? W.inAnswer : vowWords(now, v.state, rules) }), cost ? el('span', { className: 'dl-cost', text: cost }) : null, v.state === 'given' && !dealsSettled(state) ? press('Take it back', () => give((x) => takeBack(x, team, v.player, v.kind)), true) : null].filter((x): x is HTMLElement => !!x));
     });
     return el('section', { className: 'dl-part' }, [el('h3', { text: W.word }), el('p', { className: 'dl-name', text: nm.headline }), el('ul', { className: 'dl-why0' }, nm.lines.map((t) => el('li', { text: t }))), ...(said.length ? [el('ul', { className: 'dl-list' }, said)] : [])]);
   };

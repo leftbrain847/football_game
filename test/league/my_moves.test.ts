@@ -1,4 +1,5 @@
 /** Signing and cutting by hand (src/league/my_moves.ts): the prices, limits and dead money every team has. */
+import { freeAgency } from '../../src/league/offseason';
 import { standing, vowsOf, withVows, type Vow } from '../../src/league/mind/word';
 import { describe, expect, it } from 'vitest';
 import { capSpace, DEFAULT_CONTRACT_CONFIG, deadIfCut, deadMoney, lastYearOf, makeContract, marketOf, marketValue, minSalary, payroll, veteranContract } from '../../src/franchise/contracts';
@@ -193,6 +194,15 @@ describe('your word, when you run the roster yourself (docs/decisions/your_word.
   it('who goes to make room: a man you promised is put forward last', () => {
     const [s0, id] = freed(base, 'WR'), first = cutsThatFit(s0, team, id)[0]!;
     expect(cutsThatFit(withVows(s0, [vow(first)]), team, id).at(-1)).toBe(first);
+  });
+
+  it('cut in the summer all the same, he isn’t signed back by the team that promised him, whoever decides; others may', () => {
+    // Short at receiver, with its own receivers free: the one it signs back, unless it had promised him.
+    const wrs = at(base, 'WR'), s = { ...base, rosters: { ...base.rosters, [team]: { ...base.rosters[team]!, active: base.rosters[team]!.active.filter((x) => !wrs.includes(x)) } } };
+    const back = (f: FranchiseState): string[] => freeAgency(f, [team], undefined, undefined, undefined, undefined, undefined, undefined, undefined, { points: () => 0, refuses: () => false }).rosters[team]!.active, id = back(s).find((x) => wrs.includes(x))!;
+    expect(id).toBeDefined();
+    expect(back(withVows(s, [vow(id)]))).not.toContain(id);
+    expect(back(withVows(s, [vow(id, { team: other })]))).toContain(id);
   });
 
   it('cutting a man you promised breaks it', () => {

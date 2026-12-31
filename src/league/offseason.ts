@@ -43,7 +43,7 @@ import { careerOf, withCareer } from '../franchise/career/record';
 import { capHit, capSpace, cutSavings, marketOf, marketValue, minimumContract, minSalary, veteranContract, type ContractConfig, type WorthFn } from '../franchise/contracts';
 import type { SummerCalls } from './cap';
 import { askedPrice, type StayRules } from './mind/stay';
-import type { WordTerms } from './mind/word';
+import { vowsOf, type WordTerms } from './mind/word';
 
 /** Everyone on a roster. */
 export function rosteredIds(state: FranchiseState): Set<PlayerId> {
@@ -309,8 +309,9 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     if (v === undefined) named.set(k, (v = capHit(deal(t, id), year)));
     return v;
   };
-  // A man he promised and cut this summer all the same is free, and won't be signed back to it.
-  const wont = (t: TeamId, id: PlayerId): boolean => leftTeam?.get(id) === t || (word?.refuses(t, id) ?? false) || (t === hand?.team && vowed.has(id));
+  // A man promised and cut this summer all the same is free, and won't be signed back by the team that promised him, its staff included.
+  const cutAnyway = new Set(word ? vowsOf(state).filter((v) => v.state === 'open').map((v) => `${v.team}|${v.player}`) : []);
+  const wont = (t: TeamId, id: PlayerId): boolean => leftTeam?.get(id) === t || (word?.refuses(t, id) ?? false) || cutAnyway.has(`${t}|${id}`);
   const fits = (t: TeamId, id: PlayerId): boolean => !C || askOf(t, id) <= space[t]!;
   // A player's worth to a team: his overall (plus his production), plus what its staff thinks of his body and position.
   const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? (usage.worthTo ? usage.worthTo(t, p) : usage.worth(p)) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)); };
