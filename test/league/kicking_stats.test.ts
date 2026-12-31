@@ -1,9 +1,10 @@
 /** Kicking stats (docs/decisions/kicking_stats.md): every kick on the line of the man who kicked it, and nothing else in the league moves. */
 import { describe, expect, it, vi } from 'vitest';
 import { addLines, emptyBox, KICK_KEYS, matchLineups, packLine, tallyKick, unpackLine, type GameBox, type StatKey, type StatLine, type TeamLineup } from '../../src/franchise';
-import { gameSeed, newSeason, newWorld, nextWeekGames, playGame, simYears, summarize, type GameResult, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, newSeason, newWorld, nextWeekGames, playGame, simYears, summarize, type GameResult, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { DEFAULT_ALMANAC_CONFIG, honoursOf } from '../../src/league/almanac';
 import { addCareers, kicksSince, type CareerTotals, type SeasonSummary } from '../../src/league/history';
+import { COL, PLAY_KINDS } from '../../src/league/playlog';
 import { yearsHere } from '../../src/league/mind/stay';
 import { dealTerms } from '../../src/league/deals';
 import { franchiseOf, leagueOf, withLeague } from '../../src/league/saved';
@@ -55,6 +56,11 @@ describe('a simmed game', () => {
     expect(fromBox).toEqual(fromLog);
     expect(Object.keys(fromBox).length).toBeGreaterThanOrEqual(3);
     expect(unmappedStats()).toEqual([]);
+    // With the league's Kicking on, a punt run back is two rows in the log and still one punt.
+    const back = [1, 2, 3].map((seed) => playGame(f, home, away, seed, { log: true, config: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, kickStats: { enabled: true } } }));
+    const rows = (kind: string): number => back.reduce((a, r) => a + r.log!.plays.filter((p) => PLAY_KINDS[p[COL.kind]!] === kind).length, 0);
+    expect(back.reduce((a, r) => a + r.kicking!.reduce((x, k) => x + k.punt[0], 0), 0)).toBeGreaterThan(0);
+    expect(back.reduce((a, r) => a + Object.values(r.box.lines).reduce((x, l) => x + (l.pn ?? 0), 0), 0)).toBe(rows('punt'));
   });
   it('a quarterback put at kicker and a receiver at punter get them, beside their own', () => {
     const [h, a] = matchLineups(f, home, away)!;
