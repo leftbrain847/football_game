@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, newWorld, pendingJobs, playJob, startYear, withResults, type LeagueSimConfig } from '../../src/league';
 import { BASE_DEFENSES } from '../../src/league/adapt/defense_base';
@@ -9,10 +9,12 @@ import { SMALL, smallFranchise } from '../league/fixtures';
 /**
  * A league whose defenses evolve beside the same league whose defenses don't (docs/decisions/defenses_evolve.md): 8 teams,
  * every game feature as shipped, `QUARTER`-second quarters, `YEARS` seasons from `SEED`. A line a season, then how long
- * what was kept has lived. `OUT=<file>` also writes every defense's life and film as JSON.
+ * what was kept has lived. `LOG=<file>` writes each line as it comes, `OUT=<file>` every defense's life and film as JSON.
  * `ON=1 YEARS=10 SEED=11 npm run tune -- test/realism/defense_evo_league`
  */
 const env = process.env, on = env.ON === '1', SEED = Number(env.SEED ?? 11);
+/** Each line as it comes: vitest holds a long test's own output until the test is over. */
+const say = (line: string): void => { console.log(line); if (env.LOG) appendFileSync(env.LOG, `${line}\n`); };
 it('a league whose defenses evolve', { timeout: 14_400_000 }, () => {
   const cfg: LeagueSimConfig = { ...SMALL, game: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { ...DEFAULT_LEAGUE_SIM_CONFIG.game.engine, clock: { quarterSeconds: Number(env.QUARTER ?? 900) } }, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: on } } };
   const base = new Set(BASE_DEFENSES.map((b) => b.design.id)), alive: Set<string>[] = [], lives: Record<string, DefenseLore> = {}, film: Record<string, Record<string, [number, number]>>[] = [];
@@ -36,10 +38,10 @@ it('a league whose defenses evolve', { timeout: 14_400_000 }, () => {
     for (const [id, l] of Object.entries(a.defenses?.lore ?? {})) lives[id] = l;
     alive.push(new Set(held.map((e) => e.design.id)));
     const r = w.history.at(-1)!.adapt as { defenses?: Record<string, number> } | undefined, D = r?.defenses, g = t.games, [n0, s0] = saved((id) => base.has(id)), [n1, s1] = saved((id) => !base.has(id)), all = Object.values(tape.plays).reduce((x, l) => x + l[0], 0);
-    console.log(`${on ? 'on ' : 'off'} seed ${SEED} year ${y + 1}: points ${(t.pts / g).toFixed(1)}, a pass ${(t.py / t.pa).toFixed(2)}, a carry ${(t.ry / t.car).toFixed(2)}, runs ${((100 * t.car) / (t.car + t.pa + t.sk)).toFixed(1)}%, complete ${((100 * t.pc) / t.pa).toFixed(1)}%, picked ${((100 * t.pi) / t.pa).toFixed(2)}%, sacks ${(t.sk / g).toFixed(1)}${D ? ` | tried ${D['tried']}, cut ${D['cut']}, kept ${D['kept']}, copied ${D['copied']}, dropped ${D['dropped']} | snaps ${all}: starting book ${n0} saving ${s0.toFixed(3)}, invented ${n1} saving ${s1.toFixed(3)}` : ''} | games ${((t1 - t0) / 1000).toFixed(0)} s, offseason ${((t2 - t1) / 1000).toFixed(0)} s, save ${(JSON.stringify(a.staffs).length / 1e6).toFixed(2)} MB`);
+    say(`${on ? 'on ' : 'off'} seed ${SEED} year ${y + 1}: points ${(t.pts / g).toFixed(1)}, a pass ${(t.py / t.pa).toFixed(2)}, a carry ${(t.ry / t.car).toFixed(2)}, runs ${((100 * t.car) / (t.car + t.pa + t.sk)).toFixed(1)}%, complete ${((100 * t.pc) / t.pa).toFixed(1)}%, picked ${((100 * t.pi) / t.pa).toFixed(2)}%, sacks ${(t.sk / g).toFixed(1)}${D ? ` | tried ${D['tried']}, cut ${D['cut']}, kept ${D['kept']}, copied ${D['copied']}, dropped ${D['dropped']} | snaps ${all}: starting book ${n0} saving ${s0.toFixed(3)}, invented ${n1} saving ${s1.toFixed(3)}` : ''} | games ${((t1 - t0) / 1000).toFixed(0)} s, offseason ${((t2 - t1) / 1000).toFixed(0)} s, save ${(JSON.stringify(a.staffs).length / 1e6).toFixed(2)} MB`);
   }
   if (!on) return;
   const born = (y: number): string[] => [...alive[y]!].filter((id) => !base.has(id) && !alive.slice(0, y).some((s) => s.has(id)));
-  for (const k of [1, 3, 5, 10]) { let n = 0, still = 0; for (let y = 0; y + k < alive.length; y++) for (const id of born(y)) { n++; if (alive[y + k]!.has(id)) still++; } console.log(`held after ${k} seasons: ${still} of ${n}`); }
+  for (const k of [1, 3, 5, 10]) { let n = 0, still = 0; for (let y = 0; y + k < alive.length; y++) for (const id of born(y)) { n++; if (alive[y + k]!.has(id)) still++; } say(`held after ${k} seasons: ${still} of ${n}`); }
   if (env.OUT) writeFileSync(env.OUT, JSON.stringify({ lives, film, alive: alive.map((s) => [...s]) }));
 });
