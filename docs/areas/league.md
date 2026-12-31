@@ -60,6 +60,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/league/playlog` (used by client_shell, game_screen)
 
 ## Current state
+- `factWords` (`src/league/insight/model.ts`) swaps the team id in "first run ... by" for its name, so the warehouse's facts can keep raw ids (2026-12-30).
 - **The end of a game** (2026-12-30, three settings in the engine's config, on, [decision](../decisions/end_of_game.md)): `kickOff` in `match.ts` (`noTimeToKick`), `callFourth` (`savesGame`: behind in overtime a staff never punts), `callTry` (nor tries for too few to tie), and `NOT_THE_FILM` in `adapt/ep_table.ts`: settings left out of the expected-points film's key, so stating them on an old season keeps its film.
 - What pays keeps only its measurement: `withMeasurement` (`src/client/league/what_pays.ts`, 2026-12-30) puts it onto the franchise as it stands when the measuring ends.
 - The writer (2026-12-29): `src/league/writer/types.ts` is the contract several lanes build to tonight (docs/away/queue.md); nothing uses it yet. Everything it does stands behind `DEFAULT_WRITER_CONFIG.enabled` there, off.
