@@ -8,6 +8,10 @@
 - 17:40 PT: measured over two leagues, five seasons, every speed: the tables are in the decision file. Off is still to the last number; Slow, Normal and Fast come out in that order on both sides.
 - New screen for QA to picture: League rules › Coaches, "How fast the league adapts" (390 px), in a league and in League setup.
 
+- PAUSED on J's word, seen 19:33 PT. #762 and #771 are merged. This branch (`as-evo_speed`) stands on `de-book` (#787), with no pull request: a test and the numbers below, for when defenses that evolve go on.
+- Defense speed with evolving defenses on (two leagues of 8, four full seasons, offenses at Normal; Off, Slow, Normal, Fast, seeds 11 and 12): drew up 0/0, 43/31, 74/59, 153/106; kept 0/0, 7/11, 26/17, 50/36; copied 0/0, 22/34, 50/41, 73/58; schemes moved 0/0, 0.31/0.22, 0.42/0.31, 0.47/0.46; points a game, both teams, 64/80, 46/53, 54/57, 47/67. Offseasons (two leagues timed side by side) 5 to 8 s at Off, 12 to 17 at Normal, 18 to 24 at Fast.
+- #787 clashes with main in `src/league/adapt/speed.ts` only over `sideOfDecision`: both sides say the same thing; main's list already has `evo@`.
+
 ## For H5 (#737)
 
 - Whatever a defense learns of a play in your games should multiply by `ratesOf(state).defense` and be nothing at 0. How well it knows a play is `TeamStaff.known` once the two speeds differ (`familiarity` reads it), so film you add must go there too.
