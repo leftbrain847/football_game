@@ -15,6 +15,8 @@ import { el, render } from '../ui';
 import { openSaves } from '../franchise/store';
 import { rewindChoices, startNewFile, type RewindProgress } from './rewind';
 import { playsStore } from './store';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import './rewind.css';
 
 export interface RewindScreenOptions {
@@ -116,8 +118,11 @@ export function openRewind(o: RewindScreenOptions): void {
     const done = el('div', { className: 'rw-done' });
     done.hidden = true;
     const syncStart = (): void => { start.disabled = !at?.rewindable || !!job; };
+    const tips = el('div', { className: 'rw-tips' });
     const showJob = (): void => {
       const on = !!job;
+      if (!on) tips.replaceChildren();
+      else if (!tips.firstElementChild) tips.appendChild(tipBox(() => followedLines(o.state())));
       stop.hidden = !on; bar.hidden = !on; syncStart();
       if (job) { status.textContent = job.text; bar.value = job.share; }
     };
@@ -168,7 +173,7 @@ export function openRewind(o: RewindScreenOptions): void {
       ...(none ? [] : [
         el('section', { className: 'lg-sec ui-card' }, [pointHead, weekSel]),
         el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: '3. Name the new file' }), name]),
-        el('section', { className: 'lg-sec rw-go' }, [el('div', { className: 'rw-go-btns' }, [start, stop]), bar, status, done]),
+        el('section', { className: 'lg-sec rw-go' }, [el('div', { className: 'rw-go-btns' }, [start, stop]), bar, status, tips, done]),
       ]),
     ];
   }

@@ -107,6 +107,23 @@ describe('the quarter report', () => {
     expect(quarterTips({ ...good, moves: {} })).toEqual([Q.words.clean]);
   });
 
+  it('what they changed because of you: counted snap by snap, in its own quarter, and only when something was', () => {
+    const snap = { quarter: 1, side: 'offense', play: { call: { type: 'run' } }, events: [], outcome: 'continue', yards: 3 } as unknown as Parameters<typeof addSnap>[1];
+    let t: QuarterTally = {};
+    const quiet = quarterReport(addSnap(t, { ...snap, answered: { swapped: false, did: null } }), 1, 4)!;
+    expect(quiet.they).toEqual([]);
+    expect(quarterReport(addSnap(t, snap), 1, 4)!.they).toEqual([]);
+    for (const [swapped, did] of [[true, 'run'], [false, 'run'], [true, 'man'], [false, null]] as const) t = addSnap(t, { ...snap, answered: { swapped, did } });
+    // A snap it read nothing on isn't counted among its calls, and a flag on the wrong side of the ball is nobody's.
+    t = addSnap(t, { ...snap, checked: true });
+    t = addSnap(t, { ...snap, side: 'defense', checked: true, answered: { swapped: true, did: 'run' } });
+    t = addSnap(t, { ...snap, quarter: 2 });
+    const r = quarterReport(t, 1, 4)!;
+    expect(r.they.map((x) => [x.label, x.value])).toEqual([['Defensive calls', '2 of 4'], ['Sat on the run', '2 of 4 snaps'], ['Switched plays on your loaded box', 'once']]);
+    expect(reportText(r)).toContain('What they changed');
+    expect(quarterReport(t, 2, 4)!.they).toEqual([]);
+  });
+
   it('periods: Q1…Q4, then OT, OT2', () => {
     expect([1, 4, 5, 6].map((q) => periodName(q, 4))).toEqual(['Q1', 'Q4', 'OT', 'OT2']);
   });

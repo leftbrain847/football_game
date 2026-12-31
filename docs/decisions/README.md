@@ -201,6 +201,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Faster checks](faster_checks.md): J (2026-12-28): the test suite is split over 12 runners and a newer PR push cancels the old run; J (2026-12-29): a PR runs only the tests it can reach, main runs them all.
 - [How long a season takes](season_speed.md): J (2026-12-28): seasons run faster with every result the same; how a season is timed (`sims/time.ts`), the table, and what was done.
 - [Defenses see where the ball goes and draw up answers](defenses_learn.md): J, 2026-12-29: where every throw lands goes on film, and a defense moves men toward what is being hit, practices it, keeps it only if it gives up fewer points; ships off until its switch-on PR.
+- [Loading tips](loading_tips.md): J, 2026-12-30: one shared piece on every wait, a tip that is true today and where to find it, and a line about a player you follow; how to add or change a tip
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
@@ -208,3 +209,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; off, for J to look at. What each part of the defense really goes by.
 - [The player card says more](player_card_parts.md): 2026-12-30, from the hidden parts list: a man's star style, where he came from and what he leans on, each counted or worked out from the code that acts on it.
 - [Rare bodies in every draft class](rare_bodies.md): 2026-12-30, from the hidden parts list: a league's own draft classes never rolled for the five rare bodies, so they died out; now they can, at the same chance; off (it moves pins).
+- [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
