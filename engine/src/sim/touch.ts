@@ -17,18 +17,27 @@ export function touching(c: Stone, t: Stone, T: TouchConfig, config: ResolvedCon
   return (c.vel.x - t.vel.x) * dx + (c.vel.y - t.vel.y) * dy <= 0;
 }
 
-/**
- * The way round for a spin that beat `t`: which side (the one asked for, else away from him), and how far across the
- * heading `axis` and for how long, so that he is `roundYds` to the side of him by the time they are level.
- */
-export function wayRound(c: Stone, t: Stone, axis: Vec, asked: -1 | 0 | 1, closingYdsPerS: number, T: TouchConfig): { side: -1 | 1; hop: NonNullable<ActiveMove['hop']> } {
+/** How far `t` stands to the runner's right (his heading `axis` turned clockwise), and ahead of him, yards. */
+const from = (c: Stone, t: Stone, axis: Vec): { right: number; ahead: number } => {
   const dx = t.pos.x - c.pos.x, dy = t.pos.y - c.pos.y;
-  // How far he stands to the runner's right (his heading turned clockwise).
-  const right = dx * axis.y - dy * axis.x;
-  const side = asked !== 0 ? asked : right > 0 ? -1 : 1;
-  const yds = Math.max(0, Math.min(T.roundMaxYds, T.roundYds + side * right));
-  const levelMs = closingYdsPerS > 1e-6 ? (det.hypot(dx, dy) / closingYdsPerS) * 1000 : T.roundMaxMs;
-  return { side, hop: { yds, done: 0, overMs: Math.max(T.roundMinMs, Math.min(T.roundMaxMs, levelMs)) } };
+  return { right: dx * axis.y - dy * axis.x, ahead: dx * axis.x + dy * axis.y };
+};
+
+/** Which way a spin that beat `t` goes round him: the way asked for, else away from him. */
+export const wayRound = (c: Stone, t: Stone, axis: Vec, asked: -1 | 0 | 1): -1 | 1 => (asked !== 0 ? asked : from(c, t, axis).right > 0 ? -1 : 1);
+
+/**
+ * This tick's step across, yards, for a spin going round `t`: as much as gets him `roundYds` to the side of where the man
+ * is now by the time they are level (he goes on coming), at most `roundYps`. Null once the man is behind him.
+ */
+export function roundStep(c: Stone, t: Stone, axis: Vec, round: NonNullable<ActiveMove['round']>, T: TouchConfig, config: ResolvedConfig): number | null {
+  const at = from(c, t, axis);
+  if (at.ahead <= 0) return null;
+  const dtS = config.sim.tickMs / 1000;
+  const need = Math.max(0, Math.min(T.roundMaxYds - round.done, T.roundYds + round.side * at.right));
+  const closing = (c.vel.x - t.vel.x) * axis.x + (c.vel.y - t.vel.y) * axis.y;
+  const ticks = closing > 1e-6 ? Math.max(1, at.ahead / (closing * dtS)) : 1;
+  return Math.min(need / ticks, T.roundYps * dtS);
 }
 
 /** How much of a shove is done `sinceMs` after it landed: quick at first, slowing to a stop. */

@@ -329,7 +329,9 @@ export interface ActiveMove {
   /** `moves.contact` only: a beaten man's time out still to start (ms; it starts when they meet, `moveTick`). */
   beaten?: number;
   /** Juke: the lateral hop (`MoveSpec.hopYds`): its full length for this carrier (yards) and how much of it is done. */
-  hop?: { yds: number; done: number; /** `moves.touch`: a spin's way round, over this long from its start (no plant). */ overMs?: number };
+  hop?: { yds: number; done: number };
+  /** `moves.touch`: a spin going round the man it beat (`sim/touch.ts`), until he is behind: which way, and how far across so far. */
+  round?: { side: -1 | 1; done: number };
   /** `moves.touch`: a shove under way (`sim/touch.ts`): which way, how far in all, how much is done and when it landed. */
   push?: { dir: Vec; yds: number; done: number; fromMs: number };
 }

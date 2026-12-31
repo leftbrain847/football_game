@@ -17,7 +17,7 @@ import { reachFumble, reachOf, reachReady, startReach } from './next/bc_reach';
 import { stumbleFumbleFactor, stumbleOf, stumbleTackleFactor } from './next/bc_stumble';
 import { gripAllows, gripMoveFactor } from './next/tk_grip';
 import { missStun, shiftyCooldown } from './next/st_stars';
-import { pushShare, touching, wayRound } from './touch';
+import { pushShare, roundStep, touching, wayRound } from './touch';
 
 /**
  * Ball-carrier moves (`config.moves`). A `move` input starts one if someone is carrying the ball, it's off cooldown
@@ -279,7 +279,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
   let exposed = prior.exposed;
   const contactOn = config.moves.contact.enabled;
   let outMs: number | null = null, backMs: number | null = null;
-  let round: ActiveMove['hop'];
+  let round: ActiveMove['round'];
   if (spec.window) {
     const threat = threatOf(state, config);
     const tackler = threat && diskOf(state.disks, threat.defenderId);
@@ -305,17 +305,16 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
       disks = disks.map((d) => (d.id === tackler.id ? { ...d, stunUntilMs: until } : d));
     }
     // `moves.touch`: a spin that beat him goes round him.
-    if (outcome === 'beat' && threat && tackler && kind === 'spin' && config.moves.touch) {
-      const way = wayRound(carrier, tackler, axis, side, threat.closingYdsPerS, config.moves.touch);
-      side = way.side;
-      if (way.hop.yds > 0) round = way.hop;
+    if (outcome === 'beat' && tackler && kind === 'spin' && config.moves.touch) {
+      side = wayRound(carrier, tackler, axis, side);
+      round = { side, done: 0 };
     }
     if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor, ...(config.moves.contact.enabled && tackler ? { byId: tackler.id } : {}) };
   }
   // The momentum cost.
   disks = disks.map((d) => (d.id === carrier.id && spec.speedKeep !== 1 ? { ...d, vel: { x: d.vel.x * spec.speedKeep, y: d.vel.y * spec.speedKeep } } : d));
-  const hop = round ? { hop: round } : spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
-  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...(outMs !== null ? { beaten: outMs } : {}), ...hop };
+  const hop = spec.hopYds > 0 && side !== 0 ? { hop: { yds: spec.hopYds * fresh, done: 0 } } : {};
+  const active: ActiveMove = { kind, dir: side, outcome, defenderId, startMs: now, untilMs: now + spec.durationMs, axis, ...(outcome === 'beat' && spec.shoveYds > 0 ? { shove: true as const } : {}), ...(outMs !== null ? { beaten: outMs } : {}), ...(round ? { round } : {}), ...hop };
   const moves: CarrierMoves = { carrierId: carrier.id, stamina: Math.max(0, stamina - spec.cost), staminaMs: now, cooldownUntilMs: now + shiftyCooldown(state, carrier, outcome === 'beat' ? defenderId : null, spec, config), active, exposed };
   const moveEvent: SimEvent = { type: 'move', carrierId: carrier.id, move: kind, dir: side, outcome, defenderId, timing, timeMs: now, ...(backMs !== null ? { outMs: backMs } : {}) };
   // A beaten tackler is a broken tackle too (once per defender per tick; no RNG).
@@ -348,7 +347,7 @@ export function moveSteer(state: PlayState, d: Stone, config: ResolvedConfig): {
   if (!a) return null;
   const spec = config.moves.moves[a.kind];
   let cmd: SteerCommand | null = null;
-  if ((spec.sideStep > 0 || a.hop) && a.dir !== 0) {
+  if ((spec.sideStep > 0 || a.hop || a.round) && a.dir !== 0) {
     // His right is the heading turned clockwise: (y, −x). A hop (`hopTick`) carries him across; he runs on along his line.
     const side = { x: a.axis.y * a.dir, y: -a.axis.x * a.dir };
     const ahead = config.yac.carrier.lookaheadYds;
@@ -412,6 +411,20 @@ function shoveTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedCo
   return { ...state, disks, moves: { ...state.moves!, active: rest } };
 }
 
+/** `moves.touch`: a spin's step round the man it beat (`roundStep`); over once he is behind. */
+function roundTick(state: PlayState, c: Stone, a: ActiveMove, round: NonNullable<ActiveMove['round']>, T: TouchConfig, config: ResolvedConfig): PlayState {
+  const t = a.defenderId ? diskOf(state.disks, a.defenderId) : undefined;
+  const by = t ? roundStep(c, t, a.axis, round, T, config) : null;
+  if (by === null) {
+    const { round: _past, ...rest } = a;
+    void _past;
+    return { ...state, moves: { ...state.moves!, active: rest } };
+  }
+  const x = a.axis.y * round.side * by, y = -a.axis.x * round.side * by;
+  const disks = state.disks.map((d) => (d.id === c.id ? { ...d, pos: { x: d.pos.x + x, y: d.pos.y + y } } : d));
+  return { ...state, disks, moves: { ...state.moves!, active: { ...a, round: { side: round.side, done: round.done + by } } } };
+}
+
 /** `moves.touch`: this tick's part of a shove that has landed (`pushShare`). */
 function pushTick(state: PlayState, a: ActiveMove, push: NonNullable<ActiveMove['push']>, T: TouchConfig): PlayState {
   const want = push.yds * pushShare(state.timeMs - push.fromMs, T), by = want - push.done;
@@ -442,7 +455,7 @@ function hopTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConf
   const hop = a.hop;
   if (!hop || a.dir === 0) return state;
   const spec = config.moves.moves[a.kind];
-  const u = hop.overMs !== undefined ? (state.timeMs - a.startMs) / hop.overMs : spec.hopMs > 0 ? (state.timeMs - a.startMs - spec.hopFromMs) / spec.hopMs : state.timeMs - a.startMs >= spec.hopFromMs ? 1 : 0;
+  const u = spec.hopMs > 0 ? (state.timeMs - a.startMs - spec.hopFromMs) / spec.hopMs : state.timeMs - a.startMs >= spec.hopFromMs ? 1 : 0;
   const want = hop.yds * ease(u);
   const by = want - hop.done;
   if (by === 0) return state;
@@ -454,7 +467,7 @@ function hopTick(state: PlayState, c: Stone, a: ActiveMove, config: ResolvedConf
   const disks = state.disks.map((d) => (d.id === c.id || d.id === with_ ? { ...d, pos: { x: d.pos.x + side.x * by, y: d.pos.y + side.y * by } } : d));
   const { hop: _landed, ...rest } = a;
   void _landed;
-  const active: ActiveMove = want >= hop.yds ? rest : { ...a, hop: { ...hop, done: want } };
+  const active: ActiveMove = want >= hop.yds ? rest : { ...a, hop: { yds: hop.yds, done: want } };
   return { ...state, disks, moves: { ...state.moves!, active } };
 }
 
@@ -464,6 +477,7 @@ export function moveTick(state: PlayState, config: ResolvedConfig): PlayState {
   const c = carrierOf(state);
   if (!m?.active || !c || m.carrierId !== c.id || state.phase !== 'live') return state;
   if (m.active.hop) state = hopTick(state, c, m.active, config);
+  if (state.moves!.active!.round && config.moves.touch) state = roundTick(state, carrierOf(state)!, state.moves!.active!, state.moves!.active!.round, config.moves.touch, config);
   // Before the shove, which moves him out of reach.
   if (state.moves!.active!.beaten !== undefined) state = beatenTick(state, carrierOf(state)!, state.moves!.active!, config);
   if (state.moves!.active!.shove) state = shoveTick(state, carrierOf(state)!, state.moves!.active!, config);

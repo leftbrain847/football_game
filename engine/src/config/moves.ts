@@ -147,11 +147,9 @@ export interface TouchConfig {
   shoveMs: number;
   /** A spin carries him this far to the side of the man, centre to centre, yards. */
   roundYds: number;
-  /** At most this far across, whatever the angle, yards. */
+  /** At most this far across in all, yards, and this fast, yd/s. */
   roundMaxYds: number;
-  /** The way round takes until he is level with the man, within these, ms. */
-  roundMinMs: number;
-  roundMaxMs: number;
+  roundYps: number;
 }
 
 export interface MovesConfig {

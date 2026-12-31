@@ -148,7 +148,7 @@ export const SURE_MOVE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs
  * him. About 3.5 feet centre to centre is two men chest to chest; 1.35 yards to the side is clear of his shoulders. Games
  * don't have this: there a won truck lands about 5 feet away.
  */
-export const DRILL_TOUCH: TouchConfig = { gapYds: 0.5, shoveMs: 200, roundYds: 1.35, roundMaxYds: 2, roundMinMs: 150, roundMaxMs: 450 };
+export const DRILL_TOUCH: TouchConfig = { gapYds: 0.5, shoveMs: 200, roundYds: 1.35, roundMaxYds: 2.5, roundYps: 8 };
 /** The run lesson's moves under Ball carrier (`next.bc.chain`): no odds lost to a repeat or a chained move. */
 const SURE_CHAIN = { chance: 1, repeatFactor: 1, repeatFloor: 1 };
 
