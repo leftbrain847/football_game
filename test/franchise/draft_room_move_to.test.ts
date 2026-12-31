@@ -384,4 +384,17 @@ describe('interviews in the room (docs/decisions/who_he_is.md)', () => {
     watch.click();
     expect(saves).toHaveLength(1);
   });
+
+  it('a prospect is in the draft, not a free agent who went undrafted; once taken, his card has his team and round', () => {
+    enter(simToUserPick(PRE));
+    openMan();
+    const card = top().textContent, mine = PRE.league.teams.find((t) => t.id === ME)!.abbreviation;
+    expect(card).toContain(' · In the draft · #');
+    expect(card).not.toMatch(/UDFA| · FA/);
+    button(top(), /^Draft /)!.click();
+    runTimers();
+    const round = draftOf(saved)!.picks.at(-1)!.round;
+    expect(top().textContent).toContain(` · ${mine} · #`);
+    expect(top().textContent).toContain(`Rd${round}`);
+  });
 });

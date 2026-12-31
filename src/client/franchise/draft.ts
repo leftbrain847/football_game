@@ -40,6 +40,9 @@ import { headerFilterSheet } from './header_filter';
 import '../explore/explore.css';
 import './franchise.css';
 
+/** What a prospect nobody has taken is called on his card: he isn't a free agent, and he hasn't gone undrafted. */
+const DRAFT_POOL = 'In the draft';
+
 /** Draft room settings. */
 export const DRAFT_UI = {
   /** Default for "Sim N picks". */
@@ -122,9 +125,17 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   const rosterIds = new Set(r0 ? [...r0.active, ...r0.practice, ...r0.reserve] : []);
   const ids = [...d0.pool, ...[...rosterIds].filter((id) => !d0.pool.includes(id))];
   // Built again (same players, same rows) only when a card's Move to… lists one of them at another position.
-  const tableOf = (s: FranchiseState): ReturnType<typeof buildTable> => buildTable({ ...sourceFromFranchise(s, { knowledge: draftKnowledge(s) }), players: ids.map((id) => s.players[id]!) });
+  const tableOf = (s: FranchiseState): ReturnType<typeof buildTable> => buildTable({ ...sourceFromFranchise(s, { noTeam: DRAFT_POOL, knowledge: draftKnowledge(s) }), players: ids.map((id) => s.players[id]!) });
   let table = tableOf(state);
   const rowOf = new Map(table.players.map((p, r) => [p.id, r] as const));
+  /** The table is built once: a man taken since gets his team and round written in, for his card. */
+  function labelTaken(): void {
+    const team = table.text.get('team') as string[], round = table.num.get('draftRound')!;
+    for (const p of draftOf(state)?.picks ?? []) {
+      const r = rowOf.get(p.playerId);
+      if (r !== undefined) { team[r] = abbr.get(p.teamId) ?? p.teamId; round[r] = p.round; }
+    }
+  }
   // Every attribute as a column, best first.
   let view: View = { ...PRESETS[0]!.view, name: 'Available', columns: attributeColumns(table), filters: [], sort: { by: 'col', col: 'ovr', dir: 'desc' } };
   /** The rows as shown (sort, filters, chips): what a card opened from the table swipes through. */
@@ -472,6 +483,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   }
 
   function draw(): void {
+    labelTaken();
     drawClock();
     drawRows();
     drawSelection();
