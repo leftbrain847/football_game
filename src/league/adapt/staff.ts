@@ -307,14 +307,24 @@ export function callOptions(staff: Pick<TeamStaff, 'style'>, sit: Pick<Situation
  * null: the call as it always was. `note.values`, a map to fill, gets what each call is worth here (the value it was weighed
  * by) less the average of the calls this staff would make (./defense_evo.ts reads it).
  */
-export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> }, mixNow?: Readonly<Record<string, number>> | null): DefenseCall {
+export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; group?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> }, mixNow?: Readonly<Record<string, number>> | null): DefenseCall {
   const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive, who = chooserOf(staff.style);
   const shown = resolveConfig(deepMerge(base, withOffense as DeepPartial<GameConfig>));
   const wr = receiversOnField(shown);
   const ruled = band === 'short' ? c.shortYardagePackage : (c.packageByReceivers[Math.min(wr, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage);
   const pkgs = packageOptions(c), psit = packageSituation(wr, band);
   if (note) note.packageSituation = psit;
-  const packageId = pkgs.length > 1 ? decide(staff.decisions, PACKAGE_DECISION, psit, pkgs, rulePriors(pkgs, ruled, a), who, unit(seed, 4), a, true) : ruled;
+  let packageId: string | undefined;
+  if (note?.group && pkgs.length > 1) {
+    // PROTOTYPE: the men shown are the situation; the rule is opening day's prior and gives way to an even one as film comes in.
+    const gsit = `${note.group}-${band}`, own = pkgs.map((o) => staff.decisions?.[`${PACKAGE_DECISION}@${gsit}|${o}`]), wide = pkgs.map((o) => staff.decisions?.[`${PACKAGE_DECISION}@${psit}|${o}`]);
+    note.packageSituation = gsit;
+    const all: Belief = [0, 0];
+    for (const b of own) if (b) { all[0] += b[0]; all[1] += b[1]; }
+    const mean = shrink(all, 0, a.priorSnaps), film = all[0] / (all[0] + 200), rule = rulePriors(pkgs, ruled, a);
+    void wide;
+    packageId = pkgs[pickIndex(chooseWeights(rule.map((x) => (1 - film) * x + film / pkgs.length), own.map((b) => -shrink(b, mean, a.sitPriorSnaps)), who, a), unit(seed, 4))];
+  } else packageId = pkgs.length > 1 ? decide(staff.decisions, PACKAGE_DECISION, psit, pkgs, rulePriors(pkgs, ruled, a), who, unit(seed, 4), a, true) : ruled;
   const options = callOptions(staff, sit, base, cfg);
   // Expected EPA allowed by each option, shrunk hierarchically: against this opponent's mix (each matchup shrunk toward
   // the option's overall mean, that toward every call's pooled mean), plus how the option does in this situation

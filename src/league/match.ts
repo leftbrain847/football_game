@@ -1256,7 +1256,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
-    const pkgNote: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
+    const pkgNote: { packageSituation?: string; group?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
@@ -1328,7 +1328,17 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
       // The defense's read: the opponent mix its chooser weighs is the season's blended with what this offense has
       // called today (the same film values it, the same draw picks).
-      const mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IGD) : null;
+      let mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IGD) : null;
+      if ((globalThis as { __PERS?: boolean }).__PERS && pcall.entry.program.formation) {
+        // PROTOTYPE: what this offense runs from the men it is showing, a little of the rest left in.
+        const groupOf = (r: readonly string[]): string => [...r].sort().join('');
+        const g = groupOf(pcall.entry.program.formation.receivers), from: Record<string, number> = {}, whole = mix ?? def.opponentMix;
+        let there = 0, tot = 0;
+        const byId = new Map(offS.staff.book.map((e) => [e.program.id, groupOf(e.program.formation.receivers)]));
+        for (const [pid, v] of Object.entries(whole)) { tot += v; if (byId.get(pid) === g) there += v; }
+        if (tot > 0 && there > 0) { for (const [pid, v] of Object.entries(whole)) from[pid] = byId.get(pid) === g ? (0.9 * v) / there : 0.1 * (v / tot); mix = from; }
+        pkgNote.group = g;
+      }
       if (EVO.enabled) pkgNote.values = new Map();
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[defTeam], undefined, pkgNote, mix);
       if (mix) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);
