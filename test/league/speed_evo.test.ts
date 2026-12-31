@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { afterSeason, newWorld, pendingJobs, playJob, ruledOf, startYear, withResults, type LeagueSeason, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { DEFAULT_DEFENSE_EVO } from '../../src/league/adapt/defense_evo_config';
-import { DEFAULT_ADAPT_CONFIG } from '../../src/league/adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason } from '../../src/league/adapt/learn';
 import type { LeagueSpeed } from '../../src/league/adapt/speed';
 import { applySandbox } from '../../src/league/sandbox';
 import { SMALL, smallFranchise } from './fixtures';
@@ -36,7 +36,9 @@ describe('adaptation speed, defenses evolving', () => {
     expect(drew(d.after)).toEqual({ tried: 0, kept: 0 });
     for (const [t, s] of Object.entries(d.after.adapt!.staffs)) for (const [k, v] of Object.entries(s.decisions ?? {})) if (k.startsWith('evo@')) expect([t, k, v]).toEqual([t, k, d.before.adapt!.staffs[t]!.decisions![k]]);
     expect(defenseMoved(d.before.adapt!, d.after.adapt!)).toEqual({ scheme: 0, calls: 0, pack: 0 });
-    expect(offenseMoved(d.before.adapt!, d.after.adapt!)).toEqual(offenseMoved(n.before.adapt!, n.after.adapt!));
+    // The offenses learn the same, asked on the same rosters (as speed.test.ts does): a defense that is Off drafts and cuts otherwise.
+    const learned = (speed: LeagueSpeed, b: LeagueWorld) => adaptOffseason(applySandbox(n.after, { speed }).franchise, b.adapt!, last.season.tape, last.season.year + 1, b.rules, ruledOf(b, CFG).game, QUICK).adapt;
+    expect(offenseMoved(d.before.adapt!, learned({ defense: 'off' }, d.before))).toEqual(offenseMoved(n.before.adapt!, learned({}, n.before)));
     expect(books(n.after)).not.toEqual(books(n.before));
   }, 60_000);
 

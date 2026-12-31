@@ -858,7 +858,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
   // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
   const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, evoSet = cfgSim.defenseEvo ?? DEFAULT_DEFENSE_EVO, EVO = { ...evoSet, enabled: evoSet.enabled && !!o.staffs }, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
-  const evos = [home, away].map((t) => evoMemo(EVO.enabled ? startingShare(state.seed, t, base, 0, EVO) : undefined));
+  // Where defenses don't adapt (./adapt/speed.ts), a staff that never had such a book isn't given one: it calls as it did.
+  const evos = [home, away].map((t) => evoMemo(!EVO.enabled ? undefined : o.staffs?.[0].rates?.defense === 0 ? [] : startingShare(state.seed, t, base, 0, EVO)));
   // How fast each side of the league learns (./adapt/speed.ts): a side that doesn't reads nothing of the game either, a
   // slower one needs more snaps of it to be moved as far, a faster one fewer.
   const RT = o.staffs?.[0].rates ?? NORMAL_RATES;

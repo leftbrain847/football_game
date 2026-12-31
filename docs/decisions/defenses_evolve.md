@@ -1,7 +1,7 @@
 # Defenses evolve the way offenses do
 
 - **J, 2026-12-30, about 15:05 PT:** "Yes I want the defensive adaptations and approve your recommendations". The list he approved: "Make defense evolve the way offense does: Start with a real book of defenses. Let ideas mix two defenses, and change blitzes, coverages and run fits. Test each idea in the situation it was drawn for. Keep the promising ones, let real games decide, and let teams copy what works." And: "I understand if this is a big change, but I want it."
-- **Everything ships off** (`DEFAULT_DEFENSE_EVO.enabled`) until one last PR that waits for his word, with the league before and after in plain words.
+- **On** (`DEFAULT_DEFENSE_EVO.enabled`) by the last PR, #801, which waits for his word with the league before and after in plain words. Everything before it shipped off.
 
 ## Why the first try found nothing ([defenses_learn](defenses_learn.md))
 

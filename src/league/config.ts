@@ -47,7 +47,7 @@ export interface GameSimConfig {
   landing?: LandingConfig;
   /** Staffs draw up their own defenses where their film says they're hit, practice them and keep what gives up fewer points (./adapt/defense_learn.ts). On, throws are filmed too. Absent: `DEFAULT_DEFENSE_IDEAS` (off). */
   defenseIdeas?: DefenseIdeasConfig;
-  /** Defenses evolve the way offenses do: a book of whole defenses a staff, with ideas, practice, film, copying and a trim (./adapt/defense_evo.ts, docs/decisions/defenses_evolve.md). On, it stands in for `defenseIdeas`. Absent: `DEFAULT_DEFENSE_EVO` (off). */
+  /** Defenses evolve the way offenses do: a book of whole defenses a staff, with ideas, practice, film, copying and a trim (./adapt/defense_evo.ts, docs/decisions/defenses_evolve.md). On, it stands in for `defenseIdeas`. Absent: `DEFAULT_DEFENSE_EVO` (on; a season snapshot writes it, and one that doesn't was played with it off). */
   defenseEvo?: DefenseEvoConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (on as shipped since 2026-12-27). */
   lineCheck?: LineCheckConfig;

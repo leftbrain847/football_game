@@ -240,6 +240,12 @@ describe('in the league', () => {
     expect(Object.keys(off.tape.decisions ?? {}).filter((k) => k.startsWith('evo@'))).toEqual([]);
   }, 60_000);
 
+  it('where the league\'s defenses don\'t adapt, a staff with no such book isn\'t given one', () => {
+    const [h, a] = staffsOf(c, job.home, job.away, season.tape)!, still = { offense: 1, defense: 0 };
+    const t = playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: on }, staffs: [{ ...h, rates: still }, { ...a, rates: still }], ep: c.ep }).tape;
+    expect(t.defDesigns).toBeUndefined();
+  }, 60_000);
+
   it('a gift from the user is played as ever on its package, ahead of the staff\'s own; with the switch off the staff\'s own aren\'t played', () => {
     const [h, a] = staffsOf(c, job.home, job.away, season.tape)!, gift: DefenseBookEntry = { design: { ...inPackage('nickel')[0]!, id: 'def.1', call: { coverage: 'poach', blitzers: 0 } }, since: 1, origin: 'user' };
     const play = (enabled: boolean, book: DefenseBookEntry[]) => playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: { ...on, enabled } }, staffs: [h, { ...a, staff: { ...a.staff, defenseBook: book } }], ep: c.ep }).tape;
