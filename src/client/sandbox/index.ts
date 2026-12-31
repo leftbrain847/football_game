@@ -5,6 +5,10 @@
  * next offseason); outside one, they're the exhibition settings for games on the game screen (localStorage).
  * `mountSandbox(root, ctx)` draws it into `root`.
  */
+import { checkpointIn } from '../../league/store/rewind';
+import { speedOf, trimSpeed } from '../../league/adapt/speed';
+import { SPEED_WHEN } from '../../league/adapt/speed_words';
+import { speedCard } from './speed';
 import { markRoute } from '../shell/shell';
 import {
   customRuleWords, type CustomRule,
@@ -119,7 +123,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   }
   function changeCount(): number {
     const t = tidySandbox(draft);
-    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + (t.practiceSnaps ? 1 : 0) + Object.keys(book).length;
+    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.speed ?? {}).length + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + (t.practiceSnaps ? 1 : 0) + Object.keys(book).length;
   }
 
   async function applyNow(): Promise<void> {
@@ -173,6 +177,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       body,
       ...(tab === 'rulebook' ? [] : [bar]),
     ], 'sb'));
+    // The strip starts at its left end each time: bring the open tab into it (Coaches sits past the edge of a phone).
+    const on = shown.querySelector<HTMLElement>('.ui-tab.on'), strip = on?.parentElement;
+    if (on && strip) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   }
 
   // ---------- Rulebook (the commissioner's, with its own review and confirm) ----------
@@ -394,7 +401,11 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       onChange: (d) => { edit((s) => { s.coaches = { ...(s.coaches ?? {}), [p.id]: d }; }); paintTable(); },
     }));
     paintTable();
+    const cp = ctx.setup ? null : checkpointIn(st), underWay = !!cp && cp.year === st.clock.year && cp.week > 0;
     return el('div', { className: 'sb-coaches' }, [
+      section({ title: 'How fast the league adapts' }, [speedCard(() => draft.speed, (side, v) => edit((s) => { s.speed = trimSpeed({ ...s.speed, [side]: v }); }), { setup: !!ctx.setup, was: speedOf(st), underWay })]),
+      el('h2', { className: 'sb-coaches-h', text: 'The coaches' }),
+      el('p', { className: 'sb-lede', text: SPEED_WHEN.dials }),
       el('p', { className: 'sb-lede', text: 'How the league’s staffs innovate and learn. Each staff draws its own value from these, and keeps its place: a bold staff stays bolder than the rest when you reshape them.' }),
       el('div', { className: 'sb-editors' }, editors),
       section({ title: 'Each staff’s draw', sub: 'What every staff would get (applied to the staffs when you apply).' }, [table]),

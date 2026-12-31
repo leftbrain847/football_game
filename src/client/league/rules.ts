@@ -3,6 +3,8 @@
  * 2026-12-11). Pick choices, review them, confirm; the log lists every change by the season (and week) it took effect. DOM only: the rules, their words
  * and the log come from the rulebook.
  */
+import { speedLines, weekFrom } from '../../league/adapt/speed_words';
+import { speedOf, stampSpeed } from '../../league/adapt/speed';
 import { erasWith, checkpointIn, leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
 import { DEFAULT_ADAPT_CONFIG, sameFootball } from '../../league/adapt/learn';
 import type { FranchiseState } from '../../franchise';
@@ -33,8 +35,9 @@ export function rulesTab(o: RulesOptions): HTMLElement {
   const s = o.state(), league = leagueFor(s), rules = league.rules, year = s.clock.year, last = league.history.at(-1)?.year;
   // The season in progress on the record so far: its rules' stretches (a change since the last saved week: from the next).
   const cp = checkpointIn(s), inYear = cp && cp.year === year ? cp : null;
-  const record = [...league.history, { year, rules, ...(inYear?.eras ? { eras: erasWith(inYear.eras, inYear.week + 1, rules) } : {}) }];
+  const record = [...league.history, { year, rules, ...(inYear?.eras ? { eras: erasWith(inYear.eras, inYear.week + 1, rules) } : {}), ...((x) => (x.length ? { speeds: x } : {}))(stampSpeed(inYear?.season ?? { week: 0 } as Parameters<typeof stampSpeed>[0], s).speeds ?? []) }];
   const pending = withRules(rules, draft), changes = ruleChanges(rules, pending);
+  const paced = speedLines(speedOf(s));
   const lastPlayed = league.history[league.history.length - 1]?.rules ?? {};
 
   const groups = ruleGroups().map((g) => el('section', { className: 'lg-sec lg-bare' }, [
@@ -74,7 +77,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
     hero('New rules', 'From the next game on.', 'Commissioner'),
     el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: 'Changes' }), el('ul', { className: 'lg-notes' }, changes.map((c) => el('li', { text: c.text })))]),
     ...((t) => (t ? [t] : []))(o.busy() ? null : trialSection(s, rules, pending)),
-    el('p', { className: 'ui-note', text: `${sameFootball(league.adapt?.rulesKey ?? JSON.stringify(rules), JSON.stringify(pending)) ? 'Only the clock changes, so staffs carry on as in any other offseason.' : `Every staff notices. In the offseason they keep ${pct(A.keepOnRuleChange)} of what they knew instead of ${pct(A.keep)}, and try ${A.invent.ruleChangeBoost === 2 ? 'twice' : `${A.invent.ruleChangeBoost} times`} as many new plays.`} Games already played keep the rules they were played under.` }),
+    el('p', { className: 'ui-note', text: `${sameFootball(league.adapt?.rulesKey ?? JSON.stringify(rules), JSON.stringify(pending)) ? 'Only the clock changes, so staffs carry on as in any other offseason.' : `${paced.length ? 'Staffs notice. At Normal speed, in the offseason they' : 'Every staff notices. In the offseason they'} keep ${pct(A.keepOnRuleChange)} of what they knew instead of ${pct(A.keep)}, and try ${A.invent.ruleChangeBoost === 2 ? 'twice' : `${A.invent.ruleChangeBoost} times`} as many new plays.${paced.length ? ` In this league: ${paced.join('; ')}.` : ''}`} Games already played keep the rules they were played under.` }),
     o.busy() ? el('p', { className: 'ui-error', text: 'Wait for the sim to finish before changing the rules.' }) : el('div', { className: 'ui-actionbar' }, [
       el('button', { className: 'ghost', text: 'Not yet', onClick: back }),
       (() => { const b = el('button', { text: 'Confirm', onClick: () => { b.disabled = true; b.textContent = 'Saving…'; void confirm(); } }); return b; })(),
@@ -94,7 +97,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
       el('h3', { text: 'Rule changes' }),
       log.length ? el('ol', { className: 'cr-memory' }, log.map((e) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(e.year) }),
-        el('span', { text: `${e.week ? `From week ${e.week}: ` : ''}${e.changes.map((c) => c.text).join('; ')}` }),
+        el('span', { text: `${e.week ? `${weekFrom(e.week).replace(/^./, (c) => c.toUpperCase())}: ` : ''}${e.changes.map((c) => c.text).join('; ')}` }),
       ]))) : el('p', { className: 'ui-note', text: 'None yet: the league plays the standard rules.' }),
     ]),
     // The review bar shows once something is picked, in thumb reach at the bottom.

@@ -9,6 +9,7 @@
  *
  * Pure: no DOM, no clock. It changes no snap. Ships off (`DEFAULT_SCOUT_CONFIG.enabled`): off, nothing is kept.
  */
+import { onFilm } from '../league/adapt/speed';
 import { AD_KINDS, type AdKind } from '../../engine/src/config/next/ad_learn';
 import { adFavourite, adRead, adSnapOf, type AdSnap, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent } from '../../engine/src';
 import type { FranchiseState, PlayerId } from '../franchise/types';
@@ -154,6 +155,7 @@ export const SCOUT_WORDS = {
   spots: 'At the goal line, on third and long and late in a game within two scores they often play the situation instead.',
   practiced: 'Between drives they practice against your throws as you threw them, timing included, and may move men to where the ball lands.',
   off: 'Smarter defense is off, so they do nothing about any of this.',
+  still: 'Defenses don’t adapt in this league, so they do nothing about any of this.',
 };
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -190,16 +192,17 @@ const fromWords = (firsts: readonly number[]): string => `from about your ${ordi
 
 /**
  * The report, or null (too few snaps). `config`: the game's (its `next.ad`); `on`: whether your settings have Smarter
- * defense on; `practiced`: whether they draw up answers between drives (./next/ad_ideas.ts).
+ * defense on; `practiced`: whether they draw up answers between drives (./next/ad_ideas.ts); `rate`: how fast this
+ * league's defenses learn (src/league/adapt/speed.ts).
  */
-export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig, on: boolean, names: ScoutNames, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG, practiced = DEFAULT_AD_IDEAS.enabled): ScoutReport | null {
+export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig, on: boolean, names: ScoutNames, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG, practiced = DEFAULT_AD_IDEAS.enabled, rate = 1): ScoutReport | null {
   const played = games.slice(-cfg.games).filter((g) => g.snaps.length), all = played.flatMap((g) => g.snaps), n = all.length;
   if (n < cfg.minSnaps) return null;
-  const acts = on && config.next.ad.enabled, L = config.next.ad.learn, W = SCOUT_WORDS;
+  const acts = on && config.next.ad.enabled && rate > 0, L = config.next.ad.learn, W = SCOUT_WORDS;
   // Each game from its first snap, as they'd read it: what was on film before each snap, never the snap itself.
   const reads: { kind: AdKind | null; pet: string | null; swap: number; usual: Record<AdKind, number>; man: { slot: ReceiverSlot; chance: number } | null; slide: number; at: number; game: number }[] = [];
   played.forEach((g, game) => g.snaps.forEach((s, at) => {
-    const film = g.snaps.slice(0, at).map((x) => x.seen).slice(-L.window), r = adRead(film, { distance: s.distance }, config, L);
+    const film = g.snaps.slice(0, at).filter((_, i) => onFilm(i, rate)).map((x) => x.seen).slice(-L.window), r = adRead(film, { distance: s.distance }, config, L);
     reads.push({ kind: r.key !== null && r.keyBy >= AD_WORDS.from ? r.key : null, pet: r.pet, swap: r.sure * L.maxSwap, usual: r.usual, man: manChance(film, config), slide: sideSlide(r.side, config), at, game });
   }));
   const firsts = (hit: (r: (typeof reads)[number]) => boolean): number[] => played.flatMap((_, g) => { const r = reads.find((x) => x.game === g && hit(x)); return r ? [r.at] : []; });
@@ -263,6 +266,6 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
     games: played.length, snaps: n,
     downs: downs.map(([label, d]) => { const at = all.filter((s) => (d === 4 ? s.down >= 4 : s.down === d)), run = at.filter((s) => s.seen.kind === 'run').length; return { label, run, pass: at.length - run }; }).filter((d) => d.run + d.pass > 0),
     items: [...items.filter((i) => i.acts), ...items.filter((i) => !i.acts)],
-    notes: acts ? [W.fresh, W.spots] : [W.off],
+    notes: acts ? [W.fresh, W.spots] : [on && rate <= 0 ? W.still : W.off],
   };
 }

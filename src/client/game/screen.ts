@@ -1357,7 +1357,7 @@ export function runGame(
   let nextGame = shared ? NEXT_NONE : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
-  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep);
+  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep, (opts.run?.view().staffs?.[0].rates ?? opts.staff?.rates)?.defense);
   /**
    * Your drive is over (a score, a turnover, a kick, whatever ended it): they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
    * is idle and never while a ball is live or a kick is on its meter, so the picture never waits for it. Not done by your next snap, it goes on
