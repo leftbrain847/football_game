@@ -260,7 +260,7 @@ export interface LeagueSimConfig {
   oneWorth?: UsageConfig['oneWorth'];
   /**
    * Older men teach the young ones at their position in the offseason, and may stay on as coaches (./mind/mentor.ts,
-   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (off as shipped). A season snapshot
+   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (on). A season snapshot
    * states it when it is on; one that does not is played again with it off (store/season_log.ts).
    */
   mentor?: MentorConfig;
@@ -273,7 +273,7 @@ export interface LeagueSimConfig {
   word?: WordConfig;
   /**
    * Rare bodies in every draft class (src/franchise/outliers.ts, docs/decisions/rare_bodies.md). Absent:
-   * `DEFAULT_FREAK_CLASS_CONFIG` (off as shipped). A season snapshot states it when it is on, as `stay`.
+   * `DEFAULT_FREAK_CLASS_CONFIG` (on as shipped). A season snapshot states it when it is on, as `stay`.
    */
   freaks?: FreakClassConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */

@@ -74,13 +74,14 @@ export const DEFAULT_OUTLIER_CONFIG: OutlierConfig = {
 
 /**
  * Rare bodies in the league's own draft classes (`addScoutingClass`, src/league/offseason.ts): a class rolls the same
- * archetypes at the same chance a new league's players do. Off: only a new league has them, and they age out.
+ * archetypes at the same chance a new league's players do. On since 2026-12-30 (docs/decisions/rare_bodies.md). Off: only a
+ * new league has them, and they age out.
  */
 export interface FreakClassConfig {
   enabled: boolean;
   outliers: OutlierConfig;
 }
-export const DEFAULT_FREAK_CLASS_CONFIG: FreakClassConfig = { enabled: false, outliers: DEFAULT_OUTLIER_CONFIG };
+export const DEFAULT_FREAK_CLASS_CONFIG: FreakClassConfig = { enabled: true, outliers: DEFAULT_OUTLIER_CONFIG };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const draw = (rand: () => number, r: Range): number => Math.round(r.min + rand() * (r.max - r.min));

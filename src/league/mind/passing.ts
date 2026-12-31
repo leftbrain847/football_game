@@ -11,7 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
 import { leagueOf } from '../saved';
 import { characterIn } from './know';
-import { DEFAULT_MENTOR_CONFIG, lessonsOf, pointsGiven, teachingShare, type Lesson, type PositionCoach, type TaughtRow } from './mentor';
+import { DEFAULT_MENTOR_CONFIG, lessonsOf, sureGiven, sureOf, teachingShare, type Lesson, type PositionCoach, type TaughtRow } from './mentor';
 
 /** Overall points a year, from the least to the most it can be by what you know. */
 export interface Worth { lo: number; hi: number }
@@ -50,7 +50,7 @@ export function passingDown(state: FranchiseState, team: TeamId, cfg: LeagueSimC
 }
 
 /** Who a man in the league, coaching in it or remembered by it has taught, most first. */
-export const taughtBy = (state: FranchiseState, id: PlayerId): TaughtRow[] => [...(leagueOf(state)?.taught?.[id] ?? [])].sort((a, b) => b[3] - a[3] || (a[0] < b[0] ? -1 : 1));
+export const taughtBy = (state: FranchiseState, id: PlayerId): TaughtRow[] => [...(leagueOf(state)?.taught?.[id] ?? [])].sort((a, b) => sureOf(b) - sureOf(a) || (a[0] < b[0] ? -1 : 1));
 
 /** The coach's job of a retired man, if he has one now. */
 export function coachingNow(state: FranchiseState, id: PlayerId): (PositionCoach & { team: TeamId }) | null {
@@ -81,28 +81,28 @@ export function gaveWords(points: number): string {
 /** The most a page lists before it says how many more. */
 export const TAUGHT_SHOWN = 6;
 const offseasons = (n: number): string => (n === 1 ? 'one offseason' : `${n} offseasons`);
-export const taughtLine = (r: TaughtRow): string => `${r[1]}: ${gaveWords(r[3] / 10)}, from ${offseasons(r[2])}`;
+export const taughtLine = (r: TaughtRow): string => `${r[1]}: ${gaveWords(sureGiven([r]))}, from ${offseasons(r[2])}`;
 
 /** His pupils in lines, the ones he gave most first, the rest counted; none for a single one, whom `taughtSummary` names. */
 export function taughtMost(rows: readonly TaughtRow[], shown = TAUGHT_SHOWN): string[] {
   if (rows.length < 2) return [];
-  const all = [...rows].sort((a, b) => b[3] - a[3] || (a[0] < b[0] ? -1 : 1));
+  const all = [...rows].sort((a, b) => sureOf(b) - sureOf(a) || (a[0] < b[0] ? -1 : 1));
   return [...all.slice(0, shown).map(taughtLine), ...(all.length > shown ? [`and ${all.length - shown} more`] : [])];
 }
 
 /** One line for all he has given; null for a man who has taught nobody. */
 export function taughtSummary(rows: readonly TaughtRow[]): string | null {
   if (rows.length < 2) return rows[0] ? `Taught ${taughtLine(rows[0])}.` : null;
-  return `Taught ${rows.length} men at his position: ${gaveWords(pointsGiven(rows))} in all.`;
+  return `Taught ${rows.length} men at his position: ${gaveWords(sureGiven(rows))} in all.`;
 }
 
 /** Who has taught a man so far, most first: teachers still in the league, or coaching in it. */
-export function teachersOf(state: FranchiseState, id: PlayerId): { name: string; times: number; points: number }[] {
+export function teachersOf(state: FranchiseState, id: PlayerId): { name: string; times: number; points: number; sure: number }[] {
   const l = leagueOf(state), coach = new Map(Object.values(l?.coaches ?? {}).flat().map((c) => [c.id, c.name] as const));
   return Object.entries(l?.taught ?? {}).flatMap(([t, rows]) => {
     const r = rows.find((x) => x[0] === id), p = state.players[t], name = p ? fullName(p) : coach.get(t);
-    return r && name ? [{ name, times: r[2], points: r[3] / 10 }] : [];
-  }).sort((a, b) => b.points - a.points || (a.name < b.name ? -1 : 1));
+    return r && name ? [{ name, times: r[2], points: r[3] / 10, sure: sureGiven([r]) }] : [];
+  }).sort((a, b) => b.sure - a.sure || (a.name < b.name ? -1 : 1));
 }
 
 export interface PassingWords { teaches: string[]; learns: string | null; gave: string | null; pupils: string[]; had: string[] }
@@ -123,7 +123,7 @@ export function passingWords(state: FranchiseState, id: PlayerId, cfg: LeagueSim
   ];
   const mine = views.flatMap((v) => v.pupils.filter((p) => p.id === id).map((p) => ({ v, w: worthWords(p.worth) })))[0];
   const learns = mine?.w ? `${mine.v.coach ? `Coach ${mine.v.name}` : mine.v.name} would teach him: he would grow ${mine.w} faster.` : null;
-  const rows = taughtBy(state, id), had = teachersOf(state, id).map((t) => `${t.name}: ${gaveWords(t.points)}, from ${offseasons(t.times)}`);
+  const rows = taughtBy(state, id), had = teachersOf(state, id).map((t) => `${t.name}: ${gaveWords(t.sure)}, from ${offseasons(t.times)}`);
   const out = { teaches, learns, gave: taughtSummary(rows), pupils: taughtMost(rows), had };
   return teaches.length || learns || rows.length || had.length ? out : null;
 }
