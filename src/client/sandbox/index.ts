@@ -168,6 +168,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       body,
       ...(tab === 'rulebook' ? [] : [bar]),
     ], 'sb'));
+    // The strip starts at its left end each time: bring the open tab into it (Coaches sits past the edge of a phone).
+    const on = shown.querySelector<HTMLElement>('.ui-tab.on'), strip = on?.parentElement;
+    if (on && strip) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
   }
 
   // ---------- Rulebook (the commissioner's, with its own review and confirm) ----------
