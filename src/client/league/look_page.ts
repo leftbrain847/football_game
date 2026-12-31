@@ -29,7 +29,7 @@ import '../insight/insight.css';
 import './league.css';
 
 /** How long one season of one copy takes, said before any has been played on this device, ms: measured with one worker (docs/decisions/look_ahead.md). */
-export const LOOK_WAIT = { quickMs: 440_000, slowMs: 1_800_000, paceKey: 'football-game.look.pace.v1' };
+export const LOOK_WAIT = { quickMs: 520_000, slowMs: 2_300_000, paceKey: 'football-game.look.pace.v1' };
 
 export const LOOK_WORDS = {
   title: 'Look ahead',

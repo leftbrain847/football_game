@@ -70,7 +70,8 @@ describe('playing them', () => {
     await r.job.settled();
     expect(JSON.stringify(f)).toBe(before);
     let real: FranchiseState = f;
-    await simSeasons(f, 2, () => {}, async (n) => { real = n; }, { config: TINY, workers: 0 }).done;
+    // A season at a time, as the copies are played: two in one go differ only in the writer's book, which gives them shorter chapters.
+    for (let i = 0; i < 2; i++) await simSeasons(real, 1, () => {}, async (n) => { real = n; }, { config: TINY, workers: 0 }).done;
     const was = JSON.parse(r.copies.get('now')!) as FranchiseState;
     expect(JSON.parse(r.copies.get('now')!)).toEqual(JSON.parse(JSON.stringify({ ...real, extra: { ...real.extra } })));
     expect(seasonsPlayed(was)).toBe(2);
@@ -319,6 +320,7 @@ describe('on screen', () => {
   it('waits in words', () => {
     expect(longWait(20 * 60_000)).toBe('about 20 minutes');
     expect(longWait(3.1 * 3_600_000)).toBe('about 3 hours');
+    expect(lookWait(3, null)).toBe('About 52 minutes on a fast phone or computer, about 4 hours on a slow phone.');
     expect(lookWait(3, 60_000)).toBe('About 6 minutes at this device’s pace.');
   });
 });

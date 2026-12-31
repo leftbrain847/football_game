@@ -18,16 +18,17 @@ One 32-team season at the standard clock, headless Chrome at 390 px on the one-p
 
 | | This machine | Slowed 4x |
 | --- | --- | --- |
-| One season, a new league's first, with its practice games | 501 s, with other work on the machine | 1,850 s (31 min) |
-| 3 seasons ahead | about 45 min | about 3 hours |
-| 5 seasons ahead | about 75 min | about 5 hours |
-| 10 seasons ahead | about 2.5 hours | about 10 hours |
+| A new league's first season, practice games and all 285 games (2026-12-31) | 471 s | 2,151 s |
+| Its offseason (46 s in node, worked out for the browser) | 46 s | 180 s |
+| 3 seasons ahead | about 50 min | about 4 hours |
+| 5 seasons ahead | about 85 min | about 6.5 hours |
+| 10 seasons ahead | about 3 hours | about 13 hours |
 
-The rows under the first are worked out from it. Ten seasons is not reasonable on a phone, so three is picked for everyone and the page says why beside ten. After a first look the wait is told at the device's own pace. Not measured: a real phone, and more than one worker (a phone with more cores should wait less).
+The last three rows are worked out from the first two. A day earlier the slowed season took 1,850 s with its offseason in: the evening's football is slower to play. Ten seasons is not reasonable on a phone, so three is picked for everyone and the page says why beside ten. After a first look the wait is told at the device's own pace. Not measured: a real phone, and more than one worker (a phone with more cores should wait less).
 
 ## What luck does, measured
 
-`sims/look_luck.ts` plays the very same league, nothing changed, under other seeds: four leagues, three seasons each, on 2026-12-30's football (another four on that morning's gave much the same). How far one league strays (one standard deviation), in its first, second and third season:
+`sims/look_luck.ts` plays the very same league, nothing changed, under other seeds: four leagues, three seasons each, on 2026-12-30's football (another four on that morning's gave much the same; the defenses that landed that night aren't in it, and are being measured). How far one league strays (one standard deviation), in its first, second and third season:
 
 | | 1st | 2nd | 3rd |
 | --- | --- | --- | --- |
