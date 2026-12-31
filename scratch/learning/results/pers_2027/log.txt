@@ -1,0 +1,10 @@
+y1 ppg 38.9 games 63 plays 15 150s
+y2 ppg 45.6 games 63 plays 24 259s
+y3 ppg 45.2 games 63 plays 28 365s
+y4 ppg 48.0 games 63 plays 37 476s
+y5 ppg 53.5 games 63 plays 43 582s
+y6 ppg 60.0 games 63 plays 55 693s
+y7 ppg 63.9 games 63 plays 68 806s
+y8 ppg 64.7 games 63 plays 74 920s
+y9 ppg 65.3 games 63 plays 71 1037s
+y10 ppg 69.4 games 63 plays 70 1157s
