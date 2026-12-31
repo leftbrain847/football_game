@@ -236,12 +236,11 @@ import {
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type LineupPlayer, type PlayerId, type Position, type TeamLineup } from '../../franchise';
-import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, levelLabel, readsOf, type DifficultySide } from '../../game/difficulty';
+import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, readsOf, type DifficultySide } from '../../game/difficulty';
 import { tryBanner, trySituation } from '../../game/try_words';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { DEFAULT_AD_IDEAS } from '../../game/next/ad_ideas';
 import { AdMemory } from '../../game/next/ad_plan';
-import type { ScoutLevel } from '../../game/scout_report';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
@@ -564,8 +563,8 @@ export function runGame(
      * league game. Snaps you play yourself are yours. None: the engine's callers, as before.
      */
     yourStaff?: LiveStaff | null;
-    /** Each snap you played with the ball, once it is over, as Smarter defense sees it, and the levels it read you at (tries, watched and simmed snaps are none). */
-    onYourSnap?: (end: PlayState, events: readonly SimEvent[], np: NextPlay, playId: string, level: ScoutLevel) => void;
+    /** Each snap you played with the ball, once it is over, as Smarter defense sees it (tries, watched and simmed snaps are none). */
+    onYourSnap?: (end: PlayState, events: readonly SimEvent[], np: NextPlay, playId: string) => void;
     /** Your team's staff (its film, your snaps included): the Coach's suggestion in your play picker. None: no suggestion. */
     coach?: TeamStaff | null;
     /** The expected-points model your snaps' EPA is measured with in the play log (the league's). */
@@ -749,7 +748,7 @@ export function runGame(
       shared ? el('p', { className: 'sheet-foot shared-level', text: sharedLevelWords(shared) }) : difficultyPanel(difficulty, (s) => {
         difficulty = s;
         saveDifficulty(diffStore, s);
-      }),
+      }, undefined, defenseRate),
       el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
       el('p', { className: 'build-stamp', text: BUILD_WORDS }),
       // Game speed applies at once (the next frame), unlike difficulty.
@@ -1382,7 +1381,9 @@ export function runGame(
   let nextGame = shared ? NEXT_NONE : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
-  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep, (opts.run?.view().staffs?.[0].rates ?? opts.staff?.rates)?.defense);
+  /** How fast this league's defenses learn (no league: as ever). */
+  const defenseRate = (opts.run?.view().staffs?.[0].rates ?? opts.staff?.rates)?.defense ?? 1;
+  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep, defenseRate);
   /**
    * Your drive is over (a score, a turnover, a kick, whatever ended it): they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
    * is idle and never while a ball is live or a kick is on its meter, so the picture never waits for it. Not done by your next snap, it goes on
@@ -1414,7 +1415,7 @@ export function runGame(
   const sawYours = (end: PlayState): void => {
     adMemory.saw(end, tape, np, playId, filmed.all);
     practiceOwed = true;
-    opts.onYourSnap?.(end, tape, np, playId, { names: { run: levelLabel(difficulty.run), pass: levelLabel(difficulty.pass) }, reads: readsOf(difficulty) });
+    opts.onYourSnap?.(end, tape, np, playId);
   };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
   // Field effects (lane FX) follow their switch at once.

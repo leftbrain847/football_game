@@ -4,8 +4,8 @@
  *
  * What it does is Smarter defense (src/game/next/ad_plan.ts), and that starts every game knowing nothing. So nothing
  * here says they come in ready for you. Your last games are run past the defense's own reading (`readAt`,
- * `adFavourite`: the functions a game calls) at the level you last played at (your difficulty: how fast and how hard they read you), each from its first snap, and the report counts the snaps on which it
- * would have had you. A habit it does nothing about says so.
+ * `adFavourite`: the functions a game calls) at the levels you have set (your difficulty:
+ * how fast and how hard they read you), each from its first snap, and the report counts the snaps on which it would have had you. A habit it does nothing about says so.
  *
  * Pure: no DOM, no clock. It changes no snap. On since 2026-12-30 (J: "This should be on"); `DEFAULT_SCOUT_CONFIG.enabled` off, nothing is kept.
  */
@@ -14,7 +14,7 @@ import { AD_KINDS, type AdKind } from '../../engine/src/config/next/ad_learn';
 import { adFavourite, adSnapOf, type AdSnap, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent } from '../../engine/src';
 import type { FranchiseState, PlayerId } from '../franchise/types';
 import { DEFAULT_AD_IDEAS } from './next/ad_ideas';
-import { AS_BUILT, configAt, readAt, READS_AS_BUILT, type ReadLevel, type ReadLevels } from './next/ad_level';
+import { configAt, readAt, READS_AS_BUILT, type ReadLevel, type ReadLevels } from './next/ad_level';
 import { AD_WORDS } from './next/ad_plan';
 import type { NextPlay } from './session';
 
@@ -45,11 +45,11 @@ export interface ScoutSnap {
   heldMs: number | null;
 }
 
-/** The levels a game was played at: their names, and how their defense reads you at each (src/game/difficulty.ts `reads`). */
+/** Your levels: their names, and how their defense reads you at each (src/game/difficulty.ts `reads`). */
 export interface ScoutLevel { names: Record<'run' | 'pass', string>; reads: ReadLevels }
 
-/** One game's snaps, in order, and the levels you ended it at (absent: a game kept before levels read you differently, so the defense as built). */
-export interface ScoutGame { year: number; week: number; snaps: ScoutSnap[]; level?: ScoutLevel }
+/** One game's snaps, in order. */
+export interface ScoutGame { year: number; week: number; snaps: ScoutSnap[] }
 
 /** Your snap, once it is over (null: nothing to write down, as Smarter defense has it: a throwaway, a spike). `events`: the whole snap's. */
 export function scoutSnapOf(end: PlayState, events: readonly SimEvent[], np: Pick<NextPlay, 'setup' | 'config' | 'onField'>, playId: string): ScoutSnap | null {
@@ -64,7 +64,7 @@ export function scoutSnapOf(end: PlayState, events: readonly SimEvent[], np: Pic
 }
 
 /** The save's form: names once, then a short row a snap. */
-interface KeptGame { year: number; week: number; names: string[]; rows: number[][]; level?: ScoutLevel }
+interface KeptGame { year: number; week: number; names: string[]; rows: number[][] }
 interface Kept { v: 1; games: KeptGame[] }
 
 const BANDS = ['short', 'medium', 'long'] as const;
@@ -79,12 +79,9 @@ function pack(g: ScoutGame): KeptGame {
   return {
     year: g.year, week: g.week,
     rows: g.snaps.map(({ down, distance, seen: s, man, heldMs }) => [down, Math.round(distance * 1000) / 1000, BANDS.indexOf(s.band), AD_KINDS.indexOf(s.kind), key(s.concept), s.side, s.to === null ? -1 : SLOTS.indexOf(s.to), s.yards, key(man), heldMs ?? -1]),
-    names, ...(g.level ? { level: g.level } : {}),
+    names,
   };
 }
-
-const readLevel = (l: unknown): l is ReadLevel => !!l && (['slow', 'repeats', 'hard'] as const).every((k) => { const v = (l as ReadLevel)[k]; return typeof v === 'number' && v > 0 && v < 100; });
-const levelOk = (l: ScoutLevel | undefined): l is ScoutLevel => (['run', 'pass'] as const).every((a) => typeof l?.names?.[a] === 'string' && readLevel(l.reads?.[a]));
 
 /** A kept game back as it was (null: not one this version can read). */
 function unpack(g: KeptGame): ScoutGame | null {
@@ -96,7 +93,7 @@ function unpack(g: KeptGame): ScoutGame | null {
     if (!band || !kind || concept === undefined) return null;
     snaps.push({ down, distance, seen: { band, kind, concept, side: side > 0 ? 1 : side < 0 ? -1 : 0, to: SLOTS[to] ?? null, yards }, man: g.names[man] ?? null, heldMs: held < 0 ? null : held });
   }
-  return { year: g.year, week: g.week, snaps, ...(levelOk(g.level) ? { level: g.level } : {}) };
+  return { year: g.year, week: g.week, snaps };
 }
 
 /** The games of yours they could have watched, oldest first (none: the switch is off, or you've played none since it went on). */
@@ -130,7 +127,7 @@ export interface ScoutReport {
   downs: { label: string; run: number; pass: number }[];
   /** What they act on first. */
   items: ScoutItem[];
-  /** The levels all of it is counted at (null: Smarter defense is off, or your games were kept before levels read you differently). */
+  /** The levels all of it is counted at (null: Smarter defense is off, or no level was given). */
   level: string | null;
   /** What is true of all of it. */
   notes: string[];
@@ -216,25 +213,24 @@ export function sideSlide(side: number, config: ResolvedConfig): number {
 const fromWords = (firsts: readonly number[]): string => `from about your ${ordinal(mid(firsts) + 1)} snap`;
 
 /** "slower to catch on than at All-Pro, and they answer 50% softer". */
-const levelHow = (l: ReadLevel): string => (l.slow === AS_BUILT.slow && l.hard === AS_BUILT.hard ? 'as the game is built'
-  : `${l.slow > 1 ? 'slower' : 'quicker'} to catch on than at All-Pro, and they answer ${Math.round(100 * Math.abs(l.hard - 1))}% ${l.hard < 1 ? 'softer' : 'harder'}`);
+const levelHow = (l: ReadLevel): string => (l.slow === 1 && l.hard === 1 ? 'as the game is built'
+  : `${l.slow === 1 ? 'as quick' : l.slow > 1 ? 'slower' : 'quicker'} to catch on ${l.slow === 1 ? 'as' : 'than'} at All-Pro, and they answer ${Math.round(100 * Math.abs(l.hard - 1))}% ${l.hard < 1 ? 'softer' : 'harder'}`);
 /** The levels all of it is counted at, and which counts for what when they differ. */
 function levelLine({ names: n, reads: r }: ScoutLevel): string {
-  if (n.run === n.pass) return `Counted at ${n.run}, the level you last played at: ${levelHow(r.pass)}.`;
-  return `Counted at the levels you last played at. Your runs, at ${n.run}: ${levelHow(r.run)}. Your passes and who you throw to, at ${n.pass}: ${levelHow(r.pass)}.`;
+  if (n.run === n.pass) return `Counted at ${n.run}, your level now: ${levelHow(r.pass)}.`;
+  return `Counted at your levels now. Your runs, at ${n.run}: ${levelHow(r.run)}. Your passes and who you throw to, at ${n.pass}: ${levelHow(r.pass)}.`;
 }
 
 /**
  * The report, or null (too few snaps). `config`: the game's (its `next.ad`); `on`: whether your settings have Smarter
  * defense on; `practiced`: whether they draw up answers between drives (./next/ad_ideas.ts); `rate`: how fast this
- * league's defenses learn (src/league/adapt/speed.ts), on top of your level.
+ * league's defenses learn (src/league/adapt/speed.ts), on top of your `level` (absent: the defense as built).
  */
-export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig, on: boolean, names: ScoutNames, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG, practiced = DEFAULT_AD_IDEAS.enabled, rate = 1): ScoutReport | null {
+export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig, on: boolean, names: ScoutNames, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG, practiced = DEFAULT_AD_IDEAS.enabled, rate = 1, level?: ScoutLevel): ScoutReport | null {
   const played = games.slice(-cfg.games).filter((g) => g.snaps.length), all = played.flatMap((g) => g.snaps), n = all.length;
   if (n < cfg.minSnaps) return null;
   const acts = on && config.next.ad.enabled && rate > 0, L = config.next.ad.learn, W = SCOUT_WORDS;
-  // The levels you last played at, for every game: the next one is played there unless you change them.
-  const level = played.at(-1)!.level, levels = level?.reads ?? READS_AS_BUILT, thrown = configAt(config, levels.pass);
+  const levels = level?.reads ?? READS_AS_BUILT, thrown = configAt(config, levels.pass);
   // Each game from its first snap, as they'd read it: what was on film before each snap, never the snap itself.
   const reads: { kind: AdKind | null; built: AdKind | null; pet: string | null; swap: number; usual: Record<AdKind, number>; man: { slot: ReceiverSlot; chance: number } | null; slide: number; at: number; game: number }[] = [];
   played.forEach((g, game) => g.snaps.forEach((s, at) => {
@@ -298,7 +294,7 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
   const held = all.flatMap((s) => (s.heldMs === null ? [] : [s.heldMs]));
   if (held.length >= cfg.minThrows) {
     const s1 = (ms: number): string => (ms / 1000).toFixed(1), lo = s1(mid(held, 0.25)), hi = s1(mid(held, 0.75)), runs = acts && practiced && played.some(practicedOn);
-    items.push({ id: 'hold', acts: runs, habit: `You get rid of the ball ${s1(mid(held))} seconds after the snap.${lo === hi ? '' : ` Half your throws leave between ${lo} and ${hi}.`}`, does: runs ? `${W.practiced}${levels.pass.hard < 1 ? ` At your level they use what they draw up about ${Math.round(100 * levels.pass.hard)} in 100 times that they would at All-Pro.` : ''}` : acts && practiced ? W.tooFew : nothing, price: null });
+    items.push({ id: 'hold', acts: runs, habit: `You get rid of the ball ${s1(mid(held))} seconds after the snap.${lo === hi ? '' : ` Half your throws leave between ${lo} and ${hi}.`}`, does: runs ? `${W.practiced}${levels.pass.hard < 1 ? ` At your level they use only about ${Math.round(100 * levels.pass.hard)} in 100 of the answers they draw up.` : ''}` : acts && practiced ? W.tooFew : nothing, price: null });
   }
 
   const downs = [['1st', 1], ['2nd', 2], ['3rd', 3], ['4th', 4]] as const;

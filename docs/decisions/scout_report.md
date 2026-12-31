@@ -1,6 +1,6 @@
 # They're studying you: the staff report
 
-- **On since 2026-12-30** (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`). J, 2026-12-30, 17:32 PT, on its picture: "Why is this off? This should be on and baked into the difficulty settings". He had also approved it to go in on at about 1:25 PT that day; the page merged off at 14:06 and the switch-on that should have followed was never made. How far they read you follows the difficulty level (2026-12-31, held for J; the numbers are in [difficulty.md](difficulty.md)): the report counts your last games at the level you last played at, and says which.
+- **On since 2026-12-30** (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`). J, 2026-12-30, 17:32 PT, on its picture: "Why is this off? This should be on and baked into the difficulty settings". He had also approved it to go in on at about 1:25 PT that day; the page merged off at 14:06 and the switch-on that should have followed was never made. How far they read you follows the difficulty level (2026-12-31, held for J; the numbers are in [difficulty.md](difficulty.md)): the report counts your last games at the level you have set now, and says which.
 - **What it is.** Before a season game: your habits, counted from the snaps you played in your last three season games (calls by down, what you call, who you throw to, which side, how long you hold the ball), and beside each only what their defense does about it.
 
 ## What their defense really does about you (read from the code)
@@ -13,7 +13,7 @@
 | The same: sliding to a side (`adLayer`) | Where the ball went against your formation | How many yards, on how many snaps |
 | Their staff's own call (`callCounter`), and how well their men know a play | The league's film, and since #737 the games you play are on it ([they_adjust.md](they_adjust.md)) | Not counted here: the report is about Smarter defense |
 | How long you hold the ball | The between-drives practice (`DEFAULT_AD_IDEAS.enabled`, on) runs your throws back at the moment you threw them | That they practice against it, and may move men to where the ball lands |
-| Down | What it learns of you goes by yards to go. Down matters only to what it plays in known spots (third and long), and to their staff's own film, which has none of your snaps | The table by down says so |
+| Down | What it learns of you goes by yards to go. Down matters only to what it plays in known spots (third and long) | The table by down says so |
 
 - **How "would have had you" is counted.** Each kept game is run from its first snap past the same functions the game calls, with only the snaps before each one on film. A test plays a game through the real memory and the count equals the snaps on which the line said "They're sitting on the run". The chance of a man on your favourite and the size of the slide are worked out here as the engine does inside `adMen` and `adLayer`; tests hold them to those.
 - **Sure and leaning.** The line speaks from half a lean up; below that they still lean a little and pick their call over again some of the time, so a mixed game says that rather than "nothing".

@@ -5,6 +5,7 @@ import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, readsOf, type DifficultyId } from 
 import { NEXT_AD } from '../../../src/game/next/ad';
 import { adAt, AS_BUILT, MOST_OFTEN, readAt, READS_AS_BUILT, sitsAfter, type ReadLevels } from '../../../src/game/next/ad_level';
 import { AdMemory } from '../../../src/game/next/ad_plan';
+import { drawer } from '../../../engine/src/math/rng';
 import { newGame, nextPlay } from '../../../src/game/session';
 
 const base = DEFAULT_GAME_CONFIG, ad = resolveConfig(base, NEXT_AD.layer).next.ad, IDS = DEFAULT_DIFFICULTY.levels.map((l) => l.id), at = { distance: 10 };
@@ -34,8 +35,8 @@ describe('how they read you, by level', () => {
       expect(Math.min(...after)).toBeGreaterThan(1);
       // Barely, on Rookie: never enough for the line to say so.
       expect(after[0]).toBe(Infinity);
-      // However hard, a man still takes some time to read it: no number of theirs reaches nothing.
-      for (const l of reads) for (const m of Object.values(ad.learn.keys).flat()) expect(1 + ((m.times ?? 1) - 1) * l.hard, m.at).toBeGreaterThan(0);
+      // However hard, a man still needs time to see it: never under half of what All-Pro's hardest key leaves him.
+      for (const l of reads) for (const m of Object.values(ad.learn.keys).flat()) if ((m.times ?? 1) < 1) expect(1 + (m.times! - 1) * l.hard, m.at).toBeGreaterThan(m.times! / 2);
       // However hard, never every time.
       for (const l of reads) for (const c of [adAt(ad, l).learn.maxSwap, adAt(ad, l).men.maxChance]) expect(c).toBeLessThanOrEqual(MOST_OFTEN);
     }
@@ -51,6 +52,25 @@ describe('how they read you, by level', () => {
       const f = Array.from({ length: n % 30 }, (_, i): AdSnap => film((['run', 'short', 'medium', 'deep', 'fake'] as const)[Math.imul(n + 1, i * i + 7) % 5]!, 1)[0]!), r = readAt(f, at, base, ad, levels);
       if (r.read.key !== null) expect(r.read.key === 'run').toBe(r.axis === 'run');
     }
+  });
+
+  it('raising either level never makes them miss a habit, or key on it less, whatever the mix', () => {
+    const KINDS = ['run', 'short', 'medium', 'deep', 'fake'] as const, roll = drawer(77), seen = new Set<string>();
+    for (let n = 0; n < 400; n++) {
+      // A few plays, leaned on unevenly, some of them the same kind.
+      const plays = Array.from({ length: 2 + Math.floor(roll() * 5) }, (_, i) => ({ kind: KINDS[Math.floor(roll() * 5)]!, concept: `p${i}`, w: roll() ** 2 }));
+      const all = plays.reduce((a, p) => a + p.w, 0), f = Array.from({ length: Math.floor(roll() * 35) }, (): AdSnap => {
+        let x = roll() * all; const p = plays.find((q) => (x -= q.w) <= 0) ?? plays[0]!;
+        return { band: 'long', kind: p.kind, concept: p.concept, side: 0, to: null, yards: 4 };
+      });
+      const built = adRead(f, at, base, ad.learn), by = (run: DifficultyId, pass: DifficultyId) => readAt(f, at, base, ad, readsOf({ run, pass })).read;
+      for (const fixed of IDS) for (let i = 1; i < IDS.length; i++) for (const [lo, hi] of [[by(IDS[i - 1]!, fixed), by(IDS[i]!, fixed)], [by(fixed, IDS[i - 1]!), by(fixed, IDS[i]!)]] as const) {
+        expect(hi.keyBy).toBeGreaterThanOrEqual(lo.keyBy - 1e-12);
+        for (const r of [lo, hi]) if (r.key !== null) expect(r.key).toBe(built.key);
+      }
+      if (built.key) seen.add(built.key);
+    }
+    expect(seen.size).toBe(5);
   });
 
   it('never tells them the play: with your levels apart, any play from the same formation meets the same defense', () => {

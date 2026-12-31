@@ -105,13 +105,14 @@ export interface DifficultyConfig {
   minFactor: number;
 }
 
-/** The same on both settings: what a level does to a read is the same thing on the ground and in the air. */
+/** `hard` stays near 1 at the top: at a full key a man on All-Pro already breaks on a throw in under a third of his usual time, and at 1.4 he needed none.
+ * The same on both settings: what a level does to a read is the same thing on the ground and in the air. */
 const READS: Record<DifficultyId, ReadLevel> = {
   rookie: { slow: 4, repeats: 2, hard: 0.2 },
   pro: { slow: 2, repeats: 1.5, hard: 0.5 },
   allPro: AS_BUILT,
-  legend: { slow: 0.9, repeats: 0.75, hard: 1.25 },
-  hallOfFame: { slow: 0.8, repeats: 0.75, hard: 1.4 },
+  legend: { slow: 0.9, repeats: 0.75, hard: 1.1 },
+  hallOfFame: { slow: 0.8, repeats: 0.75, hard: 1.2 },
 };
 
 export const DEFAULT_DIFFICULTY: DifficultyConfig = {

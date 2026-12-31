@@ -68,10 +68,15 @@ export function levelWords(axis: DifficultyAxis, level: DifficultyId, d: Difficu
   ];
 }
 
-/** How their defense reads your habits at a level (`reads`), in sizes worked out from its own reading: runs on the running row, passes on the passing one. */
-export function readWords(axis: DifficultyAxis, level: DifficultyId, d: DifficultyConfig = DEFAULT_DIFFICULTY): string {
-  const l = d.reads[axis][level], by = pct(l.hard - 1), n = sitsAfter(axis, l), answer = by ? `answer ${by}% ${l.hard > 1 ? 'harder' : 'softer'} than at All-Pro` : 'answer in full', one = `With Smarter defense on, call one ${axis} over and over and they`;
-  return `${one} ${n === null ? `never quite sit on it: they ${answer}` : `sit on it after about ${n}, and ${answer}`}.${axis === 'pass' ? ' They watch who you throw to the same way.' : ''}`;
+/**
+ * How their defense reads your habits at a level (`reads`), in sizes worked out from its own reading: runs on the running row, passes on the
+ * passing one. `rate`: how fast this league's defenses learn (absent: no league at hand, so it says which speed it means).
+ */
+export function readWords(axis: DifficultyAxis, level: DifficultyId, d: DifficultyConfig = DEFAULT_DIFFICULTY, rate?: number): string {
+  if (rate !== undefined && rate <= 0) return 'Defenses don’t adapt in this league, so they never learn what you like to call.';
+  const l = d.reads[axis][level], by = pct(l.hard - 1), n = sitsAfter(axis, l, rate), answer = by ? `answer ${by}% ${l.hard > 1 ? 'harder' : 'softer'} than at All-Pro` : 'answer in full';
+  const sits = n === null ? `never quite sit on it: they ${answer}` : `sit on it after about ${n}, and ${answer}`, man = axis === 'run' ? '' : n === null ? ' They can still send a man with a receiver you keep throwing to.' : ' They watch who you throw to the same way.';
+  return `With Smarter defense on, call one ${axis} over and over and they ${sits}${rate === undefined ? ' (in a league that adapts at normal speed)' : ''}.${man}`;
 }
 
 export const storage = (): KeyValue | null => {
@@ -106,8 +111,8 @@ export function saveDifficulty(store: KeyValue | null, s: DifficultySettings): v
   }
 }
 
-/** The two rows (Running game, Passing game), each a segmented choice with the chosen level's line and what it does under it. */
-export function difficultyPanel(initial: DifficultySettings, onChange: (s: DifficultySettings) => void, d: DifficultyConfig = DEFAULT_DIFFICULTY): HTMLElement {
+/** The two rows (Running game, Passing game), each a segmented choice with the chosen level's line and what it does under it. `rate`: as in `readWords`. */
+export function difficultyPanel(initial: DifficultySettings, onChange: (s: DifficultySettings) => void, d: DifficultyConfig = DEFAULT_DIFFICULTY, rate?: number): HTMLElement {
   let current: DifficultySettings = { ...initial };
   const row = (axis: DifficultyAxis): HTMLElement => {
     const labelId = `diff-${axis}-label`;
@@ -121,7 +126,7 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
         b.tabIndex = on ? 0 : -1;
       }
       blurb.textContent = d.levels.find((l) => l.id === current[axis])?.blurb ?? '';
-      sizes.replaceChildren(...[...levelWords(axis, current[axis], d), readWords(axis, current[axis], d)].map((text) => el('li', { text })));
+      sizes.replaceChildren(...[...levelWords(axis, current[axis], d), readWords(axis, current[axis], d, rate)].map((text) => el('li', { text })));
     };
     const choose = (id: DifficultyId) => {
       current = { ...current, [axis]: id };

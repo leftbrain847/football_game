@@ -40,6 +40,15 @@ describe('what a level says it does', () => {
     }
   });
 
+  it('counts by the speed the league at hand learns at: later in a slow one, never in one that is off', () => {
+    const after = (rate?: number): number => Number(/after about (\d+)/.exec(readWords('run', 'pro', undefined, rate))![1]);
+    expect(after(0.5)).toBeGreaterThan(after(1));
+    expect(after(1)).toBe(after());
+    expect(readWords('run', 'pro')).toContain('normal speed');
+    expect(readWords('run', 'pro', undefined, 1)).not.toContain('normal speed');
+    expect(readWords('pass', 'hallOfFame', undefined, 0)).toMatch(/never learn/);
+  });
+
   it('only says what that row changes: no throws on runs, short arms on Rookie runs alone', () => {
     for (const { id } of DEFAULT_DIFFICULTY.levels) {
       expect(levelWords('run', id).join()).not.toContain('throws');

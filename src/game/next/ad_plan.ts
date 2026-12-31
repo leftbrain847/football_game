@@ -9,7 +9,7 @@ import { adCall, adLayer, adLook, adMen, adSnapOf, adSpotCall, adSpotLayer, type
 import { drawer } from '../../../engine/src/math/rng';
 import type { AdSpotId } from '../../../engine/src/config/next/ad_spot';
 import type { NextPlay } from '../session';
-import { configAt, readAt, READS_AS_BUILT, SITS_FROM, type ReadLevels } from './ad_level';
+import { callLearn, configAt, readAt, READS_AS_BUILT, SITS_FROM, type ReadLevels } from './ad_level';
 import type { EpModel } from '../../league/adapt/epa';
 import type { Practiced } from '../../league/adapt/defense_ideas';
 import type { Rep } from '../../league/adapt/practice_rep';
@@ -130,7 +130,7 @@ export class AdMemory {
     if (n.offense !== 0 || !n.call || !n.config.next.ad.enabled) return first;
     const spot = adSpotCall(n.setup, board, base, n.config.next.ad.spot, n.call, n.setup.seed), { axis, read } = readAt(this.film, n.setup, base, n.config.next.ad, levels), level = levels[axis];
     // Their numbers as they are for this snap: what they are onto at its level, your throws at the passing one.
-    const own = adCall(this.film, n.setup, base, configAt(n.config, level).next.ad.learn, n.call, n.setup.seed);
+    const own = adCall(this.film, n.setup, base, callLearn(n.config.next.ad, level), n.call, n.setup.seed);
     const call = spot ? spot.call : own.call;
     this.read = read;
     this.hard = level.hard;

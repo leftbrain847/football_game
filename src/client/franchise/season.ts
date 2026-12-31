@@ -33,7 +33,7 @@ import type { Warehouse } from '../../league/playlog';
 import { epOf, liveStaffOf, yourCoachOf, type LiveStaff } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { franchiseMilestones } from './milestones';
-import { DEFAULT_SCOUT_CONFIG, scoutSnapOf, withScouted, type ScoutLevel, type ScoutSnap } from '../../game/scout_report';
+import { DEFAULT_SCOUT_CONFIG, scoutSnapOf, withScouted, type ScoutSnap } from '../../game/scout_report';
 import { scoutButton, scoutOf, scoutPage } from './scout';
 import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
 import { ratesOf } from '../../league/adapt/speed';
@@ -205,7 +205,6 @@ export function openSeason(o: SeasonScreenOptions): void {
     const miles = franchiseMilestones(state);
     // Your snaps as their sideline saw them, for the next staff's report on you (./scout.ts; off: none kept).
     const scouted: ScoutSnap[] = [];
-    let level: ScoutLevel | undefined;
     /** Save the finished game once: into the season (its result), careers, and your staff's film of your snaps. */
     const keep = (g: PlayedGame, log: Warehouse | null): void => {
       if (finished) return;
@@ -214,7 +213,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box: g.box, key: g.key, start: miles.start });
       // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are (your team in the log: `seat`).
       const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, seat, gameBase), undefined, !!g.film) : recorded;
-      void o.save(withPlayed(withScouted(filmed, { year: g.year, week: g.week, snaps: scouted, ...(level ? { level } : {}) }), g)).catch((e: Error) => toast(e.message, 'bad'));
+      void o.save(withPlayed(withScouted(filmed, { year: g.year, week: g.week, snaps: scouted }), g)).catch((e: Error) => toast(e.message, 'bad'));
     };
     runGame(teamOf(me), teamOf(opp), () => {
       // Left before the final whistle (you confirmed): the rest of a run is simmed and saved like any finished game.
@@ -245,7 +244,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       coach: yourCoachOf(state, me, opp),
       ...(epOf(state) ? { ep: epOf(state)! } : {}),
       milestones: miles,
-      ...(DEFAULT_SCOUT_CONFIG.enabled ? { onYourSnap: (end, events, np, playId, at) => { level = at; const s = scoutSnapOf(end, events, np, playId); if (s) scouted.push(s); } } : {}),
+      ...(DEFAULT_SCOUT_CONFIG.enabled ? { onYourSnap: (end, events, np, playId) => { const s = scoutSnapOf(end, events, np, playId); if (s) scouted.push(s); } } : {}),
       // The pause menu's Save to team depth chart (after its confirm): this game's order becomes your chart from the
       // next game (this one already plays it), with the moments a chart edit writes.
       saveDepth: async (orders) => { const now = withChartInForce(o.state(), me), next = withSlotOrders(now, me, orders); await o.save(noteRoleChanges(now, next, [me])); },

@@ -29,7 +29,7 @@ function play(plays: readonly string[], rate = 1, at?: DifficultySettings): { ga
     const s = scoutSnapOf(r.state, events, { ...np, onField: MEN }, id);
     if (s) snaps.push(s); else words.pop();
   });
-  return { game: { year: 2030, week: 4, snaps, ...(at ? { level: { names: at, reads: readsOf(at) } } : {}) }, words };
+  return { game: { year: 2030, week: 4, snaps }, words };
 }
 
 const runs = play(Array.from({ length: 24 }, () => 'power'));
@@ -62,15 +62,16 @@ describe('the scout report on you', () => {
     expect(scoutReport([off.game], cfg, false, names, ON, true, 0)!.notes).toEqual([SCOUT_WORDS.off]);
   });
 
-  it('counts at the levels you played at, and claims no more than the game said at any of them', () => {
+  it('counts at the levels you have set, and claims no more than the game said at any of them', () => {
     const RUNS = Array.from({ length: 24 }, () => 'power'), SLANTS = Array.from({ length: 24 }, () => 'slants');
     const said = (words: (string | null)[]): number => words.filter((w) => w !== null && (Object.values(AD_WORDS.key) as string[]).includes(w)).length;
-    const counted = (g: ScoutGame): number => Number(/on (\d+) of those/.exec(scoutReport([g], cfg, true, names, ON)!.items.find((i) => i.id === 'call')!.does)?.[1] ?? 0);
+    const report = (g: ScoutGame, at: DifficultySettings) => scoutReport([g], cfg, true, names, ON, undefined, undefined, { names: at, reads: readsOf(at) })!;
+    const counted = (g: ScoutGame, at: DifficultySettings): number => Number(/on (\d+) of those/.exec(report(g, at).items.find((i) => i.id === 'call')!.does)?.[1] ?? 0);
     for (const [plays, at] of [[RUNS, { run: 'pro', pass: 'hallOfFame' }], [SLANTS, { run: 'rookie', pass: 'pro' }], [SLANTS, { run: 'rookie', pass: 'legend' }], [RUNS, { run: 'rookie', pass: 'legend' }], [SLANTS, { run: 'legend', pass: 'rookie' }]] as [string[], DifficultySettings][]) {
       const { game, words } = play(plays, 1, at), n = said(words);
-      expect(counted(game), JSON.stringify(at)).toBe(n);
+      expect(counted(game, at), JSON.stringify(at)).toBe(n);
       expect(n > 0).toBe(at[plays === RUNS ? 'run' : 'pass'] !== 'rookie');
-      const r = scoutReport([game], cfg, true, names, ON)!;
+      const r = report(game, at);
       expect(r.level).toContain(`Your runs, at ${at.run}`);
       expect(r.level).toContain(`Your passes and who you throw to, at ${at.pass}`);
       if (n === 0) expect(r.items.find((i) => i.id === 'call')).toMatchObject({ price: null, does: expect.stringMatching(/^At your level they’re hardly ever sure enough/) });
@@ -181,9 +182,5 @@ describe('the scout report on you', () => {
     expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ rows: 3 }, null, { year: 1, week: 1, names: [5], rows: [] }] } }), ON)).toEqual([]);
     for (const rows of [[null], [[1, 2]], [Array(10).fill('x')]]) expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ year: 1, week: 1, names: [], rows }] } }), ON)).toEqual([]);
     expect(withScouted(f, { year: 1, week: 1, snaps: [] }, ON)).toBe(f);
-    // The levels come back too; ones that make no sense are dropped, the snaps kept.
-    const at: DifficultySettings = { run: 'rookie', pass: 'pro' }, level = { names: at, reads: readsOf(at) };
-    expect(scoutedGames(withScouted(f, { ...runs.game, level }, ON), ON)[0]).toEqual({ ...runs.game, level });
-    for (const bad of [5, {}, { names: at }, { names: at, reads: { run: level.reads.run, pass: { slow: 'x' } } }]) expect(scoutedGames(withScouted(f, { ...runs.game, level: bad as never }, ON), ON)[0]).toEqual(runs.game);
   });
 });

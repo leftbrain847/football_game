@@ -7,6 +7,7 @@
  * passing level for everything about your throws (a man sent with your favourite, what they draw up between drives).
  */
 import { adRead, yardageBand, DEFAULT_GAME_CONFIG, type AdBook, type AdRead, type AdSnap, type ResolvedConfig, type Situation } from '../../../engine/src';
+import { onFilm } from '../../league/adapt/speed';
 import type { NextAdConfig } from '../../../engine/src/config/next/ad';
 
 /** How they read one side of your offense at a level. All 1 (`AS_BUILT`): the defense as built, to the bit. */
@@ -54,30 +55,36 @@ export interface LevelRead {
 }
 
 /**
- * Your film as they read it at your levels: runs at the running level, passes at the passing one, and whichever of the two they'd key
- * harder on decides the snap. Your film alone, so nothing here can tell them the call.
+ * Your film as they read it at your levels. What they are onto is the defense's own reading, the same at every level (so no level can
+ * miss a habit another sees, or key on a lesser one); the level of that kind of play, the running one for a run and the passing one for
+ * the rest, says how sure they are of it and how hard they key. Your film alone, so nothing here can tell them the call.
  */
 export function readAt(film: readonly AdSnap[], situation: Pick<Situation, 'distance'>, base: AdBook, ad: NextAdConfig, levels: ReadLevels): LevelRead {
-  const at = (axis: 'run' | 'pass'): LevelRead => {
-    const l = levels[axis], L = adAt(ad, l).learn, raw = adRead(film, situation, base, L), mine = raw.key === null || (raw.key === 'run') === (axis === 'run');
-    // A habit of the other kind isn't this level's to key on.
-    return { axis, read: mine && l.hard === 1 ? raw : { ...raw, key: mine ? raw.key : null, keyBy: mine ? raw.keyBy * l.hard : 0 }, swap: raw.sure * L.maxSwap };
-  };
-  const run = at('run'), pass = at('pass');
-  return run.read.key !== null && (pass.read.key === null || run.read.keyBy > pass.read.keyBy) ? run : pass;
+  const built = adRead(film, situation, base, ad.learn), axis = built.key === 'run' ? 'run' : 'pass', l = levels[axis], L = adAt(ad, l).learn;
+  if (L === ad.learn && l.hard === 1) return { axis, read: built, swap: built.sure * L.maxSwap };
+  const at = adRead(film, situation, base, L), key = built.key;
+  if (key === null) return { axis, read: { ...at, key, keyBy: 0 }, swap: at.sure * L.maxSwap };
+  // A play that keeps coming back makes them surer of its kind, if that is the kind they are onto.
+  const pet = at.pet !== null && film.filter((s) => s.concept === at.pet).at(-1)?.kind === key ? L.pet.extra : 0;
+  const keyBy = Math.min(1, Math.max(0, at.share[key] - at.usual[key]) / L.fullLean + pet) * l.hard;
+  return { axis, read: { ...at, key: keyBy > 0 ? key : null, keyBy }, swap: at.sure * L.maxSwap };
 }
+
+/** The learning numbers they pick their call over again with at a level: which kind of play they are onto stays the defense's own reading (`readAt`). */
+export const callLearn = (ad: NextAdConfig, l: ReadLevel): NextAdConfig['learn'] => ({ ...adAt(ad, l).learn, pet: ad.learn.pet });
 
 /** How far they must key on a habit to be sitting on it, 0–1: from here the line at the snap says so, and the staff report counts it (`AD_WORDS.from`). */
 export const SITS_FROM = 0.5;
 /**
- * How many times running you can call one run (or one short pass), first and ten each time, before they sit on it at a level (null: they
- * never do). Worked out by their own reading, so the settings, the line and the staff report agree.
+ * How many times running you can call one run (or one short pass), first and ten each time, before they sit on it at a level, in a league
+ * whose defenses learn at `rate` (./ad_plan.ts keeps only that share of your snaps). Null: they never do. Worked out by their own reading, so the settings, the line and the staff report agree.
  */
-export function sitsAfter(axis: 'run' | 'pass', l: ReadLevel, base: AdBook = DEFAULT_GAME_CONFIG, ad: NextAdConfig = DEFAULT_GAME_CONFIG.next.ad): number | null {
+export function sitsAfter(axis: 'run' | 'pass', l: ReadLevel, rate = 1, base: AdBook = DEFAULT_GAME_CONFIG, ad: NextAdConfig = DEFAULT_GAME_CONFIG.next.ad): number | null {
   const at = { distance: 10 }, levels = { run: l, pass: l }, film: AdSnap[] = [];
-  for (let n = 0; n <= ad.learn.window; n++) {
+  if (rate <= 0) return null;
+  for (let n = 0; n <= ad.learn.window * Math.max(1, 1 / rate); n++) {
     if (readAt(film, at, base, ad, levels).read.keyBy >= SITS_FROM) return n;
-    film.push({ band: yardageBand(at.distance, base), kind: axis === 'run' ? 'run' : 'short', concept: 'one', side: 0, to: null, yards: 0 });
+    if (onFilm(n, rate)) film.push({ band: yardageBand(at.distance, base), kind: axis === 'run' ? 'run' : 'short', concept: 'one', side: 0, to: null, yards: 0 });
   }
   return null;
 }

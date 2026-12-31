@@ -7,10 +7,12 @@ import { ratesOf } from '../../league/adapt/speed';
 import './scout.css';
 import { resolveConfig } from '../../../engine/src';
 import { fullName, type FranchiseState, type TeamId } from '../../franchise';
+import { levelLabel, readsOf } from '../../game/difficulty';
 import { nextHas, nextLayers } from '../../game/next';
 import { scoutedGames, scoutReport, SCOUT_WORDS, type ScoutItem, type ScoutReport } from '../../game/scout_report';
 import type { GameJob } from '../../league/season';
 import { leagueOf } from '../../league/saved';
+import { loadDifficulty } from '../difficulty';
 import { button, card, section } from '../ds/components';
 import { loadNext } from '../game/next/panel';
 import { appBar, page } from '../kit';
@@ -24,12 +26,12 @@ export function scoutOf(state: FranchiseState, job: GameJob, me: TeamId): ScoutR
   const games = scoutedGames(state);
   if (!games.length) return null;
   // The game as you'd play it: the league's rules, and your own switches on top.
-  const mine = loadNext(storage()), config = resolveConfig(jobBase(state, job), ...nextLayers(mine));
+  const at = loadDifficulty(storage()), mine = loadNext(storage()), config = resolveConfig(jobBase(state, job), ...nextLayers(mine));
   const book = leagueOf(state)?.adapt?.staffs[me]?.book ?? [];
   return scoutReport(games, config, nextHas(mine, 'ad'), {
     play: (id) => config.plays.entries.find((p) => p.id === (id.startsWith('base.') ? id.slice(5) : id))?.label ?? (book.find((e) => e.program.id === id)?.program.name || 'one play'),
     man: (id) => { const p = state.players[id]; return p ? fullName(p) : null; },
-  }, undefined, undefined, ratesOf(state).defense);
+  }, undefined, undefined, ratesOf(state).defense, { names: { run: levelLabel(at.run), pass: levelLabel(at.pass) }, reads: readsOf(at) });
 }
 
 /** The way in, on this week's game (null: nothing to read). */
