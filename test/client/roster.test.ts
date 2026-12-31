@@ -3,11 +3,13 @@ import { generateFranchise, unitRatings, type FranchiseState } from '../../src/f
 import { buildTable, parseView, PRESETS, runView, sourceFromFranchise, type View } from '../../src/franchise/explore';
 import { DEFAULT_LEAGUE_SIM_CONFIG, leagueOf } from '../../src/league';
 import { worldKey } from '../../src/league/store/chunks';
+import { unpackLines, type PlayerSeason } from '../../src/league/warehouse/lines';
+import type { PackedWarehouse } from '../../src/league/playlog';
 import { memoryChunks, openPlaysStore } from '../../src/client/plays/store';
 import { playsSink } from '../../src/client/plays/seasons';
 import { simSeasons } from '../../src/client/league/sim';
 import { flipView, followPositions, sideOf, statColumns, statDefs, statValues, withStats } from '../../src/client/roster/columns';
-import { modelFor, rosterSeasons } from '../../src/client/roster/data';
+import { kicksOf, modelFor, rosterSeasons } from '../../src/client/roster/data';
 import { careerBoards } from '../../src/client/roster/leaders';
 import { ratingRows, sortTeams, statRows } from '../../src/client/roster/team_rows';
 import { SMALL } from '../league/fixtures';
@@ -40,7 +42,12 @@ describe('Roster: the Stats | Ratings toggle', () => {
     const mine: View = { ...view, ...qb, columns: ['pos', 'st_games'] };
     expect(followPositions(mine, ['QB'], ['WR'], 'basic').columns).toEqual(['pos', 'st_games']);
     expect(statColumns([], 'basic').columns).toContain('st_score');
-    // Linemen and kickers have no individual stats.
+    // Kickers and punters show their kicks; beside another position, after its own columns.
+    expect(statColumns(['K'], 'basic')).toEqual({ columns: ['pos', 'team', 'st_games', 'st_fg', 'st_fga', 'st_fg_pct', 'st_fg_long', 'st_xp', 'st_xpa'], sort: { by: 'col', col: 'st_fg', dir: 'desc' } });
+    expect(statColumns(['P'], 'basic').sort).toMatchObject({ col: 'st_punts' });
+    const both = statColumns(['QB', 'K'], 'basic').columns;
+    expect(both.indexOf('st_fg')).toBeGreaterThan(both.indexOf('st_passing_yards'));
+    // Linemen have no individual stats.
     expect(statColumns(['OT'], 'basic').columns.filter((c) => c.startsWith('st_'))).toEqual(['st_games', 'st_snapPct']);
   });
 
@@ -87,6 +94,19 @@ describe('Roster over a simmed season', () => {
     expect(r.formulaErrors).toEqual({});
     expect(r.problems).toEqual([]);
     expect(r.rows.length).toBeGreaterThan(0);
+
+    // Every kicker's season, from the plays: his games too, and a dash for what he never tried.
+    const kicked = withStats(buildTable(sourceFromFranchise(f)), m.out, m.kicks), cell = (id: string, c: string): number => kicked.num.get(c)![kicked.rowOf.get(id)!]!;
+    const lines = unpackLines((await st.get<Uint8Array>({ world: worldKey(f), kind: 'lines', season: seasons.list[0]! }))!).rows as PlayerSeason[];
+    const booted = lines.filter((r) => r.season_type === 'REG' && r.pat_att && kicked.rowOf.has(r.player_id));
+    expect(booted.length).toBeGreaterThan(1);
+    for (const r of booted) expect([cell(r.player_id, 'st_xp'), cell(r.player_id, 'st_games')]).toEqual([r.pat_made, r.games]);
+    expect(Number.isNaN(cell(qb.id, 'st_fg'))).toBe(true);
+    // The season still being played is counted from its own plays: the same numbers.
+    const rows = (await st.get<PackedWarehouse>({ world: worldKey(f), kind: 'rows', season: seasons.list[0]! }))!;
+    const live = await kicksOf(st, f, seasons.list[0]!, rows, true);
+    for (const [id, k] of m.kicks) expect({ ...live.get(id) }, id).toMatchObject({ fg_att: k.fg_att, fg_made: k.fg_made, fg_long: k.fg_long, pat_att: k.pat_att, pat_made: k.pat_made, punts: k.punts, punt_yards: k.punt_yards, punt_long: k.punt_long });
+    expect(live.size).toBe(m.kicks.size);
 
     const ratings = ratingRows(f, f.userTeamId!);
     expect(ratings.rows.length).toBe(4);

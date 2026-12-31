@@ -30,10 +30,20 @@ export const ROSTER_WORDS = {
   seePlayers: 'See its players',
 };
 
-/** The franchise positions the grader ranks (linemen are graded by team; kickers not at all). */
+/** The franchise positions the grader ranks (linemen are graded by team; kickers not at all: they have `KICK_COLUMNS`). */
 export const GROUP_OF: Partial<Record<Position, PositionGroup>> = {
   QB: 'QB', RB: 'RB', WR: 'WR', TE: 'TE', DE: 'EDGE', DT: 'IDL', LB: 'LB', CB: 'CB', S: 'S',
 };
+
+/** The kicking columns: anyone who kicks has them, and picking kickers or punters shows theirs (`KICK_VIEW`, the first is the opening sort). */
+export const KICK_COLUMNS = {
+  fg: { label: 'Field goals made', short: 'FG', decimals: 0 }, fga: { label: 'Field goals tried', short: 'FGA', decimals: 0 },
+  fg_pct: { label: 'Field goal percentage', short: 'FG%', decimals: 1 }, fg_long: { label: 'Longest field goal', short: 'FGLg', decimals: 0 },
+  xp: { label: 'Extra points made', short: 'XP', decimals: 0 }, xpa: { label: 'Extra points tried', short: 'XPA', decimals: 0 },
+  punts: { label: 'Punts', short: 'Punt', decimals: 0 }, punt_avg: { label: 'Yards a punt', short: 'PuAv', decimals: 1 }, punt_long: { label: 'Longest punt', short: 'PuLg', decimals: 0 },
+} as const;
+export type KickColumn = keyof typeof KICK_COLUMNS;
+export const KICK_VIEW: Partial<Record<Position, readonly KickColumn[]>> = { K: ['fg', 'fga', 'fg_pct', 'fg_long', 'xp', 'xpa'], P: ['punts', 'punt_avg', 'punt_long'] };
 
 /** With no position picked: the game-log columns (by title) and production stats shown. */
 export const OVERVIEW = {

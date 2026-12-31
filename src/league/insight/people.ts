@@ -37,7 +37,7 @@ export type PeopleConfig = typeof PEOPLE_CONFIG;
 // --- players ----------------------------------------------------------------------------------------------------------
 
 export type StatId = 'passing_yards' | 'passing_tds' | 'interceptions' | 'completions' | 'attempts' | 'carries' | 'rushing_yards' | 'rushing_tds'
-  | 'receptions' | 'receiving_yards' | 'receiving_tds' | 'def_tackles' | 'def_sacks' | 'def_interceptions' | 'broken_tackles' | 'fg_made' | 'fg_att' | 'fantasy_points_ppr';
+  | 'receptions' | 'receiving_yards' | 'receiving_tds' | 'def_tackles' | 'def_sacks' | 'def_interceptions' | 'broken_tackles' | 'fg_made' | 'fg_att' | 'punts' | 'punt_yards' | 'fantasy_points_ppr';
 
 /** Short column words for each stat. */
 export const STAT_WORDS: Record<StatId, { short: string; long: string }> = {
@@ -47,11 +47,12 @@ export const STAT_WORDS: Record<StatId, { short: string; long: string }> = {
   receptions: { short: 'Rec', long: 'Receptions' }, receiving_yards: { short: 'Rec yds', long: 'Receiving yards' }, receiving_tds: { short: 'Rec TD', long: 'Receiving touchdowns' },
   def_tackles: { short: 'Tkl', long: 'Tackles' }, def_sacks: { short: 'Sacks', long: 'Sacks' }, def_interceptions: { short: 'INT', long: 'Interceptions' },
   broken_tackles: { short: 'Broken', long: 'Broken tackles' }, fg_made: { short: 'FG', long: 'Field goals made' }, fg_att: { short: 'FGA', long: 'Field goals tried' },
+  punts: { short: 'Punts', long: 'Punts' }, punt_yards: { short: 'Punt yds', long: 'Punting yards' },
   fantasy_points_ppr: { short: 'Fantasy', long: 'Fantasy points (PPR)' },
 };
 
-/** A board: the positions it covers, the stat it ranks by and the columns it shows (the rank stat first). */
-export interface PositionGroup { id: string; label: string; positions: readonly string[]; columns: readonly StatId[] }
+/** A board: the positions it covers, the stat it ranks by and the columns it shows (the rank stat first). `anyone`: whoever did it is on it, whatever his position (a quarterback who kicks). */
+export interface PositionGroup { id: string; label: string; positions: readonly string[]; anyone?: true; columns: readonly StatId[] }
 export const POSITION_GROUPS: readonly PositionGroup[] = [
   { id: 'QB', label: 'Quarterbacks', positions: ['QB'], columns: ['passing_yards', 'passing_tds', 'interceptions', 'rushing_yards'] },
   { id: 'RB', label: 'Running backs', positions: ['RB'], columns: ['rushing_yards', 'rushing_tds', 'carries', 'broken_tackles'] },
@@ -60,10 +61,13 @@ export const POSITION_GROUPS: readonly PositionGroup[] = [
   { id: 'DL', label: 'Pass rush', positions: ['DE', 'DT'], columns: ['def_sacks', 'def_tackles'] },
   { id: 'LB', label: 'Linebackers', positions: ['LB'], columns: ['def_tackles', 'def_sacks', 'def_interceptions'] },
   { id: 'DB', label: 'Secondary', positions: ['CB', 'S'], columns: ['def_interceptions', 'def_tackles'] },
-  { id: 'K', label: 'Kickers', positions: ['K'], columns: ['fg_made', 'fg_att'] },
+  { id: 'K', label: 'Kickers', positions: ['K'], anyone: true, columns: ['fg_made', 'fg_att'] },
+  { id: 'P', label: 'Punters', positions: ['P'], anyone: true, columns: ['punt_yards', 'punts'] },
 ];
 
 export const statOf = (r: PlayerSeasonRow, k: StatId): number => { const v = (r as unknown as Record<string, unknown>)[k]; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
+/** Is a man at this position on the board? */
+const covers = (g: PositionGroup, position: string): boolean => !!g.anyone || g.positions.includes(position);
 export const groupOf = (position: string): PositionGroup | null => POSITION_GROUPS.find((g) => g.positions.includes(position)) ?? null;
 
 export interface BoardLine { player_id: string; name: string; position: string; team: string; games: number; age: number | null; values: number[] }
@@ -74,7 +78,7 @@ export function positionBoard(rows: readonly PlayerSeasonRow[], group: PositionG
   const by = group.columns[0]!;
   return {
     group,
-    rows: rows.filter((r) => group.positions.includes(r.position) && statOf(r, by) > 0)
+    rows: rows.filter((r) => covers(group, r.position) && statOf(r, by) > 0)
       .sort((a, b) => statOf(b, by) - statOf(a, by) || (a.player_id < b.player_id ? -1 : 1)).slice(0, top)
       .map((r) => ({ player_id: r.player_id, name: r.player_name, position: r.position, team: r.recent_team, games: r.games, age: r.age ?? null, values: group.columns.map((c) => statOf(r, c)) })),
   };
@@ -121,7 +125,7 @@ export function careerOf(seasons: readonly { season: number; rows: readonly Play
   const champ = new Map(lines.map((l) => [l.season, l.champion]));
   const out: CareerLine[] = mine.map(({ s, r }) => {
     const by = cols[0], v = by ? statOf(r, by) : 0;
-    const rank = by && v > 0 && group ? 1 + s.rows.filter((x) => group.positions.includes(x.position) && (statOf(x, by) > v || (statOf(x, by) === v && x.player_id < id))).length : null;
+    const rank = by && v > 0 && group ? 1 + s.rows.filter((x) => covers(group, x.position) && (statOf(x, by) > v || (statOf(x, by) === v && x.player_id < id))).length : null;
     return { season: s.season, team: r.recent_team, position: r.position, games: r.games, age: r.age ?? null, values: cols.map((c) => statOf(r, c)), rank, champion: champ.get(s.season) === r.recent_team };
   });
   const totals = cols.map((_, i) => out.reduce((x, l) => x + l.values[i]!, 0));

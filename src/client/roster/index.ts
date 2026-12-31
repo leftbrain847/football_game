@@ -21,7 +21,7 @@ import { playsStore, type PlaysStore } from '../plays/store';
 import { el, render } from '../ui';
 import { skeleton } from '../ds/components';
 import { allTimeSection, seasonsAndStaffs } from './all_time';
-import { followPositions, flipView, sideOf, statColumns, STAT_SETS, withStats, type SideMemo } from './columns';
+import { followPositions, flipView, sideOf, statColumns, STAT_SETS, withStats, type KickRow, type SideMemo } from './columns';
 import { ROSTER_UI, ROSTER_WORDS, SCOPES, SECTIONS, SIDES, type AllTime, type Scope, type Section, type StatsSide } from './config';
 import { modelFor, rosterSeasons, type Model, type Seasons } from './data';
 import { ratingRows, statRows, TEAM_SETS } from './team_rows';
@@ -95,7 +95,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
     ...(knowledge ? { knowledge } : {}),
   }));
 
-  let seasons: Seasons | null = null, out: ModelOutput | null = null, error = '', tableSeason: number | null = null;
+  let seasons: Seasons | null = null, out: ModelOutput | null = null, kicks: ReadonlyMap<string, KickRow> | null = null, error = '', tableSeason: number | null = null;
   let shownOut: ModelOutput | null = null, panel: Panel | null = null, gridAt = { x: 0, y: 0 };
   let teamStop: (() => void) | null = null, peopleNode: HTMLElement | null = null, hallShown = ROSTER_UI.hallPage;
   let grader: { season: number; host: HTMLElement; stop: () => void } | null = null;
@@ -158,16 +158,17 @@ export function openRosterHome(o: RosterHomeOptions): void {
     const season = ui.season;
     if (season === null || !seasons) return;
     out = null;
+    kicks = null;
     error = '';
     void store().then((s) => modelFor(s, state, seasons!, season, o.noWorker)).then((m: Model) => {
       if (ui.season !== season) return;
-      if (m.ok) out = m.out; else error = m.error;
+      if (m.ok) { out = m.out; kicks = m.kicks; } else error = m.error;
       arrived(season);
     }, (e: unknown) => { error = e instanceof Error ? e.message : String(e); arrived(season); });
   }
   function arrived(season: number): void {
     if (!root.isConnected) return;
-    if (panel && out && (tableSeason !== season || shownOut !== out)) { tableSeason = season; shownOut = out; panel.setTable(withAdjusted(withStats(base, out), state)); }
+    if (panel && out && (tableSeason !== season || shownOut !== out)) { tableSeason = season; shownOut = out; panel.setTable(withAdjusted(withStats(base, out, kicks), state)); }
     // All time and What pays don't read the model: redrawing them would only lose the reader's place (or a measurement under way).
     if (ui.section !== 'all_time' && ui.section !== 'pays' && !(ui.section === 'players' && ui.side === 'ratings')) draw();
     else if (ui.section === 'players') drawPlayerTools();
@@ -196,7 +197,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
     const positions: string[] = [];
     const start: View = ui.side === 'stats' ? { ...ratingsStart, ...statsStart(positions, ui.statSet) } : ratingsStart;
     const p = createPanel({
-      host: box, table: withAdjusted(withStats(base, out), state), start, views: o.views, tools: o.tools, teamChips: false, builtIn, keep: inScope,
+      host: box, table: withAdjusted(withStats(base, out, kicks), state), start, views: o.views, tools: o.tools, teamChips: false, builtIn, keep: inScope,
       adjust: (next, prev) => followPositions(next, pickedPositions(prev), pickedPositions(next), ui.statSet),
       // A preset or saved view brings its own columns: the toggle follows them.
       onView: (v) => { const side = sideOf(v); if (side !== ui.side) { ui.side = side; drawPlayers(); } },
@@ -295,7 +296,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
     return whatPaysSection({
       // The franchise as it stands, not as this screen was drawn: what it measures is saved back over it.
       state: o.state, openPlayer: openCareer,
-      ...(o.edit ? { save: (next: FranchiseState) => { o.edit!(next); state = o.state(); if (panel) panel.setTable(withAdjusted(withStats(base, out), state)); } } : {}),
+      ...(o.edit ? { save: (next: FranchiseState) => { o.edit!(next); state = o.state(); if (panel) panel.setTable(withAdjusted(withStats(base, out, kicks), state)); } } : {}),
     });
   }
 
