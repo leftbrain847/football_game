@@ -217,12 +217,14 @@ export function aheadJobs(j: YearJob, max = Infinity, known: readonly GameJob[] 
 }
 
 /**
- * Two jobs that play the same game, result for result: the same teams, seed, rules and labels, and the same injuries
+ * Two jobs that play the same game, result for result: the same teams, seed, rules, labels and playoff film, and the same injuries
  * for the players on those two teams' rosters (a game reads no one else's; `playJob` marks the rest and never looks).
  */
 export function sameGame(a: GameJob, b: GameJob, f: LeagueWorld['franchise']): boolean {
   if (a.home !== b.home || a.away !== b.away || a.seed !== b.seed || a.season !== b.season || a.week !== b.week) return false;
   if (JSON.stringify(a.engine ?? null) !== JSON.stringify(b.engine ?? null)) return false;
+  // What a person showed in the rounds before (a game played ahead of his went without it).
+  if (a.shown !== b.shown && JSON.stringify(a.shown ?? null) !== JSON.stringify(b.shown ?? null)) return false;
   const ids = new Set<string>();
   for (const t of [a.home, a.away]) { const r = f.rosters[t]; if (r) for (const id of [...r.active, ...r.practice, ...r.reserve]) ids.add(id); }
   const mine = (list: GameJob['injuries']): string => JSON.stringify(list.filter((i) => ids.has(i.id)));

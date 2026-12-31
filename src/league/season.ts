@@ -80,6 +80,8 @@ export interface GameJob {
   home: TeamId; away: TeamId; seed: number; engine?: DeepPartial<GameConfig>; injuries: SeasonInjury[];
   /** The season (year) and week the game belongs to (a playoff game's week is 100 + its round): labels its play log. */
   season?: number; week?: number;
+  /** Film of the playoff games a person played in earlier rounds: both staffs study it with the season's. Absent: none (playoff games the league sims leave no film). */
+  shown?: Tape;
 }
 
 /**
@@ -169,7 +171,7 @@ export function startJob(ctx: GameContext, job: GameJob): GameRun {
 /** What `playGame` (or `startGame`) takes for a job. */
 function jobArgs(ctx: GameContext, job: GameJob): Parameters<typeof playGame> {
   const { home, away } = job;
-  return [withInjuries(withCharts(ctx.franchise, ctx.charts), job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}), ...(ctx.live ? { live: true } : {}) }];
+  return [withInjuries(withCharts(ctx.franchise, ctx.charts), job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, job.shown ? mergeTape(ctx.film ?? emptyTape(), job.shown) : ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}), ...(ctx.live ? { live: true } : {}) }];
 }
 
 /** The jobs of a regular-season week. */
@@ -388,12 +390,16 @@ export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: Leagu
 export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<GameJob, LeagueSeason, GameResult> {
   const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [], rounds = s.rounds;
   let round = 1, cur = s;
+  // Playoff games a person played, by round: on film for every game of a later round, and on the season's tape at the end.
+  const shown: [number, Tape][] = [];
+  const before = (r: number): { shown?: Tape } => { const l = shown.filter((x) => x[0] < r); return l.length ? { shown: l.map((x) => x[1]).reduce(mergeTape) } : {}; };
   function* runBracket(field: TeamId[], byes: number): Generator<GameJob, TeamId, GameResult> {
     let alive = field;
     for (let first = true; alive.length > 1; first = false, round++) {
       const p = pairings(alive, first ? byes : 0), won: TeamId[] = [];
       for (const [h, a] of p.games) {
-        const result = yield playoffJob(state, cur, round, h, a, cfg);
+        const result = yield { ...playoffJob(state, cur, round, h, a, cfg), ...before(round) };
+        if (result.tape.live) shown.push([round, result.tape]);
         const g: PlayoffGame = { round, home: h, away: a, score: result.score, ot: result.overtime, winner: result.winner ?? h };
         games.push(g); won.push(g.winner);
         // A playoff game is a week for both teams' hurt (teams on a bye don't tick: their next game is still ahead).
@@ -412,7 +418,7 @@ export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: League
   for (const field of seeds) { round = start; champs.push(yield* runBracket(field, cfg.playoffs.byes)); }
   const final = rankTeams(state, s, champs);
   const champion = final.length === 1 ? final[0]! : yield* runBracket(final, 0);
-  return { ...cur, seeds, playoffs: games, champion };
+  return { ...cur, ...(shown.length ? { tape: [cur.tape ?? emptyTape(), ...shown.map((x) => x[1])].reduce(mergeTape) } : {}), seeds, playoffs: games, champion };
 }
 
 /** Play out the regular season and the playoffs. */

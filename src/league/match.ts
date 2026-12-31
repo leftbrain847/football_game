@@ -1644,6 +1644,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const opt = xfl ? tryOptions(cfg)[typeof forced === 'number' ? forced : staffTry ? staffTry.index : xflTryCall(series, cfg, callContext(clock, cfg))] : undefined;
       if (opt || (forced !== undefined ? forced === 'two' : staffTry ? staffTry.option === 'two' : conversionCall(series, cfg, callContext(clock, cfg)) === 'two')) {
         const raw2 = twoPointSetup(series, cfg, s * 19, opt?.yardsToGoal);
+        // A try a person plays is met by what this game has taught them too.
+        const taughtTry = (pid: string): number => taught(scorer, pid, mineT?.tryPlay !== undefined || theirsT?.tryDefense !== undefined);
         let cfg2: ResolvedConfig, id2: string, d2c: DefenseCall, e2: BookEntry | null = null, l2: DeepPartial<LayeredConfig>[];
         // The try is played under the same sky, by the men as tired as the touchdown left them.
         const wx2 = skyOn(scorer);
@@ -1654,7 +1656,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           if (mineT?.tryPlay !== undefined) { call = programCall(o.staffs[scorer].staff, mineT.tryPlay, s * 29); used.add('tryPlay'); }
           let d2 = callCounter(o.staffs[scorer === 0 ? 1 : 0].staff, sit2, base, call.layer, o.staffs[scorer === 0 ? 1 : 0].opponentMix, s * 23, DEFAULT_CALLER_CONFIG, counters[scorer === 0 ? 1 : 0], TRY_SITUATION);
           if (theirsT?.tryDefense) { d2 = theirsT.tryDefense; used.add('tryDefense'); }
-          l2 = [call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam)];
+          l2 = [call.layer, defenseLayer(d2), familiarityLayer(o.staffs[scorer === 0 ? 1 : 0].staff, call.entry.program.id, teams, base, fam, taughtTry(call.entry.program.id))];
           cfg2 = resolved(...l2, ...wx2);
           id2 = call.entry.program.id;
           d2c = d2;
@@ -1689,7 +1691,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           addTapeLine(tape.sits, `${id2}@${TRY_SITUATION}`, pts);
           addTapeLine(tape.defSits, `${callKey(d2c)}@${TRY_SITUATION}`, pts);
         }
-        if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2), extra: extra2, onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
+        if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2, taughtTry(id2)), extra: extra2, onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
       } else {
         const press = mineT?.kick?.length ? mineT.kick : [], own = [...skyOn(scorer), ...press];

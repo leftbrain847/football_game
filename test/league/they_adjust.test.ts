@@ -6,14 +6,17 @@ import { DEFAULT_FAMILIARITY, DEFAULT_WATCHED, familiarity } from '../../src/lea
 import { addLiveFilm, liveFilmsOf, staffsWithLiveFilm, untaped } from '../../src/league/livefilm';
 import { emptyTape, mergeTape, type GameRun, type TapeLine } from '../../src/league/match';
 import { filmOf, resultOf, tapeOf, type PlayedGame } from '../../src/league/myseason';
-import { readyFor, staffsOf } from '../../src/league/season';
+import { emptyBox } from '../../src/franchise/career/stats';
+import { yourCoachOf } from '../../src/game/staff_calls';
+import { sameGame } from '../../src/league/runner';
+import { applyWeek, newSeason, playoffJobs, readyFor, regularSeasonOver, staffsOf, weekJobs, type GameJob } from '../../src/league/season';
 import { SMALL, smallFranchise } from './fixtures';
 
 const f0 = smallFranchise(11), T = f0.league.teams.map((t) => t.id), [me, opp, next, other] = T as [string, string, string, string], N = T.length;
 const w: LeagueWorld = newWorld({ ...f0, userTeamId: me }, { adaptive: true }), staffs = w.adapt!.staffs, pid = 'new.play';
 const line = (n: number): TapeLine => [n, 0, 0, 0, 0, 50 * n] as unknown as TapeLine;
 const game = (n: number, against = opp): PlayedGame => ({
-  key: `k${against}`, year: 2027, week: 1, home: me, away: against, score: [7, 0], box: {} as never, snaps: {}, plays: n,
+  key: `k${against}`, year: 2027, week: 1, home: me, away: against, score: [7, 0], box: emptyBox(), snaps: {}, plays: n,
   film: { plays: { [pid]: line(n) }, teams: { [me]: { [pid]: line(n) }, [against]: { 'base.slants': line(30) } }, matchups: { [`zone+0|${pid}`]: line(n) }, sits: {}, defSits: {} },
 });
 const knows = (team: string, them: string, film = tapeOf(game(10))): number => { const c = coachingOf(w)!; return familiarity(staffsOf(c, team, them, film)![0].staff, pid, N); };
@@ -57,6 +60,49 @@ describe('a game you play is on the film', () => {
     expect(n(friendly)).toBe(10);
     expect(liveFilmsOf(friendly)![me]![String(year)]!.plays[pid]![0]).toBe(20);
     expect(untaped(undefined)).toBeUndefined();
+  });
+});
+
+describe('a playoff game you play', () => {
+  const cfg = { ...SMALL, playoffs: { ...SMALL.playoffs, perConference: 4 } };
+  /** The bracket walked with stand-in results (the home team wins), `mine` of its games played by a person: every job in order, and the season. */
+  const walk = (mine: number) => {
+    let s = newSeason(f0, cfg);
+    while (!regularSeasonOver(s)) s = applyWeek(f0, s, weekJobs(f0, s).map((j) => ({ ...resultOf({ ...game(0), home: j.home, away: j.away, score: [7, 0] }), tape: emptyTape() })));
+    const g = playoffJobs(f0, s, cfg), jobs: GameJob[] = [];
+    for (let n = g.next(); ;) {
+      if (n.done) return { jobs, season: n.value };
+      const j = n.value, film = { ...game(10).film!, teams: { [j.home]: { [pid]: line(10) } } };
+      jobs.push(j);
+      n = g.next({ ...resultOf({ ...game(10), home: j.home, away: j.away, film }), ...(jobs.length <= mine ? {} : { tape: emptyTape() }) });
+    }
+  };
+  it('is watched by every later round, not by the rest of its own, and studied with the season', () => {
+    const { jobs, season } = walk(1), first = jobs[0]!, round = (j: GameJob): number => j.week!;
+    expect(jobs.length).toBeGreaterThan(2);
+    for (const j of jobs) expect(j.shown?.live?.[first.home]?.[first.away]?.[pid], `week ${round(j)}`).toBe(round(j) > round(first) ? 10 : undefined);
+    expect(season.tape!.live![first.home]![first.away]![pid]).toBe(10);
+    // A game of a later round simmed ahead of his doesn't stand once his is in.
+    const last = jobs.at(-1)!, { shown: _s, ...ahead } = last;
+    expect(sameGame(last, last, f0)).toBe(true);
+    expect(sameGame(ahead, last, f0)).toBe(false);
+  });
+  it('leaves a league nobody plays in alone', () => {
+    const { jobs, season } = walk(0);
+    expect(jobs.some((j) => 'shown' in j)).toBe(false);
+    expect(season.tape!.live).toBeUndefined();
+  });
+});
+
+describe('the coach’s suggestion', () => {
+  it('counts a past season you played once: his staff studied it with the league’s film', () => {
+    const st = franchiseOf(w, me), y = st.clock.year, film = { games: 1, plays: { 'base.slants': [10, 5] as [number, number] }, defense: {} };
+    const n = (s: typeof st): number => yourCoachOf(s, me, opp)!.beliefs['base.slants']?.[0] ?? 0, was = n(st);
+    const played = addLiveFilm(st, me, film, undefined, true), friendly = addLiveFilm(st, me, film);
+    expect(n(played) - was).toBeCloseTo(10, 10);
+    const later = (s: typeof st): typeof st => ({ ...s, clock: { ...s.clock, year: y + 1 } });
+    expect(n(later(played)) - was).toBeCloseTo(0, 10);
+    expect(n(later(friendly)) - was).toBeCloseTo(6, 10);
   });
 });
 

@@ -11,7 +11,7 @@ import { emptyTape, mergeTape, type GameResult, type Tape } from '../match';
 import type { GameInjury } from '../injury';
 import { pendingJobs, withResults, type YearJob } from '../runner';
 import { PLAYOFF_WEEK, type GameJob } from '../season';
-import { PLAYED_KEY, usableCheckpoint } from '../store/rewind';
+import { carryYear, PLAYED_KEY, usableCheckpoint } from '../store/rewind';
 
 /** One game the person played: which game, the final score (home, away) and his box score. */
 export interface PlayedGame {
@@ -84,10 +84,10 @@ export function resultOf(g: PlayedGame): GameResult {
 
 /**
  * The league's film as it stands now: the season so far, and the games you have played whose week isn't in yet (they go
- * on the season's tape with the rest of their week). Undefined with neither.
+ * on the season's tape with the rest of their week, a playoff game's at the season's end). Undefined with neither.
  */
 export function filmNow(state: FranchiseState): Tape | undefined {
-  const cp = usableCheckpoint(state)?.season, year = cp?.year ?? state.clock.year;
+  const cp = usableCheckpoint(carryYear(state))?.season, year = cp?.year ?? state.clock.year;
   const waiting = Object.values(playedOf(state, year)).filter((g) => g.film && !(g.week > PLAYOFF_WEEK ? cp?.playoffs.some((p) => p.round === g.week - PLAYOFF_WEEK && p.home === g.home && p.away === g.away) : cp && cp.week >= g.week));
   return waiting.reduce<Tape | undefined>((t, g) => (t ? mergeTape(t, tapeOf(g)) : tapeOf(g)), cp?.tape);
 }

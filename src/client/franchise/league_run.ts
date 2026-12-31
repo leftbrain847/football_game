@@ -7,7 +7,7 @@
  */
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../../league/config';
 import type { GameResult, GameRun } from '../../league/match';
-import { filmOf, gameKey, type PlayedGame } from '../../league/myseason';
+import { filmNow, filmOf, gameKey, type PlayedGame } from '../../league/myseason';
 import { resumeYear, startYear, type YearJob } from '../../league/runner';
 import { startJob, type GameContext, type GameJob } from '../../league/season';
 import { carryYear, usableCheckpoint, yearWorld } from '../../league/store/rewind';
@@ -89,6 +89,8 @@ export function exhibitionRun(state: FranchiseState, home: TeamId, away: TeamId,
   const y = yearNow(state, cfg);
   const ctx: GameContext = { ...y.context, log: true, live: true };
   delete ctx.charts;
+  // The games you have played whose film the season doesn't hold yet (this week's, the playoffs') are watched too.
+  if (ctx.film) ctx.film = filmNow(state) ?? ctx.film;
   return startJob(ctx, { home, away, seed: seed >>> 0, injuries: y.season.injuries });
 }
 

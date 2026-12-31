@@ -16,6 +16,7 @@
 import {
   carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
+import { emptyTape, mergeTape } from '../../league/match';
 import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
 import { teamName, type TeamSpec } from '../../teams';
 import {
@@ -215,7 +216,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       // A league game on the clock, as the league plays its games (its Game clock rule).
       clocked: true,
       // Their staff calls their plays, defenses, fourth downs and tries, with this season's film so far (as the sim's games do).
-      staff: seasonStaffOf(state, v.season, me, opp),
+      staff: seasonStaffOf(state, job.shown ? { ...v.season, tape: mergeTape(v.season.tape ?? emptyTape(), job.shown) } : v.season, me, opp),
       // Your coach's film and the Coach's suggestion.
       coach: yourCoachOf(state, me, opp),
       ...(epOf(state) ? { ep: epOf(state)! } : {}),

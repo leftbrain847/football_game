@@ -69,6 +69,8 @@ export interface PlayStanding {
   defenses: { team: TeamId; known: number }[];
   /** The middle one of them. */
   known: number;
+  /** Whether defenses in this league learn plays at all (adaptation speed). */
+  learning: boolean;
   /** Your team's hold on it; null when it isn't in your book. */
   mine: Execution | null;
 }
@@ -85,5 +87,5 @@ export function standingOf(state: FranchiseState, pid: string, tape?: Tape): Pla
     .sort((x, y) => y.known - x.known || (x.team < y.team ? -1 : 1));
   if (!defenses.length) return null;
   const e = state.userTeamId ? a.staffs[state.userTeamId]?.book.find((b) => b.program.id === pid) : undefined;
-  return { defenses, known: defenses[Math.floor(defenses.length / 2)]!.known, mine: e ? executionOf(e) : null };
+  return { defenses, learning: r.defense > 0, known: defenses[Math.floor(defenses.length / 2)]!.known, mine: e ? executionOf(e) : null };
 }
