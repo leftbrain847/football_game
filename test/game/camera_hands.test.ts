@@ -198,6 +198,18 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('on the 
     expect(Math.abs(h().camYaw() - yaw)).toBeGreaterThan(3);
   });
 
+  it('a pass being placed is still thrown with another finger resting on the field', async () => {
+    next();
+    await live(w, ht);
+    const dot = dotsNow().map((d) => screenAt(d.at)).find((s) => s.x > 60 && s.x < w - 60 && s.y > 60 && s.y < ht - 60)!, to = dot.x > w / 2 ? -1 : 1, f = press(dot), g = press(roomy());
+    for (let i = 1; i <= 6; i++) f.move(dot.x + to * i * 10, dot.y);
+    await wait(150);
+    f.up();
+    await settle();
+    g.up();
+    expect(thrown()).toEqual([expect.objectContaining({ type: 'throwAt' })]);
+  });
+
   it('scrolled to the lock it stays the whole play', async () => {
     await lineUp(w, ht, 'run');
     await wait(400);

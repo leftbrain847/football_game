@@ -5477,9 +5477,9 @@ export function runGame(
         const d = tapDown, moved = touches.get(id)?.moved ?? 0;
         if (!d || d.id !== id || d.fired) return;
         const verdict = tapHold(performance.now() - d.start.at, moved, TAP);
-        // Two fingers are down for the camera: resting before they pull is no bullet.
-        if (pair?.a === id) return void (tapDown = null);
         if (verdict === 'cancel' && d.place) return holdPlaced(d);
+        // Two fingers are down and still: resting before they pull is no bullet.
+        if (pair?.a === id) return void (tapDown = null);
         if (verdict !== 'bullet') return;
         // A finger already creeping is a slow turn, not a hold.
         if (camTouch?.id === id && moved > DIAL.stillPx) {
