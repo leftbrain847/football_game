@@ -121,7 +121,9 @@ const EXPECTED = {
   // returns ce62b84b…; plays, inputs and games did not move.
   // long: older men teach the young ones at their position (J approved #699, 2026-12-30; docs/decisions/passing_it_down.md): young men come out of its
   // summers a little better. Ablation = `DEFAULT_MENTOR_CONFIG.enabled` off returns 01831cb4…; plays, inputs, games and the stepper did not move.
-  long: '12e46b87ffd2c0573bdabce7deffafbc',
+  // long: rare bodies in every draft class (J, 2026-12-30, "Approving all to go in on"; docs/decisions/rare_bodies.md): its draft classes can have one.
+  // Ablation = `DEFAULT_FREAK_CLASS_CONFIG.enabled` off returns 12e46b87…; plays, inputs, games and the stepper did not move.
+  long: 'b379f36c9708ae02c88fb4326381328d',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
