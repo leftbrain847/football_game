@@ -4,7 +4,8 @@
  * the plays the league really runs with the calls it really makes, and keeps the ones that clearly gave up fewer points.
  * What it holds is practiced again and dropped once that stops being so. In games the one chooser (./choose.ts) weighs
  * each design against playing the call as it is, by what practice said and then by what real snaps against each play
- * have shown. A design the user gave the team is the user's: played as before, never weighed. Pure and seeded.
+ * have shown. A design the user gave the team, or said when to use (`DefenseBookEntry.use`), is the user's: never weighed,
+ * and never dropped here. Pure and seeded.
  */
 import { DEFAULT_GAME_CONFIG, createPlay, defenseLayer, resolveConfig, type DefenseCall, type GameConfig } from '../../../engine/src';
 import { lineupFor, withPersonnel } from '../../franchise';
@@ -56,11 +57,11 @@ function savedBy(staff: Pick<TeamStaff, 'decisions'>, e: DefenseBookEntry, mix: 
 /** What goes on a call: the design (null: the call as it is), its entry, and whether there was a choice to film. */
 export interface DesignPick { design: DefenseDesign | null; entry: DefenseBookEntry | null; chose: boolean }
 
-/** Which design a staff puts on its call: the user's as ever, else the chooser over its own and the copied ones. */
+/** Which design a staff puts on a call no set design took (`setDesignFor`): the user's as ever, else the chooser over its own and the copied ones. */
 export function pickDesign(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' | 'style'>, call: Pick<DefenseCall, 'packageId'>, mix: Readonly<Record<string, number>>, draw: number, allowed: (d: DefenseDesign) => boolean, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): DesignPick {
   const book = defenseEntriesOf(staff), given = defenseDesignFor({ defenseBook: book.filter((e) => e.origin === 'user') }, call);
   if (given) return { design: given, entry: null, chose: false };
-  const mine = book.filter((e) => e.origin !== 'user' && !e.design.call && (e.design.packageId === undefined || e.design.packageId === call.packageId) && allowed(e.design));
+  const mine = book.filter((e) => e.origin !== 'user' && !e.use && !e.design.call && (e.design.packageId === undefined || e.design.packageId === call.packageId) && allowed(e.design));
   if (!mine.length) return { design: null, entry: null, chose: false };
   const a = cfg.adaptive, options = [OWN_CALL, ...mine.map((e) => e.design.id)];
   const e = mine[pickIndex(chooseWeights(rulePriors(options, OWN_CALL, a), [0, ...mine.map((x) => savedBy(staff, x, mix, a))], chooserOf(staff.style), a), draw) - 1] ?? null;
@@ -97,7 +98,7 @@ export function learnDefenses(p: DefensePractice, cfg: DefenseIdeasConfig = DEFA
   const run = p.plays.filter((x) => x.snaps > 0), packageId = mostCalled(staff, base);
   if (!lineups || !run.length) return old;
   const ref = packageSeats(base, packageId), rand = seeded(deriveSeed(p.seed, 'defenseIdeas', p.year, t)), pseed = deriveSeed(p.seed, 'defensePractice', p.year, t);
-  const mine = book.filter((e) => e.origin !== 'user' && !e.design.call && e.design.packageId === packageId && e.practiced), parents = [blankFor(packageId), ...mine.map((e) => e.design)], ideas: DefenseDesign[] = [];
+  const mine = book.filter((e) => e.origin !== 'user' && !e.use && !e.design.call && e.design.packageId === packageId && e.practiced), parents = [blankFor(packageId), ...mine.map((e) => e.design)], ideas: DefenseDesign[] = [];
   for (let i = 0; i < p.ideas; i++) {
     const d = defenseIdea(parents[Math.floor(rand() * parents.length)]!, p.hits, ref, `def.${t}.${p.year}.${i}`, rand, base, cfg);
     if (d) ideas.push(d);

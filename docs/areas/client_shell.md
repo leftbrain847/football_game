@@ -22,7 +22,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/ds/components` (used by franchise, league)
 - `src/client/faces/plan` (used by franchise, game_screen)
 - `src/client/insight` (used by franchise, league)
-- The designers say when a design is used (`playedOnWords`, `playbookWords` in `src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)).
+- The designers say when a design is used (`playbookWords` in `src/client/designer/host.ts`; `usedWords` in `designer/defense_use.ts`), and a defense's page sets it: how often, package, down, yards to go, each tap kept at once (2026-12-30, [decision](../decisions/your_defenses.md)).
 - `src/client/nav/keep` (used by franchise, league)
 - `src/client/plays/source` (used by franchise, league)
 - `src/client/plays/store` (used by franchise, league)
@@ -117,7 +117,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. `tipBox` on a screen that waits, `waitCard` over the page, `beforeGame` around a game's start. A tip names a feature: change, rename or switch one off and its check in `test/client/tips.test.ts` fails until the tip in `tips/list.ts` follows.
 
 ## Next
-- Design: library defenses don't reach quick games (`runGame` takes no defense design); the team editor's back button still says "Back to the menu" (teams area).
+- Design: the team editor's back button still says "Back to the menu" (teams area).
 - A run's carrier can be a WR/TE (league `carriers` rule, docs/areas/league.md): the league's play still (`src/client/league/playview.ts`) draws the named carrier (`carrierIdOf`); the designer panel reads the new `engine.carrier` reason ("this run shape can't hand to him") from `dutyChoices` unchanged.
 (What the next session should pick up, in order.)
 - Designer: tapping a disabled duty chip could light up the men its reason names (needs `dutyChoices` to return the violations, league area); a QB number field (`qbNumber` is stored, no input yet).

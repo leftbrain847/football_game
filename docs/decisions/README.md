@@ -89,6 +89,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [AI carrier moves](ai_carrier_moves.md): every carrier no person drives (`yac.carrier.control: 'auto'`: league sims, Sim drive, Watch, the AI offense) makes moves through the same `
 - [AI move sides](ai_move_sides.md): an engine-run carrier's juke, spin and stiff-arm go a way read off where the tackler stands when he sends the move (`aiMoveSide` in engine `
 - [Move stats](move_stats.md): play log schema 5 (pack v5) adds `fact_move.after` (hundredths the carrier gained from the move to the end of his carry, from the tracker's
+- [Your defenses: who picks, and when](your_defenses.md): J, 2026-12-30: your designs are cards when you call the defense; for the staff, each says when and how often; one nobody has set plays as before.
 - [Play designer](play_designer.md): the user draws plays and gives them to any team;
 - [Play legality as data](play_legality_as_data.md): `src/league/adapt/legality/` (pure).
 - [All eleven in play](all_eleven_in_play.md): a design can place the five linemen too (`PlayDesign.line`: `DesignLineman` at, number, reported, route;

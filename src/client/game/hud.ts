@@ -616,7 +616,7 @@ export class Hud {
       'div',
       { className: 'picker-grid def-grid' },
       cards.map((c, i) => {
-        const b = el('button', { className: 'play-card def-card', onClick: () => onPick(c.id) }, [mount(c.diagram), el('span', { className: 'play-name', text: c.label }), el('span', { className: 'play-blurb', text: c.blurb }), el('span', { className: 'play-key', text: String(i + 1) })]);
+        const b = el('button', { className: 'play-card def-card', onClick: () => onPick(c.id) }, [mount(c.diagram), el('span', { className: 'play-name', text: c.label }), el('span', { className: 'play-blurb', text: c.blurb }), ...(i < 9 ? [el('span', { className: 'play-key', text: String(i + 1) })] : [])]);
         b.dataset['call'] = c.id;
         return b;
       }),
