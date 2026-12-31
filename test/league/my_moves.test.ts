@@ -1,11 +1,14 @@
 /** Signing and cutting by hand (src/league/my_moves.ts): the prices, limits and dead money every team has. */
+import { freeAgency } from '../../src/league/offseason';
+import { standing, vowsOf, withVows, type Vow } from '../../src/league/mind/word';
 import { describe, expect, it } from 'vitest';
 import { capSpace, DEFAULT_CONTRACT_CONFIG, deadIfCut, deadMoney, lastYearOf, makeContract, marketOf, marketValue, minSalary, payroll, veteranContract } from '../../src/franchise/contracts';
 import { changePosition, depthDataOf, PACKAGES, starterOf, teamChart, pinsOf, DEFAULT_ROSTER_CONFIG, overall, playerCareer, releasePlayer, rosterIssues, validateFranchise, whereIs, type FranchiseState, type PlayerId, type Position } from '../../src/franchise';
 import { franchiseOf, freeAgents, newSeason, newWorld, leagueOf } from '../../src/league';
 import { withStayBook } from '../../src/league/mind/stay';
 import { askingOf, checkMove, cutsThatFit, moveYear } from '../../src/league/my_moves';
-import { withSeasonDraft } from '../../src/league/myseason';
+import { draftOf } from '../../src/franchise/draft';
+import { draftRoomOf, withSeasonDraft } from '../../src/league/myseason';
 import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { transactionsOf } from '../../src/league/transactions';
 import { smallFranchise } from './fixtures';
@@ -162,5 +165,48 @@ describe('signing a free agent', () => {
     expect(checkMove(said('noRoom'), team, { kind: 'sign', player: id, cut }).ok).toBe(true);
     expect(checkMove(over(s0), team, { kind: 'sign', player: id, cut }).why).toBe('seasonOver');
     expect(freeAgents(s0)).toContain(id);
+  });
+});
+
+describe('your word, when you run the roster yourself (docs/decisions/your_word.md)', () => {
+  const vow = (id: string, more: Partial<Vow> = {}): Vow => ({ player: id, team, kind: 'safe', season: year, state: 'open', ...more });
+  it('a man you broke a promise to won’t sign with you, and says why; another team’s broken word is not yours', () => {
+    const [s0, id] = freed(base, 'WR'), broke = withVows(s0, [vow(id, { state: 'broken', gone: 'cut' })]);
+    expect(checkMove(broke, team, { kind: 'sign', player: id })).toMatchObject({ ok: false, why: 'broke' });
+    expect(askingOf(broke, team).get(id)!.refuses).toBe('broke');
+    expect(askingOf(withVows(s0, [vow(id, { team: other, state: 'broken', gone: 'cut' })]), team).get(id)!.refuses).toBeNull();
+  });
+
+  it('what a team is known for moves the price of a man signed by hand, as it does in the summer’s own free agency', () => {
+    const [s0, id] = freed(base, 'WR'), them = base.rosters[team]!.active.filter((x) => x !== id).slice(0, 3);
+    const known = withVows(s0, them.map((x) => vow(x, { state: 'broken' }))), was = askingOf(s0, team).get(id)!.apy, now = askingOf(known, team).get(id)!.apy;
+    // Three broken: 6% more, the most a name adds.
+    expect(now / was).toBeGreaterThan(1.05);
+    expect(now / was).toBeLessThan(1.07);
+    expect(askingOf(known, other).get(id)!.apy).toBe(askingOf(s0, other).get(id)!.apy);
+  });
+
+  it('the draft room knows whom you promised before its first pick, as the cut after it does', () => {
+    const id = base.rosters[team]!.active.find((x) => lastYearOf(base.players[x]!.contract!) > year)!, s = over(withVows(base, [vow(id, { season: year + 1 })]));
+    expect(draftOf(draftRoomOf(s))!.hold).toContain(id);
+  });
+
+  it('who goes to make room: a man you promised is put forward last', () => {
+    const [s0, id] = freed(base, 'WR'), first = cutsThatFit(s0, team, id)[0]!;
+    expect(cutsThatFit(withVows(s0, [vow(first)]), team, id).at(-1)).toBe(first);
+  });
+
+  it('cut in the summer all the same, he isn’t signed back by the team that promised him, whoever decides; others may', () => {
+    // Short at receiver, with its own receivers free: the one it signs back, unless it had promised him.
+    const wrs = at(base, 'WR'), s = { ...base, rosters: { ...base.rosters, [team]: { ...base.rosters[team]!, active: base.rosters[team]!.active.filter((x) => !wrs.includes(x)) } } };
+    const back = (f: FranchiseState): string[] => freeAgency(f, [team], undefined, undefined, undefined, undefined, undefined, undefined, undefined, { points: () => 0, refuses: () => false }).rosters[team]!.active, id = back(s).find((x) => wrs.includes(x))!;
+    expect(id).toBeDefined();
+    expect(back(withVows(s, [vow(id)]))).not.toContain(id);
+    expect(back(withVows(s, [vow(id, { team: other })]))).toContain(id);
+  });
+
+  it('cutting a man you promised breaks it', () => {
+    const id = spare(base), s = checkMove(withVows(base, [vow(id)]), team, { kind: 'cut', player: id }).next!;
+    expect(standing(s, vowsOf(s)[0]!)).toMatchObject({ state: 'broken', gone: 'cut' });
   });
 });

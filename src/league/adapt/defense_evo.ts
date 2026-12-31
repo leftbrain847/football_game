@@ -160,8 +160,8 @@ export function evoBookOf(staff: Pick<TeamStaff, 'defenseBook'>, start: readonly
   return mine.length ? mine : start;
 }
 
-/** Spots and jobs without a coverage of their own, that aren't the user's gift (a copy of one): laid on the coordinator's call, and weighed like the rest. */
-const looseOf = (staff: Pick<TeamStaff, 'defenseBook'>): DefenseBookEntry[] => (staff.defenseBook ?? []).filter((e) => e.origin !== 'user' && !whole(e.design));
+/** Spots and jobs without a coverage of their own, that aren't the user's gift (a copy of one): laid on the coordinator's call, and weighed like the rest. One whose owner said when it is played (`use`) is played by that, or not at all. */
+const looseOf = (staff: Pick<TeamStaff, 'defenseBook'>): DefenseBookEntry[] => (staff.defenseBook ?? []).filter((e) => e.origin !== 'user' && !e.use && !whole(e.design));
 
 // --- The call ---------------------------------------------------------------------------------------------------------
 

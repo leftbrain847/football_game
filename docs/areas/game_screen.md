@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - **1, 2, 3** (`Hud.setViews`, `pressView`): the only corner buttons besides ❚❚ and the camera toggle; hidden from snap to whistle. Dev hook `__game.camView(i, save)`.
 - A kick goes on its kicker's line in the box (`kickDown`, `kickTry` in `src/game/session.ts`; league games in the league's loop, 2026-12-30, [decision](../decisions/kicking_stats.md)).
 - `nextPlay` sends the kick units out on a played return, by the league's own rule (`kickUnitsOn`, 2026-12-28).
+- `playOn()` (`src/client/game/live_play.ts`, 2026-12-30) is called every frame of a live play or kick; work behind the game waits for `whistle()` (Look ahead's weeks).
 - `src/game/`
 - `src/client/game/`
 - In a franchise game the league's adaptation speed holds on you too (2026-12-30, [decision](../decisions/adaptation_speed.md)): `AdMemory` takes the defense's rate, `LiveStaff.rates` / `GameStaff.rates` the offense's; anything new that learns you in a game asks them.

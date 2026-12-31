@@ -98,7 +98,7 @@ const EXPECTED = {
   // games, long (and PLAY_LOG.engineVersion's second half): computer teams kneel and spike by the clock (`DEFAULT_LATE_CLOCK_PLAYS`), held
   // for J by PR number (docs/decisions/kneel_and_spike.md). Ablation = `clockPlays` left out of the default returns 3268bad4… and e3d2701e…; plays and inputs did not move.
   // games, long (and PLAY_LOG.engineVersion's second half): defenses that evolve (`DEFAULT_DEFENSE_EVO`), held for J by PR number
-  // (docs/decisions/defenses_evolve.md). Ablation = that one default off returns ecf3a75c… and b379f36c…; plays and inputs did not move.
+  // (docs/decisions/defenses_evolve.md). Ablation = that one default off returns ecf3a75c… and fa18b583…; plays and inputs did not move.
   games: 'cbdf9114e96acbc62193f2a6ac1f75df',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
@@ -125,7 +125,9 @@ const EXPECTED = {
   // summers a little better. Ablation = `DEFAULT_MENTOR_CONFIG.enabled` off returns 01831cb4…; plays, inputs, games and the stepper did not move.
   // long: rare bodies in every draft class (J, 2026-12-30, "Approving all to go in on"; docs/decisions/rare_bodies.md): its draft classes can have one.
   // Ablation = `DEFAULT_FREAK_CLASS_CONFIG.enabled` off returns 12e46b87…; plays, inputs, games and the stepper did not move.
-  long: '16540cc885d402a8b8efddb04453f9c6',
+  // long: a man you gave your word to, and what teams are known for (J approved #686, 2026-12-30; docs/decisions/your_word.md): a team's name moves what
+  // men ask, so other men sign in the summer. Ablation = `DEFAULT_WORD_CONFIG.enabled` off returns b379f36c…; plays, inputs, games and the stepper did not move.
+  long: '5448e75aa0afb87765421551ba8e1c8a',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */

@@ -5,6 +5,7 @@
  * `gameSeed` + `playGame`) and hand the results to `applyWeek` in any order: the season comes out the same.
  * Injuries (injury.ts) are the season's ledger: a week heals everyone a week, and its games add the new ones.
  */
+import type { StartWeeks } from './mind/word';
 import { DEFAULT_SHARED_FILM, withLeagueFilm } from './shared_film';
 import { addLines, KICK_KEYS, type StatKey, type StatLine } from '../franchise/career/stats';
 import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledGame, type TeamPlace } from '../franchise/season';
@@ -230,6 +231,8 @@ export interface LeagueSeason {
   ep?: SeasonBoot;
   /** Every game of it counts kicks (`GameSimConfig.kickStats` from its first game on). Absent: none, or only the later ones. */
   kicks?: true;
+  /** Weeks each man promised a job has started, of those he was healthy for (./mind/word.ts). Absent: nobody was promised one. */
+  word?: StartWeeks;
   /** The speeds the league adapted at (./adapt/speed.ts), each from its week on. Absent: Normal throughout. */
   speeds?: SpeedStamp[];
   /** The writer's year in progress (./writer/desk.ts), when one covers the person's team. No game reads it. */

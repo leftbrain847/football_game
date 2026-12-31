@@ -10,7 +10,7 @@ const said = (c: Character, list = all): string[] => impactsOf({ player, year: 2
 
 describe('what loyalty and ambition change', () => {
   it('nothing while men have no say, and the scores are called idle', () => {
-    const off = IMPACTS.map((i) => (i.id === 'stay' ? { ...i, on: () => false } : i));
+    const off = IMPACTS.map((i) => (i.id === 'stay' || i.id === 'word' ? { ...i, on: () => false } : i));
     expect(said(char(90, 90), off)).toEqual([]);
     expect(idleScores(off)).toEqual(expect.arrayContaining(['loyalty', 'ambition']));
     expect(idleScores(all)).not.toContain('loyalty');

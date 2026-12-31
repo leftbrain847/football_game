@@ -33,6 +33,8 @@ let draft: Record<string, RuleValue> = {};
 let said = '';
 /** The rulebook picks not confirmed yet, for a trial opened from another tab. */
 export const pendingRules = (): Readonly<Record<string, RuleValue>> => draft;
+/** Pick these again, not confirmed (a Look ahead's changes, put back). */
+export const pickRules = (picks: Readonly<Record<string, RuleValue>>): void => { draft = { ...picks }; said = ''; };
 
 export function rulesTab(o: RulesOptions): HTMLElement {
   const s = o.state(), league = leagueFor(s), rules = league.rules, year = s.clock.year, last = league.history.at(-1)?.year;

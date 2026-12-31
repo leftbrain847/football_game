@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/franchise/`
 - `src/client/franchise/`
 - `src/client/depth/`
+- Opening a franchise carries on its Look ahead (`lookAhead().opened`, `hub.ts`); deleting one deletes its look (`dropLookOf`, `screen.ts`). 2026-12-30.
 - `ExploreSource.idleTraits` (2026-12-30): labels the Traits column leaves out because nothing acts on them; the Roster table passes the league area's `idleLabels`.
 - Career page (`src/client/franchise/career.ts`, 2026-12-30, [decision](../decisions/player_card_parts.md)): his background line, his Habit (league area's `habitOf`), and his rookie face beside today's from 32 (`CAREER_UI.thenAndNow`).
 
@@ -82,6 +83,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - **Their staff on you** (2026-12-30, [decision](../decisions/scout_report.md)): `src/client/franchise/scout.ts` draws the report; `season.ts` keeps your snaps (`onYourSnap`) with the game's result and puts one button in this week's card. On (`DEFAULT_SCOUT_CONFIG.enabled`, J 2026-12-30). See it at `dev/scout.html` (`?habit=run|slants|mix`, `?off=1`, `?fresh=1` to play a game).
 - Deals ending (`src/client/franchise/deals.ts`, 2026-12-30, [decision](../decisions/he_has_a_say.md)): a sheet from Roster, its button (`teamTools`, beside whose players are shown: the bottom row cuts a fifth button off on a phone) there only while `DEFAULT_STAY_CONFIG.enabled`. Look at it with `dev/deals.html` (made-up records, the game's own summers).
 - **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. Season games and exhibitions start through `beforeGame`: the card is drawn, then the game is built (one frame later than the tap).
+- Promises (2026-12-30, [decision](../decisions/your_word.md)): `openDeals` reads the franchise through a host and changes it only through `editNow`: the league may sim on while the sheet is open, and saving the drawn copy would roll it back; `trade.ts` warns before a trade or a release breaks a promise, and never picks a promised man to release.
+- `DraftState.hold` (2026-12-30, [decision](../decisions/your_word.md)): men no team cuts to get back to the limit when a draft ends (`cutDown`), because a team gave them its word. Absent, the cut is as before.
 
 ## Next
 0. Seen in a 5-season sim on standard rules (2026-12-22): passing leaders at 11,000 to 17,000 yards a season, runs at 8% of calls, points a game from 41 to 63. Every screen agrees, so it's the league's play (engine and staff learning), not the counting. J to decide.

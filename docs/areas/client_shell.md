@@ -6,6 +6,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - Career leaders list the four kicking boards when anyone has kicked (`ROSTER_UI.leaderStats` counts how many of the almanac's boards show, 2026-12-30).
 - `src/client/`
 - `src/app.ts`
+- Look ahead (2026-12-30, [decision](../decisions/look_ahead.md)) is offered under Try it first and has a row on League rules (`lookNow` in `src/client/sandbox/index.ts`); `whatIfSeasons` and `whatIfConcepts` (`insight/whatif.ts`) draw two histories for it and for Compare with the original. The shell's chip is the league sim's first, then the look's.
 
 - The Players tab's sample men come from `sampleClass` (`src/league/sandbox/samples.ts`), never from a real class (2026-12-30).
 - The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).

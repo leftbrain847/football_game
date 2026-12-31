@@ -148,6 +148,14 @@ describe('finishing', () => {
     expect(draftCuts(PRE, ME).released).toEqual([]); // no picks yet: 53 men stay
   });
 
+  it('who goes passes over a man his team gave its word to, as the cut does', () => {
+    const d = draftOf(PRE_DONE)!, first = draftCuts(PRE_DONE, ME), man = [...first.released, ...first.practice][0]!;
+    const held: FranchiseState = { ...PRE_DONE, extra: { ...PRE_DONE.extra, draft: { ...d, hold: [man] } } }, c = draftCuts(held, ME), r = finishDraft(held).rosters[ME]!;
+    expect([...c.released, ...c.practice]).not.toContain(man);
+    expect(r.active).toContain(man);
+    expect([...c.practice].sort()).toEqual(r.practice.filter((id) => !PRE_DONE.rosters[ME]!.practice.includes(id)).sort());
+  });
+
   it('full draft: every team has a legal, complete roster and a full depth chart', () => {
     const s = finishDraft(FULL_DONE);
     expect(validateFranchise(s)).toEqual({ ok: true, errors: [] });

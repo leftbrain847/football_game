@@ -139,6 +139,9 @@ describe('the call', () => {
     expect(s['def.2']!).toBeGreaterThan(0);
     expect(nickel.some((d) => (s[d.id] ?? 0) > 0)).toBe(true);
     expect(share(undefined, [...startingBook(0), copy], on, 'dime')['def.2']).toBeUndefined();
+    // One whose owner has said when it is played isn't weighed: never means never.
+    const never = { ...copy, use: { often: 0 } } satisfies DefenseBookEntry;
+    expect(share(undefined, [...startingBook(0), never])['def.2']).toBeUndefined();
   });
   it('what is known of its coverage against this offense counts for a defense before it has film of its own', () => {
     const d = nickel[0]!, none = share(undefined)[d.id]!, known = (v: number): number => share(undefined, undefined, on, 'nickel', new Map([[callKey(d.call!), v]]))[d.id] ?? 0;

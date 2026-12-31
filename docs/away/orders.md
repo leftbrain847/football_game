@@ -55,6 +55,9 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 
 ## Orders
 
+- 2:55 PT, 12-31 | DE | #717 is in. Its review left three things for your switch-on (#801): (1) `looseOf` and `pickDefense` in `src/league/adapt/defense_evo.ts` don't look at `use`, so a spots-only design you set to "never" could still be laid on a call: skip those with `use`, with a test. (2) With evolving on, `wordsNow` in `src/client/designer/host.ts` still reads only `DEFAULT_DEFENSE_IDEAS.enabled`, and the picker in `screen.ts` gives every whole staff defense a card (13 more): decide which show. (3) `docs/decisions/defenses_evolve.md` and the comment by the picker in `match.ts` still describe the old way.
+- 2:55 PT, 12-31 | all | In play the camera is the hands' now (#800, #802; docs/decisions/camera.md, top bullets): the CAM dial is gone, and whatever reads the framing goes through `camShows()` in `screen.ts`.
+
 - 5:55 PT, 12-30 | KS | Kicks and punts go on the man who kicked them, in games you play and simmed ones. The task is in the start message.
 - 5:55 PT, 12-30 | SD, CO | SD: their staff on you goes on, and how well they read you follows the difficulty level. CO: teachers go on to be coordinators and head coaches. Their tasks are in their start messages.
 - 5:55 PT, 12-30 | WD | The cuts when a draft ends are part of the cut setting: at Me or Ask me he picks who goes, on the sheet that names them today (#628), and the staff's picks are only the suggestion.
@@ -102,6 +105,7 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 ## Takeovers
 
 - 01:15 PT, 12-31 | The chat that lifted the pause takes #717, #781, #686, #700, #737, the two test changes and the last live page from LD, H5 and the guide. Push nothing to those branches and land nothing that touches them until it says here that it is done. Everything else stays as it was.
+- 2:55 PT, 12-31 | Done: #717, #781, #737 and the two test changes are in. Still with that chat until merged: #686 (with #700 inside it) and the last live page. LD and H5 are free of the rest.
 
 - 5:05 PT, 12-30 | WO takes WJ (#687, #698, #701, #615). WJ: push nothing more.
 

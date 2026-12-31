@@ -15,12 +15,13 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { developAll, retireChance, retirements } from '../offseason';
 import type { LeagueSeason } from '../season';
 import { worldOf } from '../saved';
+import { asSettled, wordReader, wordRules } from './word';
 import { DEFAULT_USAGE_CONFIG } from '../usage/config';
 import { withCharts } from '../usage/inseason';
 import { learnUsage } from '../usage/learn';
 import type { UsageModel } from '../usage/model';
 import { usageConfigOf, usageModelOf, type LeagueWorld } from '../world';
-import { answerFor, DEFAULT_STAY_CONFIG, stayFacts, stayRange, type KnownMind, type Range, type StayAnswer, type StayFacts, type StayRange, type StayRules } from './stay';
+import { answerFor, DEFAULT_STAY_CONFIG, stayFacts, stayRange, type KnownMind, type Range, type StayAnswer, type StayFacts, type StayRange, type StayRules, type StaySource } from './stay';
 
 /** What your staff's rule says of him as he stands today: it wants him, or lets him go (and why). */
 export type StaffView = 'wants' | 'tooOld' | 'notGoodEnough' | 'practice';
@@ -75,11 +76,11 @@ const middle = (xs: number[], tail: number): Range | null => {
 /**
  * The summer to come, run many times under dice that are not the game's own: everyone ages (`developAll`), some retire,
  * the rest of the season is won and lost, and the staff and the man settle it (`expireContracts`). His hidden scores are
- * drawn from what you know of him, never read. What it leaves out: depth chart changes, and in a league's very first weeks, film nobody has seen the like of.
+ * drawn from what you know of him, never read. What it leaves out: depth chart changes, promises the season hasn't settled yet (the page says so), and in a league's very first weeks, film nobody has seen the like of.
  */
 function* summers(w: LeagueWorld, f: FranchiseState, team: TeamId, season: PreviewSeason, known: (id: PlayerId) => KnownMind, gamesLeft: number, eye: ReturnType<typeof worthIn>, cfg: LeagueSimConfig, how: typeof LOOK_AHEAD): Generator<void, { runs: SummerRun[] }, void> {
   const year = season.year + 1, C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, S = cfg.stay ?? DEFAULT_STAY_CONFIG, r = f.rosters[team]!, ids = [...r.active, ...r.practice, ...r.reserve];
-  const facts = stayFacts({ franchise: f, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
+  const facts = stayFacts({ franchise: f, ...wordOf(w, f, season, cfg), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
   const { worth, worthTo, drift } = eye, minds = new Map(ids.map((id) => [id, known(id)]));
   const at: FranchiseState = { ...f, clock: { year, phase: 'offseason', week: 0 } }, now = season.records[team] ?? { w: 0, l: 0, t: 0 }, n = now.w + now.l + now.t;
   const p = (now.w + now.t / 2 + how.evenGames) / (n + 2 * how.evenGames), runs: SummerRun[] = [];
@@ -117,7 +118,13 @@ interface SummerRun { gone: Set<PlayerId>; answers: StayAnswer[]; would: Map<Pla
 const ends = (p: Player, year: number): boolean => !p.contract || lastYearOf(p.contract) < year;
 
 /** What the season so far must say. */
-type PreviewSeason = Pick<LeagueSeason, 'year' | 'records' | 'charts' | 'schedule' | 'week' | 'champion' | 'tape'>;
+type PreviewSeason = Pick<LeagueSeason, 'year' | 'records' | 'charts' | 'schedule' | 'week' | 'champion' | 'tape' | 'word'>;
+
+/** What a team's word is worth to a man (./word.ts), with that switch on: promises he hasn't signed on yet included. */
+function wordOf(w: LeagueWorld, f: FranchiseState, season: PreviewSeason, cfg: LeagueSimConfig): Pick<StaySource, 'word'> {
+  const W = wordRules(cfg), read = W ? wordReader({ franchise: asSettled(f, season, W), ledger: w.ledger, season: season.year }, W) : null;
+  return read ? { word: (id, t) => read(id, t).stay } : {};
+}
 
 /**
  * The worth the summer reads: what staffs make of their film once this season's, as far as it has gone, is added to it.
@@ -151,7 +158,7 @@ export function* previewing(state: FranchiseState, team: TeamId, season: Preview
   const eye = worthIn(w, f, season, gamesLeft, cfg), { worth, worthTo } = eye;
   yield;
   const market = marketOf(f, worth), mine = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(team, p as Player) }) : market;
-  const facts = stayFacts({ franchise: f, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
+  const facts = stayFacts({ franchise: f, ...wordOf(w, f, season, cfg), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
   const { runs } = yield* summers(w, f, team, season, known, gamesLeft, eye, cfg, how);
   const practice = new Set(r.practice), value = (p: Player): number => (worthTo ? worthTo(team, p) : worth ? worth(p) : overall(p));
   return [...r.active, ...r.practice, ...r.reserve].map((id) => f.players[id]!).filter((p) => ends(p, year))

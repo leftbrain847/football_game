@@ -1,0 +1,94 @@
+/**
+ * Your word in plain words, with its real size: every number is worked out from the settings and functions that act
+ * (word.ts, stay.ts). Before you promise (`offerOf`, `offerWords`), while it stands and once it is settled
+ * (`vowWords`), and what your team is known for (`nameWords`). A man's scores are never read: what you know of him is a
+ * range, and so is the answer. Pure.
+ */
+import { DEFAULT_STAY_CONFIG, stayRange, type KnownMind, type Range, type StayConfig } from './stay';
+import type { StayPreview } from './stay_before';
+import { shareWords } from './stay_words';
+import { DEFAULT_WORD_CONFIG, namePoints, type PromiseKind, type TeamName, type Vow, type WordConfig, type WordRead } from './word';
+
+const pct = (x: number): string => `${Math.round(100 * x)}%`;
+const points = (x: number): string => `${Math.round(Math.abs(x) * 10) / 10}%`;
+const times = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+export interface PromiseOffer {
+  kind: PromiseKind;
+  /** The promise's own share of his price, by what you know of him. */
+  share: Range;
+  /** The most he ever takes off holds some of it back. */
+  floor: boolean;
+  /** Whoever he turns out to be, he already asks the least he will. */
+  least: boolean;
+}
+
+/** What a promise not made yet would do. `read`: his word reader with that promise in it (`wordReader(…)(id, team, [kind])`). */
+export function offerOf(p: Pick<StayPreview, 'facts' | 'range'>, kind: PromiseKind, read: WordRead, known: KnownMind = {}, stay: StayConfig = DEFAULT_STAY_CONFIG): PromiseOffer {
+  const alone = stayRange({ ...p.facts, word: { start: kind === 'start' ? read.stay.start : 0, safe: kind === 'safe' ? read.stay.safe : 0, him: 0, name: 0 } }, known, stay);
+  const then = stayRange({ ...p.facts, word: read.stay }, known, stay);
+  return { kind, share: alone.points.promise!, floor: then.total.lo <= -stay.mostOff, least: p.range.total.hi <= -stay.mostOff };
+}
+
+export const PROMISE_TITLES: Record<PromiseKind, string> = { start: 'You’ll start next season', safe: 'We won’t trade or cut you next season' };
+
+/** Before: what it does, what keeps it, and what breaking it costs. */
+export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'range'>, read: WordRead, cfg: WordConfig = DEFAULT_WORD_CONFIG): { title: string; effect: string; believes: string; keep: string; breaks: string } {
+  const share = shareWords(o.share), size = share?.replace(' less', '').replace('up to ', '');
+  // No price and no odds: given, the promise is in the summers run ahead (./stay_before.ts), and the page shows what it did to them.
+  const effect = share && o.least ? 'Changes nothing: he already asks the least he will.' : share ? `Takes ${o.floor || share.startsWith('up to') ? 'up to ' : ''}${size} off his price.` : o.kind === 'start' && was.facts.starts ? 'Changes nothing: he starts for you already.' : 'Changes nothing for him.';
+  return {
+    title: PROMISE_TITLES[o.kind], effect,
+    believes: `He believes ${pct(read.belief)} of what you promise. ${record(read.lately)}`,
+    keep: o.kind === 'start' ? `Kept if he is first in a spot on your depth chart for ${pct(cfg.startShare)} of the weeks he is healthy, and still yours at the end. If he is healthy for fewer than ${cfg.minWeeks} weeks it counts for nothing. Your staff holds a spot for him unless you lock or move him elsewhere, or set the depth chart yourself.` : 'Kept if he is still yours when next season ends. Your staff won’t trade or cut him, even to get under the cap.',
+    breaks: `Break it and he asks ${points(cfg.himBroken)} more to stay, or won’t sign with you once he is gone. Every other man asks ${points(cfg.nameBroken)} more, up to ${points(cfg.nameMost)} in all. They remember for ${times(cfg.memoryYears, 'summer')}, he at least until his next deal.`,
+  };
+}
+
+const record = ({ kept, broken }: WordRead['lately']): string => (kept + broken ? `Lately you have kept ${kept} and broken ${broken}.` : 'You have no recent record.');
+
+/** A promise as it stands. `v`: as `standing` reads it today; `was`: its state on file (an open one can already be lost). */
+export function vowWords(v: Vow, was: Vow['state'] = v.state, cfg: WordConfig = DEFAULT_WORD_CONFIG): string {
+  const [a, b] = v.weeks ?? [0, 0], weeks = b ? `First in a spot ${a} of the ${times(b, 'week')} he was healthy` : 'No weeks counted yet';
+  if (v.state === 'broken') {
+    const why = v.gone === 'traded' ? 'You traded him' : v.gone === 'cut' ? 'You let him go' : `${weeks}, and he needed ${pct(cfg.startShare)}`;
+    return was === 'open' && !v.gone ? `${weeks}. Short of the ${pct(cfg.startShare)} he needs so far.` : `Broken. ${why}.`;
+  }
+  if (v.state === 'given') return 'He hasn’t signed yet. You can take it back until he does.';
+  if (was === 'open') return v.kind === 'safe' ? 'Holding. It is kept if he is still yours when the season ends.' : `${weeks}. He needs ${pct(cfg.startShare)}.`;
+  if (v.state === 'unsettled') return `Counts for nothing: he was healthy for only ${times(b, 'week')}.`;
+  return v.kind === 'safe' ? 'Kept. He was yours all season.' : `Kept. ${weeks}.`;
+}
+
+/** What a settled promise does from now on; null when it does nothing. `heard`: everyone still remembers it; `him`: he is still in the league. */
+export function vowCost(v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG, heard = true, him = true): string | null {
+  if (v.state !== 'kept' && v.state !== 'broken') return null;
+  const kept = v.state === 'kept', out: string[] = [];
+  if (him) out.push(kept ? `He asks ${points(cfg.himKept)} less of you.` : `He asks ${points(cfg.himBroken)} more to stay, or won’t sign with you once he is gone.`);
+  if (heard) out.push(`Every other man asks ${points(kept ? cfg.nameKept : cfg.nameBroken)} ${kept ? 'less' : 'more'}.`);
+  return out.join(' ') || null;
+}
+
+/** For a man whose deal ends while a promise to him is still running: what the end of the season will add to his price. */
+export const runningWords = (cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
+  `What you promised him for this season isn’t settled yet, so it is not counted here. For each promise he asks ${points(cfg.himKept)} less if you keep it, ${points(cfg.himBroken)} more if you break it, which can be more than any team pays.`;
+
+/** What a team is known for: what it comes to, then each count behind it. */
+export function nameWords(n: TeamName, cfg: WordConfig = DEFAULT_WORD_CONFIG): { headline: string; lines: string[] } {
+  const total = namePoints(n, cfg), size = shareWords({ lo: total, hi: total });
+  const raw = cfg.nameBroken * n.broken - cfg.nameKept * n.kept + cfg.nameCut * (n.cut - n.usual), cut = cfg.nameCut * (n.cut - n.usual);
+  const part = (x: number): string => (points(x) === '0%' ? 'no difference' : `${points(x)} ${x > 0 ? 'more' : 'less'}`);
+  return {
+    headline: size ? `Men ask you for ${size} than the market` : 'Men ask you for the market price',
+    lines: [
+      ...(n.broken ? [`${times(n.broken, 'promise')} broken: ${part(cfg.nameBroken * n.broken)}`] : []),
+      ...(n.kept ? [`${times(n.kept, 'promise')} kept: ${part(-cfg.nameKept * n.kept)}`] : []),
+      `${times(n.cut, 'man').replace('mans', 'men')} traded, or cut with money still owed, against ${n.usual.toFixed(1)} on an average team: ${part(cut)}`,
+      ...(raw !== total ? [`It never goes past ${points(cfg.nameMost)}.`] : []),
+    ],
+  };
+}
+
+/** Said before a trade or a cut that would break a promise. */
+export const breakWords = (name: string, v: Vow, cfg: WordConfig = DEFAULT_WORD_CONFIG): string =>
+  `You promised ${name}: “${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}” This breaks it. ${vowCost({ ...v, state: 'broken' }, cfg)}`;

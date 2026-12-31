@@ -9,7 +9,7 @@
  */
 import { DEFAULT_FRANCHISE_CONFIG, type RosterConfig } from '../franchise/config';
 import { addMoments, letGoIn } from '../franchise/career/record';
-import { apyOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, DEFAULT_CONTRACT_CONFIG, lastYearOf, marketOf, minimumContract, minSalary, teamIds, veteranContract, type ContractConfig, type Market, type WorthFn } from '../franchise/contracts';
+import { apyOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, DEFAULT_CONTRACT_CONFIG, lastYearOf, marketOf, marketValue, minimumContract, minSalary, teamIds, veteranContract, type ContractConfig, type Market, type WorthFn } from '../franchise/contracts';
 import { draftOf, isDraftDone } from '../franchise/draft';
 import { pinsOf } from '../franchise/pins';
 import { overall } from '../franchise/player';
@@ -21,7 +21,8 @@ import { settle } from './cap';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { contracted, leagueOf, withLeague, worldOf } from './saved';
 import { dealsSettled } from './myseason/summer';
-import { answersOf, stayBookOf } from './mind/stay';
+import { answersOf, askedPrice, stayBookOf } from './mind/stay';
+import { asSettled, vowsOf, wordRules, wordTerms, type WordConfig, type WordTerms } from './mind/word';
 import { freeAgents } from './offseason';
 import { checkpointIn } from './store/rewind';
 import { emptyLedger, withMoves } from './transactions';
@@ -40,6 +41,7 @@ export type MoveNo =
   | 'left'        // he chose to leave this team this summer
   | 'letGo'       // his staff wanted him this summer and the person let him go
   | 'youCut'      // the person cut him since the last summer: he won't be signed back round his say, or to a cheaper deal
+  | 'broke'       // the person broke a promise to him, and he remembers (mind/word.ts)
   | 'rosterFull' | 'noRoom'
   | 'needHim'     // the team would be under the roster minimum at `at`
   | 'dealUp'      // his deal ends with the season: nothing to cut
@@ -104,8 +106,29 @@ const youCut = (state: FranchiseState, team: TeamId, id: PlayerId): boolean => l
 /** A draft is on: the first one, or the yearly draft room with a pick made. */
 const drafting = (state: FranchiseState): boolean => { const d = draftOf(state); return (!!d && !isDraftDone(d)) || dealsSettled(state); };
 
-/** His deal at the market's price. */
-const marketDeal = (state: FranchiseState, id: PlayerId, year: number, C: ContractConfig): Contract => veteranContract(state.players[id]!, year, leagueMarket(state), state.seed, C);
+/** What the team's word does to a free agent's price, and who won't sign with it: the summer's own free agency reads the same (mind/word.ts). */
+const terms = new WeakMap<FranchiseState, { W: WordConfig; t: WordTerms }>();
+function termsOf(state: FranchiseState, cfg: LeagueSimConfig): WordTerms | null {
+  const W = wordRules(cfg);
+  if (!W) return null;
+  const had = terms.get(state);
+  if (had?.W === W) return had.t;
+  const t = wordTerms({ franchise: state, ledger: leagueOf(state)?.ledger, season: state.clock.year }, W);
+  terms.set(state, { W, t });
+  return t;
+}
+
+/** The franchise with its promises as the season has decided them: once the champion is crowned a man can go, and the word given him was kept. */
+export function wordStands(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): FranchiseState {
+  const W = wordRules(cfg), cp = checkpointIn(state);
+  return W && cp && cp.year === state.clock.year && vowsOf(state).length ? asSettled(state, cp.season, W) : state;
+}
+
+/** His deal with this team: the market's price, moved by what the team is known for. */
+function marketDeal(state: FranchiseState, team: TeamId, id: PlayerId, year: number, C: ContractConfig, cfg: LeagueSimConfig): Contract {
+  const p = state.players[id]!, m = leagueMarket(state), pts = termsOf(state, cfg)?.points(team, id) ?? 0;
+  return pts ? veteranContract(p, year, m, state.seed, C, askedPrice(marketValue(p, year, m, C), pts, minSalary(p, C))) : veteranContract(p, year, m, state.seed, C);
+}
 
 export const MY_MOVES = {
   /** Over the cap, a team short at a position signs a man for the minimum only if the market has him at no more than this many times it. */
@@ -118,15 +141,15 @@ export const MY_MOVES = {
  * staff never makes itself short; a person can (a trade, Move to…, cuts), and would have a star for nothing. Room for a
  * better man is made as ever, by letting others go.
  */
-function dealFor(state: FranchiseState, team: TeamId, id: PlayerId, year: number, room: number, C: ContractConfig, R: RosterConfig): MoveDeal {
-  const p = state.players[id]!, full = marketDeal(state, id, year, C), hit = capHit(full, year);
+function dealFor(state: FranchiseState, team: TeamId, id: PlayerId, year: number, room: number, C: ContractConfig, R: RosterConfig, cfg: LeagueSimConfig): MoveDeal {
+  const p = state.players[id]!, full = marketDeal(state, team, id, year, C, cfg), hit = capHit(full, year);
   const minimum = C.minimumOverCap && hit > room && countAt(state, team, p.position) < (R.positionMins[p.position] ?? 0) && hit <= MY_MOVES.aboutMinimum * minSalary(p, C);
   const contract = minimum ? minimumContract(p, year, C) : full;
   return { contract, hit: capHit(contract, year), apy: apyOf(contract), years: contractYears(contract), through: lastYearOf(contract), minimum };
 }
 
 export function checkMove(state0: FranchiseState, team: TeamId, move: RosterMove, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, R: RosterConfig = DEFAULT_FRANCHISE_CONFIG.roster): MoveCheck {
-  const state = contracted(state0), C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, year = moveYear(state), before = capSpace(state, team, year, C);
+  const state = wordStands(contracted(state0), cfg), C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, year = moveYear(state), before = capSpace(state, team, year, C);
   const cutId = move.kind === 'cut' ? move.player : move.cut, cut = cutId !== undefined ? cutCost(state, cutId, year) : null;
   const base: MoveCheck = { ok: false, why: null, year, room: { before, after: before }, deal: null, cut, impact: null, spot: null, starts: false, next: null };
   const no = (why: MoveNo, x: Partial<MoveCheck> = {}): MoveCheck => ({ ...base, ...x, why });
@@ -153,10 +176,11 @@ export function checkMove(state0: FranchiseState, team: TeamId, move: RosterMove
     return made(state, team, move, { ...base, room: { before, after } }, cfg);
   }
   if (!signing) return no('notFree');
-  const deal = dealFor(state, team, move.player, year, before + freed, C, R), room = { before, after: before + freed - deal.hit };
+  const deal = dealFor(state, team, move.player, year, before + freed, C, R, cfg), room = { before, after: before + freed - deal.hit };
   const said = saidNo(state, team).get(move.player);
   if (said) return no(said, { deal, room });
   if (youCut(state, team, move.player)) return no('youCut', { deal, room });
+  if (termsOf(state, cfg)?.refuses(team, move.player)) return no('broke', { deal, room });
   const active = state.rosters[team]!.active;
   if (active.length - (cut && active.includes(cut.player) ? 1 : 0) >= R.activeMax) return no('rosterFull', { deal, room });
   if (room.after < 0 && !deal.minimum) return no('noRoom', { deal, room });
@@ -185,12 +209,12 @@ function made(state: FranchiseState, team: TeamId, move: RosterMove, x: MoveChec
 }
 
 /**
- * Who the person could cut to sign `player`, so that the signing goes through: the weakest first, pinned men last. Empty: nobody's
+ * Who the person could cut to sign `player`, so that the signing goes through: the weakest first, pinned men and those he gave his word to last. Empty: nobody's
  * leaving makes it work (or nobody has to go: `checkMove` without a `cut` says).
  */
 export function cutsThatFit(state0: FranchiseState, team: TeamId, player: PlayerId, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): PlayerId[] {
   const state = contracted(state0);
-  const pinned = new Set(pinsOf(state, team).map((p) => p.id));
+  const pinned = new Set([...pinsOf(state, team).map((p) => p.id), ...(wordRules(cfg) ? vowsOf(state).filter((v) => v.team === team && v.state === 'open').map((v) => v.player) : [])]);
   return [...(state.rosters[team]?.active ?? [])].filter((cut) => fits(state, team, player, cut, cfg))
     .sort((a, b) => Number(pinned.has(a)) - Number(pinned.has(b)) || overall(state.players[a]!) - overall(state.players[b]!) || (a < b ? -1 : 1));
 }
@@ -201,20 +225,20 @@ function fits(state: FranchiseState, team: TeamId, player: PlayerId, cut: Player
   if (!p || !m?.contract || lastYearOf(m.contract) < year) return false;
   const n = countAt(state, team, m.position) - 1, min = R.positionMins[m.position] ?? 0, same = m.position === p.position;
   if (n < min && !same) return false;
-  const saves = cutSavings(m.contract, year), room = capSpace(state, team, year, C) + saves, deal = dealFor(state, team, player, year, room, C, R);
+  const saves = cutSavings(m.contract, year), room = capSpace(state, team, year, C) + saves, deal = dealFor(state, team, player, year, room, C, R, cfg);
   return deal.hit <= room || (deal.minimum && saves >= 0);
 }
 
 /** What a free agent would sign for with a team now. */
-export interface Asking { apy: number; years: number; hit: number; /** Within the team's cap room as it is. */ fits: boolean; /** Why he won’t sign with this team now, whatever it pays. */ refuses: 'left' | 'letGo' | 'youCut' | null }
+export interface Asking { apy: number; years: number; hit: number; /** Within the team's cap room as it is. */ fits: boolean; /** Why he won’t sign with this team now, whatever it pays. */ refuses: 'left' | 'letGo' | 'youCut' | 'broke' | null }
 
 /** Everyone the team could try to sign, and his price. */
 export function askingOf(state0: FranchiseState, team: TeamId, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Map<PlayerId, Asking> {
   const state = contracted(state0);
   if (drafting(state)) return new Map();
   const C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, year = moveYear(state), room = capSpace(state, team, year, C);
-  const gone = saidNo(state, team);
-  return new Map(freeAgents(state).map((id) => { const c = marketDeal(state, id, year, C), hit = capHit(c, year); return [id, { apy: apyOf(c), years: contractYears(c), hit, fits: hit <= room, refuses: gone.get(id) ?? (youCut(state, team, id) ? 'youCut' : null) }]; }));
+  const gone = saidNo(state, team), word = termsOf(state, cfg);
+  return new Map(freeAgents(state).map((id) => { const c = marketDeal(state, team, id, year, C, cfg), hit = capHit(c, year); return [id, { apy: apyOf(c), years: contractYears(c), hit, fits: hit <= room, refuses: gone.get(id) ?? (youCut(state, team, id) ? 'youCut' : word?.refuses(team, id) ? 'broke' : null) }]; }));
 }
 
 /** The team without a man, whose deal just ran out: who takes over his spots, and the unit ratings. */

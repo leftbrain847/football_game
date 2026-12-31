@@ -34,6 +34,7 @@ import { capCuts, expireContracts, settle, tradeFits, type DealCall, type Step, 
 import { answerFor, DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayAnswer, type StayRules } from './mind/stay';
 import { taughtGain } from './develop';
 import { DEFAULT_MENTOR_CONFIG, earnedLabel, lessonsOf, withCoaches, withLessons, type Coaches, type Taught } from './mind/mentor';
+import { countWeek, countsWeeks, heldMen, holdSpots, settleVows, vowsAfterSigning, wordReader, wordRules, wordTerms } from './mind/word';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import { isNormal, rateAt, ratesOf, type AdaptRates } from './adapt/speed';
@@ -273,8 +274,10 @@ export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_C
  * their depth charts from the film (src/league/usage/inseason.ts), none for a standard league or with usage off; and
  * the writer who covers the person's team writes his week up (./writer/desk.ts), with his switch on.
  */
-export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth' | 'writer'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
-  const charts = depthStep(w, cfg, base0);
+export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth' | 'writer' | 'stay' | 'word'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
+  const staffs = depthStep(w, cfg, base0);
+  // A promised man's week is counted on the week's own charts, so before the staffs change them for the next (mind/word.ts).
+  const charts: WeekStep | undefined = wordRules(cfg) && countsWeeks(w.franchise) ? (s, before) => { const n = countWeek(w.franchise, s); return staffs ? staffs(n, before) : n; } : staffs;
   // The writer's week goes last: he reads the charts the staffs have just changed, and nothing reads him.
   // No book, no writer: a league nobody's team is covered in has no step of his.
   return writerOn(cfg) && bookOf(w.franchise) ? (s, before) => { const played = charts ? charts(s, before) : s; return orWithout(played, () => deskWeek(w, before, played, WRITER_PARTS)); } : charts;
@@ -349,6 +352,11 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const followed = careerFollowSet(f);
   // Each step's roster moves are settled against the cap and logged (cap.ts); without contracts, just logged.
   const C = cfg.contracts, moves: Transaction[] = [];
+  // What was promised for the season is settled by it before anyone retires or moves (`cfg.word`, mind/word.ts).
+  const W = C ? wordRules(cfg) : null;
+  if (W) f = settleVows(f, season, W);
+  // What teams are known for is read here too: a man traded away who retires this summer takes his record with him.
+  const wordSrc = { franchise: f, ledger: w.ledger, season: season.year };
   const step = (before: FranchiseState, after: FranchiseState, kind: Step): FranchiseState => {
     const x = settle(before, after, year, kind, C ?? DEFAULT_CONTRACT_CONFIG);
     moves.push(...x.moves);
@@ -393,8 +401,10 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     ...(heights ? { heightPref: (t, p) => heights.prefs[t]?.[heightKeyAt(p.position, p.heightIn, heights.binIn)] ?? 0 } : {}),
   } : undefined;
   // With `cfg.stay` on, each man they want has a say: what he asks, or that he leaves (mind/stay.ts).
+  // With `cfg.word` on too, what was promised for the season is settled already, and what a team's word is worth is part of what he weighs.
   const S = cfg.stay ?? DEFAULT_STAY_CONFIG;
-  const stay: StayRules | undefined = S.enabled ? { cfg: S, facts: stayFacts({ franchise: withCharts(w.franchise, season.charts), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year) } : undefined;
+  const read = W ? wordReader(wordSrc, W) : null, terms = W ? wordTerms(wordSrc, W) : undefined;
+  const stay: StayRules | undefined = S.enabled ? { cfg: S, facts: stayFacts({ franchise: withCharts(w.franchise, season.charts), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters, ...(read ? { word: (id: PlayerId, t: TeamId) => read(id, t).stay } : {}) }, year) } : undefined;
   let leftTeam: ReadonlyMap<PlayerId, TeamId> | undefined;
   if (C) {
     draft.deals?.({ state: f, year, contracts: C, ...(advice ? { worth: advice.worth } : {}), ...(advice?.worthTo ? { worthTo: advice.worthTo } : {}), ...(stay ? { stay } : {}), retired: r.retired });
@@ -405,6 +415,8 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // Nor does a man the person cut this past season come back to that team by his staff's hand (my_moves.ts `youCut`).
   const cutByHim = [...letGoIn(f, season.year)].flatMap(([id, teams]) => [...teams].map((t) => [id, t] as const));
   if (cutByHim.length) leftTeam = new Map([...cutByHim, ...(leftTeam ?? [])]);
+  if (W) f = vowsAfterSigning(f);
+  const vowed = W ? heldMen(f) : undefined;
   // What each team's style is, as it called this season (off: the trade model's own seeded one).
   const called = cfg.trades.calledSchemes ? calledSchemes(season.records, w.history.at(-1) ?? null) : undefined;
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
@@ -417,19 +429,21 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
   // The person's team, when he decides for it (./decide): each step is asked about, or made with what he said.
   const his = summerStep({ calls: draft.summer, open: draft.ask }, year, C ?? DEFAULT_CONTRACT_CONFIG);
-  f = step(f, his('roster', f, (h, s) => runDraft(s, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, cfg.freaks, called, h)), 'draft');
+  f = step(f, his('roster', f, (h, s) => runDraft(s, order, prefs, cfg.game.weightBinLb, posPrefs, vowed?.size ? { ...draft, hold: [...vowed] } : draft, ratingPrefs, heights, points, cfg.freaks, called, h)), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = step(f, his('sign', f, (h, s) => freeAgency(s, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam, h)), 'freeAgency');
+  f = step(f, his('sign', f, (h, s) => freeAgency(s, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam, h, terms, vowed)), 'freeAgency');
   let trades = 0;
-  f = step(f, his('trade', f, (h, s) => { const t = aiTrades(s, order, cfg, fcfg, C ? (x, sides) => tradeFits(x, sides, year, C) : undefined, advice, called, h); trades = t.trades.length; return t.state; }), 'trade');
+  f = step(f, his('trade', f, (h, s) => { const t = aiTrades(s, order, cfg, fcfg, C ? (x, sides) => tradeFits(x, sides, year, C) : undefined, advice, called, h, vowed); trades = t.trades.length; return t.state; }), 'trade');
   // Still over the cap: cut down to it.
-  if (C) f = step(f, his('cap', f, (h, s) => capCuts(s, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo, h)), 'cuts');
+  if (C) f = step(f, his('cap', f, (h, s) => capCuts(s, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo, h, vowed)), 'cuts');
   let usageMoves: UsageMove[] | undefined;
-  if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; }
-  else f = rebuildDepthCharts(f);
+  const charts = (): void => { if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; } else f = rebuildDepthCharts(f); };
+  charts();
   // The person's chart, when he sets it himself: as it stood, with the men who left out and the new ones behind.
   const own = hisChart(w.franchise);
+  // A man promised a job has it when camp opens: the staff doesn't break the team's word for it. A chart he sets himself is his to keep it with.
+  if (W && !own) { const h = holdSpots(f); if (h !== f) { f = h; charts(); } }
   if (own) f = keepChart(withCharts(w.franchise, season.charts), f, own.team);
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;

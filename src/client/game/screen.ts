@@ -389,6 +389,7 @@ import { NEXT_PT, ptIn } from '../../game/next/pt';
 import { boxScore, depthRows, DEFAULT_PAUSE_MENU, FrameBuffer, pauseReel, playByPlay, ReplayGate, type PauseMenuConfig, type PbpLine } from '../../game/pause_menu';
 import type { ReplayReel } from '../../game/replay_reel';
 import { throwWithin } from '../../game/passer_facing';
+import { playOn } from './live_play';
 import { DEFAULT_MOTION_PICK } from '../../game/motion_pick';
 import './game.css';
 
@@ -5096,6 +5097,7 @@ export function runGame(
     // A kick has the field, the camera and the thumb until it is over (./next/kick.ts); the game waits under it.
     if (kick.active) {
       if (paused()) kick.cancel();
+      if (!paused()) playOn();
       if (!replay.open) kick.frame(now, paused() ? 0 : dtS * gameSpeed);
       raf = requestAnimationFrame(frame);
       return;
@@ -5128,6 +5130,7 @@ export function runGame(
       if (performance.now() - t0 >= C.lean.incomingSliceMs) incomingAt = framesDrawn;
     }
     perfPlay(curr.phase === 'live');
+    if (curr.phase === 'live' && !paused()) playOn();
     // Animation and camera slow with the play (sim time per frame), so feet stay planted at any game speed.
     // Under a replay from the pause menu the field isn't drawn (the replay has its own; the game is held).
     hearCrowd(dtS);

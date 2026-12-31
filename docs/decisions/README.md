@@ -101,6 +101,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [He has a say when his deal ends](he_has_a_say.md): each man weighs his years here, winning, his job, money; asks less, more, or leaves; the same for every team; built off (`LeagueSimConfig.stay`).
 - [Who decides](who_decides.md): deals, free agents, cuts, trades, the draft and the depth chart each on Me, Ask me or Staff; new franchises ask about deals, cuts and trades; the summer stops for your answers, and a run of several seasons stops each summer or lets the staff answer.
 - [You run the roster](you_run_the_roster.md): J, 2026-12-30: sign, cut, bring back or let go by hand, under the rules every team has; each sheet says the cap before and after and what it does to your team.
+- [Your word, and what teams are known for](your_word.md): promise a man a job or that he's safe; settled by facts, remembered three summers; every team's name is counted the same way (`LeagueSimConfig.word`).
 - [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
 - [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
@@ -214,6 +215,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Try it first](try_it_first.md): J, 2026-12-30: rules, physics and bodies tried together on a throwaway copy of the league, 12, 24 or 100 games each way and Play more; always plain that nobody in the league has changed.
+- [Look ahead](look_ahead.md): J, 2026-12-30: two copies of the league played on 3, 5 or 10 seasons, with the changes and without, then the two histories side by side; the copies are deleted, the league only read.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
 - [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; on. What each part of the defense really goes by.

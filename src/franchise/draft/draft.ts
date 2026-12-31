@@ -228,7 +228,7 @@ export function suggestPick(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
  * points for him when the draft carries them, plus a share of his room to grow) goes first, never below a position's minimum. Young players go to the practice squad when it has room,
  * the rest are released (free agents). Lists are changed in place (the caller's fresh copies).
  */
-export function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg: FranchiseConfig, points?: Record<PlayerId, number>): void {
+export function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg: FranchiseConfig, points?: Record<PlayerId, number>, hold: ReadonlySet<PlayerId> = new Set()): void {
   // With film points (`DraftState.usagePoints`) he is kept by the overall the board drafted him on; none: his overall.
   const keep = (id: PlayerId): number => { const p = state.players[id]!, o = overall(p); return o + (points?.[id] ?? 0) + cfg.cut.potentialWeight * Math.max(0, p.potential - o); };
   const lowestFirst = (ids: PlayerId[]): PlayerId[] => [...ids].sort((a, b) => keep(a) - keep(b) || (a < b ? 1 : -1));
@@ -236,7 +236,7 @@ export function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg
     const count = {} as Record<Position, number>;
     for (const pos of POSITIONS) count[pos] = 0;
     for (const id of r.active) count[state.players[id]!.position]++;
-    const cut = lowestFirst(r.active).find((id) => { const pos = state.players[id]!.position; return count[pos] > (fcfg.roster.positionMins[pos] ?? 0); }) ?? lowestFirst(r.active)[0]!;
+    const cut = lowestFirst(r.active).find((id) => { if (hold.has(id)) return false; const pos = state.players[id]!.position; return count[pos] > (fcfg.roster.positionMins[pos] ?? 0); }) ?? lowestFirst(r.active).find((id) => !hold.has(id)) ?? lowestFirst(r.active)[0]!;
     r.active = r.active.filter((id) => id !== cut);
     if (state.players[cut]!.experience <= cfg.cut.practiceMaxExperience && r.practice.length < fcfg.roster.practiceMax) r.practice.push(cut);
   }
@@ -255,7 +255,7 @@ export function draftCuts(state: FranchiseState, teamId: TeamId, cfg: DraftConfi
   if (!d || !was || d.kind !== 'rookie') return { practice: [], released: [] };
   const r: Roster = { ...was, active: [...was.active, ...picksOf(d, teamId).map((p) => p.playerId)], practice: [...was.practice], reserve: [...was.reserve] };
   const all = [...r.active, ...r.practice];
-  cutDown(state, r, cfg, fcfg, d.usagePoints?.[teamId]);
+  cutDown(state, r, cfg, fcfg, d.usagePoints?.[teamId], new Set(d.hold));
   return { practice: r.practice.filter((id) => !was.practice.includes(id)), released: all.filter((id) => !r.active.includes(id) && !r.practice.includes(id)) };
 }
 
@@ -285,7 +285,7 @@ export function finishDraft(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
       else if (r.practice.length < fcfg.roster.practiceMax) r.practice.push(pick.playerId);
     }
     trim?.(s, t.id, r, d.usagePoints?.[t.id]);
-    cutDown(s, r, cfg, fcfg, d.usagePoints?.[t.id]);
+    cutDown(s, r, cfg, fcfg, d.usagePoints?.[t.id], new Set(d.hold));
   }
   const depthCharts = { ...state.depthCharts };
   for (const t of state.league.teams) depthCharts[t.id] = autoDepthChart(s, t.id, gen);

@@ -59,6 +59,7 @@ import { lineageOf, worldKey } from '../../league/store/chunks';
 import { section, skeleton } from '../ds/components';
 import { graderSection } from '../nfldata/grade';
 import { openSandbox, type SandboxTab } from '../sandbox';
+import { lookAhead, lookWaits, onLookChip } from '../league/look_app';
 import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
@@ -80,6 +81,8 @@ import { decidesOf, withDecides } from '../../league/decide';
 import { DEALS_WORDS, openDeals } from './deals';
 import { MOVES_WORDS, openMoves, openMoveSheet, type MovesHost } from './moves';
 import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
+import { asSettled } from '../../league/mind/word';
+import { seasonView } from '../../league/myseason';
 import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
@@ -239,6 +242,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     face,
     follow,
   }));
+  /** What a trade sheet opens on: your chart in force and, the season over, its promises decided, so a trade can't break one. */
+  const dealFrom = (base: FranchiseState): FranchiseState => asSettled(withChartInForce(base, team.id), seasonView(base, team.id).season);
   /** The franchise moved on under an open trade sheet (the league's practice was saved): agreeing would undo that. */
   const movedOn = (base: FranchiseState): boolean => {
     if (waitForSim()) return true;
@@ -289,12 +294,12 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
     tradeFor: (p, host) => {
       if (waitForSim()) return;
-      const base = state, now = withChartInForce(base, team.id);
+      const base = state, now = dealFrom(base);
       openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
     },
     shopHim: (p, host) => {
       if (waitForSim()) return;
-      const base = state, now = withChartInForce(base, team.id);
+      const base = state, now = dealFrom(base);
       openShopSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
     },
   });
@@ -374,8 +379,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   };
 
   // This league's rules (src/client/sandbox): saved with the franchise, from the next game.
-  const rules = (back: () => void, tab?: SandboxTab): void => { if (waitForSim()) return; openSandbox({
-    state: () => state, busy: simming, ...(tab ? { tab } : {}), save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to Design', route: 'design',
+  const rules = (back: () => void, tab?: SandboxTab, look = false): void => { if (!look && waitForSim()) return; openSandbox({
+    state: () => state, busy: simming, ...(tab ? { tab } : {}), look, save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to Design', route: 'design',
   }); };
 
   /** The plays kept on this device: how much room they take, files in and out, make a season again. */
@@ -518,7 +523,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         answer: () => { if (waitForSim()) return; answer(call, state); slot.hidden = true; },
         look: () => {
           if (waitForSim()) return;
-          const base = state, own = withChartInForce(base, team.id);
+          const base = state, own = dealFrom(base);
           openTradeSheet({ state: own, host: document.body, deal: { teamId: call.offer.teamId, gets: call.offer.gives, sends: [playerAsset(call.playerId)] },
             onAccept: (next, sides) => { if (movedOn(base)) return false; answer(call, noteTrade(own, next, sides)); const at = captureView(); home(); restoreScreen(at); return true; } });
         },
@@ -594,4 +599,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // A run for this league goes on saving through this hub (the file opened again); one its page lost is picked up.
   sim.adopt(simHost);
   sim.resumePending(simHost);
+  // A Look ahead (../league/look.ts) plays copies of its own; opening its league carries on one the page lost.
+  onLookChip(() => { setShellFranchise(routes); rules(home, undefined, true); });
+  if (lookWaits()) lookAhead().opened(world);
 }

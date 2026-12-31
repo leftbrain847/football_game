@@ -21,6 +21,8 @@ import { withNewDecides } from '../../league/decide';
 import { dropAhead, learnAhead } from '../league/learn';
 import { learningNow } from '../league/learn_first';
 import { leagueSim } from '../league/job_app';
+import { lookAhead, lookOnFile } from '../league/look_app';
+import { worldKey } from '../../league/store/chunks';
 import { tipBox } from '../tips/wait';
 import './franchise.css';
 
@@ -45,6 +47,14 @@ function loading(title: string, sub: string): Promise<void> {
 /** Where a saved franchise is: "2027 Preseason", or the week a season part played is at, as its own page says. */
 export const slotWhen = (e: SlotEntry): string => (e.next ? `${e.meta.year} season · ${e.next}` : `${e.meta.year} ${phaseWord(e.meta.phase)}`);
 
+/** A franchise about to be deleted takes its Look ahead with it, copies and all. */
+async function dropLookOf(b: SaveBackend, slot: string): Promise<void> {
+  const look = lookOnFile();
+  if (!look) return;
+  const r = await loadFranchise(b, slot).catch(() => null);
+  if (r?.ok && worldKey(r.state) === look.world) await lookAhead().drop().catch(() => undefined);
+}
+
 /** The save slots. */
 export async function showFranchises(onExit: () => void): Promise<void> {
   // No franchise open: the first bar (shell/routes.ts), where League is this list.
@@ -64,7 +74,7 @@ export async function showFranchises(onExit: () => void): Promise<void> {
       load,
       el('div', { className: 'fr-slot-tools' }, [
         el('button', { text: 'Export', className: 'ghost', onClick: () => void (async () => { const t = await exportSlot(b, e.slot); if (t) showExport(t, () => void showFranchises(onExit)); })() }),
-        el('button', { text: 'Delete', className: 'ghost fr-danger', onClick: () => void (async () => { if (confirm(`Delete “${e.meta.name}”? This can’t be undone.`)) { await deleteSlot(b, e.slot); toast('Franchise deleted.'); await showFranchises(onExit); } })() }),
+        el('button', { text: 'Delete', className: 'ghost fr-danger', onClick: () => void (async () => { if (confirm(`Delete “${e.meta.name}”? This can’t be undone.`)) { await dropLookOf(b, e.slot); await deleteSlot(b, e.slot); toast('Franchise deleted.'); await showFranchises(onExit); } })() }),
       ]),
     ]);
   });
