@@ -224,8 +224,13 @@ const snapsKnown = (staff: Pick<TeamStaff, 'beliefs' | 'known'>): Record<string,
  */
 export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, rates: AdaptRates = NORMAL_RATES): TeamStaff {
   const both = studied(seed, year, staff, tape, keepAll, cfg, rates);
+  // Apart, the offense keeps its own film of what each call allows (one that isn't learning reads nothing, and needs none).
+  const apart = rates.offense !== rates.defense, tidied = (m: Record<string, Belief>): Record<string, Belief> => tidy(m, cfg);
+  let callFilm = rates.offense > 0 && (staff.callFilm || apart) ? tidied(callsStudied(staff.callFilm ?? staff.defense, tape, keepAll, rates.offense, cfg)) : undefined;
+  if (callFilm && !apart && sameFilm(callFilm, both.defense)) callFilm = undefined;
   // A side that isn't learning keeps what it has, to the snap.
-  const out: TeamStaff = { ...both, ...(rates.offense ? {} : { beliefs: { ...staff.beliefs }, bodies: { ...staff.bodies } }), ...(rates.defense ? {} : { defense: { ...staff.defense } }) };
+  const { callFilm: _c, ...rest } = both;
+  const out: TeamStaff = { ...rest, ...(callFilm ? { callFilm } : {}), ...(rates.offense ? {} : { beliefs: { ...staff.beliefs }, bodies: { ...staff.bodies } }), ...(rates.defense ? {} : { defense: { ...staff.defense } }) };
   if (!staff.known && rates.offense === rates.defense) return out;
   const was = snapsKnown(staff), k = keepAt(keepAll, rates.defense), own = tape.teams[staff.teamId] ?? {};
   if (!rates.defense) return { ...out, known: { ...was } };
@@ -238,12 +243,23 @@ export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Ta
   return { ...out, known };
 }
 
+/** The film of what each call allowed, a year on: the old faded, the season's added, at a rate. */
+function callsStudied(was: Readonly<Record<string, Belief>>, tape: Tape, keepAll: number, rate: number, cfg: AdaptConfig): Record<string, Belief> {
+  const out: Record<string, Belief> = {}, keep = keepAt(keepAll, rate);
+  for (const [k, b] of Object.entries(was)) if (b[0] * keep >= cfg.forgetSnaps) out[k] = fade(b, keep) as Belief;
+  for (const src of [tape.matchups, tape.defSits ?? {}]) for (const [k, l] of Object.entries(src)) out[k] = add(out[k] ?? [0, 0], [l[0], l[5] / 100], rate) as Belief;
+  return out;
+}
+const sameFilm = (a: Readonly<Record<string, Belief>>, b: Readonly<Record<string, Belief>>): boolean => {
+  const ks = Object.keys(a);
+  return ks.length === Object.keys(b).length && ks.every((k) => b[k]?.[0] === a[k]![0] && b[k]![1] === a[k]![1]);
+};
+
 function studied(seed: number, year: number, staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig, rates: AdaptRates): TeamStaff {
-  const beliefs: TeamStaff['beliefs'] = {}, defense: TeamStaff['defense'] = {}, { offense: ro, defense: rd } = rates;
-  const keep = keepAt(keepAll, ro), keepD = keepAt(keepAll, rd);
+  const beliefs: TeamStaff['beliefs'] = {}, { offense: ro, defense: rd } = rates, defense = callsStudied(staff.defense, tape, keepAll, rd, cfg);
+  const keep = keepAt(keepAll, ro);
   // Film too old to matter (under `forgetSnaps` left after fading) is forgotten: a save doesn't grow forever.
   for (const [k, b] of Object.entries(staff.beliefs)) if (b[0] * keep >= cfg.forgetSnaps) beliefs[k] = fade(b, keep) as TeamStaff['beliefs'][string];
-  for (const [k, b] of Object.entries(staff.defense)) if (b[0] * keepD >= cfg.forgetSnaps) defense[k] = fade(b, keepD) as [number, number];
   const own = tape.teams[staff.teamId] ?? {};
   for (const [pid, l] of Object.entries(tape.plays)) {
     const mine = own[pid];
@@ -256,7 +272,6 @@ function studied(seed: number, year: number, staff: TeamStaff, tape: Tape, keepA
   const bodies: Record<string, Belief> = {};
   for (const [k, b] of Object.entries(staff.bodies ?? {})) if (b[0] * keep >= cfg.forgetSnaps) bodies[k] = fade(b, keep) as Belief;
   for (const [k, l] of Object.entries(tape.carriers)) bodies[k] = add(bodies[k] ?? [0, 0], [l[0], l[5] / 100], ro) as Belief;
-  for (const src of [tape.matchups, tape.defSits ?? {}]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100], rd) as Belief;
   // The situational decisions' film (fourth down, the try, the package): faded and added the same way.
   const decisions: Record<string, Belief> = {};
   for (const [k, b] of Object.entries(staff.decisions ?? {})) { const r = rates[sideOfDecision(k)], kept = keepAt(keepAll, r); if (!r || b[0] * kept >= cfg.forgetSnaps) decisions[k] = fade(b, kept) as Belief; }
@@ -288,6 +303,7 @@ export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlyS
   for (const st of Object.values(staffs)) {
     for (const k of Object.keys(st.beliefs)) { const p = programOfKey(k, false); if (p !== null && !live.has(p)) delete st.beliefs[k]; }
     for (const k of Object.keys(st.known ?? {})) if (!live.has(k)) delete st.known![k];
+    for (const k of Object.keys(st.callFilm ?? {})) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.callFilm![k]; }
     if (rates.defense) for (const k of Object.keys(st.defense)) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.defense[k]; }
   }
 }
@@ -305,11 +321,17 @@ export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = 
   if (w > 0) for (const src of [film.plays, film.sits]) for (const [k, l] of Object.entries(src)) beliefs[k] = add(beliefs[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
   if (wd > 0) for (const src of [film.matchups, film.defSits]) for (const [k, l] of Object.entries(src)) defense[k] = add(defense[k] ?? [0, 0], [l[0], l[5] / 100], wd) as Belief;
   // How well its defense knows each play is counted apart once the two sides learn at different speeds.
-  let seen: Pick<TeamStaff, 'known'> = {};
+  let seen: Pick<TeamStaff, 'known' | 'callFilm'> = {};
   if (staff.known || w !== wd) {
     const known = { ...snapsKnown(staff) };
     if (wd > 0) for (const [pid, l] of Object.entries(film.plays)) known[pid] = (known[pid] ?? 0) + l[0] * wd;
     seen = { known };
+  }
+  // And so is what its offense knows of the calls it meets.
+  if (w > 0 && (staff.callFilm || w !== wd)) {
+    const callFilm = { ...(staff.callFilm ?? staff.defense) };
+    for (const src of [film.matchups, film.defSits]) for (const [k, l] of Object.entries(src)) callFilm[k] = add(callFilm[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
+    seen.callFilm = callFilm;
   }
   if (!film.decisions) return { ...staff, beliefs, defense, ...seen };
   const decisions: Record<string, Belief> = { ...(staff.decisions ?? {}) };

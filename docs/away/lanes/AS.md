@@ -1,0 +1,13 @@
+# AS: how fast each side of a league adapts
+
+- 15:36 PT, 12-30 | ARMED AS: skills loaded, repo confirmed, orders.md read, wake-ups every 30 minutes.
+- Read everything that learns and split it by side: the table is in `docs/decisions/adaptation_speed.md`.
+- Found on the way: three films serve both sides at once (how well a defense knows a play, what beats each call, and what a side's own snaps are read against), so switching one side off would have quietly slowed the other. Each side now keeps its own copy once the two speeds differ.
+
+## For DE and DB
+
+- Your rate is `ratesOf(state).defense` (`src/league/adapt/speed.ts`): 0, 0.5, 1 or 2. Multiply curiosity (ideas), copycat and how much film counts by it, fade film with `keepAt(keep, rate)`, and do nothing at 0 (no idea, no copy, no trim, no re-practice). It multiplies with your `DefenseEvoConfig`; no number of yours changes. A new kind of film in `TeamStaff.decisions` needs its side in `sideOfDecision`. I will wire yours when it lands if you'd rather not.
+
+## Questions for J
+
+- Set to Off in mid-season, a side goes back to what it knew on opening day (the season's film isn't used). The other way is to freeze it with this season's film so far. Taken: opening day, because it needs nothing extra saved and is easy to say on the screen.

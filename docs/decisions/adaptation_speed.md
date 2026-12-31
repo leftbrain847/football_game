@@ -1,0 +1,49 @@
+# Adaptation speed: how fast each side of a league adapts
+
+- **J, 2026-12-30:** "Let's also add a 4 tiered "adaptation speed" for both offense and defense (separate, so two toggles) that governs how fast the league adapts on each side of the ball. I could imagine enjoying having one unit adapt slowly or not at all for a specific run. [...] It should live under rules for each league."
+- **Two settings in each league's rules**, offense and defense, each Off, Slow, Normal or Fast. Saved with the league's other bent rules (`extra.sandbox.speed`), a side at Normal left out, so an old save is Normal. Normal is the league as it was, bit for bit.
+- **One place answers it:** `ratesOf(league)` in `src/league/adapt/speed.ts`: 0, a half, 1 or 2 (`DEFAULT_SPEED_CONFIG`). Everything in the table below multiplies by its side's number; nothing else looks at the setting.
+- **The coach dials multiply with it.** Speed is the league's, a dial is each coach's: a coach twice as curious in a Slow league tries as many plays as he would in a Normal one. Trust in film, exploring and risk are how a coach decides, not how fast he learns, so speed leaves them alone.
+
+## Everything that adapts, whose it is, and what each speed does
+
+| What | Whose | Off | Slow | Fast |
+| --- | --- | --- | --- | --- |
+| Film of plays, by situation (`studyFilm`, `withSeasonFilm`) | offense | nothing added, nothing forgotten: calls stay where they are | counts half, old film fades more slowly | counts double, old film fades sooner |
+| Film of what each call allows | defense for its calls; the offense keeps its own copy for its reads once the two speeds differ (`TeamStaff.callFilm`) | the same | the same | the same |
+| How well a defense knows a play, so how fast its men react (`TeamStaff.known`) | defense | nobody gets to know a new play | half as fast | twice as fast |
+| What a defense expects a team to run (`mixAfter`, `mixInSeason`), and which side it runs to | defense | what it expected when it was switched off; no lean to a side | half way from last year's guess to what they ran | this season's snaps count double |
+| New plays | offense | none | half the ideas | twice the ideas (the cap of 24 a staff stands) |
+| New defenses (`defense_learn.ts`, off as shipped) | defense | none tried, none dropped | half the ideas | twice |
+| Copying a play, a defense or a scheme | its side | none | half the chance | twice the chance; past certain, more a summer on less film, as the Copycat dial does |
+| Trimming the book | offense | nothing dropped | as ever: it only follows what came in | as ever |
+| Getting better at a play by running it | offense | stays as good as it was | half the gain | double |
+| Scheme drift: toward what held up, and on taste | defense | stays | half as far each summer | twice as far, never past the target |
+| Reading the game in front of them (`ingame.ts`) | its side | none | today's snaps move them half as easily | twice as easily |
+| Checks at the line (`line.ts`) | offense | none | as ever, on slower film | as ever, on faster film |
+| Fourth down, the try, laterals, which way a play goes | **the team with the ball, so offense** | film stops | half | double |
+| The package | defense | film stops | half | double |
+| Which backs it likes to feed (`prefs.ts`) | offense | stays | half | double |
+| What each position, body and rating is worth, rotation, men used (`usage/learn.ts`) | the position's side | stays | half | double |
+| What new rules or physics make a position worth (`traitsAt`) | the position's side | never learned (what was known before stays) | half way each season | as Normal: it is learned in full already |
+| What players' own choices have earned, and what the league teaches from it (`learnedAt`) | the man's side | nothing added | half | double |
+| Film of the snaps you play yourself (`livefilm.ts`) | its side | not kept | half | double |
+
+**What no speed touches, and why.**
+- What points and the clock are worth (`epa.ts`, `wp.ts`) is a yardstick both sides are measured with, not a habit: it goes on being fitted. It can move an Off offense's fourth downs a little.
+- What a man himself has shown still counts for him, so an Off side plays its best men, subs, drafts, signs and trades. What it wants in a man is what stops moving. A position's price is set against the others', so an Off side's can still shift a little when the other side's does.
+- What teams make of the rules before the very first draft (the rules lab) is read once, at every speed.
+- Kickers belong to neither side. Hot routes, motion and the clock at the end of a half are fixed rules.
+- "Try it at a size" plays its own two teams at Normal.
+- An Off side's older players retire with what they learned; the young ones start from the standard.
+
+## When a change takes effect
+
+- From the next game: film, reads and checks. New plays, schemes and what a side wants change in the next offseason.
+- Set to Off in mid-season, a side goes back to what it knew on opening day; this season's film isn't used, or studied after it.
+- Back at Normal, a side learns on from where it stood. What was counted apart is counted together again once the two counts meet.
+- The season's record keeps the speeds it was played at and the week of any change (`SeasonSummary.speeds`; absent: Normal throughout).
+
+## Measured
+
+MEASURED

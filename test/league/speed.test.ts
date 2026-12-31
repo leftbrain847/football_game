@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { afterSeason, coachingOf, finishYear, newSeason, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startGame, startYear, withResults, type LeagueSeason, type LeagueWorld, type Tape } from '../../src/league';
 import { DEFAULT_ADAPT_CONFIG, mixAfter, mixInSeason, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
 import { NORMAL_RATES, keepAt, rateAt, ratesOf, sideOfDecision, speedOf, stampSpeed, trimSpeed, type AdaptRates, type LeagueSpeed, type SpeedStamp } from '../../src/league/adapt/speed';
-import { familiarity, type TeamStaff } from '../../src/league/adapt/staff';
+import { familiarity, offenseView, type TeamStaff } from '../../src/league/adapt/staff';
 import { evolveSchemes } from '../../src/league/adapt/scheme';
 import { learnedAt } from '../../src/league/season';
 import { traitsAt } from '../../src/league/world';
@@ -90,12 +90,20 @@ describe('film', () => {
     expect(withSeasonFilm(still, film(), undefined, { offense: 0, defense: 0 })).toBe(still);
   });
 
-  it('back at one speed, the two counts of what a defense knows meet and one is dropped', () => {
+  it('an offense goes on learning what beats each call when defenses have stopped, and has no use for it when it is Off itself', () => {
+    const plain = studyFilm(1, 2030, staff(), film(), 0.5), d = studyFilm(1, 2030, staff(), film(), 0.5, DEFAULT_ADAPT_CONFIG, OFF_D);
+    expect([offenseView(d).defense, d.defense]).toEqual([plain.defense, staff().defense]);
+    expect(offenseView(withSeasonFilm(staff(), film(), undefined, OFF_D)).defense).toEqual(withSeasonFilm(staff(), film()).defense);
+    expect(studyFilm(1, 2030, staff(), film(), 0.5, DEFAULT_ADAPT_CONFIG, OFF_O)).not.toHaveProperty('callFilm');
+    expect(offenseView(plain)).toBe(plain);
+  });
+
+  it('back at one speed, what was counted apart meets and is kept once', () => {
     let s = studyFilm(1, 2030, staff(), film(), 0.5, DEFAULT_ADAPT_CONFIG, OFF_D);
-    expect(s.known).toBeDefined();
+    expect([s.known, s.callFilm].every(Boolean)).toBe(true);
     let years = 0;
-    while (s.known && years < 40) s = studyFilm(1, 2031 + years++, s, film(), 0.5);
-    expect(s.known).toBeUndefined();
+    while ((s.known || s.callFilm) && years < 40) s = studyFilm(1, 2031 + years++, s, film(), 0.5);
+    expect([s.known, s.callFilm]).toEqual([undefined, undefined]);
     expect(years).toBeGreaterThan(1);
   });
 

@@ -91,6 +91,11 @@ export interface TeamStaff {
    * well it knows them (`familiarity`). Absent: the plays' own film (`beliefs`) says it, as ever.
    */
   known?: Record<string, number>;
+  /**
+   * Its offense's own copy of the calls-against-plays film (`defense`), once the two sides learn at different speeds:
+   * what its reads of a game and its checks at the line go by (./ingame.ts, ./line.ts). Absent: `defense`, as ever.
+   */
+  callFilm?: Record<string, Belief>;
   /** EPA per carry by who carried it (`<position>:<weight bin>`): which bodies win (prefs.ts). */
   bodies?: Record<string, Belief>;
   /**
@@ -235,6 +240,9 @@ export const callKey = (c: Pick<DefenseCall, 'coverage' | 'blitzers'>): string =
 export const PACKAGE_DECISION = 'pkg';
 /** The package decision's situation: wide receivers the offense shows and the distance band. */
 export const packageSituation = (wr: number, band: string): string => `${wr}wr-${band}`;
+/** A staff as its offense reads the calls it meets: with its own copy of their film, when it keeps one. */
+export const offenseView = (s: TeamStaff): TeamStaff => (s.callFilm ? { ...s, defense: s.callFilm } : s);
+
 /** Every package the coordinator's map can call, in order. */
 export const packageOptions = (c: GameConfig['defenseCaller']): string[] => [...new Set([c.shortYardagePackage, ...c.packageByReceivers])];
 

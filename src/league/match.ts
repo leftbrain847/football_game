@@ -88,7 +88,7 @@ import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury
 import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, drawnStrength, flipKey, flipSituation, sideLeanLayer } from './adapt/flip';
 import { NORMAL_RATES, type AdaptRates } from './adapt/speed';
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
-import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, offenseView, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey, pickIndex } from './adapt/choose';
 import { DEFAULT_INGAME_CONFIG, type InGameConfig, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
@@ -857,6 +857,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // What each staff's own film says, in the form the read uses (it does not change during a game): worked out when first read.
   const filmMemos: [FilmMemo | null, FilmMemo | null] = [null, null];
   const filmOf = (team: Team): FilmMemo => (filmMemos[team] ??= filmMemo(o.staffs![team].staff));
+  // The same for its offense: its own copy of that film, when the league's two sides learn at different speeds.
+  const offViews = o.staffs?.map((x) => offenseView(x.staff)), offMemos: [FilmMemo | null, FilmMemo | null] = [null, null];
+  const offFilm = (team: Team): FilmMemo => (offViews![team] === o.staffs![team].staff ? filmOf(team) : (offMemos[team] ??= filmMemo(offViews![team]!)));
   // Conditions (`next.wx`, docs/decisions/next_gameplay.md): with the league's switch on the run itself plays them, in
   // every game: one sky from the game's seed (the one the game screen draws for this game) as a layer on every snap, and
   // each man's energy kept from whistle to whistle, his tiredness a layer on the next snap he is in. Off: none of it.
@@ -1250,7 +1253,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       else if (readO) {
         // Its chooser's weights with each play valued against the calls this defense is making today (its own film says
         // what each play makes against each call); the draw is the one its own call used.
-        const w = wNow = playWeightsNow(offS.staff, sit, situationOf(sit, base), base, film[offense], filmOf(offense), IGO);
+        const w = wNow = playWeightsNow(offViews![offense]!, sit, situationOf(sit, base), base, film[offense], offFilm(offense), IGO);
         const e = w ? offS.staff.book[pickIndex(w, saltedUnit(s * 13, 2))] : undefined;
         if (e) { read.play = e.program.id !== pcall.entry.program.id; if (read.play) pcall = programCall(offS.staff, e.program.id, s * 13); }
       }
@@ -1318,7 +1321,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // reads where the men stand (`shown`), never `dcall`. Not while it runs the clock out (as the engine's check).
       const personSnap = !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || ov.against !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
       if (checksOn && ownCall && person !== offense && !personSnap && mode !== 'milk' && saltedUnit(s, LC.salt) < LC.chance) {
-        const memo = filmOf(offense), K = AO.check;
+        const memo = offFilm(offense), K = AO.check, reader = offViews![offense]!;
         personnelNow = personnelOf(pc, raw, offense, s);
         const setupNow = personnelNow.setup, look = shownLook(createPlay(pc, setupNow), K), called = pcall;
         // How each call on its film lines up against this formation, from here (the engine's own alignment, no disguise;
@@ -1332,14 +1335,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         // The calls it expects: its season film, with this game's calls counted in when its offense reads the game (the in-game read's own switch).
         const q = callsBehind(look, (aoOn ? tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IGO) : null) ?? memo.calls, lookOf);
         if (q) {
-          const edges = playEdges(offS.staff, q, memo), book = offS.staff.book, i0 = book.indexOf(called.entry);
+          const edges = playEdges(reader, q, memo), book = offS.staff.book, i0 = book.indexOf(called.entry);
           // Film that says nothing of this look (a staff with none): nothing read, the call stands.
           const told = i0 >= 0 && edges.some((x) => x !== 0);
           let to: number | null = null;
           if (told) {
             const first = w0 ?? drawnFrom(), seen = playWeights(offS.staff, sit, base, DEFAULT_CALLER_CONFIG, sk, edges);
             const form = LC.sameFormation ? JSON.stringify(called.entry.program.formation) : null;
-            to = checkTo(book, i0, first, factors ? lateWeights(seen, factors) : seen, u13, lookValues(offS.staff, q, memo), (i) => form === null || JSON.stringify(book[i]!.program.formation) === form, LC);
+            to = checkTo(book, i0, first, factors ? lateWeights(seen, factors) : seen, u13, lookValues(reader, q, memo), (i) => form === null || JSON.stringify(book[i]!.program.formation) === form, LC);
             line = { look, from: called.entry.program.id, to: to === null ? null : book[to]!.program.id };
           }
           if (to !== null) {

@@ -107,13 +107,14 @@ export function addLiveFilm(state: FranchiseState, team: TeamId, film: LiveFilm,
 /** A staff with its team's live film added, each year's faded by how long ago it was played (`year`: the season now). */
 export function withLiveFilm(staff: TeamStaff, films: Readonly<Record<string, LiveFilm>> | undefined, year: number, cfg: LiveFilmConfig = LIVE_FILM): TeamStaff {
   if (!films || !Object.keys(films).length) return staff;
-  let beliefs = staff.beliefs, defense = staff.defense;
+  let beliefs = staff.beliefs, defense = staff.defense, callFilm = staff.callFilm;
   for (const [y, f] of Object.entries(films)) {
     const w = cfg.weight * Math.pow(cfg.keep, Math.max(0, year - Number(y)));
     beliefs = merge(beliefs, f.plays, w);
     defense = merge(defense, f.defense, w);
+    if (callFilm) callFilm = merge(callFilm, f.defense, w);
   }
-  return { ...staff, beliefs, defense };
+  return { ...staff, beliefs, defense, ...(callFilm ? { callFilm } : {}) };
 }
 
 /** Every staff with its team's live film (`coachingOf`): the same object when no team has any. */
