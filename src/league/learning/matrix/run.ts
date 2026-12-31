@@ -7,9 +7,9 @@ import type { GameConfig } from '../../../../engine/src';
 import type { PlayProgram } from '../../adapt/program';
 import { DEFAULT_MATRIX_CONFIG, type MatrixConfig } from './config';
 import { allCalls, callAt, callShares, type CallUse } from './calls';
-import { callsOf, flagPatterns, gapOf, isReal, sides, type Gap, type Pattern } from './find';
+import { callsOf, explain, gapOf, holds, isReal, nextFlag, patternId, searchOf, sides, type Gap, type Pattern } from './find';
 import { fitPool, worthIn, type Pool } from './pool';
-import { cellsOf, matrixCallId, type Look, type MatrixCall } from './table';
+import { callFacts, cellsOf, matrixCallId, playFacts, type Look, type MatrixCall } from './table';
 
 /** A snap to play: its stage and number set the downs and the luck. */
 export interface Snap { play: PlayProgram; call: MatrixCall; stage: string; i: number }
@@ -59,26 +59,36 @@ function turns(plays: readonly PlayProgram[], calls: readonly MatrixCall[], shar
 
 export function runMatrix(x: MatrixInput, play: PlaySnaps, cfg: MatrixConfig = DEFAULT_MATRIX_CONFIG): MatrixResult {
   const snaps = firstLook(x, cfg), worth = play(snaps), looks: Look[] = snaps.map((s, i) => ({ play: s.play, call: s.call, epa: worth[i]! }));
-  const pool = fitPool(cellsOf(looks), cfg), F = cfg.find, { flags, weighed } = flagPatterns(looks, F), every = allCalls(x.base, x.maxBlitzers);
+  const pool = fitPool(cellsOf(looks), cfg), F = cfg.find, search = searchOf(looks, F), every = allCalls(x.base, x.maxBlitzers), findings: Finding[] = [];
   let played = snaps.length;
-  const run = (s: Snap[]): number[] => { played += s.length; return play(s); };
-  const findings = flags.map((f, k): Finding => {
-    const { mine, others } = sides(f.pattern, x.plays), calls = callsOf(f.pattern, every);
+  // Fresh snaps, less what the patterns already found real are worth: a pattern has to add something to them.
+  const run = (s: Snap[]): number[] => {
+    played += s.length;
+    const before = findings.filter((f) => f.real);
+    return play(s).map((v, i) => { const p = playFacts(s[i]!.play), c = callFacts(s[i]!.call); return before.reduce((a, f) => (holds(f.pattern, p, c) ? a - f.confirmed.gap : a), v); });
+  };
+  while (findings.length < F.most) {
+    const f = nextFlag(search, findings.map((g) => ({ id: patternId(g.pattern), real: g.real })), F);
+    if (!f) break;
+    const k = findings.length, { mine, others } = sides(f.pattern, x.plays), calls = callsOf(f.pattern, every);
     // The calls the pattern's own plays meet, for both sides.
     const total = calls.map(() => 0);
     for (const p of mine) callShares(p, calls, x.base, x.use ?? {}, cfg.evenCalls).forEach((v, i) => { total[i]! += v / mine.length; });
-    const stage = `confirm ${k}`, a = run(turns(mine, calls, total, F.confirm, stage, x.seed)), confirmed = gapOf(a, run(turns(others, calls, total, F.confirm, stage, x.seed))), real = isReal(confirmed, F);
+    const stage = `confirm ${k}`, a = run(turns(mine, calls, total, F.confirm, stage, x.seed)), confirmed = gapOf(a, run(turns(others.length ? others : x.plays, calls, total, F.confirm, stage, x.seed))), real = isReal(confirmed, F);
     let answer: Finding['answer'] = null;
     if (real && F.answers > 0) {
       // The calls the estimate likes best against these plays, each on fresh snaps beside the calls they meet now.
       const best = every.map((call) => ({ call, v: mine.reduce((s, p) => s + worthIn(pool, p, call), 0) })).sort((p, q) => p.v - q.v || (matrixCallId(p.call) < matrixCallId(q.call) ? -1 : 1)).slice(0, F.answers);
-      const now = run(turns(mine, calls, total, F.answerSnaps, `answer ${k}`, x.seed));
+      const now = play(turns(mine, calls, total, F.answerSnaps, `answer ${k}`, x.seed));
+      played += now.length;
       for (const { call } of best) {
-        const gap = gapOf(now, run(turns(mine, [call], [1], F.answerSnaps, `answer ${k}`, x.seed)));
+        const then = play(turns(mine, [call], [1], F.answerSnaps, `answer ${k}`, x.seed)), gap = gapOf(now, then);
+        played += then.length;
         if (isReal(gap, F) && (!answer || gap.gap > answer.gap.gap)) answer = { call, gap };
       }
     }
-    return { pattern: f.pattern, plays: f.plays, flagged: { gap: f.gap, error: f.error, tries: f.tries }, confirmed, real, answer };
-  });
-  return { pool, findings, weighed, snaps: played, looks: looksEach(x.plays.length, cfg) };
+    if (real) explain(search, patternId(f.pattern), confirmed.gap);
+    findings.push({ pattern: f.pattern, plays: f.plays, flagged: { gap: f.gap, error: f.error, tries: f.tries }, confirmed, real, answer });
+  }
+  return { pool, findings, weighed: search.sets.length, snaps: played, looks: looksEach(x.plays.length, cfg) };
 }

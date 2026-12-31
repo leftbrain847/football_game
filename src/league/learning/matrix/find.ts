@@ -31,54 +31,57 @@ export function gapOf(mine: readonly number[], others: readonly number[]): Gap {
   return { gap: a.s / a.n - b.s / b.n, error: Math.sqrt(spread(a) + spread(b)), tries: a.n };
 }
 
+/** Does a play with these facts, against a call with those, belong to the pattern? */
 export const holds = (p: Pattern, play: readonly string[], call: readonly string[]): boolean => p.play.every((f) => play.includes(f)) && p.call.every((f) => call.includes(f));
 
-/** The patterns in the first look worth trying again, clearest first; and how many were weighed to find them. */
-export function flagPatterns(looks: readonly Look[], cfg: FindConfig): { flags: Flag[]; weighed: number } {
-  const factsOf = new Map<string, string[]>(), rows = looks.map((l) => {
-    let f = factsOf.get(l.play.id);
-    if (!f) factsOf.set(l.play.id, (f = playFacts(l.play)));
-    return { facts: f, call: callFacts(l.call), v: l.epa, id: l.play.id };
-  });
-  // Every fact and pair of facts about a play, alone and with each fact about the call.
-  const sets = new Map<string, { pattern: Pattern; at: number[]; plays: Set<string> }>(), byCall = new Map<string, Sum>();
-  rows.forEach((r, i) => {
-    const plays: string[][] = [];
-    r.facts.forEach((a, x) => { plays.push([a]); for (const b of r.facts.slice(x + 1)) plays.push([a, b]); });
-    for (const call of [[], ...r.call.map((c) => [c])]) {
-      const ck = call.join(), all = byCall.get(ck) ?? zero();
-      add(all, r.v); byCall.set(ck, all);
-      for (const play of plays) {
-        const k = `${play.join('&')}|${ck}`;
+/** Row numbers by pattern, worked out once: the same rows are searched again after each finding. */
+export interface Search { rows: { v: number }[]; sets: { pattern: Pattern; id: string; at: number[]; plays: string[]; calls: string }[]; byCall: Map<string, number[]> }
+
+/** Every fact and pair of facts about a play, alone and with each fact about the call, that has the snaps to be judged. */
+export function searchOf(looks: readonly Look[], cfg: Pick<FindConfig, 'minTries' | 'minPlays'>): Search {
+  const factsOf = new Map<string, string[][]>(), sets = new Map<string, { pattern: Pattern; at: number[]; plays: Set<string>; calls: string }>(), byCall = new Map<string, number[]>();
+  looks.forEach((l, i) => {
+    let sides = factsOf.get(l.play.id);
+    if (!sides) { const f = playFacts(l.play); factsOf.set(l.play.id, (sides = f.flatMap((a, x) => [[a], ...f.slice(x + 1).map((b) => [a, b])]))); }
+    for (const call of [[], ...callFacts(l.call).map((c) => [c])]) {
+      const calls = call.join(), all = byCall.get(calls);
+      if (all) all.push(i); else byCall.set(calls, [i]);
+      for (const play of sides) {
+        const k = `${play.join('&')}|${calls}`;
         let s = sets.get(k);
-        if (!s) sets.set(k, (s = { pattern: { play, call }, at: [], plays: new Set() }));
-        s.at.push(i); s.plays.add(r.id);
+        if (!s) sets.set(k, (s = { pattern: { play, call }, at: [], plays: new Set(), calls }));
+        s.at.push(i); s.plays.add(l.play.id);
       }
     }
   });
-  let weighed = 0;
-  const found: (Flag & { at: number[] })[] = [];
-  for (const { pattern, at, plays } of sets.values()) {
-    const all = byCall.get(pattern.call.join())!;
-    // As many snaps of other plays against the same calls, or there's nothing to stand out from.
-    if (at.length < cfg.minTries || plays.size < cfg.minPlays || all.n - at.length < cfg.minTries) continue;
-    weighed++;
-    const mine = zero();
-    for (const i of at) add(mine, rows[i]!.v);
-    const rest: Sum = { n: all.n - mine.n, s: all.s - mine.s, q: all.q - mine.q };
-    const gap = mine.s / mine.n - rest.s / rest.n, error = Math.sqrt(spread(mine) + spread(rest));
-    if (gap >= cfg.flagGap && gap >= cfg.flagErrors * error) found.push({ pattern, gap, error, tries: mine.n, plays: [...plays].sort(), at });
+  // As many snaps of other plays against the same calls, or there's nothing to stand out from.
+  const kept = [...sets.values()].filter((s) => s.at.length >= cfg.minTries && s.plays.size >= cfg.minPlays && byCall.get(s.calls)!.length - s.at.length >= cfg.minTries);
+  return { rows: looks.map((l) => ({ v: l.epa })), sets: kept.map((s) => ({ pattern: s.pattern, id: patternId(s.pattern), at: s.at, plays: [...s.plays].sort(), calls: s.calls })), byCall };
+}
+
+/**
+ * The clearest pattern in the first look that hasn't been tried yet. `done`: the ones that have. One that turned out real
+ * has its worth taken off its snaps (`explain`), so what is left to find is what it doesn't explain; a pattern mostly made
+ * of the snaps of one that did not is passed over.
+ */
+export function nextFlag(s: Search, done: readonly { id: string; real: boolean }[], cfg: FindConfig): Flag | null {
+  const tried = new Set(done.map((d) => d.id)), failed = s.sets.filter((x) => done.some((d) => !d.real && d.id === x.id)).map((x) => new Set(x.at)), totals = new Map<string, Sum>();
+  for (const [k, at] of s.byCall) { const t = zero(); for (const i of at) add(t, s.rows[i]!.v); totals.set(k, t); }
+  const found: { flag: Flag; at: number[]; id: string; size: number }[] = [];
+  for (const x of s.sets) {
+    if (tried.has(x.id)) continue;
+    const mine = zero(), all = totals.get(x.calls)!;
+    for (const i of x.at) add(mine, s.rows[i]!.v);
+    const rest: Sum = { n: all.n - mine.n, s: all.s - mine.s, q: all.q - mine.q }, gap = mine.s / mine.n - rest.s / rest.n, error = Math.sqrt(spread(mine) + spread(rest));
+    if (gap >= cfg.flagGap && gap >= cfg.flagErrors * error) found.push({ flag: { pattern: x.pattern, gap, error, tries: mine.n, plays: x.plays }, at: x.at, id: x.id, size: x.pattern.play.length + x.pattern.call.length });
   }
-  const size = (f: Flag): number => f.pattern.play.length + f.pattern.call.length;
-  found.sort((a, b) => b.gap / b.error - a.gap / a.error || size(a) - size(b) || (patternId(a.pattern) < patternId(b.pattern) ? -1 : 1));
-  const kept: typeof found = [];
-  for (const f of found) {
-    if (kept.length >= cfg.most) break;
-    const mine = new Set(f.at);
-    if (kept.some((k) => k.at.filter((i) => mine.has(i)).length > cfg.overlap * Math.min(k.at.length, f.at.length))) continue;
-    kept.push(f);
-  }
-  return { flags: kept.map(({ at: _, ...f }) => f), weighed };
+  found.sort((a, b) => b.flag.gap / b.flag.error - a.flag.gap / a.flag.error || a.size - b.size || (a.id < b.id ? -1 : 1));
+  return found.find((f) => !failed.some((x) => f.at.filter((i) => x.has(i)).length > cfg.overlap * Math.min(x.size, f.at.length)))?.flag ?? null;
+}
+
+/** Takes a real pattern's worth off its own snaps. */
+export function explain(s: Search, id: string, gap: number): void {
+  for (const i of s.sets.find((x) => x.id === id)?.at ?? []) s.rows[i]!.v -= gap;
 }
 
 /** Is the pattern real? Asked of the fresh snaps alone. */
