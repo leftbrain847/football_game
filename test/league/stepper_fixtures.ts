@@ -8,6 +8,7 @@ import type { CustomRule, DeepPartial, GameConfig } from '../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, newSeason, newWorld, setRules, simYears, weekJobs, type GameContext, type GameJob, type GameSimConfig, type InjuryConfig, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import type { FranchiseState } from '../../src/franchise';
 import { DEFAULT_AUDIBLE_CONFIG } from '../../src/league/adapt/audible';
+import { DEFAULT_DEFENSE_EVO } from '../../src/league/adapt/defense_evo_config';
 import { DEFAULT_STAY_CONFIG } from '../../src/league/mind/stay';
 import { SMALL, smallFranchise } from './fixtures';
 import { QUICK_PRACTICE } from './quick_learn';
@@ -34,7 +35,7 @@ export function adaptedWorld(): LeagueWorld {
   // nothing, so the world is the same but for the practice's own record (`traits`; checked 2026-12-29), in 60% of the time.
   // Built with audibles off (A7): the world is the one these fixtures were pinned on; the games played on it are the ones with audibles.
   // Its one summer is played with no say for a man whose deal ends (`stay`), for the same reason: that moves rosters, and nothing here is about summers.
-  return (world ??= simYears(setRules(newWorld(tinyFranchise(), { adaptive: true }), HOUSE), 1, { ...TINY, traits: { ...TINY.traits, ...QUICK_PRACTICE }, stay: { ...DEFAULT_STAY_CONFIG, enabled: false }, game: { ...TINY.game, audible: { ...DEFAULT_AUDIBLE_CONFIG, enabled: false } } }));
+  return (world ??= simYears(setRules(newWorld(tinyFranchise(), { adaptive: true }), HOUSE), 1, { ...TINY, traits: { ...TINY.traits, ...QUICK_PRACTICE }, stay: { ...DEFAULT_STAY_CONFIG, enabled: false }, game: { ...TINY.game, audible: { ...DEFAULT_AUDIBLE_CONFIG, enabled: false }, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: false } } }));
 }
 
 const injuryUp = (i: InjuryConfig, k: number): InjuryConfig => ({ ...i, contact: Object.fromEntries(Object.entries(i.contact).map(([c, v]) => [c, { ...v, base: v.base * k }])) as InjuryConfig['contact'] });
