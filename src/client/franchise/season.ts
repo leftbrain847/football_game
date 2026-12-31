@@ -16,12 +16,13 @@
 import {
   carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, CHART_SLOTS, DEFAULT_REPS_CONFIG, fullName, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
+import { emptyTape, mergeTape } from '../../league/match';
 import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
 import { teamName, type TeamSpec } from '../../teams';
 import {
   draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, teamHurt, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, wordOf, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
-import { PLAYOFF_WEEK, rankTeams, type GameJob, type TeamRecord } from '../../league/season';
+import { PLAYOFF_WEEK, rankTeams, readyFor, type GameJob, type TeamRecord } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
@@ -150,7 +151,7 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
   const r = ratesOf(state);
-  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense), ...(base.rates ? { rates: base.rates } : {}) };
+  return { staff: readyFor(withSeasonFilm(base.staff, season.tape, undefined, r), season.tape, me, r.defense), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense), ...(base.rates ? { rates: base.rates } : {}) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */
@@ -211,7 +212,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       const now = o.state();
       const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box: g.box, key: g.key, start: miles.start });
       // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are (your team in the log: `seat`).
-      const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, seat, gameBase)) : recorded;
+      const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, seat, gameBase), undefined, !!g.film) : recorded;
       void o.save(withPlayed(withScouted(filmed, { year: g.year, week: g.week, snaps: scouted }), g)).catch((e: Error) => toast(e.message, 'bad'));
     };
     runGame(teamOf(me), teamOf(opp), () => {
@@ -238,7 +239,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       // A league game on the clock, as the league plays its games (its Game clock rule).
       clocked: true,
       // Their staff calls their plays, defenses, fourth downs and tries, with this season's film so far (as the sim's games do).
-      staff: seasonStaffOf(state, v.season, me, opp),
+      staff: seasonStaffOf(state, job.shown ? { ...v.season, tape: mergeTape(v.season.tape ?? emptyTape(), job.shown) } : v.season, me, opp),
       // Your coach's film and the Coach's suggestion.
       coach: yourCoachOf(state, me, opp),
       ...(epOf(state) ? { ep: epOf(state)! } : {}),

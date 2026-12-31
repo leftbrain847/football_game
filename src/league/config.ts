@@ -280,7 +280,7 @@ export interface LeagueSimConfig {
   stay?: StayConfig;
   /**
    * Rare bodies in every draft class (src/franchise/outliers.ts, docs/decisions/rare_bodies.md). Absent:
-   * `DEFAULT_FREAK_CLASS_CONFIG` (off as shipped). A season snapshot states it when it is on, as `stay`.
+   * `DEFAULT_FREAK_CLASS_CONFIG` (on as shipped). A season snapshot states it when it is on, as `stay`.
    */
   freaks?: FreakClassConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
@@ -291,7 +291,7 @@ export interface LeagueSimConfig {
    * world.ts), with `DEFAULT_ADJUSTED_CONFIG`.
    */
   adjusted?: AdjustedConfig;
-  /** The writer who covers the person's team (./writer): absent, as shipped (`DEFAULT_WRITER_CONFIG`). He only reports: no game or move reads this. */
+  /** The writer who covers the person's team (./writer): absent, `DEFAULT_WRITER_CONFIG` holds (on). He only reports: no game or move reads this. */
   writer?: WriterConfig;
 }
 

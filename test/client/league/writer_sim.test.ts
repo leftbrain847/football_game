@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { simSeasons } from '../../../src/client/league/sim';
 import { openPool } from '../../../src/client/league/pool';
 import { bookOf, checkpointIn, pendingJobs, playJob, readWriter, startYear, WRITER_KEY, yearWorld } from '../../../src/league';
@@ -28,15 +28,27 @@ describe('the writer in the league sim', () => {
 
   it('turned on in the middle of a season he starts with the next week, and no played game is played again', async () => {
     let saved: FranchiseState | null = null;
-    const stop = simSeasons(mine(), 1, () => {}, async () => {}, { workers: 0, config: TINY, onWeek: async (s) => { if (checkpointIn(s)?.week === 2) { saved = s; stop.stop(); } } });
+    const OFF = { ...TINY, writer: { enabled: false } };
+    const stop = simSeasons(mine(), 1, () => {}, async () => {}, { workers: 0, config: OFF, onWeek: async (s) => { if (checkpointIn(s)?.week === 2) { saved = s; stop.stop(); } } });
     await stop.done;
     const from = saved! as FranchiseState, weeks: number[] = [];
     expect(checkpointIn(from)!.season.writer).toBeUndefined();
     const end = await run(from, 1, { workers: 0, config: ON, onWeek: async (s) => { weeks.push(checkpointIn(s)!.week); } });
     expect(weeks).toEqual([3, 4]);
     expect(bookOf(end)!.years[0]!.short).toBeUndefined();
-    const plain = await run(from, 1, { workers: 0, config: TINY });
+    const plain = await run(from, 1, { workers: 0, config: OFF });
+    expect(bookOf(plain)).toBeNull();
     expect(end.extra?.['league']).toEqual(plain.extra?.['league']);
+  }, 120_000);
+
+  it('a book with a broken year in it never stops the league, one season at a time or two at once', async () => {
+    const f = await run(mine(), 1, { workers: 0, config: ON }), book = bookOf(f)!, broken = { ...f, extra: { ...f.extra, [WRITER_KEY]: { ...book, years: [{}, ...book.years.slice(1)] } } } as FranchiseState;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let seasons = 0;
+    const done = await simSeasons(broken, 2, () => {}, async () => { seasons++; }, { workers: 0, config: ON }).done;
+    warn.mockRestore();
+    expect(done).toMatchObject({ seasons: 2 });
+    expect(seasons).toBe(2);
   }, 120_000);
 
   it('a game the person played himself is told like any other: its score, and what his men did in it', async () => {

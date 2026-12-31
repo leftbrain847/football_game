@@ -37,6 +37,8 @@ export interface LiveFilm {
   defense: Record<string, Belief>;
   /** Years it has not aged, offense's and defense's, in a league that learned at another speed than Normal (`agedLiveFilm`). Absent: none. */
   held?: [number, number];
+  /** The part of it that is on the season's tape as well (a season game: `PlayedGame.film`), so the staff that studies the tape doesn't count it twice. Absent: none (exhibitions, older saves). */
+  taped?: { plays: Record<string, Belief>; defense: Record<string, Belief> };
 }
 
 /** Team → year → film. */
@@ -93,13 +95,14 @@ const merge = (a: Record<string, Belief>, b: Readonly<Record<string, Belief>>, w
   return out;
 };
 
-/** The franchise with a game's film added to `team`'s year (the newest `maxYears` years kept), each side's counted at the speed the league learns at now (./adapt/speed.ts). */
-export function addLiveFilm(state: FranchiseState, team: TeamId, film: LiveFilm, cfg: LiveFilmConfig = LIVE_FILM): FranchiseState {
+/** The franchise with a game's film added to `team`'s year (the newest `maxYears` years kept), each side's counted at the speed the league learns at now (./adapt/speed.ts). `onTape`: a season game, whose film the season's tape has too. */
+export function addLiveFilm(state: FranchiseState, team: TeamId, film: LiveFilm, cfg: LiveFilmConfig = LIVE_FILM, onTape = false): FranchiseState {
   const all: LiveFilms = { ...(liveFilmsOf(state, cfg) ?? {}) };
   const year = String(state.clock.year), mine = { ...(all[team] ?? {}) }, was = mine[year];
   const r = ratesOf(state);
   if (!isNormal(r)) film = { ...film, plays: r.offense ? merge({}, film.plays, r.offense) : {}, defense: r.defense ? merge({}, film.defense, r.defense) : {} };
-  mine[year] = was ? { ...was, games: was.games + film.games, plays: merge(was.plays, film.plays), defense: merge(was.defense, film.defense) } : film;
+  const { plays, defense } = film, had = was?.taped, taped = onTape ? { plays: merge(had?.plays ?? {}, plays), defense: merge(had?.defense ?? {}, defense) } : had;
+  mine[year] = { ...(was ? { ...was, games: was.games + film.games, plays: merge(was.plays, plays), defense: merge(was.defense, defense) } : film), ...(taped ? { taped } : {}) };
   const years = Object.keys(mine).map(Number).sort((x, y) => y - x);
   // A year that hasn't aged on a side (`held`) isn't old yet.
   years.forEach((y, i) => { if (i - Math.max(0, ...(mine[String(y)]!.held ?? [])) >= cfg.maxYears) delete mine[String(y)]; });
@@ -131,10 +134,14 @@ export function withLiveFilm(staff: TeamStaff, films: Readonly<Record<string, Li
   return { ...staff, beliefs, defense, ...(callFilm ? { callFilm } : {}) };
 }
 
-/** Every staff with its team's live film (`coachingOf`): the same object when no team has any. */
+/** Films without what the season's tape has too (`LiveFilm.taped`): what a staff that studies the tape has still to add. */
+export const untaped = (films: Readonly<Record<string, LiveFilm>> | undefined): Readonly<Record<string, LiveFilm>> | undefined =>
+  films && Object.fromEntries(Object.entries(films).map(([y, f]) => [y, f.taped ? { ...f, plays: merge(f.plays, f.taped.plays, -1), defense: merge(f.defense, f.taped.defense, -1) } : f]));
+
+/** Every staff with its team's live film the league's tape doesn't have (`coachingOf`): the same object when no team has any. */
 export function staffsWithLiveFilm(staffs: Record<TeamId, TeamStaff>, films: LiveFilms | null, year: number, cfg: LiveFilmConfig = LIVE_FILM): Record<TeamId, TeamStaff> {
   if (!films || !Object.keys(films).length) return staffs;
   const out: Record<TeamId, TeamStaff> = { ...staffs };
-  for (const [t, f] of Object.entries(films)) if (out[t]) out[t] = withLiveFilm(out[t]!, f, year, cfg);
+  for (const [t, f] of Object.entries(films)) if (out[t]) out[t] = withLiveFilm(out[t]!, untaped(f), year, cfg);
   return out;
 }

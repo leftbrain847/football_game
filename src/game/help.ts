@@ -88,11 +88,11 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             ...(pace.placement ? [PLACEMENT_HELP] : []),
             TAP_AWAY_HELP,
             { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
-            { action: 'Turn the camera', how: sideWords('Swipe the see-through camera dial (over the d-pad) with your right thumb, before and after the snap; a tap on it goes through to the field', pace.side) },
+            { action: 'Turn the camera', how: 'Swipe left or right on open field, before and after the snap' },
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
           ] : flick ? [
             { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
-            { action: 'Turn the camera', how: sideWords('Swipe the see-through camera dial (over the d-pad) with your right thumb, before and after the snap; a tap on it goes through to the field', pace.side) },
+            { action: 'Turn the camera', how: 'Swipe left or right on open field, before and after the snap' },
             { action: 'Throw', how: 'Start on the throw stick, flick toward the spot: where you lift is the aim' },
             { action: 'Power', how: 'Faster flick, harder throw; too slow for the distance and it falls short' },
             { action: 'Throw it away', how: 'Flick back behind the QB' },

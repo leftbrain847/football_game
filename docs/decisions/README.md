@@ -30,7 +30,8 @@ One file per topic. Read the file for the area you're changing before you change
 - [Momentum on a turn](momentum_on_a_turn.md): engine `sim.turnCost` (`engine/src/config/sim.ts`, applied in `integrate`, `sim/steering.ts`).
 - [Run realism (test)](run_realism_test.md): ;
 - [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
-- [How well a play is known](play_knowledge.md): Surprise to Solved and "your team knows this play", on the play's page, in the designer and in the picker (`src/league/adapt/know.ts`); a run is never run badly for being new; defenses don't learn from games you play.
+- [How well a play is known](play_knowledge.md): Surprise to Solved and "your team knows this play", on the play's page, in the designer and in the picker (`src/league/adapt/know.ts`); a run is never run badly for being new.
+- [They adjust](they_adjust.md): defenses learn from the games you play: on the league's film, most by the one that faced it, more by your next opponent, within the game too; yards a play by how often they've seen it, and how much is surprise.
 - [The writer's opinions](writer_takes.md): `src/league/writer/takes.ts` makes takes from facts, settles them by later facts, and owns up in the words that were printed.
 - [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
 - [House rules on the try](house_rules_on_the_try.md): house rules now rule on a two-point (or XFL) try's snap as on any other (`applyTwoPoint(..., { drive, events })` in engine `series/specialTe
@@ -89,6 +90,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [AI carrier moves](ai_carrier_moves.md): every carrier no person drives (`yac.carrier.control: 'auto'`: league sims, Sim drive, Watch, the AI offense) makes moves through the same `
 - [AI move sides](ai_move_sides.md): an engine-run carrier's juke, spin and stiff-arm go a way read off where the tackler stands when he sends the move (`aiMoveSide` in engine `
 - [Move stats](move_stats.md): play log schema 5 (pack v5) adds `fact_move.after` (hundredths the carrier gained from the move to the end of his carry, from the tracker's
+- [Your defenses: who picks, and when](your_defenses.md): J, 2026-12-30: your designs are cards when you call the defense; for the staff, each says when and how often; one nobody has set plays as before.
 - [Play designer](play_designer.md): the user draws plays and gives them to any team;
 - [Play legality as data](play_legality_as_data.md): `src/league/adapt/legality/` (pure).
 - [All eleven in play](all_eleven_in_play.md): a design can place the five linemen too (`PlayDesign.line`: `DesignLineman` at, number, reported, route;
@@ -217,7 +219,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
 - [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; on. What each part of the defense really goes by.
 - [The player card says more](player_card_parts.md): 2026-12-30, from the hidden parts list: a man's star style, where he came from and what he leans on, each counted or worked out from the code that acts on it.
+- [Rare bodies in every draft class](rare_bodies.md): 2026-12-30, from the hidden parts list: a league's own draft classes never rolled for the five rare bodies, so they died out; now they can, at the same chance; on.
 - [Adaptation speed](adaptation_speed.md): J, 2026-12-30: Off, Slow, Normal or Fast for each side of the ball, in each league's rules; everything that adapts, whose it is, and what each speed does to it.
-- [Rare bodies in every draft class](rare_bodies.md): 2026-12-30, from the hidden parts list: a league's own draft classes never rolled for the five rare bodies, so they died out; now they can, at the same chance; off (it moves pins).
 - [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
 - [The defenses a staff starts with](base_defenses.md): J, 2026-12-30: 23 whole defenses as data, what each is for, and whether it does it (paired snaps, with the ones dropped); off with the rest of defenses that evolve.

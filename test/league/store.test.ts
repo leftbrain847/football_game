@@ -1,3 +1,4 @@
+import { DEFAULT_FREAK_CLASS_CONFIG } from '../../src/franchise';
 import { DEFAULT_MENTOR_CONFIG } from '../../src/league/mind/mentor';
 import { DEFAULT_STAY_CONFIG } from '../../src/league/mind/stay';
 import { describe, expect, it } from 'vitest';
@@ -228,8 +229,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(said.config.oneWorth).not.toBe(DEFAULT_USAGE_CONFIG.oneWorth);
     expect(snapshotOf(w0, { ...TINY, oneWorth: OFF }).config.oneWorth).toEqual(OFF);
     expect(configOfSnapshot(said)).toBe(said.config);
-    // As one taken before the second switch-on would be: no one worth, no say for a man whose deal ends, nobody taught, no engine defaults (the league's own switches too).
-    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = said.config.game, { engineDefaults: _e, ...rest } = said, { oneWorth: _o, stay: _s, mentor: _m, ...config } = said.config;
+    // As one taken before the second switch-on would be: no one worth, no say for a man whose deal ends, nobody taught, no rare bodies, no engine defaults (the league's own switches too).
+    const { lineCheck: _c, late: _l, conditions: _w, kicking: _k, ...game } = said.config.game, { engineDefaults: _e, ...rest } = said, { oneWorth: _o, stay: _s, mentor: _m, freaks: _f, ...config } = said.config;
     const old = JSON.parse(JSON.stringify({ ...rest, config: { ...config, game } }));
     expect(configOfSnapshot(old).oneWorth).toEqual(OFF);
     // One taken after the switch-on and before snapshots stated it (it carries the engine defaults): on, as shipped then.
@@ -239,8 +240,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     // A year of the league (the season's film of who played where is read in its offseason): one worth moves the league it leaves.
     // In a league where it does: in about half of leagues this small it changes nothing, and since overtime waits for its
     // try (2026-12-30) the file's own league (seed 21) is one of those.
-    // Its summer is played with no say for a man whose deal ends (`stay`) and nobody taught (`mentor`): they move the same signings one worth does, and this is about one worth.
-    const ALONE = { ...TINY, stay: { ...DEFAULT_STAY_CONFIG, enabled: false }, mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: false } }, wd = start(22), saidOf = JSON.parse(JSON.stringify(snapshotOf(wd, ALONE)));
+    // Its summer is played with no say for a man whose deal ends (`stay`), nobody taught (`mentor`) and no rare bodies drafted (`freaks`): they move the same signings one worth does, and this is about one worth.
+    const ALONE = { ...TINY, stay: { ...DEFAULT_STAY_CONFIG, enabled: false }, mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: false }, freaks: { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: false } }, wd = start(22), saidOf = JSON.parse(JSON.stringify(snapshotOf(wd, ALONE)));
     const on = JSON.stringify(simYear(wd, ALONE)), off = JSON.stringify(simYear(wd, { ...ALONE, oneWorth: OFF }));
     expect(off).not.toBe(on);
     expect(JSON.stringify(simYear(wd, { ...ALONE, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);

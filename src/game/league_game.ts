@@ -17,10 +17,11 @@
  * (`seated`: the snaps' and records' offense, the series, the clock, the drive counts), as the screen's own loop has it.
  * The screen's league glue lives here, so the tests drive what the screen calls. Pure: no DOM, no clock.
  */
-import { applyPlay, SERIES_OUTCOMES, type ClockPlayKind, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
+import { type GameConfig, applyPlay, SERIES_OUTCOMES, type ClockPlayKind, type DeepPartial, type DefenseCall, type GameClock, type KickResult, type LayeredConfig, type PlayDef, type PlayerInput, type PlayState, type SeriesOutcome, type SeriesState, type SimEvent, type StruckPunt, type Team } from '../../engine/src';
 import type { GameSky } from './next/wx_weather';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
+import type { YourCall } from './defense';
 import type { FourthAdvice, GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
 import { COL, isKickRow, returnIdOf, KICK_FLAGS, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { recomputeKick, replayPlay, snapOf } from '../league/replay';
@@ -193,7 +194,23 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
  * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
  * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
+export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; /** With the design you picked, if your card has one. */ defense?: YourCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
+
+/**
+ * A screen's layer that sets the defense's reaction times (the difficulty's, worked out from the engine's own) sets them
+ * for a play their film neither helps nor hurts: what the film does to this one (`now` over `usual`, `familiarityLayer`)
+ * goes on top, as on a simmed snap. Without it every level but All-Pro wiped out what their film had taught them.
+ */
+export function filmOnTop(l: DeepPartial<LayeredConfig>, now: GameConfig['defense'], usual: GameConfig['defense']): DeepPartial<LayeredConfig> {
+  const d = l.defense, b = d?.ballBreak;
+  if (!d || (d.reactionDelayMs === undefined && !b)) return l;
+  const by = (v: number, a: number, u: number): number => (u > 0 && a !== u ? Math.round((v * a) / u) : v);
+  return { ...l, defense: { ...d,
+    ...(d.reactionDelayMs !== undefined ? { reactionDelayMs: by(d.reactionDelayMs, now.reactionDelayMs, usual.reactionDelayMs) } : {}),
+    ...(b ? { ballBreak: { ...b,
+      ...(b.underneathReactMs !== undefined ? { underneathReactMs: by(b.underneathReactMs, now.ballBreak.underneathReactMs, usual.ballBreak.underneathReactMs) } : {}),
+      ...(b.deepReactMs !== undefined ? { deepReactMs: by(b.deepReactMs, now.ballBreak.deepReactMs, usual.ballBreak.deepReactMs) } : {}) } } : {}) } };
+}
 
 /**
  * The screen's own layers on a snap you play, by the kind of play the offense runs and your side of the ball: your
@@ -446,7 +463,11 @@ export class LeagueGame {
       }
       const theirs = this.theirCaller?.(first, this.seen.n === first.n ? this.seen.times : 0) ?? null;
       if (theirs !== null) ov.theirPlay = theirs;
-      if (you.defense) ov.defense = you.defense;
+      if (you.defense) {
+        const { design, ...call } = you.defense;
+        ov.defense = call;
+        if (design) ov.design = design;
+      }
     }
     let called = this.tryPeek(ov), checked = false;
     if (!called || isRefused(called) || called.kind !== 'snap') return called;
@@ -457,7 +478,7 @@ export class LeagueGame {
       if (to && !isRefused(to) && to.kind === 'snap') { ov.theirPlay = look.play!; called = to; checked = true; }
     }
     const playId = called.snap.playId, type = called.snap.config.plays.entries.find((p) => p.id === playId)?.type;
-    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense'), ...(this.ownConditions ? [] : this.conditions?.(offense ? 'offense' : 'defense', called) ?? []), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
+    const layers = [...(offense ? [YOU_PLAY, ...flipLayers(!!you.flip)] : []), ...layersFor(type, offense ? 'offense' : 'defense').map((l) => filmOnTop(l, called.snap.config.defense, this.view().base.defense)), ...(this.ownConditions ? [] : this.conditions?.(offense ? 'offense' : 'defense', called) ?? []), ...(offense ? [] : this.theirLayers?.(called.snap) ?? []), ...(offense ? (you.last ?? []) : [])].filter((l) => Object.keys(l).length > 0);
     if (layers.length) ov.layers = layers;
     const p = layers.length ? this.tryPeek(ov) : called;
     if (!p || isRefused(p) || p.kind !== 'snap') return p;
