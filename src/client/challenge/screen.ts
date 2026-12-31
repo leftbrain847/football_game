@@ -14,6 +14,7 @@ import { labPair } from '../lab/run';
 import { openBuiltFranchise } from '../franchise/screen';
 import { markRoute } from '../shell/shell';
 import { CHALLENGE_UI, loadChallengeHistory, thisMonth } from './history';
+import { tipBox } from '../tips/wait';
 import './challenge.css';
 
 /** Paint first, then work (building a league takes a few seconds on a phone). */
@@ -31,12 +32,12 @@ export function showChallenge(onBack: () => void, onExit: () => void = onBack): 
   const hint = el('p', { className: 'chl-note', text: W.pick });
   async function go(): Promise<void> {
     if (!guess) return;
-    render(page(null, [pageHeader({ kicker: `${W.kicker} · ${monthName(month)}`, title: W.building, sub: W.buildingSub }), skeleton(5, W.building)], 'chl'));
+    render(page(null, [pageHeader({ kicker: `${W.kicker} · ${monthName(month)}`, title: W.building, sub: W.buildingSub }), skeleton(5, W.building), tipBox()], 'chl'));
     await painted();
     let state = startChallenge(ch, guess, league);
     const status = el('p', { className: 'chl-note', text: W.studying }), bar = el('progress', { className: 'setup-progress' });
     bar.max = 1; bar.value = 0;
-    render(page(null, [pageHeader({ kicker: `${W.kicker} · ${monthName(month)}`, title: W.building, sub: W.buildingSub }), bar, status], 'chl'));
+    render(page(null, [pageHeader({ kicker: `${W.kicker} · ${monthName(month)}`, title: W.building, sub: W.buildingSub }), bar, status, tipBox()], 'chl'));
     try {
       const { here, standard } = await labPair(setupRules(state), null, (d, of) => { bar.max = of; bar.value = d; });
       state = withStudy(state, here, standard);
