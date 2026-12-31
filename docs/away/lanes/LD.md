@@ -17,8 +17,9 @@
 - 15:25 PT | Rare bodies in every draft class: built (`ld-rare_bodies`, pins in #752), reviewed fresh, one pin moves, ablation clean. Waits its turn after #699.
 - 16:25 PT | Computer teams inventing defenses: built (`ld-defense_ideas`, pins on `ld-defense_ideas_pin`), reviewed fresh, ablation clean. **A 32-team offseason goes from 30 to 77 seconds of computing** (one thread on this machine, two runs each; the page shares it among its workers). No snap changes. Found in review and fixed: what your own staff drew up would have shown under "Your defenses" with a Take out that did nothing.
 - 16:28 PT | **Defenders planting a foot: stopped, as the order says.** 192 league games, the same games with and without: yards a carry 4.27 to 3.70, yards a pass 6.79 to 6.92, run share 43.6% to 43.7%, **points a game 42.0 to 38.6 (-3.4 ± 1.1)**. Real football is about 42 to 46 (21 to 23 a team, `test/realism/realism.test.ts`), so scoring leaves its range as well as the run game. Not merged; the one-line switch is on `ld-wip_plant_run`.
+- 16:58 PT | #751 merged with J's yes; the waiting branches have main in and their checks are running.
+- 17:25 PT | By the guide's 14:40 order, computer teams inventing defenses stays off (the branch is kept, `ld-defense_ideas`) and "your word" goes last. It was underneath teaching, so teaching and rare bodies are rebuilt without it: `ld-teaching` (pin #765) and `ld-rare_class` (pin #766). Reviewed fresh: pass.
 
 ## Questions
 
-1. **OK to merge #751?** Recommend yes. Main has one red test and everything I have left waits on it. Default taken: not merged.
-2. **Defenders planting a foot: on as it is, or first find what makes running and scoring too hard with it?** Recommend finding that first: the foot is truer, but points a game fall out of football's range. Default taken: off.
+1. **Defenders planting a foot: on as it is, or first find what makes running and scoring too hard with it?** Recommend finding that first: the foot is truer, but points a game fall out of football's range. Default taken: off.
