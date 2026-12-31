@@ -97,7 +97,9 @@ const EXPECTED = {
   // games: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): those two, and the stamp's first half moved, so the one expected-points table draws its bootstrap afresh (`epRulesKey`). Ablation = both defaults back under the previous stamp returns e2d07d5c….
   // games, long (and PLAY_LOG.engineVersion's second half): computer teams kneel and spike by the clock (`DEFAULT_LATE_CLOCK_PLAYS`), held
   // for J by PR number (docs/decisions/kneel_and_spike.md). Ablation = `clockPlays` left out of the default returns 3268bad4… and e3d2701e…; plays and inputs did not move.
-  games: 'ecf3a75c4dfb87a3e4661f6d40337ff4',
+  // games: computer teams invent their own defenses (J, 2026-12-30, "Approving all to go in on"; docs/decisions/defenses_learn.md): a league with staffs films where throws come down, and the hash holds the
+  // film. No snap plays differently: the stepper's logs keep their sizes, moved by the stamp alone. Ablation = `DEFAULT_DEFENSE_IDEAS.enabled` off returns ecf3a75c….
+  games: '2523fcfbe753fd7b0c7f21b43b21c595',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -125,7 +127,8 @@ const EXPECTED = {
   // summers a little better. Ablation = `DEFAULT_MENTOR_CONFIG.enabled` off returns 38a5bd1a…; plays, inputs, games and the stepper did not move.
   // long: rare bodies in every draft class (J, 2026-12-30, "Approving all to go in on"; docs/decisions/rare_bodies.md): its draft classes can have one.
   // Ablation = `DEFAULT_FREAK_CLASS_CONFIG.enabled` off returns eba9706b…; plays, inputs, games and the stepper did not move.
-  long: 'fa18b5832b3bfb069d09530581d94e7a',
+  // long: computer teams invent their own defenses (as games): its staffs practice ideas in the summers. Ablation = the same returns fa18b583….
+  long: '83ea9bbff1eaf3e3c23095eae2640e57',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
