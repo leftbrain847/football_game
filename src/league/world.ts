@@ -32,6 +32,7 @@ import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { taughtGain } from './develop';
 import { DEFAULT_MENTOR_CONFIG, earnedLabel, lessonsOf, withCoaches, withLessons, type Coaches, type Taught } from './mind/mentor';
+import { coachingYear, DEFAULT_COACHING_CONFIG, emptyCoaching, fixedOf, jobNow, withNewCoaches, type CoachingLife } from './mind/coaching';
 import { DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayRules } from './mind/stay';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
@@ -79,6 +80,10 @@ export interface LeagueWorld {
   /** Passing it down (mind/mentor.ts), written only with the switch on: who each teacher in the league, coaching, or remembered (`hall`, `kept`) has taught, and each team's coaches who used to play for it. */
   taught?: Taught;
   coaches?: Coaches;
+  /** Former players who coach, and what they did in it (mind/coaching.ts), written only with its switch on. */
+  coaching?: CoachingLife;
+  /** The person's team, while a franchise of his is in the sim (./saved.ts; never saved): its staff is his. Only the coaching reads it. */
+  mine?: TeamId;
   /** Free agents: seasons in a row nobody signed them. */
   unsigned: Record<PlayerId, number>;
   /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next game played on. */
@@ -333,18 +338,31 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     const from = new Map(Object.values(w.franchise.rosters).flatMap((x) => [...x.active, ...x.reserve].map((id) => [id, x.teamId] as const)));
     coaches = withCoaches(coaches, r.retired.map((p) => ({ player: p, team: from.get(p.id) ?? null })), taught, year, M);
   }
+  const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
+  /** A man without a league game to his name: he left from wherever he was. */
+  const noCareer = (p: Player): CareerTotals => { const last = whereIs(w.franchise, p.id)?.teamId; return { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }; };
+  // With `cfg.coaching` on, the best of them go on to run a side or a team (mind/coaching.ts).
+  const K = cfg.coaching ?? DEFAULT_COACHING_CONFIG;
+  let coaching: CoachingLife | undefined;
+  if (lessons && K.enabled) {
+    const y = coachingYear(w.coaching ?? emptyCoaching(), {
+      season: season.year, year, before: w.franchise, records: season.records, taughtBefore: w.taught ?? {}, taught, coaches,
+      retired: new Map(r.retired.map((p) => [p.id, retiredEntry(p, careers[p.id] ?? noCareer(p))] as const)),
+      ...(w.adapt ? { styles: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style])) } : {}),
+      starters: cfg.trades.starters, held: w.mine ?? null,
+    }, K, acfg.caller);
+    coaching = y.life; coaches = y.coaches;
+  }
   const job = new Map(Object.entries(coaches).flatMap(([t, cs]) => cs.map((c) => [c.id, t] as const)));
+  for (const m of Object.values(coaching?.men ?? {})) { const j = jobNow(m); if (j) job.set(m.id, j.team); }
   /** The team that kept him as a coach, on his entry. */
   const leaves = (p: Player): Pick<HallEntry, 'coach'> => (job.has(p.id) ? { coach: job.get(p.id)! } : {});
-  const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
   for (const p of r.retired) {
     const c = careers[p.id];
     delete careers[p.id];
     if (c && isNotable(c, cfg)) hall.push({ ...retiredEntry(p, c), ...leaves(p) });
     else if (followed.has(p.id)) {
-      // Followed without a league game to his name: he left from wherever he was.
-      const last = whereIs(w.franchise, p.id)?.teamId;
-      kept.push({ ...retiredEntry(p, c ?? { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }), ...leaves(p) });
+      kept.push({ ...retiredEntry(p, c ?? noCareer(p)), ...leaves(p) });
     }
   }
   // Who taught whom is kept for men in the league, coaches (they go on adding to it) and the retired the league remembers.
@@ -397,7 +415,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}), ...(coaching ? { coaching } : {}) }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
@@ -419,6 +437,9 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
     const moves: SchemeMove[] = [], staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller, moves);
     world = { ...world, adapt: { ...a.adapt, staffs } };
+    // The summer's new coaches bring their football (mind/coaching.ts), after the old staff has studied its season.
+    const K = cfg.coaching ?? DEFAULT_COACHING_CONFIG;
+    if (K.enabled && world.coaching) { const c = withNewCoaches(staffs, world.coaching, season.year + 1, K, fixedOf(world.franchise), acfg.caller); world = { ...world, adapt: { ...world.adapt!, staffs: c.staffs }, coaching: c.life }; }
     adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
   }
   // Each player's decision record takes the season's games; players who left the league leave it.
