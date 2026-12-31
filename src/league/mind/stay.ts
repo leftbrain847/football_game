@@ -6,7 +6,7 @@
  * price in percent; the shares add up to what he asks over or under the market, and a man who would need more than any
  * team pays over the market (`leaveAt`) leaves for free agency instead. The same rules for every team.
  *
- * Pure. Nothing here touches a snap or a rating. Off (as shipped) nothing calls it: every re-signing is as it was.
+ * Pure. Nothing here touches a snap or a rating. Off, nothing calls it: every re-signing is as it was before 2026-12-30.
  */
 import { playerCareer } from '../../franchise/career/record';
 import type { PersonalityKey } from '../../franchise/config';
@@ -50,7 +50,7 @@ export interface StayConfig {
 }
 
 export const DEFAULT_STAY_CONFIG: StayConfig = {
-  enabled: false,
+  enabled: true,
   yearsPoints: 20, usualYears: 4, fullYears: 8,
   recordPoints: 16, lateAge: 31, latePoints: 8,
   benchPoints: 14, jobPoints: 6,

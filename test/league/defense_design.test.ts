@@ -8,6 +8,7 @@ import {
   DEFENSE_DESIGN_LIMITS, DEFENSE_RULES, decodeDefenseDesign, defenseDesignLayer, defenseProgramOf, defenseViolationsOf, encodeDefenseDesign, isDefenseLegal, newDefenseDesign, readDefenseDesign,
   type DefenseDesign,
 } from '../../src/league/adapt/defense_design';
+import { BASE_DEFENSES } from '../../src/league/adapt/defense_base';
 import { COL, coachingOf, newSeason, replayPlay, stateCheck, weekJobs } from '../../src/league';
 import { playGame, type GameStaff } from '../../src/league/match';
 import { staffsOf } from '../../src/league/season';
@@ -26,6 +27,32 @@ function sample(): DefenseDesign {
   d.men[9] = { at: { x: 0, y: 20 }, duty: { kind: 'cover', area: 'deepMiddle' } };
   return d;
 }
+
+describe('a whole defense', () => {
+  const whole = (): DefenseDesign => ({ ...sample(), packageId: 'dime', call: { coverage: 'quarters', blitzers: 2 } });
+  it('carries its own coverage and blitzers through the codec, and a bad one is dropped with a word', () => {
+    expect(decodeDefenseDesign(encodeDefenseDesign(whole()))).toEqual({ design: whole(), problems: [] });
+    expect(readDefenseDesign({ ...whole(), call: { coverage: 'quarters', blitzers: 99 } }).design!.call).toEqual({ coverage: 'quarters', blitzers: DEFENSE_DESIGN_LIMITS.maxBlitzers });
+    for (const call of [{ coverage: 'cover9', blitzers: 1 }, { coverage: 'man', blitzers: -1 }, { coverage: 'man' }, 'man', null]) {
+      const r = readDefenseDesign({ ...whole(), call });
+      expect(r.design!.call).toBeUndefined();
+      expect(r.problems).toHaveLength(1);
+    }
+  });
+  it('plays them: they are in its layer; a design without a call leaves the call alone, as ever', () => {
+    const on = resolveConfig(DEFAULT_GAME_CONFIG, defenseDesignLayer(defenseProgramOf(whole()))!);
+    expect([on.formation.defensePackageId, on.defense.coverage, on.defense.rush.blitzers]).toEqual(['dime', 'quarters', 2]);
+    expect(defenseDesignLayer(defenseProgramOf({ ...newDefenseDesign('def.2'), call: { coverage: 'sink', blitzers: 0 } }))).toEqual({ defense: { coverage: 'sink', rush: { blitzers: 0 } } });
+    expect(Object.keys(defenseDesignLayer(defenseProgramOf(sample()))!['defense']!)).toEqual(['duties']);
+  });
+  it('every defense in the starting book is one, and is legal', () => {
+    expect(new Set(BASE_DEFENSES.map((b) => b.design.id)).size).toBe(BASE_DEFENSES.length);
+    for (const { design } of BASE_DEFENSES) {
+      expect(design.packageId && design.call, design.id).toBeTruthy();
+      expect(defenseViolationsOf(design), design.id).toEqual([]);
+    }
+  });
+});
 
 describe('the codec', () => {
   it('a design round-trips through JSON exactly, as an object and as text', () => {

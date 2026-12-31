@@ -10,6 +10,7 @@ import { DECISIONS, DEFAULT_GAME_CONFIG, NEXT_ALL_ON, resolveConfig, type Resolv
 import { CHART_SLOTS, fitAt, lineupOf, PACKAGE_IDS, PACKAGES, POSITION_SPECS, POSITIONS, ratingMapOf, repsOf, teamOfPlayer, type FranchiseState, type LineupPlayer, type PlayerId, type Position } from '../../franchise';
 import { draftKnowledge } from '../../franchise/draft';
 import { leagueOf } from '../../league/saved';
+import { withChartInForce } from '../../league/store/charts';
 import { STAR_WORDS } from './st';
 
 export { STAR_STYLES, type StarStyle };
@@ -65,7 +66,9 @@ export function starsOf(state: FranchiseState, teamId: string): Record<PlayerId,
 /** Worked out once a state: stepping through a roster's cards asks for the same team each time. */
 const kept = new WeakMap<FranchiseState, Map<string, Record<PlayerId, StarStyle>>>();
 
-function findStars(state: FranchiseState, teamId: string): Record<PlayerId, StarStyle> {
+/** By the chart his team plays now: a staff may have changed it since the season began. */
+function findStars(saved: FranchiseState, teamId: string): Record<PlayerId, StarStyle> {
+  const state = withChartInForce(saved, teamId);
   const c = starConfig(state);
   if (!c.next.st.enabled) return {};
   const times: Record<PlayerId, Partial<Record<StarStyle, number>>> = {}, cache = new Map<string, LineupPlayer>();
@@ -78,7 +81,7 @@ function findStars(state: FranchiseState, teamId: string): Record<PlayerId, Star
   return Object.fromEntries(Object.entries(times).map(([id, t]) => [id, STAR_STYLES.reduce((a, b) => ((t[b] ?? 0) > (t[a] ?? 0) ? b : a))]));
 }
 
-/** The style he is good enough for at his own position, by how far he is over its mark; null for none. */
+/** Reads true ratings: a screen asks `starOnCard`. The style he is good enough for at his own position, by how far he is over its mark; null for none. */
 export function styleFor(state: FranchiseState, id: PlayerId): StarStyle | null {
   const p = state.players[id], c = starConfig(state);
   if (!p || !c.next.st.enabled) return null;
