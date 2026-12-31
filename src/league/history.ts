@@ -4,6 +4,7 @@
  * nothing here is generated or scripted. Kept small on purpose: 200 seasons must fit in a save.
  */
 import type { SpeedStamp } from './adapt/speed';
+import type { LearningStamp } from './learning/stamp';
 import type { SchemeMove } from './adapt/scheme';
 import { addLines, KICK_KEYS, type StatKey, type StatLine } from '../franchise/career/stats';
 import { fullName, overall } from '../franchise/player';
@@ -78,6 +79,8 @@ export interface SeasonSummary {
   depth?: DepthNote[];
   /** The speeds the league adapted at (./adapt/speed.ts), each from its week on (100: the playoffs). Absent: Normal throughout. */
   speeds?: SpeedStamp[];
+  /** What the league learned by (./learning/stamp.ts), each from its week on. Absent: classic throughout. */
+  learning?: LearningStamp[];
   /** Adaptive league: what the staffs did that offseason and how varied the books are. */
   adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number }; schemes?: Record<string, number>; schemeMoves?: SchemeMove[] };
 }
@@ -172,6 +175,7 @@ export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSim
     injuries: { league: inj.league, teams },
     ...(depth.length ? { depth } : {}),
     ...(s.speeds?.length ? { speeds: s.speeds } : {}),
+    ...(s.learning?.length ? { learning: s.learning } : {}),
     year: s.year, champion: s.champion, runnerUp, records,
     playoffs: s.playoffs.map((g) => ({ r: g.round, h: g.home, a: g.away, s: g.score, ot: g.ot })),
     averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: { ...withoutUsage(s.tape), matchups: keyMatchups(s.tape, cfg.history.matchupShare) }, rules,

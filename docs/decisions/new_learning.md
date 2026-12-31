@@ -34,3 +34,24 @@ How much a man learns from **other people's** experience. His own always counts 
 - At adaptation speed Off, a rule change fades nothing.
 - Defenses that evolve (#801) stay off until the matrix can test them.
 - The older plan for one slider for everyone is replaced by the two above.
+
+## How it is built (2026-12-31)
+
+- **The setting:** `extra.sandbox.learning`, beside the speeds, only what differs from `DEFAULT_LEARNING` (`src/league/learning/config.ts`). Each season's record says what it was learned by, from which week (`stamp.ts`).
+- **Two memories:** `LeagueWorld.adapt` is classic's, `LeagueWorld.adaptNew` the new system's (`state.ts`). `new` starts from what classic knew. `adaptInUse(world)` is the one making the calls.
+- **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes, and copies among the plays it knows. It draws up nothing, since that would cost every summer's practice twice for plays nobody runs. So a league back on classic has its film whole, but not the plays it might have invented meanwhile, nor the ones `new` drew up.
+- **How it travels:** `learningNow(world)` once a season, on `Coaching.learning`, then on each staff (`TeamStaff.learning`), so games, workers and the summer have it without another argument. It is never saved. Classic: absent.
+- **The hooks**, one file a part, each giving back classic's answer until its lane fills it in:
+
+| File | Asked | By |
+|---|---|---|
+| `personnel.ts` `packageMen` | the situation a package is learned by | `callCounter` |
+| `matchup.ts`: `matrix.ts` `matrixValue`, then `borrow.ts` `borrowed` | the value a thin matchup starts from | `callCounter` |
+| `matrix.ts` `matrixSummer` | a summer's tries, before the staffs' own | `afterSeason` |
+| `fade.ts` `fadedMix` | what a defense expects in season | `mixInSeason` |
+| `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop | `adaptOffseason` |
+| `change.ts` `changeDue`, `changing` | work before a season's first game | `practicing` |
+| `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
+
+- **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
+- **The test that holds it together** (`test/league/learning_switch.test.ts`): `new` with every part off plays classic's games and summers exactly. A part that leaks fails it.
