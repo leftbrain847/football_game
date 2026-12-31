@@ -7,7 +7,7 @@
  *   bullet; back to where you started cancels; behind the QB throws it away. Pull before the snap: it snaps and throws.
  * - **Catch dots:** per receiver, where a ball thrown now would meet him; they glow when that spot is open.
  * - **Carry:** the dial at the bottom centre steers the ball carrier like an analog stick, after the catch and (new
- *   here) after the handoff on runs. Taps lateral: one to the nearest teammate not ahead of you, two the next.
+ *   here) after the handoff on runs. Taps on PITCH, the d-pad's middle, lateral (`pitch_pad.ts`): one to the nearest teammate not ahead of you, two the next.
  * - **Scramble (new here):** while the QB holds the ball on a pass the dial shows; grab it (or press an arrow key) and
  *   he tucks it and runs, steered by the dial from then on.
  * - **Pre-snap:** tap a receiver to change his route.

@@ -4,8 +4,8 @@
  *
  * - ← → juke that way; ↑ truck; ↖ ↗ stiff-arm with that arm; ↓ protect the ball; ↙ ↘ spin that way;
  *   ↑ and back down = hurdle; ↓ and back up = slide (give yourself up). How far a flick goes doesn't matter.
- * - He always runs at his full speed: a thumb resting off the dial does nothing (J, 2026-12-05). A tap still pitches
- *   it (RedZone's lateral). A quick circle still spins (the old way), its way by the way round.
+ * - He always runs at his full speed: a thumb resting off the dial does nothing (J, 2026-12-05). A tap on PITCH,
+ *   in the d-pad's middle, pitches it (`pitch_pad.ts`). A quick circle still spins (the old way), its way by the way round.
  * - **Keyboard:** Q / E juke left / right, R spin, W stiff-arm, T truck, Space hurdle, Z protect, C slide. (A S D F G
  *   are the receivers and lateral while you carry; arrows steer.)
  *

@@ -71,7 +71,7 @@ export const TIPS = {
     { id: 'chain', when: 'run', touch: 'Flick a second move as the first one ends: they chain', keys: 'Press a second move as the first one ends: they chain', needs: (s) => N(s).bc.enabled },
     { id: 'freeze', when: 'run', touch: 'Ease the stick inside its ring, then push out: it can freeze a man', keys: null, needs: (s) => N(s).bc.enabled && s.twoSpeed },
     { id: 'hurdle', when: 'run', touch: 'Flick ↑ and back down to hurdle', keys: 'Space hurdles' },
-    { id: 'pitch', when: 'run', touch: 'Tap to pitch it to a teammate', keys: 'A receiver\'s letter pitches it to him' },
+    { id: 'pitch', when: 'run', touch: 'PITCH in the d-pad? Tap it: a teammate can take it', keys: 'A receiver\'s letter pitches it to him' },
     { id: 'job', when: 'defense', touch: 'Flick a man toward the line to blitz him', keys: 'Drag a man toward the line to blitz him', needs: (s) => N(s).ps.enabled },
     { id: 'getOff', when: 'defense', touch: 'On the line? Tap the d-pad as the ball is snapped', keys: 'On the line? Space as the ball is snapped', needs: (s) => N(s).du.enabled },
     { id: 'rush', when: 'defense', touch: 'Blocked? Swipe the d-pad as the ring closes', keys: 'Blocked? A, D, E or R as the ring closes', needs: (s) => N(s).du.enabled },
