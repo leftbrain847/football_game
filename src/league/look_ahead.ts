@@ -104,7 +104,7 @@ export type LookNumber = (typeof LOOK_NUMBERS)[number]['id'];
  * What luck alone does: how far a number strays (one standard deviation) between leagues that started as the very same
  * league under the same rules, in their first, second and third season. Measured, not chosen: sims/look_luck.ts,
  * docs/decisions/look_ahead.md. It grows: which staff finds which play first is luck, and by the third season one league
- * scores 23 a team and another 32 with nothing changed. Later seasons use the third's.
+ * scores 23 a team and another 33 with nothing changed. Seasons past the third weren't measured, so nothing is called clear in them.
  */
 export interface LookLuck { numbers: Record<LookNumber, readonly [number, number, number]>; bodies: Partial<Record<Position, { weightLb: number; heightIn: number }>>; play: number }
 export const LOOK_LUCK: LookLuck = {
@@ -125,8 +125,8 @@ export const LOOK_LUCK: LookLuck = {
   play: 0.08,
 };
 
-/** A yearly number in one season. `luck`: how far apart luck alone can put the two sides that season. */
-export interface LookRow { label: string; season: number; now: number; after: number; luck: number; digits: number; unit: string; clear: boolean }
+/** A yearly number in one season. `luck`: how far apart luck alone can put the two sides that season (null: not measured, past the third). */
+export interface LookRow { label: string; season: number; now: number; after: number; luck: number | null; digits: number; unit: string; clear: boolean }
 /** The average starter at a position in the last season both sides played. */
 export interface LookBody { pos: Position; now: { weightLb: number; heightIn: number }; after: { weightLb: number; heightIn: number }; clear: boolean }
 export interface LookPlay { key: string; label: string; now: number; after: number }
@@ -158,7 +158,7 @@ function movedPlays(a: SeasonRollup | null, b: SeasonRollup | null, cfg: LookCon
 
 /** How far apart luck alone can put two leagues' same season, each straying by `sd` on its own. */
 const reach = (sd: number, cfg: LookConfig): number => cfg.clear * sd * Math.SQRT2;
-const past = (a: number, b: number, luck: number, digits: number): boolean => Math.abs(a - b) >= luck && a.toFixed(digits) !== b.toFixed(digits);
+const past = (a: number, b: number, luck: number | null, digits: number): boolean => luck !== null && Math.abs(a - b) >= luck && a.toFixed(digits) !== b.toFixed(digits);
 
 export interface LookSources { now: InsightSource; after: InsightSource; players?: Record<LookSide, ReadonlyMap<number, readonly PlayerSeasonRow[]>> }
 
@@ -172,7 +172,7 @@ export function lookResult(from: number, sides: Record<LookSide, readonly LookSe
   const last = (xs: readonly LookSeason[]): LookSeason => xs[xs.length - 1]!, a = last(now).bodies, b = last(after).bodies, year = both[both.length - 1]!;
   const rollup = (s: InsightSource): SeasonRollup | null => s.rollups().find((r) => r.season === year) ?? null, numbers = compare({ source: src.now, from: year, to: year }, { source: src.after, from: year, to: year });
   const row = (n: (typeof LOOK_NUMBERS)[number], i: number): LookRow => {
-    const x = now[i]!.averages[n.id], y = after[i]!.averages[n.id], sd = luck.numbers[n.id], can = reach(sd[Math.min(i, sd.length - 1)]!, cfg);
+    const x = now[i]!.averages[n.id], y = after[i]!.averages[n.id], sd = luck.numbers[n.id][i], can = sd === undefined ? null : reach(sd, cfg);
     return { label: n.label, season: both[i]!, now: x, after: y, luck: can, digits: n.digits, unit: 'unit' in n ? n.unit : '', clear: past(x, y, can, n.digits) };
   };
   return {

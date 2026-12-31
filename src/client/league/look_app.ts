@@ -69,7 +69,7 @@ export function lookAhead(): LookJob {
   };
   j.hold(sim.busy());
   sim.on((e) => { if (e.type === 'start') j.hold(true); if (e.type === 'done') { j.hold(false); chip(); } });
-  j.on((e) => { live(); if (e.type === 'done') toast('Look ahead is done. It changed nothing in your league.', 'plain', 4000); if (e.type === 'gone') toast(`Look ahead: ${e.note}`, 'plain', 6000); });
+  j.on((e) => { live(); if (e.type === 'done') toast('Look ahead is done. It changed nothing in your league.', 'plain', 4000); if (e.type === 'elsewhere') toast('Another tab is looking ahead: do it there.', 'plain', 4000); if (e.type === 'gone') toast(`Look ahead: ${e.note}`, 'plain', 6000); });
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') j.hidden(); else j.shown(); });
     window.addEventListener('pagehide', () => j.hidden());

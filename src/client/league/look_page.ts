@@ -62,7 +62,8 @@ export const LOOK_WORDS = {
   none: 'No yearly number moved further than luck alone can move it.',
   numbers: (y: number): string => `Every number in ${y}`,
   luckCol: 'Luck can do',
-  luck: 'Luck can do: how far apart the same league, with nothing changed, can end up when it is played again. It grows every season, because which coach finds which play first is luck. Only a gap past it is called clear.',
+  luck: 'Luck can do: how far apart the same league, with nothing changed, can end up when it is played again. It gets bigger by the third season, because which coach finds which play first is luck. Only a gap past it is called clear, and now and then luck goes past it too.',
+  unmeasured: 'Luck was measured for three seasons only, so nothing after the third is called clear.',
   winners: 'Which bodies win',
   winnersWhy: (y: number): string => `The average starter in ${y}.`,
   noBodies: 'No position’s starters ended up clearly bigger or smaller.',
@@ -176,7 +177,7 @@ export function lookHistories(r: LookRecord, x: LookResult): HTMLElement[] {
   const say = (m: { weightLb: number; heightIn: number }): string => `${measureText('heightIn', m.heightIn)}, ${measureText('weightLb', m.weightLb)}`;
   return [
     block(LOOK_WORDS.clear, x.clear.length ? lines(x.clear.map(lookWords)) : note(LOOK_WORDS.none), sub(LOOK_WORDS.numbers(last)),
-      table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }, { label: LOOK_WORDS.luckCol, num: true }], x.rows.map((n) => ({ cells: [n.label, num(n, n.now), n.clear ? el('b', { text: num(n, n.after) }) : num(n, n.after), `±${num(n, n.luck)}`] }))), note(LOOK_WORDS.luck)),
+      table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }, { label: LOOK_WORDS.luckCol, num: true }], x.rows.map((n) => ({ cells: [n.label, num(n, n.now), n.clear ? el('b', { text: num(n, n.after) }) : num(n, n.after), n.luck === null ? '–' : `±${num(n, n.luck)}`] }))), note(LOOK_WORDS.luck), ...(x.rows.some((n) => n.luck === null) ? [note(LOOK_WORDS.unmeasured)] : [])),
     block(LOOK_WORDS.winners, ...(bodies.length ? [note(LOOK_WORDS.winnersWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], bodies.map((b) => ({ cells: [b.pos, say(b.now), say(b.after)] })))] : [note(LOOK_WORDS.noBodies)])),
     block(LOOK_WORDS.plays, ...(x.plays.length ? [note(LOOK_WORDS.playsWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], x.plays.map((p) => ({ cells: [p.label, pct(p.now, 1), pct(p.after, 1)] })))] : [note(LOOK_WORDS.noPlays)]),
       ...(x.top.now.length ? [chartOf(x, w, last)] : [])),
@@ -208,7 +209,7 @@ export function lookPage(o: LookPageOptions): HTMLElement {
     if (at) at.textContent = LOOK_WORDS.playing(v);
     if (side) side.textContent = LOOK_WORDS.copyOf[v.side];
   };
-  const drop = (): HTMLElement => el('button', { className: 'ghost', text: LOOK_WORDS.forget, onClick: () => { if (confirm('Delete this look ahead? Your league isn’t touched.')) void job.drop().then(o.back); } });
+  const drop = (): HTMLElement => el('button', { className: 'ghost', text: LOOK_WORDS.forget, onClick: () => { if (confirm('Delete this look ahead? Your league isn’t touched.')) void job.drop().then(() => { if (!job.view().record) o.back(); }, (e: unknown) => { console.warn(e); o.back(); }); } });
   const draw = (): void => {
     const v = job.view(), r = v.record;
     bar = null; left = null; at = null; side = null;
@@ -232,7 +233,7 @@ export function lookPage(o: LookPageOptions): HTMLElement {
       at, side, bar, ...(why ? [note(why)] : []), left, whose(r),
       el('div', { className: 'lg-look-btns' }, [
         paused ? el('button', { text: LOOK_WORDS.resume, onClick: () => job.resume() }) : el('button', { className: 'ghost', text: LOOK_WORDS.pause, onClick: () => job.pause() }),
-        ...(r.result ? [el('button', { className: 'ghost', text: LOOK_WORDS.end, onClick: () => void job.finish() })] : [drop()]),
+        ...(r.result ? [el('button', { className: 'ghost', text: LOOK_WORDS.end, onClick: () => void job.finish().catch((e: unknown) => console.warn(e)) })] : [drop()]),
       ]),
       ...wake, note(LOOK_WORDS.background), note(LOOK_WORDS.staff), ...tried(r),
     ])]), ...(r.result ? [el('section', { className: 'lg-sec ui-card lg-look' }, [el('h3', { text: `${LOOK_WORDS.soFar}: ${r.result.seasons.join(', ')}` }), el('div', { className: 'lg-trial-box' }, lookHistories(r, r.result))])] : []));

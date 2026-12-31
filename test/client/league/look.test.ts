@@ -181,6 +181,25 @@ describe('playing them', () => {
     await b.job.drop();
   }, 600_000);
 
+  it('no room for a week in the middle: it pauses there, plays nothing on the page’s own thread, and carries on when there is', async () => {
+    const r = await rig();
+    let puts = 0, full = true, onPage = 0;
+    const store: PlaysStore = { ...r.store, put: async (k, v) => { if (k.kind === 'blobs' && ++puts > 4 && full) throw new Error('quota'); return r.store.put(k, v); } };
+    // Workers that count: with none open, a game was played here.
+    let open = 0;
+    const b = await rig({ store: async () => store, pool: (n) => { const p = openPool(n, standIn([]))!; open++; return { ...p, close: () => { open--; p.close(); } }; } });
+    b.job.on((e) => { if (e.type === 'progress' && open <= 0) onPage++; });
+    await begin(b.job, mine(), 1);
+    await b.job.settled();
+    expect(b.job.view().record).toMatchObject({ state: 'paused', note: LOOK_NOTES.room });
+    expect(onPage).toBe(0);
+    full = false;
+    b.job.resume();
+    await new Promise((ok) => setTimeout(ok, 20));
+    await b.job.settled();
+    expect(b.job.view().record).toMatchObject({ state: 'done' });
+  }, 600_000);
+
   it('two tabs: only one plays, the other can’t start over it, and reads what it wrote', async () => {
     let held = 0;
     const lock = (): Pick<LookEnv, 'claim' | 'release'> => ({ claim: async () => { if (held) return false; held = 1; return true; }, release: () => { held = 0; } });
@@ -243,6 +262,10 @@ describe('what is called a difference', () => {
     expect(y.clear[0]!.season).toBeLessThan(2032);
     expect(lookWords(y.clear[0]!)).toBe(`Points a team a game 20.0 → ${(20 + step * 1.05).toFixed(1)} in ${y.clear[0]!.season}`);
     expect(of({ now: three(0), after: three(luck[2]! * 1.05) })!.clear[0]!.season).toBe(2032);
+    // Past the third luck wasn't measured: shown, never called clear.
+    const four = [2030, 2031, 2032, 2033], z = of({ now: four.map((s) => season(s, 20)), after: four.map((s) => season(s, s === 2033 ? 90 : 20)) })!;
+    expect(z.rows[0]).toMatchObject({ season: 2033, after: 90, luck: null, clear: false });
+    expect(z.clear).toEqual([]);
     expect(of({ now: [season(2030, 20)], after: [season(2030, 20 + step * 0.9)] })!.rows.some((r) => r.clear)).toBe(false);
     expect(of({ now: [season(2030, 20)], after: [] })).toBeNull();
     expect(of({ now: [season(2030, 20)], after: [season(2030, 20, 300)] })!.bodies).toMatchObject([{ pos: 'RB', clear: true }]);

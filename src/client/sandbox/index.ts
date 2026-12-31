@@ -11,7 +11,7 @@ import {
 } from '../../../engine/src';
 import { POSITIONS, type Position } from '../../franchise';
 import type { FranchiseState } from '../../franchise/types';
-import { RULEBOOK, ruleValue, ruleWords, withRules, type RuleValue } from '../../league/rulebook';
+import { RULEBOOK, ruleValue, ruleWords, type RuleValue } from '../../league/rulebook';
 import { franchiseOf, leagueOf, worldOf } from '../../league/saved';
 import {
   AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applyPicks, coachLimits, coachValue,
@@ -117,9 +117,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     bar.classList.toggle('two', tryFirst.length > 0);
     bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), ...tryFirst, apply);
   }
-  /** Everything picked on every tab, tried: `picks` are the rulebook's own, not confirmed yet (one at what the league would play anyway, a preset's picks in, is no pick). */
+  /** Everything picked on every tab, tried: `picks` are the rulebook's own, not confirmed yet (one back at what the league plays is no pick). */
   const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null => {
-    const st = ctx.state!(), rules = withRules(leagueOf(st)?.rules ?? {}, { ...ctx.setup?.book?.(), ...book }), rulebook = Object.fromEntries(Object.entries(picks).filter(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return !!r && ruleValue(rules, r) !== v; }));
+    const st = ctx.state!(), rules = leagueOf(st)?.rules ?? {}, rulebook = Object.fromEntries(Object.entries(picks).filter(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return !!r && ruleValue(rules, r) !== v; }));
     const bodies = reshapeNow ? 'everyone' : ctx.setup?.reshaped?.() ? 'undo' : 'changed';
     const all: TrialPicks = { sandbox: tidySandbox(draft), book: { ...ctx.setup?.book?.(), ...book }, rulebook, bodies, setup: !!ctx.setup };
     // The short half, then the long one: a few games now, or whole seasons on two copies (league/look_page.ts).

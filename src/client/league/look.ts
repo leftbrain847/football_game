@@ -75,8 +75,8 @@ export const LOOK_NOTES = {
   early: 'You ended it here.',
 };
 
-/** `gone`: it ended by itself with nothing to show, and why. */
-export type LookEvent = { type: 'change' } | { type: 'progress' } | { type: 'done' } | { type: 'gone'; note: string };
+/** `gone`: it ended by itself with nothing to show, and why. `elsewhere`: asked for, but another tab has it. */
+export type LookEvent = { type: 'change' } | { type: 'progress' } | { type: 'done' } | { type: 'gone'; note: string } | { type: 'elsewhere' };
 /** `start` rejects with this when another tab is playing one. */
 export class OtherTab extends Error {}
 export interface LookView {
@@ -192,7 +192,7 @@ export function newLookJob(env: LookEnv): LookJob {
   let freed: (() => void) | null = null;
   const listeners = new Set<(e: LookEvent) => void>();
   const emit = (e: LookEvent): void => { for (const f of [...listeners]) { try { f(e); } catch (x) { console.warn('Look ahead listener failed.', x); } } };
-  let written = true, owned = false;
+  let written = true, owned = false, starting = false;
   const flag = (on: boolean): void => { try { if (on) env.storage?.setItem(LOOK_JOB.copies, '1'); else env.storage?.removeItem(LOOK_JOB.copies); } catch { /* not kept */ } };
   const write = (): void => {
     try { if (rec) env.storage?.setItem(LOOK_JOB.key, JSON.stringify(rec)); else env.storage?.removeItem(LOOK_JOB.key); written = !!env.storage; } catch { written = false; /* a reload forgets this look */ }
@@ -205,6 +205,7 @@ export function newLookJob(env: LookEnv): LookJob {
     if (written) rec = readLook(env.storage);
     return true;
   };
+  const mineOrSay = async (): Promise<boolean> => { const ok = await own(); if (!ok) emit({ type: 'elsewhere' }); return ok; };
   const letGo = (): void => { if (owned) { owned = false; env.release?.(); } };
   /** Delete every copy there is. */
   const clearCopies = async (store: PlaysStore): Promise<void> => { for (const c of await store.list()) await store.delete(c); flag(false); };
@@ -249,19 +250,25 @@ export function newLookJob(env: LookEnv): LookJob {
         emit({ type: 'change' });
       };
       if (seasonsPlayed(cur) - r.history !== r.done[side]) { await count(cur); continue; }
-      const host: SimHost = { world: side, state: () => cur!, save: async (next) => { if (mine !== turn) return; await store.put({ world: side, ...COPY }, next); cur = next; breaks = 0; } };
+      const host: SimHost = { world: side, state: () => cur!, save: async (next) => {
+        if (mine !== turn) return;
+        // Refused (no room): stopped here, or the sim would take it for its workers failing and play on on the page.
+        try { await store.put({ world: side, ...COPY }, next); } catch (e) { stopFor(LOOK_NOTES.room); throw e; }
+        cur = next; breaks = 0;
+      } };
       const options = async (): Promise<SimOptions> => ({
         workers: env.workers, sink: slimSink(store, side), ...(env.config ? { config: env.config } : {}),
         pool: (n) => guarded(env.pool(n) ?? NO_WORKERS, () => {
           if (!on()) return;
-          // New workers, from the last finished week; too often without another, and it pauses.
-          if (++breaks >= LOOK_JOB.breaks) stopFor(LOOK_NOTES.workers); else inner?.restart('stall');
+          inner?.restart('stall');
         }, env.quiet ?? (async () => {})),
       });
       const job = newSimJob({ now: env.now, sim: env.sim, options, storage: null });
       let failed: string | null = null;
       job.on((e) => {
         if (e.type === 'progress') step();
+        // New workers from the last finished week, whether they failed or went quiet; too often without another, and it pauses.
+        if (e.type === 'resumed' && e.why === 'stall' && ++breaks >= LOOK_JOB.breaks) stopFor(LOOK_NOTES.workers);
         if (e.type === 'done' && e.error) failed = e.error;
       });
       inner = job;
@@ -323,21 +330,25 @@ export function newLookJob(env: LookEnv): LookJob {
     async start(o) {
       await halt();
       if (!(await own())) throw new OtherTab('another tab is looking ahead');
-      const store = await env.store(), at = lookFrom(o.state, o.span);
-      rec = null; write(); flag(true);
-      await clearCopies(store);
+      const at = lookFrom(o.state, o.span);
+      starting = true;
       const teams = Object.fromEntries(o.state.league.teams.map((t) => [t.id, { name: `${t.city} ${t.nickname}`, abbr: t.abbreviation }]));
       const next: LookRecord = {
         v: 1, world: o.world, league: o.state.league.name, teams, ...at, span: o.span, history: seasonsPlayed(o.state), picks: o.picks, words: o.words, engine: PLAY_LOG.engineVersion,
         state: 'running', note: '', done: { now: 0, after: 0 }, seasons: { now: [], after: [] }, result: null, seen: false,
       };
+      let store: PlaysStore | null = null;
       try {
+        store = await env.store();
+        rec = null; write();
+        await clearCopies(store);
+        flag(true);
         const weeks = at.week || at.sims > o.span ? await kept(o.world, o.state.clock.year) : [];
         for (const side of LOOK_SIDES) {
           await store.put({ world: side, ...COPY }, o.plan[side]);
           for (const p of weeks) await playsSink(store, side).week(o.state.clock.year, p);
         }
-      } catch (e) { await clearCopies(store).catch(() => undefined); letGo(); emit({ type: 'change' }); throw e; }
+      } catch (e) { if (store) await clearCopies(store).catch(() => undefined); letGo(); emit({ type: 'change' }); throw e; } finally { starting = false; }
       rec = next;
       write();
       emit({ type: 'change' });
@@ -346,28 +357,28 @@ export function newLookJob(env: LookEnv): LookJob {
     pause() {
       if (rec?.state !== 'running') return;
       if (live) { change({ state: 'paused', note: '' }); inner?.stop(); freed?.(); freed = null; return; }
-      void own().then((ok) => { if (ok && rec?.state === 'running') change({ state: 'paused', note: '' }); if (!live) letGo(); });
+      void mineOrSay().then((ok) => { if (ok && rec?.state === 'running') change({ state: 'paused', note: '' }); if (!live) letGo(); });
     },
     resume() {
       if (rec?.state !== 'paused') return;
-      void ended.then(own).then((ok) => { if (ok && rec?.state === 'paused') { change({ state: 'running', note: '' }); run(); } if (!live) letGo(); emit({ type: 'change' }); });
+      void ended.then(mineOrSay).then((ok) => { if (ok && rec?.state === 'paused') { change({ state: 'running', note: '' }); run(); } if (!live) letGo(); emit({ type: 'change' }); });
     },
     async finish(note = LOOK_NOTES.early) {
       if (!rec || rec.state === 'done') return;
       await halt();
-      if (!(await own())) return;
+      if (!(await mineOrSay())) return;
       try { if (going()) await over(await env.store(), note); } finally { letGo(); }
     },
     async drop() {
       await halt();
-      if (!(await own())) return;
+      if (!(await mineOrSay())) return;
       rec = null; write(); emit({ type: 'change' });
       try { await clearCopies(await env.store()); } finally { letGo(); }
     },
     see() { if (!live && written) rec = readLook(env.storage); if (rec?.state === 'done' && !rec.seen) change({ seen: true }); },
     hold(on) { if (held === on) return; held = on; if (on) inner?.stop(); else { freed?.(); freed = null; } if (rec) emit({ type: 'change' }); },
     opened(world) {
-      if (live) return;
+      if (live || starting) return;
       if (written) rec = readLook(env.storage);
       if (!rec || rec.state === 'done') {
         // Copies a closed page left behind.
