@@ -8,7 +8,7 @@ import { DEFAULT_GAME_CONFIG, createPlay, deepMerge, defenseLayer, resolveConfig
 import { PB_PLAYS } from '../../engine/src/config/next/pb';
 import { conceptProgram } from '../../src/league/adapt/concept';
 import { BASE_DEFENSES, DEFENSE_MOMENTS, defenseFor, playableDefenses, type BaseDefense } from '../../src/league/adapt/defense_base';
-import { decodeDefenseDesign, defenseLegalityOf, defenseSeats, encodeDefenseDesign } from '../../src/league/adapt/defense_design';
+import { DEFENSE_DESIGN_LIMITS, decodeDefenseDesign, defenseLegalityOf, defenseSeats, encodeDefenseDesign } from '../../src/league/adapt/defense_design';
 import { placedLayer, placedOn, seatsOf } from '../../src/league/adapt/defense_ideas';
 import { packageSeats } from '../../src/league/adapt/defense_learn';
 import { PLAY_KINDS, playKindOf } from '../../src/league/adapt/play_kinds';
@@ -40,6 +40,8 @@ describe('the starting book', () => {
       expect(decodeDefenseDesign(encodeDefenseDesign(d)), d.id).toEqual({ design: d, problems: [] });
       // Who stands where changes with the offense's formation, so nobody is given a man by his id.
       expect(d.men.some((m) => m.duty?.kind === 'guard'), d.id).toBe(false);
+      // And it brings every zone it names, so they turn over with it.
+      for (const m of d.men) if (m.duty?.kind === 'cover') expect(Object.keys(d.areas ?? {}), d.id).toContain(m.duty.area);
     }
   });
 
@@ -58,6 +60,38 @@ describe('the starting book', () => {
     }
   });
 
+  it('lines up the same defense turned over, with nobody it places standing on anyone, from the middle and both hashes', () => {
+    for (const b of BASE_DEFENSES) for (const off of [0, -3.08, 3.08]) {
+      const both = [false, true].map((m) => {
+        const pkg = b.design.packageId!, at = { ...setup, spotX: base.sport.field.widthYds / 2 + (m ? -off : off) }, call = [{ formation: { mirror: m } }, defenseLayer({ packageId: pkg, ...b.design.call! })] as const, plain = createPlay(resolveConfig(base, ...call), at);
+        const d = placedOn(b.design, packageSeats(base, pkg), plain), play = createPlay(resolveConfig(base, ...call, placedLayer(b.design, packageSeats(base, pkg), plain) ?? {}), at);
+        const men = play.disks.filter((x) => x.side === 'defense').map((x) => { const man = d.men[Number(x.id.slice(1))]!; return { role: x.role, x: (x.home.x - play.spotX) * (m ? -1 : 1), y: x.home.y - play.losY, placed: !!man.at, job: man.duty?.kind ?? '' }; });
+        for (const a of men) if (a.placed) for (const c of men) if (c !== a) expect(Math.hypot(a.x - c.x, a.y - c.y), `${b.design.id} ${m} ${off}`).toBeGreaterThanOrEqual(DEFENSE_DESIGN_LIMITS.minGapYds);
+        return men.filter((x) => x.placed || x.role === 'S').map((x) => `${x.role} ${x.x.toFixed(1)} ${x.y.toFixed(1)} ${x.job}`).sort();
+      });
+      expect(both[1], `${b.design.id} ${off}`).toEqual(both[0]);
+    }
+  });
+
+  it('sends its blitzing corner from the slot whichever way it is turned, wherever the ball is', () => {
+    for (const id of ['nickel_slot_fire', 'nickel_slot_man']) for (const off of [0, -3.08, 3.08]) {
+      const b = BASE_DEFENSES.find((x) => x.design.id === `def.base.${id}`)!, play = createPlay(resolveConfig(base, { formation: { mirror: true } }, defenseLayer({ packageId: 'nickel', ...b.design.call! })), { ...setup, spotX: base.sport.field.widthYds / 2 + off });
+      const corners = seatsOf(play).filter((x) => x.role === 'CB').sort((x, y) => x.x - y.x), seat = placedOn(b.design, packageSeats(base, 'nickel'), play).men.findIndex((m) => m.duty?.kind === 'pressure');
+      expect(seat).toBe(corners[1]!.seat);
+    }
+  });
+
+  it('loses nobody\'s job when there are fewer men on the field than it was drawn for', () => {
+    const b = BASE_DEFENSES.find((x) => x.design.id === 'def.base.goal_line')!, play = createPlay(resolveConfig(withMen(9), { formation: { mirror: true } }, defenseLayer({ packageId: 'base43', ...b.design.call! })), setup), men = seatsOf(play);
+    const turned = placedOn({ ...b.design, areas: {} }, packageSeats(base, 'base43'), play), placed = turned.men.flatMap((m, seat) => (m.at ? [seat] : []));
+    for (const role of ['DL', 'LB', 'CB', 'S']) { const drawn = packageSeats(base, 'base43').filter((s) => s.role === role && b.design.men[s.seat]!.at).length, there = men.filter((s) => s.role === role); expect(placed.filter((s) => there.some((x) => x.seat === s)).length, role).toBe(Math.min(drawn, there.length)); }
+  });
+
+  it('counts the men a package has, and falls back to eleven where that says nothing', () => {
+    const nine = withMen(9), mixed = deepMerge(base, { formation: { defensePackages: [{ id: 'a', label: 'a', counts: { DL: 3, LB: 2, CB: 2, S: 1 } }, { id: 'b', label: 'b', counts: { DL: 3, LB: 2, CB: 2, S: 2 } }] } } as DeepPartial<GameConfig>);
+    expect([defenseSeats(base, 'dime'), defenseSeats(base, undefined), defenseSeats(base, 'none'), defenseSeats(nine, undefined), defenseSeats(mixed, 'a'), defenseSeats(mixed, undefined)]).toEqual([11, 11, 11, 9, 8, 11]);
+  });
+
   it.each([7, 9, 10, 11, 12])('is legal and plays to an end with %i men on defense', (n) => {
     const game = withMen(n), book = playableDefenses(game);
     expect(book).toHaveLength(BASE_DEFENSES.length);
@@ -67,7 +101,7 @@ describe('the starting book', () => {
       expect(defenseLegalityOf(b.design, game), b.design.id).toEqual([]);
       if (n === 11) expect(b).toBe(BASE_DEFENSES.find((x) => x.design.id === b.design.id));
     }
-    for (const b of book.filter((_, i) => i % 6 === n % 6)) {
+    for (const b of book) {
       const { config, play } = lined(b, game);
       expect(play.disks.filter((d) => d.side === 'defense'), b.design.id).toHaveLength(n);
       expect(runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'curlFlat' } }, { tick: 1, input: { type: 'snap' } }], log: false }).state.result, b.design.id).toBeTruthy();

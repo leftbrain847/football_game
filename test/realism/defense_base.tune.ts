@@ -42,9 +42,9 @@ it('each defense against each kind of play', { timeout: 7_200_000 }, () => {
     if (!mine.length || j++ % of !== shard) continue;
     for (let i = 0; i < n; i++) {
       const s = (Math.imul(seed, 7919) + Math.imul(1 + i + 1000 * pi + 100_000 * DEFENSE_MOMENTS.indexOf(m), 2654435761)) >>> 0;
-      const [down, distance, lo, hi] = SPOTS[m][i % SPOTS[m].length]!, yardsToGoal = lo + ((i * 17 + pi * 5) % (hi - lo + 1));
+      const [down, distance, lo, hi] = SPOTS[m][i % SPOTS[m].length]!, yardsToGoal = lo + ((i * 17 + pi * 5 + seed * 11) % (hi - lo + 1));
       const setup: PlaySetup = { seed: s, down, distance: Math.min(distance, yardsToGoal), yardsToGoal, spotX: spotX0 + [0, -3.08, 3.08][i % 3]! };
-      const h = (i * 5 + pi) % teams.length, a = (h + 1 + ((i * 7 + pi) % (teams.length - 1))) % teams.length, two = matchLineups(state, teams[h]!, teams[a]!)!;
+      const h = (i * 5 + pi + seed * 3) % teams.length, a = (h + 1 + ((i * 7 + pi + seed) % (teams.length - 1))) % teams.length, two = matchLineups(state, teams[h]!, teams[a]!)!;
       const layer = compileProgram(p, 0.9, s ^ 0x2545f491), flip = { formation: { mirror: (i >> 1) % 2 === 1 } };
       const on = (call: DefenseCall): Rep => {
         const config = resolveConfig(base, layer, flip, defenseLayer(call));
