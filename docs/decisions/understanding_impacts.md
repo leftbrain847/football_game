@@ -21,7 +21,7 @@ Every choice was traced from its screen to the code that reads it. **Matters**: 
 | Rulebook | 4 | 3 | 12 | Reviewed as "4 → 3" with no effect. Only the game clock carries measured sizes. |
 | Moving a man to a new position | 4 | 3 | 12 | He only learns in games you play; simmed games teach nothing. |
 | Physics dials | 3 | 4 | 12 | No size on any dial. Tackle force above standard does almost nothing. "Height counts only when you turn it on" is untrue. |
-| Reshape every player now | 3 | 4 | 12 | Doing it twice stacks, and standard doesn't undo it. |
+| Reshape every player now | 3 | 4 | 12 | Fixed 2026-12-30: doing it twice stacked, and standard didn't undo it. |
 | Lock and pin on the depth chart | 3 | 3 | 9 | A lock only stops Auto and goes every offseason. A pin doesn't stop a man being cut. |
 | Editing a play your team already has | 3 | 3 | 9 | Your team keeps the old one until you add it to the playbook again. |
 | Third string, holder, long snapper, second returner, 2-minute group | 1 | 5 | 5 | Never used in a game. |
@@ -39,9 +39,9 @@ Left to other lanes: the Team page, the player card, the title screen.
 
 Added as each lands.
 
+- **Reshaping every player now** (J, 2026-12-30): off unless ticked, new franchises included, and undoable ([sandbox](sandbox.md)). Ticked, it says how to undo it, then each shaped position's average weight, height and overall before and after, worked out on the players there are. Unticked, the screen says which draft brings the first of the new shapes.
 - **The rulebook** (J approved it, 2026-12-30): the review of a rule change has "Try it first". It plays the same 24 games under today's rules and yours and tells only what clearly changed, with the rest named as no clear change. Chosen over the rules lab, which plays only scrimmage snaps and so can't show a kickoff, extra point or clock rule. Measured on 24 games: a 4-point field goal, +3.4 points a game (± 0.5); three downs, passes from 58% to 62% of calls (± 1.0), points down 5 but not clearly (± 3.1); a kickoff always returned, nothing clear. The coaches in it haven't adjusted yet, and it says so.
-- **Reshaping every player now** (J approved it, 2026-12-30): ticking the box says it can't be undone and that a second time moves them again, then each shaped position's average weight, height and overall before and after, worked out on the players there are. With every shape at standard it says nobody would change; before, it said everyone had been reshaped.
 - **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
+- **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.
 - **Your own plays and defenses** (J approved it, 2026-12-30): a defense in your book says which calls it plays on (all of them, unless another names that call first, and yours too), or that it never plays. A play says when a team still runs it as it was before your last change, and that deleting it leaves it in the playbooks that have it.
-- **Still open**, worst first: the rulebook's effect before you confirm it; a size on each physics dial; "reshape every player now" stacking when used twice; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.
 - **The offseason** (J approved it, 2026-12-30): a sheet opens when it ends: how your team, offense and defense ratings moved, the cap room left, who stayed on a new deal, who came in and who left, with each man's deal and where he is now. Those who stayed come first. It is read from the league's own record of moves.
