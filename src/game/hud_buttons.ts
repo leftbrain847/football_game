@@ -2,7 +2,8 @@
  * Where each button of the game screen lives (J, 2026-12-21: "Every button except the camera toggle moves into the
  * pause menu, in every gameplay mode. The tutorial (Learn to play) also keeps the ? button."), and which of the menu's
  * buttons apply now. ❚❚ stays on the screen since it opens the menu. Not buttons of this table: the thumb controls
- * (stick, moves pad, camera dial, HIKE, the defender's action button, the radar) and the prompts the game can't go on
+ * (stick, moves pad, HIKE, the defender's action button, the radar), your saved views 1, 2 and 3 beside the camera button
+ * before the snap (J, 2026-12-31) and the prompts the game can't go on
  * without (play, defense, coach and try cards, the Run / Pass tabs, route, motion and carrier chips, Next, the
  * final, lesson and quarter cards, Place controls' Reset and Done). Pure: no DOM.
  */

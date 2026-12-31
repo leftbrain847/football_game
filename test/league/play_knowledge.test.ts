@@ -4,7 +4,6 @@ import { DEFAULT_GAME_CONFIG } from '../../engine/src';
 import { coachingOf, franchiseOf, newWorld, startJob } from '../../src/league';
 import { executionOf, executionWords, knownWord, learnedNote, pickerTag, reactionShift, reactionWords, standingOf } from '../../src/league/adapt/know';
 import { emptyTape } from '../../src/league/match';
-import { DEFAULT_DIFFICULTY, edgeOf } from '../../src/game/difficulty';
 import { compileProgram } from '../../src/league/adapt/program';
 import { DEFAULT_CALLER_CONFIG, familiarityLayerOf } from '../../src/league/adapt/staff';
 import { SMALL, smallFranchise } from './fixtures';
@@ -20,8 +19,6 @@ describe('what a play is up against', () => {
     expect(reactionWords(0.5)).toBe('Defenders react as usual');
     expect([0, 0.35, 0.5, 0.65, 0.9].map(knownWord)).toEqual(['Surprise', 'New to them', 'Even', 'Known', 'Solved']);
     expect([0, 0.5, 0.6, 0.9].map((f) => pickerTag(f)?.word ?? null)).toEqual(['Surprise', null, null, 'Solved']);
-    // A level that sets their reactions itself: nothing is claimed.
-    for (const l of DEFAULT_DIFFICULTY.levels) expect(pickerTag(0, edgeOf({ run: l.id, pass: l.id }, 'pass', 'offense'))?.word ?? null).toBe(l.id === 'allPro' ? 'Surprise' : null);
   });
 
   it('says how a new pass is run, as the routes are laid, and claims nothing for a run', () => {

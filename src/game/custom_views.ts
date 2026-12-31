@@ -49,7 +49,7 @@ export const CUSTOM_VIEWS: CustomViewsConfig = {
  * zoom, height and line-of-scrimmage position. `zoom`, `heightM` and `losPct` are kept only when they differ from the
  * defaults (1, 0 and 33); read them with `viewAdjust`. An old save has no `losPct`: it loads with the default.
  */
-export interface CustomView { mode: ViewBase; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }
+export interface CustomView { mode: ViewBase; yawDeg: number; zoom?: number; heightM?: number; losPct?: number; /** Saved with the seconds dial on its lock: every snap in this view starts locked (./presnap_camera.ts `HOLD_LOCK`). */ lock?: true }
 
 /** A view's zoom and height, the defaults (the shot unchanged) where it has none or there is no view. */
 export function viewAdjust(view: CustomView | null): CamAdjust {
@@ -95,7 +95,7 @@ export function parseCustomView(raw: unknown, dial: CameraDialConfig = DEFAULT_C
   const zoom = adjustField(r['zoom'], 'zoom');
   const heightM = adjustField(r['heightM'], 'heightM');
   const losPct = adjustField(r['losPct'], 'losPct');
-  return { mode: r['mode'] as ViewBase, yawDeg, ...(zoom === undefined ? {} : { zoom }), ...(heightM === undefined ? {} : { heightM }), ...(losPct === undefined ? {} : { losPct }) };
+  return { mode: r['mode'] as ViewBase, yawDeg, ...(zoom === undefined ? {} : { zoom }), ...(heightM === undefined ? {} : { heightM }), ...(losPct === undefined ? {} : { losPct }), ...(r['lock'] === true ? { lock: true as const } : {}) };
 }
 
 /**
@@ -123,7 +123,7 @@ export function storedCustomViews(v: CustomViews, c: CustomViewsConfig = CUSTOM_
  * The camera as dialed now saved into slot `i` (replacing whatever it held) and picked. A slot out of range or a
  * broken turn changes nothing.
  */
-export function saveCustomView(v: CustomViews, i: number, now: { mode: ViewBase; yawDeg: number; zoom?: number; heightM?: number; losPct?: number }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
+export function saveCustomView(v: CustomViews, i: number, now: { mode: ViewBase; yawDeg: number; zoom?: number; heightM?: number; losPct?: number; lock?: boolean }, dial: CameraDialConfig = DEFAULT_CAMERA_DIAL, c: CustomViewsConfig = CUSTOM_VIEWS): CustomViews {
   if (!Number.isInteger(i) || i < 0 || i >= v.slots.length) return v;
   const view = parseCustomView(now, dial, c);
   if (!view) return v;
@@ -152,11 +152,11 @@ export function describeCustomView(view: CustomView | null, c: CustomViewsConfig
   if (!view) return c.emptyLabel;
   const turn = Math.abs(view.yawDeg) < c.squareDeg ? 'square' : `${view.yawDeg > 0 ? '+' : '−'}${Math.round(Math.abs(view.yawDeg))}°`;
   const a = viewAdjust(view);
-  const extra = [...(a.zoom === CAM_ADJUST_DEFAULT.zoom ? [] : [zoomText(a.zoom)]), ...(a.heightM === CAM_ADJUST_DEFAULT.heightM ? [] : [heightText(a.heightM)]), ...(a.losPct === CAM_ADJUST_DEFAULT.losPct ? [] : [`LOS ${losText(a.losPct)}`])];
+  const extra = [...(a.zoom === CAM_ADJUST_DEFAULT.zoom ? [] : [zoomText(a.zoom)]), ...(a.heightM === CAM_ADJUST_DEFAULT.heightM ? [] : [heightText(a.heightM)]), ...(a.losPct === CAM_ADJUST_DEFAULT.losPct ? [] : [`LOS ${losText(a.losPct)}`]), ...(view.lock ? ['locked'] : [])];
   // A slot saved from a preset untouched reads by the preset's name and zoom ("Tight · square · x0.26"), so it isn't
   // mistaken for a slot holding the rig's own shot of that name ("Tight · square").
   const preset = matchingPreset(view.mode, a);
-  if (preset) return `${preset.label} · ${turn} · ${zoomText(preset.zoom)}`;
+  if (preset) return `${preset.label} · ${turn} · ${zoomText(preset.zoom)}${view.lock ? ' · locked' : ''}`;
   // The Auto framing is no longer a choice the player sees: a zoomed slot on it, or any on the fixed camera, reads by its values alone.
   const word = view.mode === 'fixed' || (view.mode === 'auto' && a.zoom !== CAM_ADJUST_DEFAULT.zoom) ? [] : [c.modeLabels[view.mode]];
   return [...word, turn, ...extra].join(' · ');

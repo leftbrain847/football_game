@@ -130,3 +130,14 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('one sho
     }
   });
 });
+
+describe('a camera lowered by hand', () => {
+  it('stays over the grass wherever the ball is, though the stands bring it in near a goal line', () => {
+    let near = Infinity;
+    for (const aspect of [844 / 390, 390 / 844]) for (const p of CAMERA_PRESETS.list) for (let z = -55; z <= 55; z += 5) for (const heightM of [-40, -20, -10]) {
+      const c = fixedCamera({ shot: { pos: { x: 0, y: 30, z: z + 60 }, look: { x: 0, y: 1, z } }, yawDeg: 0, adjust: { ...p, heightM }, aspect, field }, CAM);
+      near = Math.min(near, c.pos.y);
+    }
+    expect(near).toBeGreaterThanOrEqual(FIXED_CAMERA.minEyeM - 1e-9);
+  });
+});

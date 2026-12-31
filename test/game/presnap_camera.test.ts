@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { camera, hooks, key, lineUp, places, press, rec, stop, wait } from './tap_screen_harness';
 import { DEFAULT_CONTROL_PLACES, DEFAULT_CONTROLS } from '../../src/game';
-import { DEFAULT_PRESNAP_CAMERA as C, holdDialCentre, holdStep, scrollHold, startHold, stickTurn } from '../../src/game/presnap_camera';
+import { DEFAULT_PRESNAP_CAMERA as C, HOLD_LOCK, holdDialCentre, holdStep, scrollHold, startHold, stickTurn } from '../../src/game/presnap_camera';
 import type { PlayState, PlayerInput } from '../../engine/src';
 import { NEXT_STORE } from '../../src/client/game/next/panel';
 
@@ -26,7 +26,12 @@ describe('the rules', () => {
     expect(scrollHold(3, -C.pxPerStep)).toBe(2);
     expect(scrollHold(3, C.pxPerStep - 1)).toBe(3);
     expect(scrollHold(3, -1000)).toBe(C.minHoldS);
-    expect(scrollHold(3, 1000)).toBe(C.maxHoldS);
+    expect(scrollHold(3, (C.maxHoldS - 3) * C.pxPerStep)).toBe(C.maxHoldS);
+    // One past the longest: the lock, and back down from it (J, 2026-12-31).
+    expect(scrollHold(3, 1000)).toBe(HOLD_LOCK);
+    expect(scrollHold(HOLD_LOCK, 0)).toBe(HOLD_LOCK);
+    expect(scrollHold(HOLD_LOCK, -C.pxPerStep)).toBe(C.maxHoldS);
+    expect(holdStep({ offsetDeg: 20, holdS: HOLD_LOCK, elapsedS: 500 }, 500).offsetDeg).toBe(20);
   });
 
   it('holds for its time, then eases back to center once', () => {
