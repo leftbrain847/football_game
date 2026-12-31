@@ -34,7 +34,7 @@ export function quarterCard(r: QuarterReport, onGo: () => void, w: QuarterReport
   ])] : [];
   const card = el('div', { className: 'qr-card', onClick: go }, [
     el('div', { className: 'qr-title', text: r.title }),
-    el('div', { className: 'qr-body' }, [...block(w.offense, r.offense, 'offense'), ...block(w.movesHead, r.moves, 'moves'), ...block(w.defense, r.defense, 'defense'), ...tips]),
+    el('div', { className: 'qr-body' }, [...block(w.offense, r.offense, 'offense'), ...block(w.movesHead, r.moves, 'moves'), ...block(w.defense, r.defense, 'defense'), ...block(w.theyHead, r.they, 'they'), ...tips]),
     btn,
   ]);
   card.setAttribute('role', 'dialog');
