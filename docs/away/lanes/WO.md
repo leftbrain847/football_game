@@ -42,6 +42,7 @@
 - 19:06 PT | #687 is on main. #698, #701 and #615 closed as folded in.
 - 20:23 PT | #790 turns him on. A fresh review failed it, rightly: three more tests move, in files I had not run, and a fault in him would have stopped the league from simming with no way to turn him off. Now a fault costs his page and never the season (`orWithout`), and a league with no book of his has no weekly step at all. Five test files change: four because they meant "off" and now say so, and `plays_store` leaves one mark of his (`short`) out of its byte-for-byte comparison. Run with him on: the 66 test files I could find that play a season, 597 passed and one failed; that one showed the needless weekly step, and passes unchanged now that it is gone.
 - 20:43 PT | The same reviewer passed the fixed code and found more: two calls in the sim were still unguarded, a phrase could come back too soon, and after a summer he failed to write up he could have called old hands new. All fixed, with tests.
+- 20:55 PT | **#790 (the writer is on) is green on every run and has passed its review, and waits for J:** this session's safety check refused the merge, so it was not merged and nothing else was tried. #687 is on main with him off. Nothing else is open in this lane.
 
 ## For the guide
 
