@@ -298,6 +298,8 @@ export interface EvoOffseason {
   year: number;
   seed: number;
   ruleChange: boolean;
+  /** How fast the league's defenses adapt (./speed.ts; 1: as ever): × its ideas and its copying. Its film is read at that rate already. */
+  rate: number;
   ep: EpModel;
   ecfg: EpaConfig;
   mastery: number;
@@ -325,12 +327,12 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   // Copy: a defense with the film to prove it that beats this staff's own middle one.
   const snapsOf = (id: string): number => Object.values(p.played ?? {}).reduce((n, m) => n + (m[id]?.[0] ?? 0), 0);
   const ranked = best(book), middle = ranked.length ? worth(ranked[Math.floor(ranked.length / 2)]!.design.id) : 0, have = new Set(book.map((e) => e.design.id));
-  const eager = Math.max(1, staff.style.copycat), proof = Math.max(cfg.copy.minProof, cfg.copy.proofShare * p.leagueSnaps) / eager, most = Math.round(cfg.copy.max * eager);
+  const copycat = staff.style.copycat * p.rate, eager = Math.max(1, copycat), proof = Math.max(cfg.copy.minProof, cfg.copy.proofShare * p.leagueSnaps) / eager, most = Math.round(cfg.copy.max * eager);
   const wanted = Object.entries(p.lore).filter(([id, l]) => !l.user && whole(l.design) && !have.has(id) && snapsOf(id) >= proof && worth(id) > middle + cfg.copy.margin && legal(l.design))
     .sort(([x], [y]) => worth(y) - worth(x) || (x < y ? -1 : 1));
   for (const [id, l] of wanted) {
     if (report.copied >= most) break;
-    if (hashUnit(seed, 'copyEvo', year, t, id) >= staff.style.copycat) continue;
+    if (hashUnit(seed, 'copyEvo', year, t, id) >= copycat) continue;
     const from = Object.entries(p.played ?? {}).filter(([x, m]) => x !== t && m[id]).sort((x, y) => y[1][id]![0] - x[1][id]![0] || (x[0] < y[0] ? -1 : 1))[0]?.[0];
     book.push({ design: l.design, since: year, origin: 'copied', turns: true, ...(from ? { from } : {}), ...(l.parent ? { parent: l.parent } : {}), ...(l.start !== undefined ? { start: l.start } : {}), ...(l.drawn ? { drawn: l.drawn } : {}) });
     report.copied++;
@@ -339,7 +341,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   // Ideas: each for a situation and a kind of play that cost this defense, the costliest most often.
   const cells = cellsOf(p.faced).filter((c) => p.plays.some((x) => x.playKind === c.playKind)), hurt = cells.filter((c) => c.epa > 0), aims = hurt.length ? hurt : cells;
   const f: PracticeField = { prep, faced: cells, plays: p.plays, ep: p.ep, ecfg: p.ecfg, mastery: p.mastery, caller };
-  const ideas = !aims.length || !prep.lineups ? 0 : Math.min(cfg.invent.maxTried, Math.round(cfg.invent.maxIdeas * staff.style.curiosity * (p.ruleChange ? cfg.invent.ruleChangeBoost : 1)));
+  const ideas = !aims.length || !prep.lineups ? 0 : Math.min(cfg.invent.maxTried, Math.round(cfg.invent.maxIdeas * staff.style.curiosity * p.rate * (p.ruleChange ? cfg.invent.ruleChangeBoost : 1)));
   const rand = seeded(deriveSeed(seed, 'evoIdeas', year, t)), full = cfg.invent.snaps, screen = cfg.invent.screen.snaps > 0 && cfg.invent.screen.snaps < full ? cfg.invent.screen.snaps : 0;
   const better = (xs: readonly DefenseBookEntry[]): DefenseDesign[] => best(xs).slice(0, Math.max(cfg.mutate.minParents, Math.ceil(xs.length * cfg.mutate.parentShare))).map((e) => e.design);
   const usable = book.filter((e) => legal(e.design)), partners = better(usable), packages = [...new Set(usable.map((e) => e.design.packageId!))].sort();

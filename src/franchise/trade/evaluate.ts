@@ -16,6 +16,7 @@ import { fullName } from '../player';
 import type { PlayerId, TeamId } from '../types';
 import { assetKey, holderOf, nextDraftYear, type Asset } from './assets';
 import { tradeWindow, type TradeContext } from './context';
+import { termBlockers, termsFor } from './terms';
 import { ordinal, pickValueTo, playerValueTo, type PickValuation, type PlayerValuation, type Reason } from './value';
 
 /** A trade as one team sees it: what it sends to the other team, what it gets back. */
@@ -79,6 +80,7 @@ export function tradeBlockers(ctx: TradeContext, t: TradeSides): Reason[] {
   };
   for (const a of t.gives) check(a, t.teamId);
   for (const a of t.gets) check(a, t.otherTeamId);
+  out.push(...termBlockers(ctx, t));
   return out;
 }
 
@@ -101,10 +103,18 @@ export function evaluateTrade(ctx: TradeContext, t: TradeSides, roster: RosterCo
     a.kind === 'player' ? playerValueTo(ctx, t.teamId, a.playerId, view) : pickValueTo(ctx, t.teamId, a);
   const valid = blockers.every((b) => b.code !== 'not_owned' && b.code !== 'same_team');
 
-  const outgoing: AssetValue[] = valid ? t.gives.map((a) => {
-    const v = valueOf(a, {});
-    return { asset: a, value: v.value, counted: 1, valuation: v };
-  }) : [];
+  // What leaves is priced one at a time too, best first: with the starter gone the man behind him is the starter, so
+  // asking for both never gets the second at a backup's price.
+  const outgoing: AssetValue[] = [];
+  if (valid) {
+    const gone: PlayerId[] = [];
+    const solo = t.gives.map((a) => ({ a, v: valueOf(a, {}).value })).sort((x, y) => y.v - x.v || (assetKey(x.a) < assetKey(y.a) ? -1 : 1));
+    for (const { a } of solo) {
+      const v = valueOf(a, gone.length ? { without: [...gone] } : {});
+      outgoing.push({ asset: a, value: v.value, counted: 1, valuation: v });
+      if (a.kind === 'player') gone.push(a.playerId);
+    }
+  }
   // Incoming players are placed one at a time, best first, so a second back at the same spot ranks behind the first.
   const incoming: AssetValue[] = [];
   if (valid) {
@@ -113,7 +123,8 @@ export function evaluateTrade(ctx: TradeContext, t: TradeSides, roster: RosterCo
     const placed: PlayerId[] = [];
     for (const { a } of solo) {
       const v = valueOf(a, { without: outIds, with: [...placed] });
-      incoming.push({ asset: a, value: v.value, counted: 1, valuation: v });
+      const known = termsFor(ctx, t.teamId, a, v.value);
+      incoming.push({ asset: a, value: known.value, counted: 1, valuation: known.reasons.length ? { ...v, reasons: [...known.reasons, ...v.reasons] } : v });
       if (a.kind === 'player') placed.push(a.playerId);
     }
     incoming.sort((x, y) => y.value - x.value || (assetKey(x.asset) < assetKey(y.asset) ? -1 : 1));

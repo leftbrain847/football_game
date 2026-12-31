@@ -219,9 +219,9 @@ export interface DefenseOffseason { defenses: DefenseBook; staffs: Record<TeamId
  * The offseason's part for the defense book: the season's film is added to each design's lore, designs on film are
  * picked up by staffs that lack them (see the file's header), and the lore's team counts and deaths move on. `staffs`
  * are the offseason's staffs (only `teams` are worked; the rest are returned as given). Nothing happens, and the same
- * objects come back, for a league with no defense designs.
+ * objects come back, for a league with no defense designs. `rate`: how fast the league's defenses learn (./speed.ts).
  */
-export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff>, tape: Tape, year: number, seed: number, teams: readonly TeamId[], base: GameConfig, proof: number, cfg: AdaptConfig, bcfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK): DefenseOffseason | null {
+export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff>, tape: Tape, year: number, seed: number, teams: readonly TeamId[], base: GameConfig, proof: number, cfg: AdaptConfig, bcfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK, rate = 1): DefenseOffseason | null {
   if (!a.defenses) return null;
   const b = defenseBookOf(a), lore: Record<string, DefenseLore> = {};
   for (const [id, l] of Object.entries(b.lore)) lore[id] = { ...l, snaps: l.snaps + defenseFilmOf(tape, id) };
@@ -231,18 +231,18 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
   // (A whole defense, one with its own call, spreads by what it's worth on film instead: ./defense_evo.ts.)
   const onFilm = Object.keys(lore).filter((id) => !lore[id]!.design.call).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
     .sort((x, y) => y.snaps - x.snaps || (x.id < y.id ? -1 : 1));
-  for (const t of teams) {
+  for (const t of rate > 0 ? teams : []) {
     const st = out[t];
     if (!st) continue;
     const book = [...defenseEntriesOf(st)], have = new Set(book.map((e) => e.design.id));
-    const eager = Math.max(1, st.style.copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
+    const copycat = st.style.copycat * rate, eager = Math.max(1, copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
     let n = 0;
     for (const f of onFilm) {
       if (n >= cap || givenIn(book) >= bcfg.max) break;
       if (have.has(f.id) || f.snaps < needs) continue;
       const design = lore[f.id]!.design;
       if (defenseLegalityOf(design, base).length) continue;
-      if (hashUnit(seed, 'copyDefense', year, t, f.id) >= st.style.copycat) continue;
+      if (hashUnit(seed, 'copyDefense', year, t, f.id) >= copycat) continue;
       const from = Object.entries(tape.defDesigns ?? {}).filter(([, m]) => m[f.id]).sort((x, y) => (y[1][f.id]![0] - x[1][f.id]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
       book.push({ design, since: year, origin: 'copied', ...(from ? { from } : {}), ...(lore[f.id]!.turns ? { turns: true as const } : {}) });
       n++;
