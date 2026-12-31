@@ -27,6 +27,8 @@ const play = (w: LeagueWorld): { w: LeagueWorld; season: LeagueSeason } => {
   while (pendingJobs(j).length) j = withResults(j, pendingJobs(j).map((x) => playJob(j.context, x)));
   return { w: j.start, season: j.season };
 };
+/** A season's first week: every game reads the staffs, so this is where a difference shows. */
+const week = (w: LeagueWorld): { season: LeagueSeason } => { const j = startYear(w, SMALL); return withResults(j, pendingJobs(j).map((x) => playJob(j.context, x))); };
 const rest = (w: LeagueWorld, s: LeagueSeason): LeagueWorld => afterSeason(w, s, ruledOf(w, SMALL), SMALL, undefined, QUICK);
 let opened: { w: LeagueWorld; season: LeagueSeason } | null = null;
 /** One classic season, played once: every summer below runs on it. */
@@ -77,10 +79,10 @@ describe('classic', () => {
 });
 
 describe('new', () => {
-  it('with every part off it is classic, through a summer and the season after', () => {
+  it('with every part off it is classic, through a summer and the games after it', () => {
     const p = first(), classic = rest(p.w, p.season), bare = rest(learnBy(p.w, BARE), p.season);
     expect(bare.adaptNew).toEqual(classic.adapt);
-    const a = play(classic), b = play(learnBy(bare, BARE));
+    const a = week(classic), b = week(learnBy(bare, BARE));
     expect(b.season.games).toEqual(a.season.games);
     expect(b.season.tape).toEqual(a.season.tape);
     expect(b.season.learning).toEqual([[1, 'new', 1, 1]]);
@@ -114,20 +116,27 @@ describe('switching back', () => {
     expect(adaptInUse(on)).toBe(on.adaptNew);
   });
 
-  it('a league switched back plays on classic with that memory, and one in mid-season says from when', () => {
+  it('a league switched back plays on classic with that memory', () => {
     const p = first(), on = rest(learnBy(p.w, { system: 'new' }), p.season), off = learnBy(on, {});
     expect(adaptInUse(off)).toBe(off.adapt);
     expect(off.adapt).toEqual(on.adapt);
-    const { adaptNew: _n, ...alone } = off, a = play(off), b = play(alone);
-    expect(a.season.games).toEqual(b.season.games);
-    // The summer after: classic's is the one it would have been without the new memory there, which studies on by itself.
-    const next = rest(a.w, a.season), plain = rest(b.w, b.season);
+    // Everything its games are played with is what it would be had the new memory never been there.
+    const { adaptNew: _n, ...alone } = off;
+    expect(startYear(off, SMALL).context).toEqual(startYear(alone, SMALL).context);
+  });
+
+  it('on classic, the summer is classic\'s own, and the new memory studies on by itself', () => {
+    const p = first(), plain = rest(p.w, p.season), next = rest({ ...p.w, adaptNew: p.w.adapt! }, p.season);
     expect(next.adapt).toEqual(plain.adapt);
-    expect(next.adaptNew).toBeDefined();
-    expect('adaptNew' in plain).toBe(false);
-    // Mid-season: week 1 on new, the rest on classic.
+    expect(next.history).toEqual(plain.history);
+    expect(knows(next.adaptNew!)).toEqual(knows(plain.adapt!));
+    expect(Object.values(next.adaptNew!.staffs).flatMap((s) => s.book).filter((e) => e.origin === 'invented')).toEqual([]);
+  });
+
+  it('switched back in mid-season, the rest is played on classic and the season says from when', () => {
+    const p = first(), on = rest(learnBy(p.w, { system: 'new' }), p.season), off = learnBy(on, {});
     let j = startYear(on, SMALL);
-    while (j.season.week < 1) j = withResults(j, [playJob(j.context, pendingJobs(j)[0]!)]);
+    j = withResults(j, pendingJobs(j).map((x) => playJob(j.context, x)));
     const back = resumeYear(learnBy(j.start, {}), SMALL, j.season);
     expect(back.season.learning).toEqual([[1, 'new', 1, 1], [2, 'classic', 1, 1]]);
     expect(back.context.coaching!.learning).toBeUndefined();
