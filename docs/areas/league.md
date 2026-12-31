@@ -34,6 +34,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, off in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Its screen is "Where it went" at the top of a drawn play's page (`src/client/league/spread.ts`, behind the same switch).
 
 - An old season's film keeps its weather lines (`Tape.skies`, `slimFilm`, 2026-12-30): seasons slimmed before then have none; their games' skies are still in the season's rows where the device keeps them.
+- The starting book of defenses (`BASE_DEFENSES`, `adapt/defense_base.ts`, 2026-12-30, [decision](../decisions/base_defenses.md)): each says what it is for (`answers`), and `test/realism/defense_base.tune.ts` measures whether it is; change one and measure it again. `playKindOf` (`adapt/play_kinds.ts`) is the one sorting of plays into kinds. Nothing in a game reads them yet.
 
 ## Contract with other areas
 Depends on: client_shell, engine, franchise, game_screen, teams. Used by: client_shell, franchise, game_screen.
