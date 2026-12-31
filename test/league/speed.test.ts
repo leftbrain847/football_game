@@ -60,7 +60,7 @@ describe('the setting', () => {
 
   it('knows whose each thing is: kicking down and the try belong to the team with the ball, the package to the defense', () => {
     expect(['fourth@f1-d1|go', 'fourthWp@f1-d1|go', 'try@kick|two', 'flip@run-mid|flip', 'lat@normal|off', 'check@7-1|stay'].map(sideOfDecision)).toEqual(Array(6).fill('offense'));
-    expect(['pkg@3wr-long|nickel', 'design@base.mesh|own'].map(sideOfDecision)).toEqual(['defense', 'defense']);
+    expect(['pkg@3wr-long|nickel', 'design@base.mesh|own', 'evo@x|y'].map(sideOfDecision)).toEqual(Array(3).fill('defense'));
     expect([rateAt(OFF_O, 'WR'), rateAt(OFF_O, 'CB'), rateAt(OFF_O, 'K'), rateAt(OFF_D, 'DT')]).toEqual([0, 1, 1, 0]);
   });
 });
