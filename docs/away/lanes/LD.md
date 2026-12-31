@@ -19,7 +19,17 @@
 - 16:28 PT | **Defenders planting a foot: stopped, as the order says.** 192 league games, the same games with and without: yards a carry 4.27 to 3.70, yards a pass 6.79 to 6.92, run share 43.6% to 43.7%, **points a game 42.0 to 38.6 (-3.4 ± 1.1)**. Real football is about 42 to 46 (21 to 23 a team, `test/realism/realism.test.ts`), so scoring leaves its range as well as the run game. Not merged; the one-line switch is on `ld-wip_plant_run`.
 - 16:58 PT | #751 merged with J's yes; the waiting branches have main in and their checks are running.
 - 17:15 PT | By the guide's 14:40 order, computer teams inventing defenses stays off (the branch is kept, `ld-defense_ideas`) and "your word" goes last. It was underneath teaching, so teaching and rare bodies are rebuilt without it: `ld-teaching` (pin #765) and `ld-rare_class` (pin #766). Reviewed fresh: pass.
+- 17:29 PT | #678 merged, with #696 and the pin inside it: a man has a say when his deal ends. **Main has not finished a full `app` run since:** each newer merge cancelled the one before. The next golden waits for one.
+- 18:43 PT | **Paused.** J: "Pause all sessions asap" (#786). Everything is pushed; nothing merges until the guide lifts it.
+
+## Where it stands (18:45 PT)
+
+- **#778, teaching: next to merge.** Pin and reviews done; its `app` run was still going. It merges cleanly with main and passes main's newest tests here.
+- **#781, rare bodies: blocked by one test, not by its own change.** `test/league/speed.test.ts`, "Off freezes its side", came in with #762 and asks that with defense at Off every offense's new plays match a Normal league's exactly. They can't always: with the defense at Off, teams want different defenders, so rosters differ and an idea can pass practice in one league and fail in the other (`docs/decisions/adaptation_speed.md` says rosters may shift). It holds on main at seed 11 by luck: on main as it was at #762 I tried seeds 11 to 16 and 12 to 16 all fail. Rare bodies changes the draft class, so seed 11 fails too. Changing the seed would only hide it. The fix is to compare the plays with both leagues on the same rosters. That changes a test, so it needs J's OK.
+- **#686, your word: last, and stands on #781**, so the same test stops it. Main is merged in (#739's new trade sheet): a man you promised is never put forward to be released, and trading or releasing one says what it costs, checked in a browser on his card's sheet. The 21 pins pass; so do 752 related tests, run before the last merge of main.
+- After #778 merges, close #699. After #686 merges, close #700.
 
 ## Questions
 
 1. **Defenders planting a foot: on as it is, or first find what makes running and scoring too hard with it?** Recommend finding that first: the foot is truer, but points a game fall out of football's range. Default taken: off.
+2. **OK to change the one test in `test/league/speed.test.ts` so both leagues have the same rosters when their new plays are compared?** Recommend yes: as written it passes by luck. #781 and #686 wait on it. Nothing is built yet.
