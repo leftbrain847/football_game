@@ -92,6 +92,13 @@ describe('what a season was played at', () => {
 });
 
 describe('a coach’s words', () => {
+  it('at Off never say he comes up with, copies or learns anything', () => {
+    const list = coachTraits({ ...leagueStyle(7, 'a'), risk: 2 }, true, { offense: 0, defense: 0 });
+    expect(list.map((t) => t.id)).not.toContain('mutation');
+    expect(new Set(list.map((t) => t.says)).size).toBe(list.length);
+    for (const t of list) expect(t.says).not.toContain('until film says otherwise');
+  });
+
   it('say what he does at the league’s speed, not what he would at Normal', () => {
     const s = { ...leagueStyle(7, 'a'), curiosity: 1, copycat: 0.8 }, says = (o: number, d: number, id: string): string => coachTraits(s, true, { offense: o, defense: d }).find((t) => t.id === id)!.says;
     expect(coachTraits(s, true)).toEqual(coachTraits(s, true, NORMAL_RATES));
@@ -100,6 +107,11 @@ describe('a coach’s words', () => {
     expect(says(2, 1, 'copycat')).toContain('100% of the time');
     for (const id of ['curiosity', 'copycat']) expect(says(0, 1, id)).toContain('don’t adapt');
     for (const id of ['scheme', 'drift']) { expect(says(1, 0, id)).toContain('don’t adapt'); expect(says(0, 1, id)).not.toContain('don’t adapt'); }
+  });
+
+  it('the sentence over the dials is true: Invent rate 1 at Slow is 0.5 at Normal', () => {
+    expect(SPEED_WHEN.dials).toContain('invent rate of 1 in a league at Slow tries as many as 0.5 does at Normal');
+    expect(DEFAULT_SPEED_CONFIG.rates.slow * 1).toBe(0.5);
   });
 
   it('a league with it set still opens and applies', () => {

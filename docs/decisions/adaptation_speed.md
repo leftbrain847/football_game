@@ -3,7 +3,7 @@
 - **J, 2026-12-30:** "Let's also add a 4 tiered "adaptation speed" for both offense and defense (separate, so two toggles) that governs how fast the league adapts on each side of the ball. I could imagine enjoying having one unit adapt slowly or not at all for a specific run. [...] It should live under rules for each league."
 - **Two settings in each league's rules**, offense and defense, each Off, Slow, Normal or Fast. Saved with the league's other bent rules (`extra.sandbox.speed`), a side at Normal left out, so an old save is Normal. Normal is the league as it was, bit for bit.
 - **One place answers it:** `ratesOf(league)` in `src/league/adapt/speed.ts`: 0, a half, 1 or 2 (`DEFAULT_SPEED_CONFIG`). Everything in the table below multiplies by its side's number; nothing else looks at the setting.
-- **The coach dials multiply with it.** Speed is the league's, a dial is each coach's: a coach twice as curious in a Slow league tries as many plays as he would in a Normal one. Trust in film, exploring and risk are how a coach decides, not how fast he learns, so speed leaves them alone.
+- **The coach dials multiply with it.** Speed is the league's, a dial is each coach's: a coach in a Slow league tries as many plays as one half as curious in a Normal one. Ideas, copying and scheme drift multiply. Trust in film, exploring, risk and how big his ideas are say how a coach decides, not how fast he learns, so speed leaves them alone.
 
 ## Everything that adapts, whose it is, and what each speed does
 
@@ -35,7 +35,7 @@
 - What points and the clock are worth (`epa.ts`, `wp.ts`) is a yardstick both sides are measured with, not a habit: it goes on being fitted. It can move an Off offense's fourth downs a little.
 - What a man himself has shown still counts for him, so an Off side plays its best men, subs, drafts, signs and trades. What it wants in a man is what stops moving. A position's price is set against the others', so an Off side's can still shift a little when the other side's does.
 - What teams make of the rules before the very first draft (the rules lab) is read once, at every speed.
-- Kickers belong to neither side. Hot routes, motion and the clock at the end of a half are fixed rules.
+- Kickers belong to neither side. Hot routes, motion, the clock at the end of a half and how much your own runs today make you bite on their fake are fixed rules.
 - "Try it at a size" plays its own two teams at Normal.
 - An Off side's older players retire with what they learned; the young ones start from the standard.
 
@@ -44,7 +44,7 @@
 - From the next game: film, reads and checks. New plays, schemes and what a side wants change in the next offseason.
 - Set to Off in mid-season, a side goes back to what it knew on opening day; this season's film isn't used, or studied after it. (Snaps you played yourself before that stay on your staff's film.)
 - Back at Normal, a side learns on from where it stood (rules changed while it was Off aren't news to it any more: no extra new plays, no harder fading). What was counted apart is counted together again once the two counts meet.
-- The season's record keeps the speeds it was played at and the week of any change (`SeasonSummary.speeds`; absent: Normal throughout).
+- The season's record keeps the speeds it was played at and the week of any change (`SeasonSummary.speeds`; absent: Normal throughout). Set after the last game, a speed shapes that offseason and is on the next season's record.
 
 ## On the screens
 

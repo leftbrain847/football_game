@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { afterSeason, coachingOf, finishYear, newSeason, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startGame, startYear, withResults, type LeagueSeason, type LeagueWorld, type Tape } from '../../src/league';
+import { PLAYOFF_WEEK, afterSeason, coachingOf, finishYear, newSeason, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startGame, startYear, withResults, type LeagueSeason, type LeagueWorld, type Tape } from '../../src/league';
 import { DEFAULT_ADAPT_CONFIG, mixAfter, mixInSeason, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
-import { NORMAL_RATES, keepAt, rateAt, ratesOf, sideOfDecision, speedOf, stampSpeed, trimSpeed, type AdaptRates, type LeagueSpeed, type SpeedStamp } from '../../src/league/adapt/speed';
+import { NORMAL_RATES, PLAYOFFS, keepAt, rateAt, ratesOf, sideOfDecision, speedOf, stampSpeed, trimSpeed, type AdaptRates, type LeagueSpeed, type SpeedStamp } from '../../src/league/adapt/speed';
 import { familiarity, offenseView, type TeamStaff } from '../../src/league/adapt/staff';
 import { evolveSchemes } from '../../src/league/adapt/scheme';
 import { addLiveFilm, agedLiveFilm, liveFilmsOf, withLiveFilm } from '../../src/league/livefilm';
@@ -266,6 +266,14 @@ describe('in a game and through a season', () => {
     const s1 = stampSpeed(s0, at({ offense: 'off' }).franchise), s2 = stampSpeed(s1, at({ offense: 'fast' }).franchise);
     expect(s2.speeds).toEqual([[4, 'fast', 'normal']]);
     expect(stampSpeed(s2, at({ offense: 'fast' }).franchise)).toBe(s2);
+    // Set back before a game was played: nothing happened.
+    expect(stampSpeed(s1, at({}).franchise)).toEqual({ week: 3 });
+    // Between the last week and the playoffs, and once a champion is crowned (that season was played as it was).
+    const over = { week: 18, schedule: { weeks: 18 } };
+    expect(PLAYOFFS).toBe(PLAYOFF_WEEK);
+    expect(stampSpeed(over, at({ offense: 'off' }).franchise)).toMatchObject({ speeds: [[PLAYOFFS, 'off', 'normal']] });
+    const done = { ...over, champion: 'x' };
+    expect(stampSpeed(done, at({ offense: 'off' }).franchise)).toBe(done);
 
     let j = startYear(newWorld(smallFranchise(11), { adaptive: true }), SMALL);
     for (let i = 0; i < 2; i++) j = withResults(j, pendingJobs(j).map((x) => playJob(j.context, x)));

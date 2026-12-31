@@ -292,7 +292,7 @@ export function rulePageView(nav: Nav, r: Extract<Route, { k: 'rule' }>): HTMLEl
   if (!p) return missing(`The rules didn't change in ${r.season}.`);
   const ll = rs.map((x) => x.season);
   return page('ins-rule', [
-    head(`Rule change · ${r.season}`, ruleChangeWords(p.change), `What the league did in the ${p.before.to - p.before.from + 1} seasons before (${span(p.before.from, p.before.to)}) and the ${p.after.to - p.after.from + 1} after (${span(p.after.from, p.after.to)}).`),
+    head(`${p.change.changes.length ? 'Rule change' : 'Adaptation speed'} · ${r.season}`, ruleChangeWords(p.change), `What the league did in the ${p.before.to - p.before.from + 1} seasons before (${span(p.before.from, p.before.to)}) and the ${p.after.to - p.after.from + 1} after (${span(p.after.from, p.after.to)}).`),
     section('Before and after', [table([{ label: '' }, { label: span(p.before.from, p.before.to), num: true }, { label: span(p.after.from, p.after.to), num: true }, { label: 'Change', num: true }],
       p.rows.map((x) => ({ cells: [x.label, unitWords(x.before, x.unit), unitWords(x.after, x.unit), delta(x.before, x.after, x.unit) ?? '–'] })))], { note: 'Averages of the seasons each side, as many as there are up to five.' }),
     p.movers.length ? section('Concepts that moved', [chartBox((w) => barList(p.movers.map((m) => ({ key: m.key, label: m.label, value: m.after - m.before, slot: nav.famSlots.get(m.key) ?? 0, note: `${pct(m.before, 1)} → ${pct(m.after, 1)}` })), w, { fmt: (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(1)}`, label: 'Change in share, points', signed: true }), { onMark: (i) => nav.go({ k: 'family', key: p.movers[i]!.key }), caption: 'Change in share of snaps, in points, after against before.' })]) : null,

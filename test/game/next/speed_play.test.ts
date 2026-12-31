@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, runPlay, type SimEvent } from '../../../engine/src';
-import { coachingOf, newWorld, staffsOf, startGame, emptyTape } from '../../../src/league';
+import { coachingOf, newWorld, newSeason, staffsOf, startGame, emptyTape } from '../../../src/league';
 import { applySandbox } from '../../../src/league/sandbox';
 import type { LeagueSpeed } from '../../../src/league/adapt/speed';
 import { franchiseOf } from '../../../src/league/saved';
@@ -9,6 +9,7 @@ import { DEFAULT_AD_IDEAS } from '../../../src/game/next/ad_ideas';
 import { leagueCheck, smartLeaguePlay } from '../../../src/game/next/ao_calls';
 import { liveStaffOf } from '../../../src/game/staff_calls';
 import { newGame, nextPlay } from '../../../src/game/session';
+import { seasonStaffOf } from '../../../src/client/franchise/season';
 import { SMALL, smallFranchise } from '../../league/fixtures';
 
 /** The games you play in a league whose sides adapt at different speeds (docs/decisions/adaptation_speed.md). */
@@ -42,6 +43,9 @@ describe('their offense against you', () => {
     const w = world({ defense: 'slow' }), t = w.franchise.league.teams.map((x) => x.id);
     expect(liveStaffOf(franchiseOf(w, t[0]!), t[0]!, t[1]!)!.rates).toEqual({ offense: 1, defense: 0.5 });
     expect(liveStaffOf(franchiseOf(world({}), t[0]!), t[0]!, t[1]!)).not.toHaveProperty('rates');
+    // With the season's film on it too (the screen's own loop).
+    const f = franchiseOf(w, t[0]!), s = { ...newSeason(f, SMALL), tape: emptyTape() };
+    expect(seasonStaffOf(f, s, t[0]!, t[1]!)!.rates).toEqual({ offense: 1, defense: 0.5 });
   });
 
   it('at Off its staff’s own call stands and it checks out of nothing; at any other speed it reads you as ever', () => {

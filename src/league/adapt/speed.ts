@@ -72,14 +72,21 @@ const DEFENDERS: readonly Position[] = ['DE', 'DT', 'LB', 'CB', 'S'], KICKERS: r
 export const rateAt = (r: AdaptRates, pos: Position | string | undefined): number =>
   pos === undefined || (KICKERS as readonly string[]).includes(pos) ? 1 : (DEFENDERS as readonly string[]).includes(pos) ? r.defense : r.offense;
 
-/** The speeds a season was played at: from this week on (1: the opener; past the last week: the offseason after it), the offense's and the defense's. */
+/** The speeds a season was played at: from this week on (1: the opener; `PLAYOFFS`: the playoffs), the offense's and the defense's. */
 export type SpeedStamp = [week: number, offense: AdaptSpeed, defense: AdaptSpeed];
+/** The playoffs' week, as the play log counts it (../season.ts `PLAYOFF_WEEK`). */
+export const PLAYOFFS = 100;
 
-/** A season's record of its speeds with the league's speed now, from the next week on: nothing new when it is what it was. A season at Normal throughout has none. */
-export function stampSpeed<T extends { week: number; speeds?: SpeedStamp[] }>(season: T, state: Pick<FranchiseState, 'extra'>): T {
-  const now = speedOf(state), last = season.speeds?.at(-1) ?? [0, 'normal', 'normal'], week = season.week + 1;
-  if (last[1] === now.offense && last[2] === now.defense) return season;
+/**
+ * A season's record of its speeds with the league's speed now, from the next week on: nothing new when it is what it
+ * was, or when the season is over (`champion`: no game of it is played at a speed set after it). A season at Normal
+ * throughout has none.
+ */
+export function stampSpeed<T extends { week: number; speeds?: SpeedStamp[]; champion?: string | null; schedule?: { weeks: number } }>(season: T, state: Pick<FranchiseState, 'extra'>): T {
+  const now = speedOf(state), last = season.speeds?.at(-1) ?? [0, 'normal', 'normal'], week = season.schedule && season.week > 0 && season.week >= season.schedule.weeks ? PLAYOFFS : season.week + 1;
+  if (season.champion || (last[1] === now.offense && last[2] === now.defense)) return season;
   // Set again before a game was played at the last one: only what it was played at is kept.
-  const before = (season.speeds ?? []).filter((s) => s[0] < week);
-  return { ...season, speeds: [...before, [week, now.offense, now.defense]] };
+  const before = (season.speeds ?? []).filter((s) => s[0] < week), was = before.at(-1) ?? [0, 'normal', 'normal'];
+  const { speeds: _s, ...rest } = season, all = was[1] === now.offense && was[2] === now.defense ? before : [...before, [week, now.offense, now.defense] as SpeedStamp];
+  return (all.length ? { ...season, speeds: all } : rest) as T;
 }
