@@ -10,7 +10,7 @@
  * started before): when it can't be known, the fact leaves it out or isn't made. The kinds and their data are in
  * docs/decisions/writer_facts.md. A player's facts name him first in `players` and carry `name`, `pos` and how he came.
  */
-import { addLines, type GameBox, type StatKey, type StatLine } from '../../franchise/career/stats';
+import { addLines, LONGEST_KEYS, type GameBox, type StatKey, type StatLine } from '../../franchise/career/stats';
 import { DEFAULT_MILESTONE_CONFIG } from '../../franchise/career/config';
 import { careerFollowSet, markCrossed } from '../../franchise/career/record';
 import { apyOf, contractYears, lastYearOf, overallPick, teamIds } from '../../franchise/contracts';
@@ -195,10 +195,10 @@ export interface WeekInput {
 
 const lineOf = (p: PlayerSeason | undefined): StatLine => p?.line ?? {};
 
-/** One man's game: what his season's line gained over the week. */
+/** One man's game: what his season's line gained over the week (a season's longest kick says nothing about one game, so it is left out). */
 export function gameLine(id: PlayerId, before: LeagueSeason, after: LeagueSeason): StatLine {
   const a = lineOf(after.players[id]), b = lineOf(before.players[id]), out: StatLine = {};
-  for (const k of Object.keys(a) as StatKey[]) { const v = (a[k] ?? 0) - (b[k] ?? 0); if (v) out[k] = v; }
+  for (const k of Object.keys(a) as StatKey[]) { if (LONGEST_KEYS.has(k)) continue; const v = (a[k] ?? 0) - (b[k] ?? 0); if (v) out[k] = v; }
   return out;
 }
 
@@ -315,7 +315,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
     const whole = chartInWeek({ ...depth, out: [] }, team, wk), usual = startersIn(d, { ...depth, out: [] }, wk);
     for (const [id, slot] of starters) {
       const p = f.players[id];
-      if (!p || !played(id, before, after)) continue;
+      if (!p || kicks(p) || !played(id, before, after)) continue;
       const earlier = before1.get(id) ?? 0;
       if (!earlier && startedBefore(d, p) === false) {
         const c = i.world.careers[id], gp = (c?.gp ?? 0) + (before.players[id]?.gp ?? 0);
@@ -341,7 +341,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
     // A man against a team he used to play for.
     for (const id of starters.keys()) {
       const p = f.players[id];
-      if (p && played(id, before, after) && (i.world.careers[id]?.teams ?? []).includes(vs) && !d.past.some((x) => x.kind === 'old_team' && x.players[0] === id && x.data['vs'] === vs)) out.push(playerFact(d, when, 'old_team', p, true, { vs, vsName: d.city(vs), us: g.score[g.home === team ? 0 : 1], them: g.score[g.home === team ? 1 : 0] }));
+      if (p && !kicks(p) && played(id, before, after) && (i.world.careers[id]?.teams ?? []).includes(vs) && !d.past.some((x) => x.kind === 'old_team' && x.players[0] === id && x.data['vs'] === vs)) out.push(playerFact(d, when, 'old_team', p, true, { vs, vsName: d.city(vs), us: g.score[g.home === team ? 0 : 1], them: g.score[g.home === team ? 1 : 0] }));
     }
   }
 
@@ -379,7 +379,7 @@ export function weekFacts(i: WeekInput, cfg: FactsConfig = DEFAULT_FACTS_CONFIG)
   // The men kept or signed that spring, looked at again.
   if (cfg.checkIns.some((x) => Math.round(x * after.schedule.weeks) === wk)) for (const id of mine) {
     const p = f.players[id], r = p && root(d, p);
-    if (!p || !r || !p.contract || p.contract.startYear !== after.year || r.joined === undefined || (r.joined === after.year && r.how !== 'signed' && r.how !== 'traded')) continue;
+    if (!p || kicks(p) || !r || !p.contract || p.contract.startYear !== after.year || r.joined === undefined || (r.joined === after.year && r.how !== 'signed' && r.how !== 'traded')) continue;
     let n = 0;
     for (let w = 1; w <= wk; w++) if (startersIn(d, depth, w).has(id) && w !== byeOf(after, team, w)) n++;
     const gp = after.players[id]?.gp ?? 0;
@@ -440,7 +440,7 @@ function midseasonMoves(d: Desk, was: FranchiseState, when: When, starters: Read
 /** The week itself when the team has it off, else 0. */
 const byeOf = (s: LeagueSeason, team: TeamId, w: number): number => (s.schedule.byes[team]?.includes(w) ? w : 0);
 
-/** The league counts games by snaps from scrimmage, so it keeps none for a kicker or a punter: his games are left out. */
+/** A kicker's or punter's games are left out: a league from before kicks were counted has only some of them, and he would never be told what he wasn't before. */
 const kicks = (p: Player): boolean => p.position === 'K' || p.position === 'P';
 
 /** The stats his position is told by, only the ones he has. */

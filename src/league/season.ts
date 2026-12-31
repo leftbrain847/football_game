@@ -6,7 +6,7 @@
  * Injuries (injury.ts) are the season's ledger: a week heals everyone a week, and its games add the new ones.
  */
 import { DEFAULT_SHARED_FILM, withLeagueFilm } from './shared_film';
-import { addLines, type StatLine } from '../franchise/career/stats';
+import { addLines, KICK_KEYS, type StatKey, type StatLine } from '../franchise/career/stats';
 import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledGame, type TeamPlace } from '../franchise/season';
 import { deriveSeed } from '../franchise/seeds';
 import { whereIs } from '../franchise/roster';
@@ -159,8 +159,8 @@ export interface TeamRecord {
   run: number; pass: number;
 }
 
-/** A player's season: games he had a line in, the team he played for, his totals. */
-export interface PlayerSeason { team: TeamId; gp: number; line: StatLine }
+/** A player's season: games he had a line in, the team he played for, his totals. `kicked`: of those games, the ones he only kicked in (no snap, no other stat). */
+export interface PlayerSeason { team: TeamId; gp: number; line: StatLine; kicked?: number }
 
 export interface PlayoffGame { round: number; home: TeamId; away: TeamId; score: [number, number]; ot: boolean; winner: TeamId }
 
@@ -229,12 +229,14 @@ export const regularSeasonOver = (s: LeagueSeason): boolean => s.week >= s.sched
 /** The games of the next week to play (empty once the regular season is over). */
 export const nextWeekGames = (s: LeagueSeason): ScheduledGame[] => (regularSeasonOver(s) ? [] : weekGames(s.schedule, s.week + 1));
 
-/** Add one game's box to the season's player lines (the team is where he is on the roster). A game played = a snap or a stat. */
+const KICKS: ReadonlySet<string> = new Set<StatKey>(KICK_KEYS);
+/** Add one game's box to the season's player lines (the team is where he is on the roster). A game played = a snap or a stat, a kick included. */
 function addBox(state: FranchiseState, players: Record<PlayerId, PlayerSeason>, r: GameResult): void {
   const ids = [...new Set([...Object.keys(r.snaps ?? {}), ...Object.keys(r.box.lines)])].sort();
   for (const id of ids) {
     const cur = players[id] ?? { team: whereIs(state, id)?.teamId ?? r.home, gp: 0, line: {} }, line = r.box.lines[id];
-    players[id] = { ...cur, gp: cur.gp + 1, line: line ? addLines(cur.line, line) : cur.line };
+    const onlyKicked = !!line && r.snaps?.[id] === undefined && Object.keys(line).every((k) => KICKS.has(k));
+    players[id] = { ...cur, gp: cur.gp + 1, line: line ? addLines(cur.line, line) : cur.line, ...(onlyKicked ? { kicked: (cur.kicked ?? 0) + 1 } : {}) };
   }
 }
 

@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Career leaders list the four kicking boards when anyone has kicked (`ROSTER_UI.leaderStats` counts how many of the almanac's boards show, 2026-12-30).
 - `src/client/`
 - `src/app.ts`
 

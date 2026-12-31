@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Kicking stats (`GameSimConfig.kickStats`, off until its re-pin PR, 2026-12-30, [decision](../decisions/kicking_stats.md)): `boxKick` in `match.ts`; `PlayerSeason.kicked`, `CareerTotals.field`, `kicksSince` in `history.ts`. A new reader of `careers` that can move a roster must read `field` as `yearsHere` does.
 - On a played return `match.ts` hands the whole chart to the kick units, not a package, and rests nobody (`kickUnitsOn`, 2026-12-28).
 - `src/league/`
 - `src/client/league/`

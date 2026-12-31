@@ -17,6 +17,7 @@ import { facePortrait } from '../faces';
 import { dataTable } from '../ds/components';
 import { appBar, page, teamBandEl } from '../kit';
 import { el } from '../ui';
+import { bandWords, kicksNote, kickWords } from './kicking';
 
 /** Page settings. */
 export const CAREER_UI = {
@@ -40,9 +41,12 @@ export function statWords(l: StatLine): string[] {
   if (d.length) out.push(d.join(', '));
   const c = [n(l, 'bt') && count(n(l, 'bt'), 'broken tackle'), n(l, 'mv') && `${count(n(l, 'mv'), 'move')} that beat a man`].filter(Boolean);
   if (c.length) out.push(c.join(', '));
-  out.push(...moveWords(l));
+  out.push(...moveWords(l), ...kickWords(l));
   return out;
 }
+
+/** `statWords` for a season or a career: his field goals by distance too. */
+export const careerWords = (l: StatLine): string[] => [...statWords(l), ...bandWords(l)];
 
 const pct = (v: number | null): string => (v === null ? '–' : `${Math.round(v * 1000) / 10}%`);
 
@@ -112,6 +116,8 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   // His simmed seasons (src/league): the league keeps every player's totals.
   const league = leagueOf(state)?.careers[id] ?? null;
 
+  const kicksLine = kicksNote(state, role?.pos ?? p.position, state.clock.year - p.experience), note = kicksLine ? [el('p', { className: 'muted', text: kicksLine })] : [];
+
   const story = storyOf(state, id), habit = habitOf(state, id), lean = habit && habitWords(habit, p.position);
 
   const follow = el('button', { className: `cr-follow${o.following ? ' on' : ' ghost'}`, text: o.following ? '★ Following' : '☆ Follow', onClick: o.onFollow });
@@ -134,10 +140,10 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     // Games played from the hub (a player with only simmed seasons shows those instead).
     ...(totals.games || !league ? [section('Career',
       el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),
-      ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
+      ...careerWords(totals.line).map((t) => el('p', { className: 'muted', text: t })), ...(league ? [] : note))] : []),
     ...(league ? [section('League seasons',
       el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
-      ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
+      ...careerWords(league.line).map((t) => el('p', { className: 'muted', text: t })), ...note)] : []),
     ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games you played and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
     ...(lean ? [section('Habit', el('p', { text: `${lean.head} ${lean.count}` }), ...(lean.came ? [el('p', { className: 'muted', text: lean.came })] : []))] : []),
     ...((t) => (t ? [t] : []))(teachingSection(state, id, 'cr-sec ui-card')),

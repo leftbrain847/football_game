@@ -9,7 +9,7 @@
  * the series' yards for the play (where the ball was spotted), credited to the carry that started it (rushing for a
  * run, receiving and passing for a completion).
  */
-import { passerOf, ruledEvents, type HouseRuling, type PlayState, type SeriesOutcome, type SimEvent } from '../../../engine/src';
+import { passerOf, ruledEvents, type HouseRuling, type KickResult, type PlayState, type SeriesOutcome, type SimEvent } from '../../../engine/src';
 import type { LineupPlayer } from '../bridge';
 import type { PlayerId } from '../types';
 
@@ -20,10 +20,26 @@ import type { PlayerId } from '../types';
  * Moves by kind on the carrier (a person's or the AI's, aimed at a man): jk/jkw jukes tried/won, sn/snw spins,
  * sa/saw stiff-arms, tr/trw trucks, hd/hdw hurdles (won = he beat his man: a broken tackle by that move). On the
  * defender: mb beaten by a move (a forced miss), ms moves he stopped (held the carrier).
+ * Kicking (`tallyKick`), on whoever kicked it: fga/fgm field goals tried and made, fgl the longest made; the same by distance
+ * (`FG_BANDS`: f2 under 30 yards, f3 30–39, f4 40–49, f5 50 and up; a tried, m made); xpa/xpm extra points; pn/pny/pnl
+ * punts, yards and longest (a blocked one is a punt of no yards). Kickoffs name no kicker in the engine, so nobody gets one.
  */
-export const STAT_KEYS = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik', 'bt', 'mv', 'jk', 'jkw', 'sn', 'snw', 'sa', 'saw', 'tr', 'trw', 'hd', 'hdw', 'mb', 'ms'] as const;
+export const STAT_KEYS = ['pa', 'pc', 'py', 'pt', 'pi', 'ra', 'ry', 'rt', 'rc', 'cy', 'ct', 'tk', 'sk', 'ik', 'bt', 'mv', 'jk', 'jkw', 'sn', 'snw', 'sa', 'saw', 'tr', 'trw', 'hd', 'hdw', 'mb', 'ms',
+  'fga', 'fgm', 'fgl', 'f2a', 'f2m', 'f3a', 'f3m', 'f4a', 'f4m', 'f5a', 'f5m', 'xpa', 'xpm', 'pn', 'pny', 'pnl'] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type StatLine = Partial<Record<StatKey, number>>;
+
+/** Stats that keep the longest: two lines together take the bigger one, never the sum. */
+export const LONGEST_KEYS: ReadonlySet<StatKey> = new Set<StatKey>(['fgl', 'pnl']);
+
+/** Every kicking stat (`tallyKick`). */
+export const KICK_KEYS: readonly StatKey[] = ['fga', 'fgm', 'fgl', 'f2a', 'f2m', 'f3a', 'f3m', 'f4a', 'f4m', 'f5a', 'f5m', 'xpa', 'xpm', 'pn', 'pny', 'pnl'];
+
+/** Field goals by distance: from this many yards (up to the next band), and the box keys tried and made. */
+export const FG_BANDS: readonly { from: number; label: string; tried: StatKey; made: StatKey }[] = [
+  { from: 0, label: 'under 30', tried: 'f2a', made: 'f2m' }, { from: 30, label: '30–39', tried: 'f3a', made: 'f3m' },
+  { from: 40, label: '40–49', tried: 'f4a', made: 'f4m' }, { from: 50, label: '50+', tried: 'f5a', made: 'f5m' },
+];
 
 /** Each move kind's box keys on the carrier: [tried, won]. */
 export const MOVE_STAT_KEYS: Readonly<Record<string, readonly [StatKey, StatKey]>> = {
@@ -135,6 +151,23 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
   return { lines, scores, ...(box.long ? { long: box.long } : {}) };
 }
 
+/**
+ * Add a kick to a box (a new box): a field goal, an extra point or a punt goes on the line of the man who kicked it,
+ * whatever his position. Any other kick, or one with no man to name (quick play), leaves the box as it is.
+ */
+export function tallyKick(box: GameBox, id: PlayerId | null | undefined, kick: Pick<KickResult, 'kind' | 'good' | 'distanceYds'>): GameBox {
+  if (!id) return box;
+  const yds = Math.round(kick.distanceYds);
+  let add: StatLine;
+  if (kick.kind === 'fieldGoal') {
+    const band = [...FG_BANDS].reverse().find((b) => yds >= b.from) ?? FG_BANDS[0]!;
+    add = { fga: 1, [band.tried]: 1, ...(kick.good ? { fgm: 1, [band.made]: 1, fgl: yds } : {}) };
+  } else if (kick.kind === 'extraPoint') add = { xpa: 1, ...(kick.good ? { xpm: 1 } : {}) };
+  else if (kick.kind === 'punt') add = { pn: 1, ...(yds > 0 ? { pny: yds, pnl: yds } : {}) };
+  else return box;
+  return { ...box, lines: { ...box.lines, [id]: addLines(box.lines[id] ?? {}, add) } };
+}
+
 function push(scores: ScoreMoment[], id: PlayerId | null, how: 'run' | 'catch', yards: number, brokenTackles: number): void {
   if (id) scores.push({ id, how, yards, brokenTackles });
 }
@@ -154,6 +187,6 @@ export function unpackLine(a: readonly number[]): StatLine {
 
 export function addLines(a: StatLine, b: StatLine): StatLine {
   const out: StatLine = { ...a };
-  for (const k of STAT_KEYS) if (b[k]) out[k] = (out[k] ?? 0) + b[k]!;
+  for (const k of STAT_KEYS) if (b[k]) out[k] = LONGEST_KEYS.has(k) ? Math.max(out[k] ?? 0, b[k]!) : (out[k] ?? 0) + b[k]!;
   return out;
 }
