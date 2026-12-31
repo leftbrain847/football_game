@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Roster › Players › Stats: pick kickers or punters and the columns are their kicks (`KICK_COLUMNS`, `KICK_VIEW` in `src/client/roster/config.ts`), read from the season's kept lines or, live, from its play log (`kicksOf` in `data.ts`), never the grader. 2026-12-31.
 - Career leaders list the four kicking boards when anyone has kicked (`ROSTER_UI.leaderStats` counts how many of the almanac's boards show, 2026-12-30).
 - `src/client/`
 - `src/app.ts`

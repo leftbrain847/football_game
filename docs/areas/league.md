@@ -9,6 +9,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/league/`
 - `src/client/league/`
 - `sims/`
+- People boards (`insight/people.ts`): a group marked `anyone` lists whoever did it, whatever his position (a quarterback who kicks); 2026-12-31.
 
 - Who decides (`src/league/decide/`, 2026-12-30, [decision](../decisions/who_decides.md)): the person's settings (`extra.decides`) and his word in each summer step. `freeAgency`, `aiTrades`, `capCuts` and `runDraft` take a `Hand`; without one they are as they were. A new way for a staff to move one of the person's men must go through `mayStaff`. `summerNext` (`myseason/waits.ts`) is the next question.
 - Player card parts (2026-12-30, [decision](../decisions/player_card_parts.md)): `mind/story.ts` (`storyOf`: his background line, worked out again from the seed through `classOf`, never saved), `mind/habits.ts` (`habitOf`: what he leans on against his position, from `tendencies`).
