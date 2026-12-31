@@ -85,7 +85,7 @@ export const RULES: Rule[] = [
   rule('^In (?<y>\\d{4}) .+ lost to .+, S$', (g, c) => { const f = old(c, 'game'); return f?.when.year === value(g['y']!) && lost(f) && scoreOf(f, g['hi']!, g['lo']!); }),
   rule('^This was S, the other way$', (g, c) => won(gameNow(c)) && scoreOf(gameNow(c), g['hi']!, g['lo']!)),
   rule('^(?<who>.+) lost to .+ in (?<y>\\d{4}), S, and won this one (?<r>\\d+–\\d+)$', (g, c) => { const f = old(c, 'game'); return f?.when.year === value(g['y']!) && won(f) && scoreOf(f, g['hi']!, g['lo']!) && lost(gameNow(c)) && scoreOf(gameNow(c), ...(g['r']!.split('–') as [string, string])); }),
-  rule('^(?!It |They )(?<who>.+) beat (?!.*(?: in week | playoffs| the last time))(?<whom>.+?),? S(?: and is R)?$', (g, c) => { const f = scored(c); return g['who'] === c.city && won(f) && scoreOf(f, g['hi']!, g['lo']!) && (!g['r'] || recordOf(f, g['r'])); }),
+  rule('^(?!It |They )(?<who>.+) beat (?!.*(?: in week | playoffs| the last time))(?<whom>.+?),? S(?: and is R)?$', (g, c) => { const f = scored(c); return (g['who'] === c.city ? won(f) : g['whom'] === c.city && lost(f)) && scoreOf(f, g['hi']!, g['lo']!) && (!g['r'] || recordOf(f, g['r'])); }),
   rule('^(?:The final was |It beat .+, )S', (g, c) => won(scored(c)) && scoreOf(scored(c), g['hi']!, g['lo']!)),
   rule('beat .+ S in the (?:N round|final)', (g, c) => won(scored(c)) && scoreOf(scored(c), g['hi']!, g['lo']!) && (g['n'] ? n(g) === num(gameNow(c), 'round') : of(c, 'champion') !== undefined)),
   rule('^They beat .+ S$', (g, c) => lost(gameNow(c)) && scoreOf(gameNow(c), g['hi']!, g['lo']!)),
@@ -106,6 +106,14 @@ export const RULES: Rule[] = [
   rule('^.+ scored (?<x>\\d+), .+ (?<y>\\d+)$', (g, c) => value(g['x']!) === num(gameNow(c), 'them') && value(g['y']!) === num(gameNow(c), 'us')),
   rule('finished S$|^Nobody won, (?<r>\\d+–\\d+)$', (g, c) => of(c, 'playoffs') !== undefined || num(gameNow(c), 'us') === num(gameNow(c), 'them') && scoreOf(gameNow(c), ...((g['r'] ?? `${g['hi']}–${g['lo']}`).split('–') as [string, string]))),
   rule('^(?:That is|The record is|The record went to|(?!The rest).+ is) R$', (g, c) => recordOf(gameNow(c) ?? of(c, 'playoffs', 'season'), g['r']!)),
+  // A result beside the rest of the year.
+  rule('^After as many games last year it was R$|^A year ago, at this point, it was R$', (g, c) => tally(c.cited.filter((f) => f.kind === 'game' && f.when.year === c.when.year - 1 && f.when.week < 100).sort((a, b) => a.when.week - b.when.week)) === g['r'] && c.cited.filter((f) => f.kind === 'game' && f.when.year === c.when.year - 1).length === season(c).length),
+  rule('is R after an? S (?<w>win over|loss to) ', (g, c) => recordOf(gameNow(c), g['r']!) && scoreOf(gameNow(c), g['hi']!, g['lo']!) && (g['w'] === 'win over' ? won(gameNow(c)) : lost(gameNow(c)))),
+  rule('is (?<a>[\\d–]+) at home and (?<b>[\\d–]+) away$', (g, c) => tally(season(c).filter((f) => d(f, 'home') === true)) === g['a'] && tally(season(c).filter((f) => d(f, 'home') === false)) === g['b'] && season(c).length === num(gameNow(c), 'w') + num(gameNow(c), 'l') + (Number(d(gameNow(c), 't')) || 0)),
+  rule('^It is the N loss by three points or fewer this year$|is R, and N of the losses were by three points or fewer$', (g, c) => season(c).filter((f) => lost(f) && num(f, 'them') - num(f, 'us') <= 3).length === n(g) && (!g['r'] || recordOf(gameNow(c), g['r']))),
+  rule('^The latest was S to ', (g, c) => lost(gameNow(c)) && scoreOf(gameNow(c), g['hi']!, g['lo']!)),
+  rule('had not held anyone under (?<x>\\d+) this year$', (g, c) => { const was = season(c).filter((f) => f !== gameNow(c)).map((f) => num(f, 'them')); return Math.min(...was) === value(g['x']!) && num(gameNow(c), 'them') < value(g['x']!); }),
+  rule('has (?<w>beaten|lost to) them N times in a row$', (g, c) => { const run = c.cited.filter((f) => f.kind === 'game' && d(f, 'vs') === d(gameNow(c), 'vs')); return run.length === n(g) && run.every(g['w'] === 'beaten' ? won : lost); }),
   // Points, against the rest of the year.
   rule('^(?<x>\\d+) points is the most .+ has (?<w>scored|allowed) this year$', (g, c) => { const k = g['w'] === 'scored' ? 'us' : 'them', gs = season(c); return value(g['x']!) === num(gameNow(c), k) && gs.every((f) => f === gameNow(c) || num(f, k) < value(g['x']!)) && tally(gs) === [d(gameNow(c), 'w'), d(gameNow(c), 'l'), ...(d(gameNow(c), 't') ? [d(gameNow(c), 't')] : [])].join('–'); }),
   rule('^(?:The most before it was|It had been) (?<x>\\d+)$', (g, c, s) => Math.max(...season(c).filter((f) => f !== gameNow(c)).map((f) => num(f, s.startsWith('The') ? 'us' : 'them'))) === value(g['x']!)),
@@ -114,7 +122,7 @@ export const RULES: Rule[] = [
   rule('^Nobody had scored more than (?<x>\\d+) on .+ this year$', (g, c) => Math.max(...season(c).filter((f) => f !== gameNow(c)).map((f) => num(f, 'them'))) === value(g['x']!)),
   rule('^(?!In ).+ had (?<x>\\d+)$', (g, c) => (gameNow(c) && !man(c) ? [num(gameNow(c), 'them'), num(gameNow(c), 'us')].includes(value(g['x']!)) : true)),
   // Two halves of a season.
-  rule('^(?!The year before|Last year|The record)(?:.+ was|The first part of the season was) (?<a>\\d[\\d–]*–\\d+)(?: and then went (?<b>[\\d–]+))?$', (g, c) => { const gs = season(c), k = g['a']!.split('–').reduce((a, x) => a + Number(x), 0); return tally(gs.slice(0, k)) === g['a'] && (!g['b'] || tally(gs.slice(k)) === g['b']) && c.text.includes(tally(gs.slice(k))); }),
+  rule('^(?!The year before|Last year|The record|After as many|A year ago)(?:.+ was|The first part of the season was) (?<a>\\d[\\d–]*–\\d+)(?: and then went (?<b>[\\d–]+))?$', (g, c) => { const gs = season(c), k = g['a']!.split('–').reduce((a, x) => a + Number(x), 0); return tally(gs.slice(0, k)) === g['a'] && (!g['b'] || tally(gs.slice(k)) === g['b']) && c.text.includes(tally(gs.slice(k))); }),
   rule('^(?:It has gone|The rest of it is) (?<b>[\\d–]+)(?: since)?$', (g, c) => { const gs = season(c), k = g['b']!.split('–').reduce((a, x) => a + Number(x), 0); return tally(gs.slice(-k)) === g['b'] && gs.at(-1) === gameNow(c); }),
   rule('^That is R, and (?<w>home|the playoffs)$', (g, c) => recordOf(of(c, 'playoffs'), g['r']!) && d(of(c, 'playoffs'), 'made') === (g['w'] !== 'home')),
   // Runs, places, the playoffs.
@@ -187,9 +195,9 @@ export const RULES: Rule[] = [
 
   // --- the job
   rule('(?:is first at|up to first at|has the job at|took the job at|^The) POS (?:now|from|is)|^He has the job at (?<p2>.+)$', (_, c) => of(c, 'won_job') !== undefined),
-  rule('^(?<a>.+) took the job at .+ from (?<b>.+)$|^(?<b2>.+) had been$|^(?<b3>.+) was, and has left$|^(?<b4>.+) is gone$', (g, c) => { const f = of(c, 'won_job'), b = g['b'] ?? g['b2'] ?? g['b3'] ?? g['b4']; return (!f && of(c, 'left') !== undefined) || (d(f, 'from') === b && (!(g['b3'] ?? g['b4']) || d(f, 'gone') === true)); }),
-  rule('no longer first|lost his place at .+ to (?<b>.+)$', (g, c) => of(c, 'lost_job') !== undefined && (!g['b'] || d(of(c, 'lost_job'), 'to') === g['b'])),
-  rule('^(?<b>[A-Z][\\w.\'-]+ .+) is$', (g, c) => d(of(c, 'lost_job'), 'to') === g['b']),
+  rule('^(?<a>.+) took the job at .+ from (?<b>.+)$|^(?:.+, where )?(?<b2>.+?) had been$|^(?<b3>.+) was, and has left$|^(?<b4>.+) is gone$', (g, c) => { const f = of(c, 'won_job'), b = g['b'] ?? g['b2'] ?? g['b3'] ?? g['b4']; return (!f && of(c, 'left') !== undefined) || (d(f, 'from') === b && (!(g['b3'] ?? g['b4']) || d(f, 'gone') === true)); }),
+  rule('no longer first at [^:]+(?:: (?<b>.+) is)?$|lost his place at .+ to (?<b>.+)$', (g, c) => of(c, 'lost_job') !== undefined && (!g['b'] || d(of(c, 'lost_job'), 'to') === g['b'])),
+  rule('^(?<b>[A-Z][\\w.\'-]+ [^:]+) is$', (g, c) => d(of(c, 'lost_job'), 'to') === g['b']),
   rule('never started before|(?:made|came) (?:the|his) first start(?! in week)|first start of his career|for the first time$|His first start came', (_, c) => of(c, 'first_start', 'first_touchdown') !== undefined),
   rule('played N games? (?:without a start|before anyone)', (g, c) => num(of(c, 'first_start'), 'games') === n(g)),
   rule('^He started this one, at|^.+ was the first$|^He started (?:at|against) ', (_, c) => of(c, 'first_start') !== undefined),
@@ -284,7 +292,8 @@ const shape = (c: Ground, ...kinds: string[]): boolean => !!c.story && c.story.t
 export const STORIES: Rule[] = [
   rule('^In (?<y>\\d{4}), (?<x>\\d+) players were picked before him$', (g, c) => value(g['y']!) === num(man(c), 'joined') && value(g['x']!) === num(man(c), 'pick') - 1),
   rule('^He (?:was pick (?<x>\\d+)|came) in (?<y>\\d{4})', (g, c) => value(g['y']!) === num(man(c), 'joined') && (!g['x'] || value(g['x']) === num(man(c), 'pick'))),
-  rule('^He has a job now$|his first year with the job$', (_, c) => shape(c, 'late_pick') && num(of(c, 'player_season'), 'starts') * 2 >= num(of(c, 'player_season'), 'of')),
+  // The job is his when he starts the games he can play: hurt weeks don't count against him (threads.ts).
+  rule('^He has a job now$|his first year with the job$', (_, c) => { const f = of(c, 'player_season'); return shape(c, 'late_pick') && num(f, 'starts') > 0 && num(f, 'starts') * 2 >= (num(f, 'games') || num(f, 'of')); }),
   rule('as a free agent', (_, c) => d(man(c), 'how') !== 'drafted'),
   rule('It took N years?(?: to get the job|, and he has the job)|been here N years? without the job$', (g, c) => since(c) === n(g)),
   rule('^That is N years? now without a job$', (g, c) => since(c) === n(g)),
@@ -295,8 +304,10 @@ export const STORIES: Rule[] = [
   rule('^He is (?<x>\\d+), and the answer', (g, c) => num(man(c), 'age') === value(g['x']!)),
   rule('signed in (?<y>\\d{4}) for CASH a year$|^CASH a year, .+ said to .+ in (?<y>\\d{4})$', (g, c) => c.cited.some((f) => (f.kind === 'kept' || f.kind === 'signed') && f.when.year === value(g['y']!) && money(g['cash']!, f))),
   rule('N games? of M .+ or more(?: since)?$|^He has not had a game of M ', (g, c, s) => { const y = c.story!.turns.at(-1)!.when.year, st = UNIT[Object.keys(UNIT).find((u) => s.includes(u))!]!; return c.cited.filter((f) => f.kind === 'big_game' && f.when.year >= y && (d(f, 'st') === st ? num(f, 'n') : num(f, st)) >= m(g)).length === (g['n'] ? n(g) : 0) && [100, 300, 15, 3].includes(m(g)); }),
-  rule('^He had the job before he was hurt$', (_, c) => shape(c, 'comeback')),
+  rule('^He was hurt, and he has the job again$', (_, c) => shape(c, 'comeback')),
+  rule('^He had the job before he was hurt$', (_, c) => c.story?.turns.some((t) => t.asks === 'is_he_the_same') === true),
   rule('^He is (?<x>\\d+), and this was his N season here$', (g, c) => num(man(c), 'age') === value(g['x']!) && num(man(c), 'seasons') + 1 === n(g)),
+  rule('^It is not the first year he was among the best$|^He has been one of the best in the league for years$', (_, c) => shape(c, 'the_star')),
   rule('N years in a row', (g, c) => shape(c, 'the_constant') && n(g) >= 3),
   rule('^He has been here before$', (_, c) => shape(c, 'came_home')),
   rule('(?:won the job|won|hurt) in (?<y>\\d{4})', asked),
@@ -308,7 +319,11 @@ export const STORIES: Rule[] = [
   rule('did not play here again', (_, c) => answer(c, 'never')),
   rule('has not played since', (_, c) => open(c, 'will_he_be_back')),
   rule('came back from his injury$|same player is not settled yet$', (_, c) => open(c, 'is_he_the_same')),
-  rule('^Before this year he had never had more than (?<x>[\\w,]+)$|^His best before it was (?<x>[\\w,]+)$', (g, c) => { const st = d(of(c, 'player_season'), 'st'); return value(g['x']!) === Math.max(...c.cited.filter((f) => f.kind === 'player_season' && d(f, 'st') === st && f.when.year < c.when.year).map((f) => num(f, 'n'))) && value(g['x']!) < num(of(c, 'player_season'), 'n'); }),
+  rule('^Before this year he had never had more than (?<x>[\\w,]+) here$|^His best here before it was (?<x>[\\w,]+)$', (g, c) => {
+    const now = of(c, 'player_season'), st = String(d(now, 'st')), old_ = c.cited.filter((f) => f.kind === 'player_season' && f.players[0] === now!.players[0] && f.when.year < c.when.year);
+    // Every season since he came is there to be looked at.
+    return new Set(old_.map((f) => f.when.year)).size === c.when.year - num(now, 'joined') && value(g['x']!) === Math.max(...old_.map((f) => (d(f, 'st') === st ? num(f, 'n') : Number(d(f, st)) || 0))) && value(g['x']!) < num(now, 'n');
+  }),
   rule('^He is (?<x>\\d+)$|^He did it at (?<x>\\d+)$', (g, c) => shape(c, 'broke_out') && num(man(c), 'age') === value(g['x']!)),
   rule('^He had the job a year ago$', (_, c) => shape(c, 'lost_the_job')),
   rule('lost the job in (?<y>\\d{4}), and he has it back$', (g, c) => asked(g, c) && answer(c, 'got_it_back')),
@@ -316,7 +331,12 @@ export const STORIES: Rule[] = [
   rule('has done it again$|was no accident$', (_, c) => answer(c, 'did_it_again')),
   rule('has not come again$|stands alone$', (_, c) => answer(c, 'one_year')),
   rule('started together N seasons in a row$', (g, c) => c.story?.kind === 'the_line' && n(g) === new Set(c.story.beats.map((id) => Number(/\d{4}/.exec(id)![0])).filter((y) => y <= c.story!.opened.year)).size),
-  rule('^In N seasons? here he had M |^He had M .+ here, over N seasons?$', (g, c) => { const f = c.cited.filter((x) => x.kind === 'player_season' && x.players[0] === man(c)!.players[0] && num(x, 'n') > 0).sort((a, b) => a.when.year - b.when.year), st = f.at(-1) && d(f.at(-1), 'st'), his = f.filter((x) => d(x, 'st') === st); return his.length === n(g) && his.reduce((a, x) => a + num(x, 'n'), 0) === m(g); }),
+  rule('^In N seasons? here he had M |^He had M .+ here, over N seasons?$', (g, c) => {
+    const his = c.cited.filter((x) => x.kind === 'player_season' && x.players[0] === man(c)!.players[0]).sort((a, b) => a.when.year - b.when.year), st = String(d(his.filter((x) => num(x, 'n') > 0).at(-1), 'st'));
+    const last = Math.max(...his.map((x) => x.when.year));
+    // Every year since he came, or the total isn't one.
+    return c.when.week === 0 && last === c.when.year - 1 && his.length === n(g) && last - num(man(c), 'joined') + 1 === n(g) && his.reduce((a, x) => a + (d(x, 'st') === st ? num(x, 'n') : Number(d(x, st)) || 0), 0) === m(g);
+  }),
   rule('^(?:His best day was N .+, against (?<v>.+) in (?<y>\\d{4})|The day to remember is (?<y>\\d{4}), against (?<v>.+): N .+)$', (g, c) => c.cited.some((f) => f.kind === 'big_game' && num(f, 'n') === n(g) && f.when.year === value(g['y']!) && d(f, 'vsName') === g['v'])),
   rule('^He won N titles? here$|^There were N titles? in it$', (g, c) => num(of(c, 'retired'), 'titles') === n(g)),
   rule('^.+ last started a game here in (?<y>\\d{4})$', (g, c) => Math.max(...c.cited.filter((f) => f.kind === 'player_season' && num(f, 'starts') > 0).map((f) => f.when.year)) === value(g['y']!)),
@@ -336,14 +356,17 @@ export const TAKES: Rule[] = [
   rule(' is (?<x>\\d+)(?: and| now)', (g, c) => test(c, 'age') === value(g['x']!)),
   rule('signed for N years?', (g, c) => test(c, 'years') === n(g)),
   rule('CASH', (g, c) => Math.abs(dollars(g['cash']!) - test(c, 'apy')) <= 50),
-  rule('(?:starting here in|by the end of|does before|before|have it by|be one in|starter here in|place back in|again by|league by|^By|record in|again in|count on|deal through) (?<y>\\d{4})', (g, c) => test(c, 'by') === value(g['y']!)),
-  rule('will start in every one of them$|will be a starter to the end of it$|will not lose his place in any of them$', (_, c) => c.take!.kind === 'deal_will_pay'),
-  rule('will keep it this year$|will start most of the season$|at the end of the year it will still be him$', (_, c) => c.take!.kind === 'will_keep_job'),
+  rule('(?:starting here in|by the end of|has before|job before|than that by|than [\\d,]+ by|win more than \\w+ in|at most in|win at least \\w+ in|have it by|be one in|starter here in|place back in|again by|league by|^By|record in|again in|count on|deal through|year through|to the end of|place here before) (?<y>\\d{4})', (g, c) => test(c, 'by') === value(g['y']!)),
+  rule('will start here every year through|will be a starter here to the end of|will not lose his place here before', (_, c) => c.take!.kind === 'deal_will_pay'),
+  rule('^He will start (?:at least half of the games this year|half of the games or more this year|at least half of the season)$', (_, c) => c.take!.kind === 'will_keep_job'),
   rule('will not be a starter by then$|will not be starting here that long$|I would not count on', (_, c) => c.take!.kind === 'deal_too_long'),
   rule('takes .+ to (?<x>\\d+)$|will be (?<x>\\d+) in the last year of his new deal$', (g, c) => test(c, 'age') + test(c, 'years') - 1 === value(g['x']!)),
   rule('^N years? for .+, who is (?<x>\\d+)$', (g, c) => test(c, 'years') === n(g) && test(c, 'age') === value(g['x']!)),
   rule('has .+ for N years? now$', (g, c) => test(c, 'years') === n(g)),
   rule('on the bench for now$|does not start yet$', (_, c) => c.take!.kind === 'pick_will_start'),
+  rule(', pick (?<x>\\d+), is on the bench for now$', (g, c) => test(c, 'pick') === value(g['x']!)),
+  rule('^He will have a starting job before', (_, c) => c.take!.kind === 'pick_will_start'),
+  rule('^He will not have a starting job before', (_, c) => c.take!.kind === 'wont_start'),
   rule('^Pick (?<x>\\d+) was', (g, c) => test(c, 'pick') === value(g['x']!)),
   rule('^It has been N seasons? for .+, all of them as a backup$', (g, c) => test(c, 'waited') === n(g)),
   rule('^(?:.+ is the new|The) POS(?: is|$)', (g, c) => POSITIONS[g['pos']!]!.includes(String(c.take!.test['slot']))),
@@ -356,7 +379,30 @@ export const TAKES: Rule[] = [
   rule('^The record (?:says|is) R$|did not earn R$|more than R$', (g, c) => g['r'] === record_(c)),
   rule('^The points say N better', (g, c) => test(c, 'points') === n(g)),
   rule('(?<w>lose|win) at least half of the N to come$', (g, c) => test(c, 'left') === n(g) && c.take!.kind === (g['w'] === 'lose' ? 'record_flatters' : 'better_than_record')),
-  rule('^The points (?<w>did not earn|earned more)|will (?<w>not get it again|have a better record)', (g, c) => c.take!.kind === (g['w']!.includes('not') ? 'will_slip' : 'will_climb')),
+  rule('^The points (?<w>did not earn|earned more)', (g, c) => c.take!.kind === (g['w']!.includes('not') ? 'will_slip' : 'will_climb')),
+  rule('went R, and the points earned N wins?$', (g, c) => g['r'] === record_(c) && test(c, 'earned') === n(g)),
+  rule('will not win more than N in|will win N at most in', (g, c) => c.take!.kind === 'will_slip' && test(c, 'earned') === n(g)),
+  rule('will win at least N in ', (g, c) => c.take!.kind === 'will_climb' && test(c, 'earned') === n(g)),
+  // A better year than this one, by its number.
+  rule('^He will have a better year than that by', (_, c) => c.take!.kind === 'next_step'),
+  rule('^He will have a year of more than N by', (g, c) => c.take!.kind === 'next_step' && test(c, 'n') === n(g)),
+  // The first month, the runs.
+  rule('had N .+ this week, and it is not his first big day of the year$', (g, c) => { const days = c.cited.filter((f) => f.kind === 'big_game' && f.when.year === c.when.year); return days.length >= 2 && num(days.find((f) => f.when.week === c.when.week), 'n') === n(g); }),
+  rule('^Week N, and .+ has had two big days$', (g, c) => c.when.week === n(g) && c.cited.filter((f) => f.kind === 'big_game' && f.when.year === c.when.year).length === 2),
+  rule('^He will not (?:end the year|be) in the top N in (?<u>[a-z ]+?)(?: when the year ends)?$', (g, c) => c.take!.kind === 'hot_start' && test(c, 'top') === n(g) && Object.entries(UNIT).some(([u, st]) => g['u']!.startsWith(u) && st === c.take!.test['st'])),
+  rule('has had two big days in N weeks?$', (g, c) => c.when.week === n(g) && c.cited.filter((f) => f.kind === 'big_game' && f.when.year === c.when.year).length === 2),
+  rule('^That will not last, and he will finish outside the top N in (?<u>[a-z ]+)$', (g, c) => c.take!.kind === 'hot_start' && test(c, 'top') === n(g) && Object.entries(UNIT).some(([u, st]) => g['u']!.startsWith(u) && st === c.take!.test['st'])),
+  rule('^After N games?', (g, c) => test(c, 'games') === n(g)),
+  rule('(?<who>.+) is R$', (g, c) => g['who']!.endsWith(c.city) && g['r'] === record_(c)),
+  rule('^This team will make the playoffs$|^This is a playoff team$', (_, c) => c.take!.kind === 'playoffs_yes'),
+  rule('^There will be no playoffs here this year$|^This team will miss the playoffs$', (_, c) => c.take!.kind === 'playoffs_no'),
+  rule('^That is N (?<w>wins|losses) in a row$', (g, c) => test(c, 'n') === n(g) && c.take!.kind === (g['w'] === 'wins' ? 'run_ends' : 'slide_ends')),
+  rule('has (?<w>won|lost) N straight$', (g, c) => test(c, 'n') === n(g) && c.take!.kind === (g['w'] === 'won' ? 'run_ends' : 'slide_ends')),
+  rule('will (?<w>win|lose) (?:at least )?one of the next N games?$', (g, c) => test(c, 'next') === n(g) && c.take!.kind === (g['w'] === 'lose' ? 'run_ends' : 'slide_ends')),
+  rule(' is R now$', (g, c) => recordOf(gameNow(c), g['r']!)),
+  rule('^It finished R$', (g, c) => recordOf(of(c, 'playoffs', 'season'), g['r']!)),
+  rule('^He had N .+ this year$', (g, c) => num(of(c, 'player_season'), 'n') === n(g)),
+  rule(' (?<w>beat|lost to) .+, S$', (g, c) => (g['w'] === 'beat' ? won(gameNow(c)) : lost(gameNow(c))) && scoreOf(gameNow(c), g['hi']!, g['lo']!)),
   rule('was pick (?<x>\\d+)$', (g, c) => test(c, 'pick') === value(g['x']!)),
   rule('been here N seasons? and has never had the job$', (g, c) => test(c, 'waited') === n(g)),
   rule('won the job at POS over the summer$', (g, c) => POSITIONS[g['pos']!]!.includes(String(c.take!.test['slot']))),
@@ -368,7 +414,6 @@ export const TAKES: Rule[] = [
   rule('been outscored by N$', (g, c) => test(c, 'points') === -n(g)),
   rule('by N points? in total$|has outscored people by N$', (g, c) => test(c, 'points') === n(g)),
   rule('(?<w>lose|win) at least half of its last N$', (g, c) => test(c, 'left') === n(g) && c.take!.kind === (g['w'] === 'lose' ? 'record_flatters' : 'better_than_record')),
-  rule('it should have been (?<w>worse|better)$|^I expect a (?<w>worse|better) record', (g, c) => c.take!.kind === (g['w'] === 'worse' ? 'will_slip' : 'will_climb')),
   // Settled.
   rule('I was wrong$|and I was wrong$|^That was wrong$|^Wrong about ', (_, c) => c.take!.settled?.right === false),
   rule('^That held up$|^Right about ', (_, c) => c.take!.settled?.right === true),
@@ -378,6 +423,9 @@ export const TAKES: Rule[] = [
   rule('[Bb]efore the season', (_, c) => c.take!.made.year === c.when.year && c.take!.made.week === 0),
   rule('[Aa]fter last season', (_, c) => c.take!.made.year === c.when.year - 1 && c.take!.made.week >= 100),
   rule('^He is gone$', (_, c) => of(c, 'left') !== undefined), rule('^He has retired$', (_, c) => of(c, 'retired') !== undefined),
+  rule('^He won the job after week N$', (g, c) => c.cited.find((f) => f.kind === 'won_job')?.when.week === n(g)), rule('^He lost the job after week N$', (g, c) => c.cited.find((f) => f.kind === 'lost_job')?.when.week === n(g)),
+  rule('^He lost the job over the summer$', (_, c) => c.cited.some((f) => f.kind === 'lost_job' && d(f, 'summer') === true)),
+  rule('^He won the job over the summer$', (_, c) => c.cited.some((f) => f.kind === 'won_job' && d(f, 'summer') === true)),
   rule('^He did not start a game this year$', (_, c) => (num(of(c, 'player_season'), 'starts') || 0) === 0),
   rule('^He started (?<x>\\w+) of (?<z>\\d+)$', (g, c) => num(of(c, 'player_season'), 'starts') === value(g['x']!) && num(of(c, 'player_season'), 'of') === value(g['z']!)),
   rule('^He had N .+, M in the league$', (g, c) => num(of(c, 'player_season'), 'n') === n(g) && num(of(c, 'player_season'), 'rank') === m(g)),
@@ -386,7 +434,7 @@ export const TAKES: Rule[] = [
   rule('^It went from (?<a>[\\d–]+) to (?<b>[\\d–]+)$', (g, c) => recordOf(of(c, 'season'), g['b']!) && [test(c, 'w'), test(c, 'l'), ...(test(c, 't') ? [test(c, 't')] : [])].join('–') === g['a']),
   // Headlines.
   rule('^(?:A doubt about |A word for )|, (?:and|by) (?<y>\\d{4})$', (g, c) => !g['y'] || test(c, 'by') === value(g['y'])),
-  rule('^What (?<r>[\\d–]+) is worth$', (g, c) => g['r'] === [test(c, 'w'), test(c, 'l'), ...(test(c, 't') ? [test(c, 't')] : [])].join('–')),
+  rule('^(?:What|A word on) (?<r>[\\d–]+)(?: is worth)?$', (g, c) => g['r'] === [test(c, 'w'), test(c, 'l'), ...(test(c, 't') ? [test(c, 't')] : [])].join('–')),
 ];
 
 /** Headlines are short, so each has a rule for its whole shape. */

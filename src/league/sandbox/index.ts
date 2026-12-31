@@ -138,6 +138,11 @@ export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshape
   return { ...w, franchise, rules, adapt };
 }
 
+/** `applySandbox` with the rulebook picks a preset made (`book`, rulebook id → value) put into the league's rulebook first: what Apply does. */
+export function applyPicks(w: LeagueWorld, s: SandboxSettings, book: Readonly<Record<string, RuleValue>>, opts: { reshapeNow?: boolean } = {}): LeagueWorld {
+  return applySandbox(Object.keys(book).length ? { ...w, rules: withPreset({ rules: w.rules, sandbox: {} }, { id: 'x', label: '', blurb: '', rulebook: { ...book }, settings: {} }).rules } : w, s, opts);
+}
+
 /**
  * The engine settings house rules will be played under: the league's rulebook (the commissioner's part of `leagueRules`)
  * with any rulebook picks still pending (`book`, rulebook id → value), then the sandbox's own engine part. Outside a

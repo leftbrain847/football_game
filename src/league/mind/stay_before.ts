@@ -4,7 +4,7 @@
  * of who he is (`known`), never his true scores. What he will ask and whether he stays comes from running the summer
  * itself many times under other dice (`summers`), so its ranges are as wide as a summer is. Pure; no game is played.
  */
-import { DEFAULT_CONTRACT_CONFIG, lastYearOf, marketOf, percentileOf, type WorthFn } from '../../franchise/contracts';
+import { DEFAULT_CONTRACT_CONFIG, lastYearOf, marketOf, minSalary, percentileOf, type WorthFn } from '../../franchise/contracts';
 import { ageOf, overall } from '../../franchise/player';
 import { deriveSeed } from '../../franchise/seeds';
 import { hashNormal, hashUnit } from '../../franchise/trade/noise';
@@ -20,7 +20,7 @@ import { withCharts } from '../usage/inseason';
 import { learnUsage } from '../usage/learn';
 import type { UsageModel } from '../usage/model';
 import { usageConfigOf, usageModelOf, type LeagueWorld } from '../world';
-import { DEFAULT_STAY_CONFIG, stayFacts, stayRange, type KnownMind, type Range, type StayAnswer, type StayFacts, type StayRange, type StayRules } from './stay';
+import { answerFor, DEFAULT_STAY_CONFIG, stayFacts, stayRange, type KnownMind, type Range, type StayAnswer, type StayFacts, type StayRange, type StayRules } from './stay';
 
 /** What your staff's rule says of him as he stands today: it wants him, or lets him go (and why). */
 export type StaffView = 'wants' | 'tooOld' | 'notGoodEnough' | 'practice';
@@ -60,6 +60,8 @@ export interface StayOdds {
   /** What he asks when he would stay (thousands a season), and its share over the market (percent). Null: too few to say. */
   asked: Range | null;
   share: Range | null;
+  /** Asked back by the person, whatever his staff thinks: how often he would leave all the same, and what he'd ask when not (null: too few to say). */
+  would?: { leaves: number; asked: Range | null };
 }
 
 /** The next one after `n` falls under the k-th smallest k times in n + 1, so that k is the one to show for a tail. */
@@ -75,12 +77,12 @@ const middle = (xs: number[], tail: number): Range | null => {
  * the rest of the season is won and lost, and the staff and the man settle it (`expireContracts`). His hidden scores are
  * drawn from what you know of him, never read. What it leaves out: depth chart changes, and in a league's very first weeks, film nobody has seen the like of.
  */
-function* summers(w: LeagueWorld, f: FranchiseState, team: TeamId, season: PreviewSeason, known: (id: PlayerId) => KnownMind, gamesLeft: number, eye: ReturnType<typeof worthIn>, cfg: LeagueSimConfig, how: typeof LOOK_AHEAD): Generator<void, { runs: { gone: Set<PlayerId>; answers: StayAnswer[] }[] }, void> {
+function* summers(w: LeagueWorld, f: FranchiseState, team: TeamId, season: PreviewSeason, known: (id: PlayerId) => KnownMind, gamesLeft: number, eye: ReturnType<typeof worthIn>, cfg: LeagueSimConfig, how: typeof LOOK_AHEAD): Generator<void, { runs: SummerRun[] }, void> {
   const year = season.year + 1, C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, S = cfg.stay ?? DEFAULT_STAY_CONFIG, r = f.rosters[team]!, ids = [...r.active, ...r.practice, ...r.reserve];
   const facts = stayFacts({ franchise: f, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
   const { worth, worthTo, drift } = eye, minds = new Map(ids.map((id) => [id, known(id)]));
   const at: FranchiseState = { ...f, clock: { year, phase: 'offseason', week: 0 } }, now = season.records[team] ?? { w: 0, l: 0, t: 0 }, n = now.w + now.l + now.t;
-  const p = (now.w + now.t / 2 + how.evenGames) / (n + 2 * how.evenGames), runs: { gone: Set<PlayerId>; answers: StayAnswer[] }[] = [];
+  const p = (now.w + now.t / 2 + how.evenGames) / (n + 2 * how.evenGames), runs: SummerRun[] = [];
   for (let i = 0; i < how.leagues; i++) {
     const league = deriveSeed(f.seed, 'stay-ahead', year, season.week, i), aged = retirements(developAll({ ...at, seed: league }, cfg), w.unsigned, cfg).state;
     for (let j = 0; j < how.summers; j++) {
@@ -99,12 +101,20 @@ function* summers(w: LeagueWorld, f: FranchiseState, team: TeamId, season: Previ
       const shift = new Map(ids.map((id) => [id, drift(f.players[id]!.position) * hashNormal(seed, 'film', id)])), off = (q: { id?: string }): number => (q.id && shift.get(q.id)) || 0;
       const here = (x: PlayerId[]): PlayerId[] => x.filter((id) => !gone.has(id));
       const state: FranchiseState = { ...aged, players, rosters: { ...aged.rosters, [team]: { ...r, active: here(r.active), practice: here(r.practice), reserve: here(r.reserve) } } };
-      runs.push({ gone, answers: expireContracts(state, year, C, worth && ((q) => worth(q) + off(q)), worthTo && ((t, q) => worthTo(t, q) + off(q)), stay, team).answers ?? [] });
+      const settled = expireContracts(state, year, C, worth && ((q) => worth(q) + off(q)), worthTo && ((t, q) => worthTo(t, q) + off(q)), stay, team), { market } = settled;
+      const would = new Map(ids.filter((id) => !gone.has(id) && ends(f.players[id]!, year)).map((id) => { const p = players[id]!, a = answerFor(p, team, year, market, stay, C, minSalary(p, C)); return [id, a.ask.leaves ? null : a.asked]; }));
+      runs.push({ gone, would, answers: settled.answers ?? [] });
     }
     yield;
   }
   return { runs };
 }
+
+/** One summer run ahead: who retired, what the men his staff wanted said, and what every man whose deal ends would ask if wanted (null: he leaves). */
+interface SummerRun { gone: Set<PlayerId>; answers: StayAnswer[]; would: Map<PlayerId, number | null> }
+
+/** His deal is over by `year`. */
+const ends = (p: Player, year: number): boolean => !p.contract || lastYearOf(p.contract) < year;
 
 /** What the season so far must say. */
 type PreviewSeason = Pick<LeagueSeason, 'year' | 'records' | 'charts' | 'schedule' | 'week' | 'champion' | 'tape'>;
@@ -144,15 +154,17 @@ export function* previewing(state: FranchiseState, team: TeamId, season: Preview
   const facts = stayFacts({ franchise: f, careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year);
   const { runs } = yield* summers(w, f, team, season, known, gamesLeft, eye, cfg, how);
   const practice = new Set(r.practice), value = (p: Player): number => (worthTo ? worthTo(team, p) : worth ? worth(p) : overall(p));
-  return [...r.active, ...r.practice, ...r.reserve].map((id) => f.players[id]!).filter((p) => !p.contract || lastYearOf(p.contract) < year)
+  return [...r.active, ...r.practice, ...r.reserve].map((id) => f.players[id]!).filter((p) => ends(p, year))
     .sort((a, b) => value(b) - value(a) || (a.id < b.id ? -1 : 1))
     .map((p) => {
       const fact = facts(p, team, market), staff: StaffView = practice.has(p.id) ? 'practice' : ageOf(p, year) > C.resignMaxAge ? 'tooOld' : percentileOf(mine, p) < C.resignPct ? 'notGoodEnough' : 'wants';
       const said = runs.flatMap((x) => x.answers.filter((a) => a.player === p.id)), stays = said.filter((a) => a.outcome !== 'left'), retires = runs.filter((x) => x.gone.has(p.id)).length;
       const of = (outcome: StayAnswer['outcome']): number => (said.length ? said.filter((a) => a.outcome === outcome).length / said.length : 0);
+      const would = runs.flatMap((x) => (x.would.has(p.id) ? [x.would.get(p.id)!] : [])), paid = would.filter((a): a is number => a !== null);
       const odds: StayOdds = {
         retires: retires / runs.length, letGo: (runs.length - retires - said.length) / runs.length, leaves: of('left'), noRoom: of('noRoom'),
         asked: middle(stays.map((a) => a.asked), how.tail), share: middle(stays.map((a) => (100 * a.asked) / a.market - 100), how.tail),
+        would: { leaves: would.length ? 1 - paid.length / would.length : 0, asked: middle(paid, how.tail) },
       };
       return { player: p.id, facts: fact, range: stayRange(fact, known(p.id), S), odds, staff, gamesLeft, open: season.champion === null, blind: eye.blind };
     });

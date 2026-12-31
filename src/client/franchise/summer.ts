@@ -15,7 +15,7 @@ export const SUMMER_UI = { shown: 6 };
 export const SUMMER_WORDS = {
   title: (year: number): string => `Before the ${year} season`,
   /** Why your staff kept who it kept, from the rule it uses. */
-  why: (c = DEFAULT_CONTRACT_CONFIG): string => `Apart from picks you made yourself, these are your staff’s moves. When a contract ends, it re-signs a player who is in the top ${Math.round((1 - c.resignPct) * 100)}% at his position, ${c.resignMaxAge} or younger, and fits the cap.`,
+  why: (c = DEFAULT_CONTRACT_CONFIG): string => `Apart from what you decided yourself, these are your staff’s moves. When a contract ends and you haven’t said, it re-signs a player who is in the top ${Math.round((1 - c.resignPct) * 100)}% at his position, ${c.resignMaxAge} or younger, and fits the cap.`,
   kept: 'Stayed on a new deal', came: 'Came in', left: 'Left', nobody: 'Nobody',
   tool: 'Last offseason',
   more: (n: number): string => `Show ${n} more`,

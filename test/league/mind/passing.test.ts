@@ -5,7 +5,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, type LeagueS
 import { franchiseOf } from '../../../src/league/saved';
 import { IMPACTS, idleLabels, idleScores, impactsOf } from '../../../src/league/mind/impacts';
 import { characterIn } from '../../../src/league/mind/know';
-import { DEFAULT_MENTOR_CONFIG as M } from '../../../src/league/mind/mentor';
+import { DEFAULT_MENTOR_CONFIG as M, sureGiven, withLessons, type Lesson, type Taught } from '../../../src/league/mind/mentor';
 import { coachingNow, gaveWords, passingDown, taughtBy, taughtLine, taughtMost, taughtSummary, teachersOf, passingWords, worthWords } from '../../../src/league/mind/passing';
 import { smallFranchise } from '../fixtures';
 
@@ -87,6 +87,15 @@ describe('after', () => {
     expect(taughtMost([['x', 'A', 1, 3, 2030], ['y', 'B', 1, 4, 2030]])).toEqual(['B: less than half an overall point, from one offseason', 'A: less than half an overall point, from one offseason']);
     expect(taughtSummary([['x', 'A', 1, 3, 2030], ['y', 'B', 1, 4, 2030]])).toBe('Taught 2 men at his position: at least half an overall point in all.');
     expect([worthWords({ lo: 0.31, hi: 0.62 }), worthWords({ lo: 0, hi: 0.4 }), worthWords({ lo: 0, hi: 0.02 }), worthWords({ lo: 1, hi: 1 })]).toEqual(['0.3 to 0.6 overall points a year', 'up to 0.4 overall points a year', null, '1.0 overall point a year']);
+  });
+
+  it('many small summers never add up to more than they gave', () => {
+    // 0.176 a summer is stored as 0.2: five of them claimed a whole point for 0.88.
+    const kid = Object.values(s.players)[0]!, lesson = new Map<string, Lesson>([[kid.id, { teacher: 't', name: 'T', team, share: 1 }]]);
+    let t: Taught = {};
+    for (let y = 0; y < 5; y++) t = withLessons(t, s.players, lesson, new Map([[kid.id, 0.176]]), 2030 + y);
+    expect(sureGiven(t['t']!)).toBeCloseTo(0.88, 9);
+    expect(taughtSummary(t['t']!)).toMatch(/: at least half an overall point, from 5 offseasons\.$/);
   });
 });
 

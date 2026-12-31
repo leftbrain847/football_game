@@ -21,6 +21,7 @@ import type { SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
 import type { DraftPick } from '../franchise/draft';
+import type { SummerCalls } from './cap';
 
 export type YearStage = 'season' | 'playoffs' | 'offseason' | 'done';
 
@@ -49,6 +50,8 @@ export interface YearJob {
    * rest. Absent: the AI drafts for every team, the person's too.
    */
   draft?: DraftPick[];
+  /** The person's word on this year's offseason (src/league/myseason/summer.ts). Absent: his staff's, as every team's. */
+  summer?: SummerCalls;
 }
 
 /** Some of the year's games: their play log, their place in the season, and their player rows (one per player per game). */
@@ -250,7 +253,7 @@ export function withAhead(j: YearJob, ahead: readonly AheadGame[]): { j: YearJob
 /** The offseason, once the last game is in: the year's world. */
 export function finishYear(j: YearJob): YearJob {
   if (j.stage !== 'offseason') return j;
-  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, j.draft ? { draft: j.draft } : {}), stage: 'done' };
+  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, { ...(j.draft ? { draft: j.draft } : {}), ...(j.summer ? { summer: j.summer } : {}) }), stage: 'done' };
 }
 
 /** One step on this thread: the next game, or the offseason. */
