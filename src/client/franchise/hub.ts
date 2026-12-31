@@ -21,6 +21,8 @@ import { teamButton } from '../game/pick';
 import { runGame } from '../game/screen';
 import { exhibitionRun } from './league_run';
 import { learnFirst } from '../league/learn_first';
+import { followedLines } from '../tips/followed';
+import { beforeGame } from '../tips/wait';
 import type { GameRun } from '../../league/match';
 import { appBar, emptyState, hero, list, page, row, sheet, teamBandEl, tile, toast } from '../kit';
 import { drawLogo } from '../teams/draw';
@@ -75,6 +77,13 @@ import { franchiseLook } from '../game/watch3d';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
+
+/** Positions with no plays or numbers of their own to call out or keep: blockers and kickers. */
+const UNSUNG: readonly string[] = ['OT', 'OG', 'C', 'K', 'P'];
+/** What following a man does, said when you follow your first (nobody else is followed yet), and how long it stays up. */
+export const followWords = (name: string, position: string): string =>
+  (UNSUNG.includes(position) ? `Following ${name}. His story is on Team.` : `Following ${name}. Games call out his milestones, sims keep some of his best plays, and his story is on Team.`);
+const FOLLOW_TOAST_MS = 7000;
 
 export interface HubOptions {
   /** Back to the save list. */
@@ -136,7 +145,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   const follow = { is: (id: PlayerId): boolean => isFollowed(state, id), toggle: (id: PlayerId): void => {
     if (!simming()) followEdits.clear();
     else followEdits.set(id, !isFollowed(state, id));
+    const first = careerOf(state).follow.length === 0;
     change(toggleFollow(state, id), !simming());
+    if (first && isFollowed(state, id)) toast(followWords(fullName(state.players[id]!), state.players[id]!.position), 'plain', FOLLOW_TOAST_MS);
   } };
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
@@ -258,7 +269,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         ...(source ? { franchise: {
           source,
           ctx: {
-            look: franchiseLook(() => state), reels: reelShelf(store, world), rewindTo: (season: number) => rewind(season, returnTo(here())),
+            look: franchiseLook(() => state), follow: () => followedLines(state), reels: reelShelf(store, world), rewindTo: (season: number) => rewind(season, returnTo(here())),
             rebuild: () => storage(returnTo(here())),
             face: (id: string, size: 'row' | 'thumb' | 'card') => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
             openPlayer: (id: string) => (state.players[id] ? () => player(id, here(), 'Film') : null),
@@ -345,7 +356,10 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
      */
     const start = (t: TeamSpec): void => {
       // A first season under a rulebook learns its expected points first (src/client/league/learn_first.ts), then comes back here.
-      if (learnFirst({ state: () => state, save: async (next) => { change(next, false); await persist(); }, busy: simming }, () => start(t))) return;
+      if (learnFirst({ state: () => state, save: async (next) => { change(next, false); await persist(); }, busy: simming, teams: [team.id, t.id] }, () => start(t))) return;
+      beforeGame(() => kickOff(t), () => followedLines(state, [team.id, t.id]));
+    };
+    const kickOff = (t: TeamSpec): void => {
       let run: GameRun;
       try { run = exhibitionRun(state, team.id, t.id, crypto.getRandomValues(new Uint32Array(1))[0] ?? 1); } catch (e) { toast((e as Error).message, 'bad'); return; }
       // The game's rules as its film reads them (situations by the league's downs and yardage bands).

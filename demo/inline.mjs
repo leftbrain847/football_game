@@ -16,7 +16,7 @@ const html = readFileSync(join(dir, 'index.html'), 'utf8');
 const css = /<link rel="stylesheet"[^>]*href="\.\/([^"]+)"/.exec(html)?.[1];
 const js = /<script type="module"[^>]*src="\.\/([^"]+)"/.exec(html)?.[1];
 const body = /<div id="app">.*?<\/div>/s.exec(html)?.[0];
-if (!css || !js || !body) throw new Error('inline: the demo build is missing its script, stylesheet or #app');
+if (!css || !js || !body?.includes('boot-tips')) throw new Error('inline: the demo build is missing its script, stylesheet, #app or its tips');
 // Words only: a nested div would be cut short here, and a link or picture would escape the network scan below.
 if (/<div|<img|<script|:\/\//i.test(body.slice(4))) throw new Error('inline: #app in demo/index.html holds more than words');
 const extra = readdirSync(join(dir, 'assets')).filter((f) => `assets/${f}` !== css && `assets/${f}` !== js);
@@ -42,6 +42,8 @@ const page = [
   `<style>\n${style}</style>`,
   // With what the build's own page shows while the script below, by far most of the file, is still coming.
   body,
+  // The tips take turns by themselves (styles.css); which comes first goes by the clock, so it isn't the same every time.
+  `<script>{const t=document.querySelector('.boot-tips');for(let n=Math.floor(Date.now()/1000)%t.children.length;n--;)t.append(t.firstElementChild)}</script>`,
   `<script type="module">\n${script.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')}</script>`,
   '',
 ].join('\n');

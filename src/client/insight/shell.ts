@@ -73,6 +73,8 @@ export interface InsightCtx {
    * there, or null when it's this mount's own. Asked before a link goes to another page. Absent: every page is here.
    */
   elsewhere?: (r: Route) => (() => void) | null;
+  /** The lines about players followed in this league, for a wait (../tips/wait.ts). Absent: none. */
+  follow?: () => readonly string[];
   /** The top pages' own tab row (Story, Trends, …) isn't drawn: the host's tabs do that. */
   noTabs?: boolean;
   /** The league's reels on this device (src/client/plays/reels.ts), shown beside the device's shelf. */
