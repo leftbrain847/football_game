@@ -6,7 +6,7 @@ import { DEFAULT_SCOUT_CONFIG, manChance, scoutedGames, scoutReport, scoutSnapOf
 import { newGame, nextPlay } from '../../src/game/session';
 import type { FranchiseState } from '../../src/franchise/types';
 
-const base = DEFAULT_GAME_CONFIG, ON: ScoutConfig = { ...DEFAULT_SCOUT_CONFIG, enabled: true };
+const base = DEFAULT_GAME_CONFIG, ON = DEFAULT_SCOUT_CONFIG, OFF: ScoutConfig = { ...DEFAULT_SCOUT_CONFIG, enabled: false };
 const cfg = resolveConfig(base, NEXT_AD.layer);
 const names = { play: (id: string) => id, man: (id: string) => `Man ${id}` };
 /** Learning alone, so the words at the line are the read's. */
@@ -124,8 +124,8 @@ describe('the scout report on you', () => {
 
   it('off, a franchise is handed back untouched; on, the newest games come back as they were', () => {
     const f = state({ watch: ['a'] });
-    expect(DEFAULT_SCOUT_CONFIG.enabled).toBe(false);
-    expect(withScouted(f, runs.game)).toBe(f);
+    expect(DEFAULT_SCOUT_CONFIG.enabled).toBe(true);
+    expect(withScouted(f, runs.game, OFF)).toBe(f);
     let g = f;
     for (let week = 1; week <= 5; week++) g = withScouted(g, { ...(week % 2 ? runs : passes).game, week }, ON);
     const back = scoutedGames(JSON.parse(JSON.stringify(g)) as FranchiseState, ON);
@@ -133,7 +133,7 @@ describe('the scout report on you', () => {
     expect(back[2]!.snaps).toEqual(runs.game.snaps);
     expect(back[1]!.snaps).toEqual(passes.game.snaps);
     expect(g.extra!['watch']).toEqual(['a']);
-    expect(scoutedGames(g)).toEqual([]);
+    expect(scoutedGames(g, OFF)).toEqual([]);
     expect(scoutedGames(f, ON)).toEqual([]);
     expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ rows: 3 }, null] } }), ON)).toEqual([]);
     for (const rows of [[null], [[1, 2]], [Array(10).fill('x')]]) expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ year: 1, week: 1, names: [], rows }] } }), ON)).toEqual([]);

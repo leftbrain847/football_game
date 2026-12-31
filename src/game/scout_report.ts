@@ -7,7 +7,7 @@
  * `adFavourite`: the functions a game calls), each from its first snap, and the report counts the snaps on which it
  * would have had you. A habit it does nothing about says so.
  *
- * Pure: no DOM, no clock. It changes no snap. Ships off (`DEFAULT_SCOUT_CONFIG.enabled`): off, nothing is kept.
+ * Pure: no DOM, no clock. It changes no snap. On since 2026-12-30 (J: "This should be on"); `DEFAULT_SCOUT_CONFIG.enabled` off, nothing is kept.
  */
 import { AD_KINDS, type AdKind } from '../../engine/src/config/next/ad_learn';
 import { adFavourite, adRead, adSnapOf, type AdSnap, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent } from '../../engine/src';
@@ -17,7 +17,7 @@ import { AD_WORDS } from './next/ad_plan';
 import type { NextPlay } from './session';
 
 export interface ScoutConfig {
-  /** Off as shipped: nothing is kept and no report is shown. */
+  /** On as shipped. Off: nothing is kept and no report is shown. */
   enabled: boolean;
   /** The franchise's `extra` key. */
   key: string;
@@ -30,7 +30,7 @@ export interface ScoutConfig {
   /** Fewer snaps than this on which they'd have acted, and it isn't worth a word. */
   minActs: number;
 }
-export const DEFAULT_SCOUT_CONFIG: ScoutConfig = { enabled: false, key: 'scoutedSnaps', games: 3, minSnaps: 15, minThrows: 6, minActs: 3 };
+export const DEFAULT_SCOUT_CONFIG: ScoutConfig = { enabled: true, key: 'scoutedSnaps', games: 3, minSnaps: 15, minThrows: 6, minActs: 3 };
 
 /** One snap you played, as the other sideline saw it: Smarter defense's own note of it, and what else a scout counts. */
 export interface ScoutSnap {
