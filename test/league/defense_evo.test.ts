@@ -103,6 +103,11 @@ describe('the call', () => {
     // Third and long costs everyone: giving up what the call gives up is no mark against it.
     expect(share(film(20, 100))[id]!).toBeCloseTo(none, 1);
   });
+  it('what practice showed of an idea counts in the situation it was drawn for, and only there', () => {
+    const idea = (at: string): DefenseBookEntry => ({ design: { ...nickel[0]!, id: 'def.x' }, since: 1, origin: 'invented', turns: true, start: 0, drawn: { sit: at, gain: 0.2 } });
+    const has = (at: string): number => share(undefined, [...startingBook(0), idea(at)])['def.x']!;
+    expect(has(sit)).toBeGreaterThan(2 * has('early-long'));
+  });
   it('is held to the defenses the league allows', () => {
     expect(pickDefense({ style }, { packageId: 'nickel' }, sit, 0.5, odds, 0.99, () => false, on).entry).toBeNull();
   });

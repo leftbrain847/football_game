@@ -129,7 +129,9 @@ export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' |
     const id = e.design.id;
     let w = memo.worth.get(id);
     if (w === undefined) memo.worth.set(id, (w = worthOn(film, id, e.start ?? 0, c)));
-    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * ownIn(film, cell, c) - b[1]], w!, c.sitPriorSnaps); }, 0);
+    // What practice showed counts only where it was shown.
+    const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
+    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * ownIn(film, cell, c) - b[1]], first, c.sitPriorSnaps); }, 0);
   });
   // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does.
   const least = Math.min(...odds.values()), rule = book.map((e) => odds.get(callKey(e.design.call!)) ?? (odds.size ? least : 1)), ruled = rule.reduce((x, y) => x + y, 0), share = Math.min(1, c.share);
@@ -268,7 +270,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (report.copied >= most) break;
     if (hashUnit(seed, 'copyEvo', year, t, id) >= staff.style.copycat) continue;
     const from = Object.entries(p.played ?? {}).filter(([x, m]) => x !== t && m[id]).sort((x, y) => y[1][id]![0] - x[1][id]![0] || (x[0] < y[0] ? -1 : 1))[0]?.[0];
-    book.push({ design: l.design, since: year, origin: 'copied', turns: true, ...(from ? { from } : {}), ...(l.parent ? { parent: l.parent } : {}), ...(l.start !== undefined ? { start: l.start } : {}) });
+    book.push({ design: l.design, since: year, origin: 'copied', turns: true, ...(from ? { from } : {}), ...(l.parent ? { parent: l.parent } : {}), ...(l.start !== undefined ? { start: l.start } : {}), ...(l.drawn ? { drawn: l.drawn } : {}) });
     report.copied++;
   }
 
@@ -301,13 +303,13 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (screen) { x = practiced(0, screen, x); if (!x[0] || x[1] / x[0] > cfg.invent.screen.margin - cfg.invent.keepMargin) { report.cut++; continue; } }
     x = practiced(screen, full, x);
     if (!x[0] || x[1] / x[0] > -cfg.invent.keepMargin) continue;
-    // Believed as much as its practice showed: its parent's worth, plus what it saved beyond it.
-    const worthNow = r3(worth(made.from.id) - shrink([x[0], x[1]], 0, cfg.call.priorSnaps)), design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
+    // Believed to be worth what its parent is, and in its own situation what practice showed beyond that, as film would be.
+    const worthNow = r3(worth(made.from.id)), drawn = { sit: aim.sit, gain: r3(-shrink([x[0], x[1]], 0, cfg.call.priorSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
     p.names.add(design.name);
     known.add(defenseText(design));
     start.set(id, worthNow);
-    book.push({ design, since: year, origin: 'invented', turns: true, parent: made.from.id, start: worthNow, practiced: [x[0], r2(x[1]), r2(x[2])] });
-    born.push({ design, by: t, born: year, died: null, teams: 1, peakTeams: 1, snaps: 0, turns: true, parent: made.from.id, ...(made.crossed ? { crossed: made.crossed } : {}), aim, start: worthNow });
+    book.push({ design, since: year, origin: 'invented', turns: true, parent: made.from.id, start: worthNow, drawn, practiced: [x[0], r2(x[1]), r2(x[2])] });
+    born.push({ design, by: t, born: year, died: null, teams: 1, peakTeams: 1, snaps: 0, turns: true, parent: made.from.id, ...(made.crossed ? { crossed: made.crossed } : {}), aim, start: worthNow, drawn });
     report.kept++;
   }
 

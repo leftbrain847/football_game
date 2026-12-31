@@ -41,8 +41,10 @@ export interface DefenseBookEntry {
   from?: TeamId;
   /** Lineage: the defense it grew from (./defense_evo.ts); a copy carries its source's. */
   parent?: string;
-  /** What it was thought to be worth when it joined the book (EPA a snap saved beside the call as it is), before film of its own. */
+  /** What it was thought to be worth when it joined the book (EPA a snap saved beside the call as it is), before film of its own: its parent's worth. */
   start?: number;
+  /** The situation it was drawn for, and what practice there said it saves beyond its parent (EPA a snap). */
+  drawn?: { sit: string; gain: number };
 }
 
 /** A design's life in the league (the offense's `PlayLore`). */
@@ -65,8 +67,9 @@ export interface DefenseLore {
   crossed?: string;
   /** The situation and the kind of play it was drawn for (./defense_evo.ts `Aim`). */
   aim?: { sit: string; family: string };
-  /** As its first entry's (`DefenseBookEntry.start`). */
+  /** As its first entry's (`DefenseBookEntry.start`, `drawn`). */
   start?: number;
+  drawn?: { sit: string; gain: number };
 }
 
 /** `AdaptState.defenses`. */

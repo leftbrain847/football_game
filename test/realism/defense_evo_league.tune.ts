@@ -1,9 +1,11 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
-import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, newWorld, pendingJobs, playJob, startYear, withResults, type LeagueSimConfig } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, finishYear, newWorld, pendingJobs, playGame, playJob, startYear, withResults, type LeagueSimConfig } from '../../src/league';
 import { BASE_DEFENSES } from '../../src/league/adapt/defense_base';
 import { DEFAULT_DEFENSE_EVO } from '../../src/league/adapt/defense_evo_config';
 import type { DefenseLore } from '../../src/league/adapt/defense_book';
+import { emptyTape } from '../../src/league/match';
+import { staffsOf } from '../../src/league/season';
 import { SMALL, smallFranchise } from '../league/fixtures';
 
 /**
@@ -41,6 +43,14 @@ it('a league whose defenses evolve', { timeout: 14_400_000 }, () => {
     say(`${on ? 'on ' : 'off'} seed ${SEED} year ${y + 1}: points ${(t.pts / g).toFixed(1)}, a pass ${(t.py / t.pa).toFixed(2)}, a carry ${(t.ry / t.car).toFixed(2)}, runs ${((100 * t.car) / (t.car + t.pa + t.sk)).toFixed(1)}%, complete ${((100 * t.pc) / t.pa).toFixed(1)}%, picked ${((100 * t.pi) / t.pa).toFixed(2)}%, sacks ${(t.sk / g).toFixed(1)}${D ? ` | tried ${D['tried']}, cut ${D['cut']}, kept ${D['kept']}, copied ${D['copied']}, dropped ${D['dropped']} | snaps ${all}: starting book ${n0} saving ${s0.toFixed(3)}, invented ${n1} saving ${s1.toFixed(3)}` : ''} | games ${((t1 - t0) / 1000).toFixed(0)} s, offseason ${((t2 - t1) / 1000).toFixed(0)} s, save ${(JSON.stringify(a.staffs).length / 1e6).toFixed(2)} MB`);
   }
   if (!on) return;
+  // The same games with their defenses and without them: this league's offenses and staffs as they now are.
+  const PROBE = Number(env.PROBE ?? 40), teams = w.franchise.league.teams.map((x) => x.id), c = coachingOf(w)!, sum = { on: [0, 0, 0], off: [0, 0, 0] };
+  for (let i = 0; i < PROBE; i++) for (const k of ['on', 'off'] as const) {
+    const home = teams[i % teams.length]!, away = teams[(i + 1 + (Math.floor(i / teams.length) % (teams.length - 1))) % teams.length]!, r = playGame(w.franchise, home, away, 70000 + i, { config: { ...cfg.game, defenseEvo: { ...cfg.game.defenseEvo!, enabled: k === 'on' } }, staffs: staffsOf(c, home, away, emptyTape())!, ep: c.ep });
+    const epa = Object.values(r.tape.plays).reduce((a, l) => [a[0]! + l[0], a[1]! + l[5] / 100], [0, 0]), s = sum[k];
+    s[0]! += r.score[0] + r.score[1]; s[1]! += epa[0]!; s[2]! += epa[1]!;
+  }
+  if (PROBE) say(`the same ${PROBE} games with their defenses: ${(sum.on[0]! / PROBE).toFixed(1)} points, ${(sum.on[2]! / sum.on[1]!).toFixed(3)} a snap; without: ${(sum.off[0]! / PROBE).toFixed(1)} points, ${(sum.off[2]! / sum.off[1]!).toFixed(3)} a snap`);
   const born = (y: number): string[] => [...alive[y]!].filter((id) => !base.has(id) && !alive.slice(0, y).some((s) => s.has(id)));
   for (const k of [1, 3, 5, 10]) { let n = 0, still = 0; for (let y = 0; y + k < alive.length; y++) for (const id of born(y)) { n++; if (alive[y + k]!.has(id)) still++; } say(`held after ${k} seasons: ${still} of ${n}`); }
   if (env.OUT) writeFileSync(env.OUT, JSON.stringify({ lives, film, alive: alive.map((s) => [...s]) }));
