@@ -34,7 +34,7 @@ export const TIPS: readonly Tip[] = [
   { id: 'catch_call', next: 'ct', touch: true, text: 'Swipe the d-pad to say how he catches it: up to go get it, down to hold on, sideways to keep running.', where: 'While your pass is in the air' },
   { id: 'move_energy', text: 'Every juke, spin and truck costs your runner energy. When he runs low, his moves work less well.', where: 'Running with the ball' },
   { id: 'protect_ball', touch: true, text: 'Flick down to cover up the ball. He runs a little slower, and he is much less likely to fumble.', where: 'Running with the ball' },
-  { id: 'mix_calls', next: 'ad', text: 'The defense learns what you keep calling. Run until it expects a run, then throw deep.', where: 'Over a whole game' },
+  { id: 'mix_calls', next: 'ad', text: 'Defenses can learn what you keep calling. Run until they expect a run, then throw deep.', where: 'Over a whole game' },
   { id: 'tired_bar', next: 'wx', text: 'A small bar over a man means he is tired: yellow, then red. The redder he is, the slower he is.', where: 'As the teams line up' },
   { id: 'hurry_rest', next: 'wx', text: 'In a hurry-up, everyone gets back about half the energy a huddle gives. A timeout gives back more than either.', where: 'In a timed game: ❚❚ when you call your play' },
   { id: 'after_whistle', touch: true, text: 'Swipe the d-pad up twice to line up your last play again at once, or down twice to spike the ball.', where: 'In a timed game, after your play ends' },

@@ -14,15 +14,17 @@ const snap = (i: number): ScoutSnap => (i % 2
 const kept = (cfg: ScoutConfig): FranchiseState => withScouted(f, { year: f.clock.year, week: 1, snaps: Array.from({ length: 40 }, (_, i) => snap(i)) }, cfg);
 
 describe('their staff on you, before a season game', () => {
-  afterEach(() => { DEFAULT_SCOUT_CONFIG.enabled = false; });
+  afterEach(() => { DEFAULT_SCOUT_CONFIG.enabled = true; });
 
-  it('as shipped there is none, whatever the save holds', () => {
+  it('switched off there is none, whatever the save holds', () => {
+    const save = kept(DEFAULT_SCOUT_CONFIG);
+    DEFAULT_SCOUT_CONFIG.enabled = false;
     expect(kept(DEFAULT_SCOUT_CONFIG)).toBe(f);
-    expect(scoutOf(kept({ ...DEFAULT_SCOUT_CONFIG, enabled: true }), job, me)).toBeNull();
+    expect(scoutOf(save, job, me)).toBeNull();
   });
 
-  it('switched on, it reads you as this game’s own rules and switches would, and names the play and the man', () => {
-    DEFAULT_SCOUT_CONFIG.enabled = true;
+  it('as shipped it reads you as this game’s own rules and switches would, and names the play and the man', () => {
+    expect(DEFAULT_SCOUT_CONFIG.enabled).toBe(true);
     expect(scoutOf(f, job, me)).toBeNull();
     const r = scoutOf(kept(DEFAULT_SCOUT_CONFIG), job, me)!, p = f.players[te]!;
     expect(r.snaps).toBe(40);

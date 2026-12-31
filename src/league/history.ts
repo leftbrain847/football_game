@@ -76,7 +76,7 @@ export interface SeasonSummary {
    * position, `from`), the slot, the name of the man who lost it, `trial` when the film didn't back it yet.
    */
   depth?: DepthNote[];
-  /** The speeds the league adapted at (./adapt/speed.ts), each from its week on (past the last week: the offseason after). Absent: Normal throughout. */
+  /** The speeds the league adapted at (./adapt/speed.ts), each from its week on (100: the playoffs). Absent: Normal throughout. */
   speeds?: SpeedStamp[];
   /** Adaptive league: what the staffs did that offseason and how varied the books are. */
   adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number }; schemes?: Record<string, number>; schemeMoves?: SchemeMove[] };

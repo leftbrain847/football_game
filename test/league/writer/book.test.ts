@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BOOK_CONFIG, paragraphs, seasonFacts, shortNames, weekName, writeBook, type BookSeason, type BookSource } from '../../../src/league/writer/book';
+import { bookFrom, DEFAULT_BOOK_CONFIG, paragraphs, seasonFacts, shortNames, weekName, writeBook, type BookSeason, type BookSource } from '../../../src/league/writer/book';
 import { bookFileName, bookHtml } from '../../../src/league/writer/book_file';
 import type { Chapter, Column, Fact, Item, Take, Thread } from '../../../src/league/writer/types';
 
@@ -134,6 +134,12 @@ describe('the book: the columns in it', () => {
     expect(texts(chapter({ seasons, columns: printed, facts, threads: [story({ closed: { when: { year: 2030, week: 17 }, how: 'retired' } })] }).closing)).toContain('started 3 games here');
   });
 
+  it('adds up a man’s games only when every season of his is still on file', () => {
+    const gone = story({ closed: { when: { year: 2032, week: 0 }, how: 'retired' } }), three = [...seasons, season(2032, [9, 8, 0, 1, 1])], told = (...fs: Fact[]): string => texts(chapter({ seasons: three, columns: printed, facts: byId(...fs), threads: [gone] }, 2).closing);
+    expect(told(year('p1', 2030, 3), year('p1', 2031, 15))).toContain('He was a sixth-round pick in 2030 and started 18 games here.');
+    expect(told(year('p1', 2031, 15))).toContain('He was a sixth-round pick in 2030.');
+  });
+
   it('answers a year’s question with the two counts that settled it', () => {
     const turn = (asks: string, how: string): object => ({ turns: [{ when: { year: 2030, week: 17 }, kind: 'late_pick', asks, answer: { when: { year: 2031, week: 101 }, how, by: [] } }] });
     const told = (asks: string, how: string, facts: Record<string, Fact>, i = 1): string => texts(chapter({ seasons, columns: printed, facts, threads: [story(turn(asks, how))] }, i).closing);
@@ -141,6 +147,10 @@ describe('the book: the columns in it', () => {
     expect(told('can_he_keep_it', 'lost_it', byId(...seasonsOf))).toContain('Mack Dunn, a sixth-round pick in 2030, started 2 of 17 games, after 12 the year before.');
     expect(told('was_it_right', 'wrong', byId(kept(2), ...seasonsOf))).toContain('Mack Dunn was kept in 2030 for two years at $12 million a year. He started 14 of its 34 games.');
     expect(told('was_it_right', 'wrong', byId(kept(4), ...seasonsOf))).toContain('He has started 14 of 34 games since.');
+    // What the money bought, beside what earned it.
+    const paid = byId(year('p1', 2030, 17, { st: 'ry', n: 1638 }), about('p1', 2031, 0, 'kept', { years: 1, apy: 7300 }), about('p2', 2031, 0, 'kept', { years: 2, apy: 9000 }, 0.9), year('p2', 2031, 17), year('p1', 2031, 17, { st: 'ry', n: 644 }));
+    expect(told('was_it_right', 'right', paid)).toContain('Mack Dunn was kept in 2031 for one year at $7.3 million. He started all 17 games of it. He had 1,638 rushing yards the year before it, and 644 this year.');
+    expect(told('can_he_do_it_again', 'one_year', paid)).toContain('Mack Dunn had 1,638 rushing yards in 2030, and 644 this year.');
     expect(told('is_he_the_same', 'same', byId(year('p1', 2031, 17)))).toContain('Mack Dunn started all 17 games in his first full season after the injury.');
     expect(told('can_he_keep_it', 'never', byId(...seasonsOf))).not.toContain('Dunn');
     expect(told('can_he_keep_it', 'lost_it', byId(...seasonsOf), 0)).not.toContain('Dunn');
@@ -182,6 +192,16 @@ describe('the book as a file', () => {
     expect(bookFileName(writeBook(source({ seasons })))).toBe('harbor-anchors-2030-2031.html');
     expect(bookFileName(writeBook(source({ title: '/../', seasons: seasons.slice(0, 1) })))).toBe('the-book-2030.html');
   });
+});
+
+it('opens with the first year the writer covered, and leaves out a man with no name', () => {
+  const league = { teams: [{ id: 'me', city: 'Harbor', nickname: 'Anchors' }, { id: 'a', city: 'Reno', nickname: 'Rams' }] } as unknown as Parameters<typeof bookFrom>[1];
+  const columns = [1, 2, 3, 4].map((w) => column(2031, w, item('x', { players: ['p1', ...(w < 3 ? ['p2'] : [])] }))), seasons = [2030, 2031, 2032].map((y) => season(y, [9, 8, 0, 1, 1]));
+  const read = (nameOf: (id: string) => { first: string; last: string } | null): ReturnType<typeof bookFrom> => bookFrom({ team: 'me', columns: [column(2030, 1, item('y', { players: ['p1'] })), ...columns], facts: [], mind: {}, short: [2032], nameOf }, league, [season(2029, [1, 16, 0, 1, 1]), ...seasons]);
+  const b = read(() => ({ first: 'Mack', last: 'Dunn' }));
+  expect([b.team, ...b.chapters.map((c) => c.year)]).toEqual(['Harbor Anchors', 2030, 2031, 2032]);
+  expect(texts(b.chapters[1]!.opening)).toContain('Mack Dunn, in this book since 2030');
+  expect(texts(read(() => null).chapters[1]!.opening)).not.toContain('in this book');
 });
 
 it('calls a team by its city, by its full name where two share one', () => {
