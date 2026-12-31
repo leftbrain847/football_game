@@ -38,7 +38,7 @@ export function showMenu(): void {
         menuTile(oklahomaTile().title, oklahomaTile().sub, () => void startOklahoma(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, DEFAULT_TUTORIAL.words.tile, () => startTutorial(showMenu, () => startGameFlow(showMenu))),
         // Next gameplay on (the gear sheet): its drills. Off, the menu is as it always was.
-        ...(drills ? [menuTile(DRILL_COPY.title, drillsTile(drills), () => startDrills(showMenu, drills))] : []),
+        ...(drills ? [menuTile(DRILL_COPY.title, drillsTile(drills), () => startDrills(showMenu))] : []),
       ]),
     ]),
     el('footer', { className: 'title-foot' }, [

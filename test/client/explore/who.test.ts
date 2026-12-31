@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise, startDraft, type Player } from '../../../src/franchise';
 import { draftOf } from '../../../src/franchise/draft';
-import { whoOf } from '../../../src/client/explore/who';
+import { interview } from '../../../src/franchise/mind/interviews';
+import { levelOfPlay } from '../../../src/franchise/draft';
+import { typeRead } from '../../../src/league/mind/growth_type';
+import { schoolLine, whoOf } from '../../../src/client/explore/who';
 
 const f0 = generateFranchise(21, { league: { conferences: 1, divisionsPerConference: 2, teamsPerDivision: 2 } });
 const state = { ...f0, userTeamId: f0.league.teams[0]!.id };
@@ -23,6 +26,22 @@ describe('who he is, on the card', () => {
     expect(w.basis).toBe('Only a first look, from before the draft.');
     expect(w.rows).toHaveLength(5);
     expect(w.rows[0]!.does[0]).toMatch(/while he is still growing/);
+  });
+  it('after an interview says more surely who he is, and guesses his growth beside his work ethic', () => {
+    const s = startDraft(state, 'rookie'), id = draftOf(s)!.pool[0]!, t = interview(s, id), w = whoOf(t, t.players[id]!)!, r = typeRead(t, id)!;
+    expect(w.basis).toBe('A first look and your interview before the draft.');
+    expect(w.rows.map((x) => x.label)).toEqual(['Work ethic', 'Growth', 'Composure', 'Leadership', 'Loyalty', 'Ambition']);
+    expect(w.rows.filter((x) => x.label !== 'Growth').every((x) => x.hedge === 'Looks to be')).toBe(true);
+    expect(w.rows[1]).toEqual({ label: 'Growth', hedge: 'Probably', words: r.words, does: [`${r.odds} ${r.means}`] });
+  });
+  it('gives a prospect’s school its level, and says less sure, never too high', () => {
+    const s = startDraft(state, 'rookie'), said = new Map(draftOf(s)!.pool.map((id) => [levelOfPlay(s, id)!.label, schoolLine(s, s.players[id]!)!] as const));
+    expect([...said.keys()].sort()).toEqual(['Lower division', 'Mid conference', 'Small conference', 'Top conference']);
+    expect(said.get('Lower division')).toMatch(/, lower division\. Stats run high there\. His numbers allow for that, but they are less sure\.$/);
+    expect(said.get('Mid conference')).toMatch(/a little less sure/);
+    expect(said.get('Top conference')).toMatch(/, top conference\.$/);
+    expect(schoolLine(s, s.players[s.rosters[s.userTeamId!]!.active[0]!]!)).toBeNull();
+    expect(schoolLine(state, Object.values(state.players)[0]!)).toBeNull();
   });
   it('has nothing to say of a man from another franchise', () => {
     expect(whoOf(state, { ...Object.values(state.players)[0]!, id: 'elsewhere' })).toBeNull();
