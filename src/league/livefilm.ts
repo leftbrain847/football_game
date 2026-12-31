@@ -7,6 +7,7 @@
  * what didn't. A year's film counts `LIVE_FILM.keep` less each season after it, and only the newest `maxYears` stay.
  * Without any (a league whose user never played a game), the league is exactly as before. Pure.
  */
+import { isNormal, ratesOf } from './adapt/speed';
 import type { GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import type { Belief, TeamStaff } from './adapt/staff';
@@ -90,10 +91,12 @@ const merge = (a: Record<string, Belief>, b: Readonly<Record<string, Belief>>, w
   return out;
 };
 
-/** The franchise with a game's film added to `team`'s year (the newest `maxYears` years kept). */
+/** The franchise with a game's film added to `team`'s year (the newest `maxYears` years kept), each side's counted at the speed the league learns at now (./adapt/speed.ts). */
 export function addLiveFilm(state: FranchiseState, team: TeamId, film: LiveFilm, cfg: LiveFilmConfig = LIVE_FILM): FranchiseState {
   const all: LiveFilms = { ...(liveFilmsOf(state, cfg) ?? {}) };
   const year = String(state.clock.year), mine = { ...(all[team] ?? {}) }, was = mine[year];
+  const r = ratesOf(state);
+  if (!isNormal(r)) film = { ...film, plays: r.offense ? merge({}, film.plays, r.offense) : {}, defense: r.defense ? merge({}, film.defense, r.defense) : {} };
   mine[year] = was ? { games: was.games + film.games, plays: merge(was.plays, film.plays), defense: merge(was.defense, film.defense) } : film;
   const years = Object.keys(mine).map(Number).sort((x, y) => y - x);
   for (const y of years.slice(cfg.maxYears)) delete mine[String(y)];

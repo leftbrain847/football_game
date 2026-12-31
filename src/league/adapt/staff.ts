@@ -86,6 +86,11 @@ export interface TeamStaff {
   beliefs: Record<string, Belief>;
   /** EPA allowed by each defensive call (`<coverage>+<rushers>`) against each program and in each situation. */
   defense: Record<string, Belief>;
+  /**
+   * Snaps of each play its defense has studied, once the league's two sides learn at different speeds (./speed.ts): how
+   * well it knows them (`familiarity`). Absent: the plays' own film (`beliefs`) says it, as ever.
+   */
+  known?: Record<string, number>;
   /** EPA per carry by who carried it (`<position>:<weight bin>`): which bodies win (prefs.ts). */
   bodies?: Record<string, Belief>;
   /**
@@ -377,13 +382,13 @@ export interface FamiliarityConfig {
 export const DEFAULT_FAMILIARITY: FamiliarityConfig = { halfSnaps: 40, baseKnown: 40, reactionCut: 0.35, anticipation: 0.5, enabled: true };
 
 /** How well `staff` knows program `pid` (0–1), in a league of `teams`. */
-export function familiarity(staff: Pick<TeamStaff, 'beliefs'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): number {
-  const x = (staff.beliefs[pid]?.[0] ?? 0) / Math.max(1, teams) + (pid.startsWith('base.') ? cfg.baseKnown : 0);
+export function familiarity(staff: Pick<TeamStaff, 'beliefs' | 'known'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): number {
+  const x = ((staff.known ? staff.known[pid] : staff.beliefs[pid]?.[0]) ?? 0) / Math.max(1, teams) + (pid.startsWith('base.') ? cfg.baseKnown : 0);
   return x / (x + cfg.halfSnaps);
 }
 
 /** The defense's engine layer for one snap against `pid`: reactions scaled by familiarity (empty when it's off). */
-export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): DeepPartial<GameConfig> {
+export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs' | 'known'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): DeepPartial<GameConfig> {
   return cfg.enabled ? familiarityLayerOf(familiarity(staff, pid, teams, cfg), base, cfg) : {};
 }
 
