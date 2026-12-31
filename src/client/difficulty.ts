@@ -76,7 +76,7 @@ export function readWords(axis: DifficultyAxis, level: DifficultyId, d: Difficul
   if (rate !== undefined && rate <= 0) return 'Defenses don’t adapt in this league, so they never learn what you like to call.';
   const l = d.reads[axis][level], by = pct(l.hard - 1), n = sitsAfter(axis, l, rate), answer = by ? `answer ${by}% ${l.hard > 1 ? 'harder' : 'softer'} than at All-Pro` : 'answer in full';
   const sits = n === null ? `never quite sit on it: they ${answer}` : `sit on it after about ${n}, and ${answer}`, man = axis === 'run' ? '' : n === null ? ' They can still send a man with a receiver you keep throwing to.' : ' They watch who you throw to the same way.';
-  return `With Smarter defense on, call one ${axis} over and over and they ${sits}${rate === undefined ? ' (in a league that adapts at normal speed)' : ''}.${man}`;
+  return `With Smarter defense on, call one ${axis} over and over on first and ten and they ${sits}${rate === undefined ? ' (in a league that adapts at normal speed)' : ''}.${man}`;
 }
 
 export const storage = (): KeyValue | null => {

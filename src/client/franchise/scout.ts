@@ -7,12 +7,10 @@ import { ratesOf } from '../../league/adapt/speed';
 import './scout.css';
 import { resolveConfig } from '../../../engine/src';
 import { fullName, type FranchiseState, type TeamId } from '../../franchise';
-import { levelLabel, readsOf } from '../../game/difficulty';
 import { nextHas, nextLayers } from '../../game/next';
-import { scoutedGames, scoutReport, SCOUT_WORDS, type ScoutItem, type ScoutReport } from '../../game/scout_report';
+import { scoutedGames, scoutReport, SCOUT_WORDS, type ScoutItem, type ScoutLevel, type ScoutReport } from '../../game/scout_report';
 import type { GameJob } from '../../league/season';
 import { leagueOf } from '../../league/saved';
-import { loadDifficulty } from '../difficulty';
 import { button, card, section } from '../ds/components';
 import { loadNext } from '../game/next/panel';
 import { appBar, page } from '../kit';
@@ -21,17 +19,17 @@ import { jobBase } from './league_run';
 
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 
-/** The report for this game (null: too few of your snaps to say anything, or the switch is off). */
-export function scoutOf(state: FranchiseState, job: GameJob, me: TeamId): ScoutReport | null {
+/** The report for this game, at the levels the game screen will play it at (`yourLevels`) (null: too few of your snaps to say anything, or the switch is off). */
+export function scoutOf(state: FranchiseState, job: GameJob, me: TeamId, level?: ScoutLevel): ScoutReport | null {
   const games = scoutedGames(state);
   if (!games.length) return null;
   // The game as you'd play it: the league's rules, and your own switches on top.
-  const at = loadDifficulty(storage()), mine = loadNext(storage()), config = resolveConfig(jobBase(state, job), ...nextLayers(mine));
+  const mine = loadNext(storage()), config = resolveConfig(jobBase(state, job), ...nextLayers(mine));
   const book = leagueOf(state)?.adapt?.staffs[me]?.book ?? [];
   return scoutReport(games, config, nextHas(mine, 'ad'), {
     play: (id) => config.plays.entries.find((p) => p.id === (id.startsWith('base.') ? id.slice(5) : id))?.label ?? (book.find((e) => e.program.id === id)?.program.name || 'one play'),
     man: (id) => { const p = state.players[id]; return p ? fullName(p) : null; },
-  }, undefined, undefined, ratesOf(state).defense, { names: { run: levelLabel(at.run), pass: levelLabel(at.pass) }, reads: readsOf(at) });
+  }, undefined, undefined, ratesOf(state).defense, level);
 }
 
 /** The way in, on this week's game (null: nothing to read). */

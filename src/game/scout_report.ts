@@ -245,11 +245,11 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
   const enough = <T>(m: { it: T; n: number } | null): { it: T; n: number } | null => (m && m.n >= cfg.minActs ? m : null);
   const items: ScoutItem[] = [];
 
-  // What you call. The kind they'd have sat on most, else the one you called most.
+  // What you call. The kind they'd have sat on most (at All-Pro, if at this level none), else the one you called most.
   const sat = enough(acts ? most(reads.flatMap((r) => (r.kind ? [r.kind] : []))) : null);
-  /** Sure of it at All-Pro, though not at this level. */
-  const missed = !sat && acts && !!level && !!enough(most(reads.flatMap((r) => (r.built ? [r.built] : []))));
-  const kind = sat?.it ?? most(all.map((s) => s.seen.kind))!.it, called = all.filter((s) => s.seen.kind === kind);
+  /** The kind they'd have been sure of at All-Pro, though not at this level. */
+  const missed = !sat && acts && level ? enough(most(reads.flatMap((r) => (r.built ? [r.built] : [])))) : null;
+  const kind = sat?.it ?? missed?.it ?? most(all.map((s) => s.seen.kind))!.it, called = all.filter((s) => s.seen.kind === kind);
   const usual = Math.round(reads.reduce((a, r) => a + r.usual[kind], 0)), fav = most(reads.flatMap((r) => (r.pet ? [r.pet] : [])))?.it;
   const swap = sat ? Math.round(100 * mean(reads.filter((r) => r.kind === kind).map((r) => r.swap))) : 0;
   items.push({

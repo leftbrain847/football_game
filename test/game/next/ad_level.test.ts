@@ -61,12 +61,14 @@ describe('how they read you, by level', () => {
       const plays = Array.from({ length: 2 + Math.floor(roll() * 5) }, (_, i) => ({ kind: KINDS[Math.floor(roll() * 5)]!, concept: `p${i}`, w: roll() ** 2 }));
       const all = plays.reduce((a, p) => a + p.w, 0), f = Array.from({ length: Math.floor(roll() * 35) }, (): AdSnap => {
         let x = roll() * all; const p = plays.find((q) => (x -= q.w) <= 0) ?? plays[0]!;
-        return { band: 'long', kind: p.kind, concept: p.concept, side: 0, to: null, yards: 4 };
+        return { band: 'long', kind: p.kind, concept: p.concept, side: roll() < 0.7 ? 1 : -1, to: null, yards: 4 };
       });
-      const built = adRead(f, at, base, ad.learn), by = (run: DifficultyId, pass: DifficultyId) => readAt(f, at, base, ad, readsOf({ run, pass })).read;
+      const built = adRead(f, at, base, ad.learn), by = (run: DifficultyId, pass: DifficultyId) => readAt(f, at, base, ad, readsOf({ run, pass }));
       for (const fixed of IDS) for (let i = 1; i < IDS.length; i++) for (const [lo, hi] of [[by(IDS[i - 1]!, fixed), by(IDS[i]!, fixed)], [by(fixed, IDS[i - 1]!), by(fixed, IDS[i]!)]] as const) {
-        expect(hi.keyBy).toBeGreaterThanOrEqual(lo.keyBy - 1e-12);
-        for (const r of [lo, hi]) if (r.key !== null) expect(r.key).toBe(built.key);
+        expect(hi.read.keyBy).toBeGreaterThanOrEqual(lo.read.keyBy - 1e-12);
+        expect(hi.swap).toBeGreaterThanOrEqual(lo.swap - 1e-12);
+        expect(Math.abs(hi.read.side)).toBeGreaterThanOrEqual(Math.abs(lo.read.side) - 1e-12);
+        for (const r of [lo, hi]) if (r.read.key !== null) expect(r.read.key).toBe(built.key);
       }
       if (built.key) seen.add(built.key);
     }

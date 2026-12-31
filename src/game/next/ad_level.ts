@@ -55,8 +55,8 @@ export interface LevelRead {
 }
 
 /**
- * Your film as they read it at your levels. What they are onto is the defense's own reading, the same at every level (so no level can
- * miss a habit another sees, or key on a lesser one); the level of that kind of play, the running one for a run and the passing one for
+ * Your film as they read it at your levels. What they are onto is the defense's own reading, the same at every level (so raising
+ * one can't make them drop a habit or take up a lesser one); the level of that kind of play, the running one for a run and the passing one for
  * the rest, says how sure they are of it and how hard they key. Your film alone, so nothing here can tell them the call.
  */
 export function readAt(film: readonly AdSnap[], situation: Pick<Situation, 'distance'>, base: AdBook, ad: NextAdConfig, levels: ReadLevels): LevelRead {

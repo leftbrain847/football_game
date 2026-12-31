@@ -78,6 +78,15 @@ describe('the scout report on you', () => {
     }
   });
 
+  it('names the habit All-Pro would have caught, not the play called most, when your level lets it go', () => {
+    const snaps = play(Array.from({ length: 28 }, (_, i) => ['power', 'paBoot', 'slants'][i % 3]!)).game;
+    const at: DifficultySettings = { run: 'rookie', pass: 'rookie' }, r = scoutReport([snaps], cfg, true, names, ON, undefined, undefined, { names: at, reads: readsOf(at) })!, full = scoutReport([snaps], cfg, true, names, ON)!;
+    const call = (x: typeof r) => x.items.find((i) => i.id === 'call')!;
+    expect(call(full).does).toMatch(/^They’d have had this read/);
+    expect(call(r).does).toMatch(/^At your level/);
+    expect(call(r).habit).toBe(call(full).habit);
+  });
+
   it('counts your calls and throws from the snaps', () => {
     const r = scoutReport([passes.game], cfg, true, names, ON)!, s = passes.game.snaps;
     expect(r.snaps).toBe(s.length);
