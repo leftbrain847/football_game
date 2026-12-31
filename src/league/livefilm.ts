@@ -101,7 +101,8 @@ export function addLiveFilm(state: FranchiseState, team: TeamId, film: LiveFilm,
   if (!isNormal(r)) film = { ...film, plays: r.offense ? merge({}, film.plays, r.offense) : {}, defense: r.defense ? merge({}, film.defense, r.defense) : {} };
   mine[year] = was ? { ...was, games: was.games + film.games, plays: merge(was.plays, film.plays), defense: merge(was.defense, film.defense) } : film;
   const years = Object.keys(mine).map(Number).sort((x, y) => y - x);
-  for (const y of years.slice(cfg.maxYears)) delete mine[String(y)];
+  // A year that hasn't aged on a side (`held`) isn't old yet.
+  years.forEach((y, i) => { if (i - Math.max(0, ...(mine[String(y)]!.held ?? [])) >= cfg.maxYears) delete mine[String(y)]; });
   all[team] = mine;
   return { ...state, extra: { ...state.extra, [cfg.key]: all } };
 }

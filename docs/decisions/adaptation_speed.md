@@ -25,7 +25,7 @@
 | The package | defense | film stops | half | double |
 | Which backs it likes to feed (`prefs.ts`) | offense | stays | half | double |
 | What each position, body and rating is worth, rotation, men used (`usage/learn.ts`) | the position's side | stays | half | double |
-| What new rules or physics make a position worth (`traitsAt`) | the position's side | never learned (what it wanted before stays, while the league has bent rules at all) | half way each season | as Normal: it is learned in full already |
+| What new rules or physics make a position worth (`traitsAt`) | the position's side | never learned (what it wanted before stays, while the league has bent rules at all) | half way each season from what it wanted before | as Normal: it is learned in full already |
 | What players' own choices have earned, and what the league teaches from it (`learnedAt`) | the man's side | nothing added | half | double |
 | In a game you play: their defense learning you (Smarter defense, `ad_plan.ts`) and what it draws up between drives | defense | none: its own calls, and what everybody plays at the goal line or late | every other snap of yours is on their film | as Normal: every snap is already |
 | In a game you play: their offense choosing against you (Smarter offense, `ao_calls.ts`) | offense | its staff's own calls, no checks | as ever | as ever |
@@ -42,7 +42,7 @@
 ## When a change takes effect
 
 - From the next game: film, reads and checks. New plays, schemes and what a side wants change in the next offseason.
-- Set to Off in mid-season, a side goes back to what it knew on opening day; this season's film isn't used, or studied after it.
+- Set to Off in mid-season, a side goes back to what it knew on opening day; this season's film isn't used, or studied after it. (Snaps you played yourself before that stay on your staff's film.)
 - Back at Normal, a side learns on from where it stood (rules changed while it was Off aren't news to it any more: no extra new plays, no harder fading). What was counted apart is counted together again once the two counts meet.
 - The season's record keeps the speeds it was played at and the week of any change (`SeasonSummary.speeds`; absent: Normal throughout).
 
