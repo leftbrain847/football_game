@@ -22,7 +22,7 @@ import { teamName, type TeamSpec } from '../../teams';
 import {
   draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, teamHurt, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, wordOf, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
-import { PLAYOFF_WEEK, rankTeams, readyFor, type GameJob, type TeamRecord } from '../../league/season';
+import { PLAYOFF_WEEK, rankTeams, type GameJob, type TeamRecord } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
@@ -35,7 +35,7 @@ import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { franchiseMilestones } from './milestones';
 import { DEFAULT_SCOUT_CONFIG, scoutSnapOf, withScouted, type ScoutSnap } from '../../game/scout_report';
 import { scoutButton, scoutOf, scoutPage } from './scout';
-import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
+import { mixInSeason, staffBefore } from '../../league/adapt/learn';
 import { ratesOf } from '../../league/adapt/speed';
 import type { LeagueSeason } from '../../league/season';
 import { el, render } from '../ui';
@@ -151,7 +151,7 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
   const r = ratesOf(state);
-  return { staff: readyFor(withSeasonFilm(base.staff, season.tape, undefined, r), season.tape, me, r.defense), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense, base.staff.learning), ...(base.rates ? { rates: base.rates } : {}) };
+  return { staff: staffBefore(base.staff, season.tape, me, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense, base.staff.learning), ...(base.rates ? { rates: base.rates } : {}) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */

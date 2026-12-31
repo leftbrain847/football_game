@@ -117,3 +117,14 @@ export const presetLayer = (p: ClockPreset): DeepPartial<GameConfig> => clockPre
 
 /** A preset in words, with its measured snaps: "7.5 min · ~68 snaps". */
 export const clockPresetLabel = (p: ClockPreset): string => `${p.name} · ~${p.snaps} snaps`;
+
+/** A rulebook without its game clock (every path the clock rule writes, and what that leaves empty). */
+export function withoutClock(rules: DeepPartial<GameConfig>): unknown {
+  const drop = (o: unknown, [k, ...rest]: readonly string[]): unknown => {
+    if (typeof o !== 'object' || o === null || k === undefined || !(k in o)) return o;
+    const { [k]: v, ...others } = o as Record<string, unknown>;
+    const left = rest.length ? drop(v, rest) : undefined;
+    return left === undefined || (typeof left === 'object' && left !== null && !Object.keys(left).length) ? others : { ...o, [k]: left };
+  };
+  return CLOCK_PRESET_PATHS.reduce<unknown>(drop, rules);
+}
