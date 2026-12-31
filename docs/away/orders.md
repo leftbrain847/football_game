@@ -37,6 +37,8 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 - Nothing new. Finished means: log it, a short plain report, no more wake-ups. Don't push-notify J before 04:00 PT unless it is a security matter.
 - The merge rules are unchanged: every run on the head commit completed and green, no conflict, reviews done, held means held.
 
+- **Your wake-up message was written before the pause.** Its 30 minutes, its stop at 21:15 PT and its list of pull requests to merge are out of date: this section replaces them. Keep going past 21:15 PT, up to 04:00, and leave the landing to LD unless a line below says it is yours.
+
 **Who works, and when each starts (PT)**
 - **WO**, already awake: merge #790, then done.
 - **LD**, 21:40: the only one landing other lanes' pull requests. Those that are green and free of conflicts first, one after another: #784 #783 #782 #780 #778 #772 #773 #770 #768. Then those that clash, main merged in with one push each: #787 #788 #785 #761 #717 #746 (it carries #712 #720 #732 #733; close those four when it is in). Then #789, #781 and, last, #686. #781 and #686 fail the same test, `test/league/speed.test.ts`, "Off freezes its side": find out why, and don't change the test. #789's one red is a 30-second time-out in `camera_fixed.test.ts`, on a change of one line of words: say what made it slow, and don't raise the limit. Close #699 and #700 only if what they hold is on main another way. A main that goes red stops the landing until it is fixed. A clash that needs its author: a line for the guide, then the next one.
@@ -45,7 +47,7 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 - **LA**, 00:10: once #773 is in, open Look ahead and land it.
 - **SD**, 01:00: how well their staff reads you follows the difficulty level.
 - **QA**, 02:00: one pass on a phone-sized screen over what landed tonight. Plain bugs only, one small pull request each; the rest is a list for J.
-- **Guide**, checks at 22:15, 00:15 and 02:15, and the closing report at 04:00: what landed, what is held and the one line that opens it, what is red. The live page is built from the newest fully green commit and held for J, since it is public.
+- **Guide**: the chat J calls "12.30.26.1 Football" is still the guide and owns this file again from its first check. Checks at 22:15, 00:15 and 02:15 (set them all at the first one), and the closing report at 04:00: what landed, what is held and the one line that opens it, what is red. The live page is built from the newest fully green commit and held for J, since it is public.
 - **H5**: stop. #737 waits for J and needs no hourly look; the guide brings it up to date after #746.
 
 ## Orders
