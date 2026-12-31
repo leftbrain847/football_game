@@ -3,7 +3,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { careerPage } from '../../src/client/franchise/career';
 import { emptyBox, recordGame } from '../../src/franchise';
 import { newSeason } from '../../src/league';
-import { withCheckpoint, type YearCheckpoint } from '../../src/league/store/rewind';
+import { franchiseOf, worldOf } from '../../src/league/saved';
+import { checkpointIn, withCheckpoint, type YearCheckpoint } from '../../src/league/store/rewind';
 import { smallFranchise } from '../league/fixtures';
 import { fakePage } from './fake_dom';
 
@@ -22,7 +23,7 @@ const inWeek5 = (y: number): typeof s0 => withCheckpoint(s0, {
 
 it('a man with games this season shows them; one with none still has none', () => {
   const s = inWeek5(year);
-  expect(words(s, back)).toContain(`This season5 games in ${year}`);
+  expect(words(s, back)).toContain(`This season${year} regular season: 5 games`);
   expect(words(s, back)).toContain('301');
   expect(words(s, back)).not.toContain('No games yet');
   expect(words(s, other)).toContain('No games yet');
@@ -31,12 +32,24 @@ it('a man with games this season shows them; one with none still has none', () =
 it('games you played yourself are not called his career beside a longer count', () => {
   const [home, away] = s0.league.teams.map((t) => t.id);
   const played = recordGame(inWeek5(year), { home: home!, away: away!, score: [7, 3], box: { ...emptyBox(), lines: { [back]: { ra: 9, ry: 40 } } } });
-  expect(words(played, back)).toContain('Games you played1 game');
+  expect(words(played, back)).toContain('Games you played or watched1 game');
   expect(words(played, back)).not.toContain('Career1 game');
 });
 
-it('last season’s file is not this season, and a kicker is told his kicks are not counted', () => {
+it('a season already among his finished ones is not told twice, nor is another year’s file this season', () => {
+  const w = worldOf(inWeek5(year)), team = s0.league.teams[0]!.id;
+  const folded = franchiseOf({ ...w, careers: { ...w.careers, [back]: { gp: 5, seasons: 1, first: year, last: year, line: { ra: 60, ry: 301 }, teams: [team] } } }, s0.userTeamId);
+  const kept = withCheckpoint(folded, checkpointIn(inWeek5(year))!);
+  expect(words(kept, back)).toContain('League seasons1 season');
+  expect(words(kept, back)).not.toContain('This season');
   expect(words(inWeek5(year - 1), back)).not.toContain('This season');
-  expect(words(s0, at('K'))).toContain('aren’t counted');
-  expect(words(s0, at('K'))).not.toContain('No games yet');
+});
+
+it('a kicker is told his kicks are not counted, also in a season he made a tackle in', () => {
+  const k = at('K'), s = inWeek5(year), cp = checkpointIn(s)!;
+  expect(words(s0, k)).toContain('aren’t counted');
+  expect(words(s0, k)).not.toContain('No games yet');
+  const tackled = withCheckpoint(s, { ...cp, season: { ...cp.season, players: { [k]: { team: s0.league.teams[0]!.id, gp: 1, line: { tk: 1 } } } } });
+  expect(words(tackled, k)).toContain('regular season: 1 game');
+  expect(words(tackled, k)).toContain('aren’t counted');
 });
