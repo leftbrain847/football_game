@@ -22,6 +22,8 @@ Built main (first 46e028d5, then bd9ff96c) and played it at 390 x 844: a new fra
 8. League rules: Physics and Coaches sit off the right edge of the tabs with nothing to show there is more.
 9. The trade sheet offers "C: now 96, learned 96 (about 9 games as the starter)": nothing to learn.
 10. Turning the hurry-up off at the picker in a quarter's last seconds can still bring the quarter report one snap late (from the review of #754, by reading).
+11. A man you follow still reads "No story yet. It builds as he plays" after a simmed season of 145 catches and 1,222 yards.
+12. The fourth-down question (#741) and the loading tips (#725) landed after this build: not looked at by this lane.
 
 ## Questions for J
 
