@@ -106,8 +106,8 @@ export const placedLayer = (d: DefenseDesign, ref: readonly Seat[], lined: Pick<
 
 /** The same snap with the design on it. */
 export function repWith(rep: Rep, d: DefenseDesign, ref: readonly Seat[]): Rep {
-  const layer = placedLayer(d, ref, createPlay(rep.config, rep.setup));
-  return layer ? { ...rep, config: deepMerge(rep.config, layer as DeepPartial<ResolvedConfig>) } : rep;
+  const on = rep.bare ?? rep.config, layer = placedLayer(d, ref, createPlay(on, rep.setup));
+  return layer ? { ...rep, config: deepMerge(on, layer as DeepPartial<ResolvedConfig>) } : rep;
 }
 
 /** What practice said of an idea: its snaps, and the points it gave up on them beside the same snaps without it (sum, and sum of squares; below 0 = fewer). */

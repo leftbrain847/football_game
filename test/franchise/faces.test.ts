@@ -1,5 +1,6 @@
 // Player faces: each player's face spec from the franchise seed and his id (stable, distinct, aging with him), and the
 // portrait plumbing that needs no DOM (what to draw, the cache key, which cached pictures to drop).
+import { thenAndNow } from '../../src/client/franchise/career';
 import { describe, expect, it } from 'vitest';
 import { FACE_BUILD, FACE_VERSION, faceOf, faceSeedOf, generateFranchise, POSITIONS, teamOfPlayer } from '../../src/franchise';
 import { evictions, faceCacheKey, faceJob, kitUniform, FACE_UI } from '../../src/client/faces/plan';
@@ -50,6 +51,25 @@ describe('faces', () => {
     expect(faceJob(F, 'p999999')).toBeNull();
     const fa = { ...F, rosters: {} };
     expect(faceJob(fa, id)!.team).toEqual(FACE_UI.neutral);
+  });
+
+  it('his rookie face: his first season, in the colours of the team that drafted him, and a picture of its own', () => {
+    const id = ids.find((x) => F.players[x]!.experience >= 6 && F.players[x]!.draft)!, p = F.players[id]!, other = F.league.teams.find((t) => t.id !== teamOfPlayer(F, id))!;
+    const s = { ...F, players: { ...F.players, [id]: { ...p, draft: { ...p.draft!, teamId: other.id } } } };
+    const then = faceJob(s, id, true)!, now = faceJob(s, id)!;
+    expect(then.face.age).toBe(now.face.age - p.experience);
+    expect(then.team.primary).toBe(other.palette.primary);
+    expect(faceCacheKey(then, 'card', false, 2)).not.toBe(faceCacheKey(now, 'card', false, 2));
+    // Undrafted: today's team stands in, since nothing says who he came in with.
+    const un = { ...s, players: { ...s.players, [id]: { ...p, draft: null } } };
+    expect(faceJob(un, id, true)!.team).toEqual(faceJob(un, id)!.team);
+  });
+
+  it('the two faces stand side by side from 32, with six seasons behind him', () => {
+    const at = (age: number, experience: number) => thenAndNow({ ...F, players: { ...F.players, [ids[0]!]: { ...F.players[ids[0]!]!, birthYear: F.clock.year - age, experience } } }, ids[0]!);
+    expect(at(34, 11)).toEqual({ rookie: 23, now: 34 });
+    expect(at(31, 9)).toBeNull();
+    expect(at(33, 5)).toBeNull();
   });
 
   it('cache keys change with the face, size, helmet and uniform; eviction drops the least recently used', async () => {
