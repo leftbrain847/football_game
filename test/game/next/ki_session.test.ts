@@ -38,7 +38,7 @@ describe('your kick', () => {
     expect(kickTry(t, base, flow, mine)!.game.box.lines[qb.id]).toMatchObject({ fga: 1, xpa: 1 });
     const p = kickDown(yours(newGame(7, base, true), 70), base, flow, 'punt', mine);
     expect(p.game.box.lines[h.slots.P[0]!.id]).toEqual({ pn: 1, pny: Math.round(p.kick.distanceYds), pnl: Math.round(p.kick.distanceYds) });
-    // Quick play has nobody to name.
+    // No lineups: nobody to name.
     expect(kickDown(g, base, flow, 'fieldGoal').game.box).toEqual(g.box);
   });
 

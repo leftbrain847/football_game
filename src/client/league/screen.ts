@@ -434,7 +434,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   // --- hall of fame (a retired player's page; the list is in Roster) -------------------------------------------------
   function hallPage(r: HallRow, back: () => void): void {
     const lastTeam = teamOf(r.teams[r.teams.length - 1]);
-    const words = careerWords(r.entry.line), note = kicksNote(o.state(), r.entry.pos, r.entry.first), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
+    const words = careerWords(r.entry.line), note = kicksNote(o.state(), r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
     const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
     page(back, 'Back', 'Hall of fame', r.entry.name,
       el('div', { className: 'cr-head' }, [

@@ -11,7 +11,7 @@ import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledG
 import { deriveSeed } from '../franchise/seeds';
 import { whereIs } from '../franchise/roster';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { DEFAULT_KICK_STATS, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { mergeTendencies, type DeepPartial, type GameConfig, type Tendencies } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, startGame, type GameResult, type GameRun, type GameStaff, type Tape } from './match';
 import type { TeamStaff } from './adapt/staff';
@@ -195,6 +195,8 @@ export interface LeagueSeason {
    * here (so in its checkpoint). Every game of the season is played on the table it gives. Absent: the switch is off.
    */
   ep?: SeasonBoot;
+  /** Every game of it counts kicks (`GameSimConfig.kickStats` from its first game on). Absent: none, or only the later ones. */
+  kicks?: true;
   /** The writer's year in progress (./writer/desk.ts), when one covers the person's team. No game reads it. */
   writer?: WriterDesk;
 }
@@ -209,7 +211,7 @@ export function newSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_
   const schedule = generateSchedule({ league: state.league, year, seed: deriveSeed(state.seed, 'schedule', year), config: cfg.schedule, calendar: cfg.calendar });
   const records: Record<TeamId, TeamRecord> = {};
   for (const t of state.league.teams) records[t.id] = emptyRecord();
-  return { year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape(), injuries: carriedInjuries(state), rounds: playoffRounds(state, cfg) };
+  return { year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape(), injuries: carriedInjuries(state), rounds: playoffRounds(state, cfg), ...((cfg.game.kickStats ?? DEFAULT_KICK_STATS).enabled ? { kicks: true as const } : {}) };
 }
 
 /** The franchise as the next games see it: who is hurt right now. */

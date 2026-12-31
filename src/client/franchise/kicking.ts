@@ -1,11 +1,14 @@
 /** Kicking on the player card, for anyone who has kicked, whatever his position; and what to say where a league's older seasons have no kicks on record. */
 import { FG_BANDS, KICK_KEYS, type FranchiseState, type PlayerId, type Position, type StatLine } from '../../franchise';
+import { DEFAULT_KICK_STATS } from '../../league/config';
 import { kicksSince } from '../../league/history';
 import { leagueOf } from '../../league/saved';
+import { checkpointIn } from '../../league/store/rewind';
 import { countsOf } from '../tips/followed';
 import { el } from '../ui';
 
 const n = (l: StatLine, k: keyof StatLine): number => l[k] ?? 0;
+const kicked = (l: StatLine): boolean => KICK_KEYS.some((k) => n(l, k) > 0);
 
 /** His kicking in words, only what he did: "23/27 field goals, long 54", "41/43 extra points", "62 punts, 2790 yds (45.0 avg), long 61". */
 export function kickWords(l: StatLine): string[] {
@@ -23,20 +26,26 @@ export function bandWords(l: StatLine): string[] {
 }
 
 /**
- * For a kicker or a punter in a league with seasons from before kicks were counted: when counting began, so nothing on
- * his page reads as if he never kicked. Null: every kick of his is on record. `from`: the first season he can have kicked in.
+ * For a man who kicks (listed at kicker or punter, or `line` has a kick of his) in a league with games from before kicks
+ * were counted: when counting began, so nothing on his page reads as if he never kicked. Null: every kick of his is on
+ * record. `from`: the first season he can have kicked in.
  */
-export function kicksNote(state: FranchiseState, pos: Position, from: number): string | null {
-  const league = leagueOf(state), since = league && (pos === 'K' || pos === 'P') ? kicksSince(league.history, state.clock.year) : null;
-  return since !== null && from <= since ? `This league began counting kicks in ${since}. Earlier ones aren’t on record.` : null;
+export function kicksNote(state: FranchiseState, pos: Position, from: number, line: StatLine = {}): string | null {
+  const league = leagueOf(state), year = state.clock.year;
+  if (!league || !DEFAULT_KICK_STATS.enabled || !(pos === 'K' || pos === 'P' || kicked(line))) return null;
+  const cp = checkpointIn(state), season = cp && cp.year === year && cp.season.week > 0 ? cp.season : null;
+  // The season on now began before kicks were counted.
+  if (season && !season.kicks) return `This league began counting kicks partway through ${year}. Earlier ones aren’t on record.`;
+  const since = kicksSince(league.history, year);
+  return since !== null && from <= since ? `This league has counted every kick since ${since}. Earlier ones aren’t all on record.` : null;
 }
 
 /** The card's Kicking section: this season and his career, each game once. Null for a man with no kicks and nothing to say about it. */
 export function kickingSection(state: FranchiseState, id: PlayerId, className: string): HTMLElement | null {
   const p = state.players[id];
   if (!p) return null;
-  const { season, career } = countsOf(state, id), kicked = (l: StatLine | undefined): boolean => !!l && KICK_KEYS.some((k) => n(l, k) > 0);
-  const note = kicksNote(state, p.position, state.clock.year - p.experience);
+  const { season, career } = countsOf(state, id);
+  const note = kicksNote(state, p.position, state.clock.year - p.experience, career.line);
   if (!kicked(career.line) && !note) return null;
   const muted = (text: string): HTMLElement => el('p', { className: 'muted', text });
   const part = (head: string, l: StatLine): HTMLElement[] => [el('p', { text: `${head}: ${kickWords(l).join(' · ')}` }), ...bandWords(l).map(muted)];

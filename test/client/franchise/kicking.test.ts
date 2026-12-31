@@ -1,16 +1,18 @@
 /** Kicking where stats show: the words, the box score, the depth chart's columns, his page and card in leagues old and new. */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { statColumnsFor, type FranchiseState, type StatLine } from '../../../src/franchise';
 import { boxWords } from '../../../src/game/pause_menu';
 import type { SeasonSummary } from '../../../src/league';
 import { leagueFor, withLeague } from '../../../src/league/saved';
-import * as history from '../../../src/league/history';
+import { DEFAULT_KICK_STATS } from '../../../src/league/config';
+import { newSeason } from '../../../src/league/season';
+import { CHECKPOINT_KEY } from '../../../src/league/store/rewind';
 import { careerBoards } from '../../../src/client/roster/leaders';
 import { careerWords, statWords } from '../../../src/client/franchise/career';
 import { kickingSection, kicksNote } from '../../../src/client/franchise/kicking';
 import { retiredPage } from '../../../src/client/franchise/retired';
 import { fakePage, type FakeNode } from '../fake_dom';
-import { mine } from '../sim_fixtures';
+import { mine, TINY } from '../sim_fixtures';
 
 const line: StatLine = { fga: 27, fgm: 23, fgl: 54, f2a: 8, f2m: 8, f3a: 8, f3m: 7, f4a: 7, f4m: 6, f5a: 4, f5m: 2, xpa: 43, xpm: 41 };
 const base = mine(), year = base.clock.year, team = base.league.teams[0]!.id;
@@ -54,10 +56,15 @@ describe('his card, his page and a retired man’s page', () => {
   });
 
   it('a league with seasons from before says when counting began, never zeros', () => {
-    const old = vi.spyOn(history, 'kicksSince').mockImplementation((h, now) => (!h.length || h[0]!.leaders.fgm ? null : h.find((x) => x.leaders.fgm)?.year ?? now));
-    const s = withYears(vet, [[year - 2, false], [year - 1, false]]), said = `This league began counting kicks in ${year}. Earlier ones aren’t on record.`;
+    const was = DEFAULT_KICK_STATS.enabled;
+    DEFAULT_KICK_STATS.enabled = true;
+    const s = withYears(vet, [[year - 2, false], [year - 1, false]]), said = `This league has counted every kick since ${year}. Earlier ones aren’t all on record.`;
     expect(kicksNote(s, 'K', year - 6)).toBe(said);
     expect(kicksNote(s, 'WR', year - 6)).toBeNull();
+    // A receiver who has punted hears it too; a season that began before is said for what it is.
+    expect(kicksNote(s, 'WR', year - 6, { pn: 1 })).toBe(said);
+    const going = { ...s, extra: { ...s.extra, [CHECKPOINT_KEY]: { kind: 'year-checkpoint', v: 1, year, week: 3, check: 0, season: { ...newSeason(s, TINY), week: 3, kicks: undefined } } } } as unknown as FranchiseState;
+    expect(kicksNote(going, 'K', year)).toBe(`This league began counting kicks partway through ${year}. Earlier ones aren’t on record.`);
     expect(kicksNote(withYears(vet, [[year - 1, true]]), 'K', year - 6)).toBeNull();
     expect(text(kickingSection(s, k, 'x'))).toBe(`Kicking${said}`);
     const entry = { id: k, name: 'Ed Roe', pos: 'K' as const, first: year - 1, last: year - 1, gp: 0, line: {}, teams: [team] };
@@ -66,6 +73,6 @@ describe('his card, his page and a retired man’s page', () => {
     expect(page).toContain(said);
     expect(page).not.toContain('No league games on record');
     expect(text(retiredPage({ entry: { ...entry, gp: 17, line }, years: String(year - 1), teams: [], honours: ['Led the league in field goals in 2030'], moments: [] }, { back: () => {}, backLabel: 'Team', team: null, hall: true }))).toContain('23/27 field goals, long 54');
-    old.mockRestore();
+    DEFAULT_KICK_STATS.enabled = was;
   });
 });

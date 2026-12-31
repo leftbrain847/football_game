@@ -116,7 +116,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   // His simmed seasons (src/league): the league keeps every player's totals.
   const league = leagueOf(state)?.careers[id] ?? null;
 
-  const kicksLine = kicksNote(state, role?.pos ?? p.position, state.clock.year - p.experience), note = kicksLine ? [el('p', { className: 'muted', text: kicksLine })] : [];
+  const kicksLine = kicksNote(state, role?.pos ?? p.position, state.clock.year - p.experience, addLines(league?.line ?? {}, totals.line)), note = kicksLine ? [el('p', { className: 'muted', text: kicksLine })] : [];
 
   const story = storyOf(state, id), habit = habitOf(state, id), lean = habit && habitWords(habit, p.position);
 

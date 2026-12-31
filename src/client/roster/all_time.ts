@@ -33,7 +33,7 @@ const almanacOf = (f: FranchiseState): AlmanacSource | null => {
 };
 
 function hallPage(state: FranchiseState, r: HallRow): HTMLElement {
-  const last = r.teams[r.teams.length - 1], words = careerWords(r.entry.line), note = kicksNote(state, r.entry.pos, r.entry.first), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
+  const last = r.teams[r.teams.length - 1], words = careerWords(r.entry.line), note = kicksNote(state, r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
   const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
   return el('div', { className: 'rh-hallpage' }, [
     el('div', { className: 'cr-head' }, [

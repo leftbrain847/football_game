@@ -153,7 +153,7 @@ export function tallyPlay(box: GameBox, play: Pick<PlayState, 'disks' | 'call'>,
 
 /**
  * Add a kick to a box (a new box): a field goal, an extra point or a punt goes on the line of the man who kicked it,
- * whatever his position. Any other kick, or one with no man to name (quick play), leaves the box as it is.
+ * whatever his position. Any other kick, or one with no man to name, leaves the box as it is.
  */
 export function tallyKick(box: GameBox, id: PlayerId | null | undefined, kick: Pick<KickResult, 'kind' | 'good' | 'distanceYds'>): GameBox {
   if (!id) return box;

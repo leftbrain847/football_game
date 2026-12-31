@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { addLines, emptyBox, KICK_KEYS, matchLineups, packLine, tallyKick, unpackLine, type GameBox, type StatKey, type StatLine, type TeamLineup } from '../../src/franchise';
 import { gameSeed, newSeason, newWorld, nextWeekGames, playGame, simYears, summarize, type GameResult, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { DEFAULT_ALMANAC_CONFIG, honoursOf } from '../../src/league/almanac';
-import { addCareers, kicksSince, type SeasonSummary } from '../../src/league/history';
+import { addCareers, kicksSince, type CareerTotals, type SeasonSummary } from '../../src/league/history';
 import { yearsHere } from '../../src/league/mind/stay';
+import { dealTerms } from '../../src/league/deals';
+import { franchiseOf, leagueOf, withLeague } from '../../src/league/saved';
 import { applyWeek, type LeagueSeason } from '../../src/league/season';
 import { KICK_COLUMNS, logStatsOf, unmappedStats } from '../../src/league/warehouse/lines';
 import { smallFranchise } from './fixtures';
@@ -75,17 +77,19 @@ describe('seasons and careers', () => {
     const sum = summarize(f, s, cfg(true)).leaders;
     expect(sum.fgm!.length + sum.xpm!.length).toBeGreaterThan(1);
     expect(sum.pny!.length).toBeGreaterThan(1);
-    // Not counted: no board at all, so a reader can tell it from a season where nobody made one.
-    expect(summarize(f, s, cfg(false)).leaders).not.toHaveProperty('fgm');
+    // Not counted, or only from partway through: no board at all, so a reader can tell it from a season where nobody made one.
+    const { kicks: _k, ...half } = s;
+    expect(summarize(f, half, cfg(true)).leaders).not.toHaveProperty('fgm');
+    expect(newSeason(f, cfg(false))).not.toHaveProperty('kicks');
   });
 
   it('two seasons and two summers of an adaptive league come out the same, counted or not: only the record holds more', () => {
     const run = (on: boolean): LeagueWorld => simYears(newWorld(smallFranchise(), { adaptive: true }), 2, cfg(on));
     const a = run(true), b = run(false);
-    const bare = (w: LeagueWorld): unknown => { const { careers: _c, hall: _h, history, ...rest } = w; return { ...rest, history: history.map((h) => ({ ...h, leaders: Object.fromEntries(Object.entries(h.leaders).filter(([k]) => !isKick(k))) })) }; };
+    const bare = (w: LeagueWorld): unknown => { const { careers: _c, history, ...rest } = w; return { ...rest, history: history.map((h) => ({ ...h, leaders: Object.fromEntries(Object.entries(h.leaders).filter(([k]) => !isKick(k))) })) }; };
     expect(JSON.stringify(bare(a))).toBe(JSON.stringify(bare(b)));
     // Careers: every man's other numbers, and what a man's say reads, as before; the kickers are the ones added.
-    for (const [id, c] of Object.entries(b.careers)) { const x = a.careers[id]!; expect({ gp: x.gp, first: x.first, seasons: x.field?.seasons ?? x.seasons, line: plain(x.line) }, id).toEqual({ gp: c.gp, first: c.first, seasons: c.seasons, line: c.line }); }
+    for (const [id, c] of Object.entries(b.careers)) { const x = a.careers[id]!; expect({ gp: x.gp - (x.kicked ?? 0), first: x.first, seasons: x.field?.seasons ?? x.seasons, line: plain(x.line) }, id).toEqual({ gp: c.gp, first: c.first, seasons: c.seasons, line: c.line }); }
     const added = Object.keys(a.careers).filter((id) => !b.careers[id]);
     expect(added.length).toBeGreaterThan(4);
     expect(added.every((id) => Object.keys(a.careers[id]!.line).every(isKick) && a.careers[id]!.field!.seasons === 0)).toBe(true);
@@ -99,17 +103,24 @@ describe('seasons and careers', () => {
     c = addCareers(c, season(2031, 'B', { kicked: 5, line: { fgm: 9 } }));
     expect(c['x']).toMatchObject({ gp: 10, seasons: 2, last: 2031, teams: ['A', 'B'], field: { seasons: 1, last: 2030, teams: ['A'] } });
     c = addCareers(c, season(2032, 'A', { kicked: 2 }));
-    expect(c['x']).toMatchObject({ gp: 15, seasons: 3, teams: ['A', 'B', 'A'], field: { seasons: 2, last: 2032, teams: ['A'] }, line: { fgm: 9 } });
+    expect(c['x']).toMatchObject({ gp: 15, seasons: 3, teams: ['A', 'B', 'A'], kicked: 7, field: { seasons: 2, last: 2032, teams: ['A'] }, line: { fgm: 9 } });
   });
+});
+
+it('games he only kicked in prove nothing in a trade: his price stays what it was', () => {
+  const s0 = franchiseOf(newWorld(f, { adaptive: false }), home), k = s0.rosters[home]!.active.find((id) => s0.players[id]!.position === 'K')!;
+  const games = (c: Partial<CareerTotals>): number => dealTerms(withLeague(s0, { ...leagueOf(s0)!, careers: { [k]: { gp: 17, seasons: 1, first: 2027, last: 2027, line: {}, teams: [home], ...c } } }), home).games(k);
+  expect(games({})).toBe(17);
+  expect(games({ kicked: 17 })).toBe(0);
 });
 
 describe('leagues from before', () => {
   const y = (year: number, leaders: SeasonSummary['leaders']): Pick<SeasonSummary, 'year' | 'leaders'> => ({ year, leaders });
   it('says when counting began only when some seasons have no kicks', () => {
-    expect(kicksSince([], 2030, true)).toBeNull();
-    expect(kicksSince([y(2028, { fgm: [] })], 2030, true)).toBeNull();
-    expect(kicksSince([y(2027, {}), y(2028, { fgm: [] }), y(2029, { fgm: [] })], 2030, true)).toBe(2028);
-    expect(kicksSince([y(2027, {}), y(2028, {})], 2029, true)).toBe(2029);
+    expect(kicksSince([], 2030)).toBeNull();
+    expect(kicksSince([y(2028, { fgm: [] })], 2030)).toBeNull();
+    expect(kicksSince([y(2027, {}), y(2028, { fgm: [] }), y(2029, { fgm: [] })], 2030)).toBe(2028);
+    expect(kicksSince([y(2027, {}), y(2028, {})], 2029)).toBe(2029);
   });
   it('a kicker’s honours read as words, and every board has its leaders kept', () => {
     const top = (id: string): SeasonSummary['leaders'] => ({ fgm: [{ id, name: 'K', pos: 'K', team: 'A', value: 30, gp: 17 }], fgl: [{ id, name: 'K', pos: 'K', team: 'A', value: 57, gp: 17 }] });
