@@ -50,8 +50,10 @@ it('a habit at each level', { timeout: 14_400_000 }, () => {
       }
       const mean = per.reduce((a, b) => a + b, 0) / games, se = Math.sqrt(per.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, games - 1) / games);
       const mid = (a: number[]): string => { const v = [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) / 2)]!; return v === Infinity ? 'none' : String(v); };
-      return { name, t: t as Tally, line: `${name} ${mean.toFixed(2)} ±${se.toFixed(2)}${reads ? ` (said ${mid(said)}, man ${mid(man)}, swaps ${Math.round((100 * swaps) / (games * SNAPS))}%)` : ''}` };
+      return { per, t: t as Tally, line: `${name} ${mean.toFixed(2)} ±${se.toFixed(2)}${reads ? ` (said ${mid(said)}, man ${mid(man)}, swaps ${Math.round((100 * swaps) / (games * SNAPS))}%)` : ''}` };
     });
-    console.log(`${h.slice(0, 24).padEnd(25)}${level.padEnd(11)}${out.map((o) => o.line).join('  |  ')}`);
+    // The same snaps, so the change is known much better than either number.
+    const d = out[2]!.per.map((y, g) => y - out[1]!.per[g]!), dm = d.reduce((a, b) => a + b, 0) / games, dse = Math.sqrt(d.reduce((a, b) => a + (b - dm) ** 2, 0) / Math.max(1, games - 1) / games);
+    console.log(`${h.slice(0, 24).padEnd(25)}${level.padEnd(11)}${out.map((o) => o.line).join('  |  ')}  |  change ${dm >= 0 ? '+' : ''}${dm.toFixed(2)} ±${dse.toFixed(2)}`);
   }
 });

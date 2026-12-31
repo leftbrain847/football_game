@@ -9,6 +9,7 @@
  *
  * Pure: no DOM, no clock. It changes no snap. On since 2026-12-30 (J: "This should be on"); `DEFAULT_SCOUT_CONFIG.enabled` off, nothing is kept.
  */
+import { onFilm } from '../league/adapt/speed';
 import { AD_KINDS, type AdKind } from '../../engine/src/config/next/ad_learn';
 import { adFavourite, adSnapOf, type AdSnap, type PlayState, type ReceiverSlot, type ResolvedConfig, type SimEvent } from '../../engine/src';
 import type { FranchiseState, PlayerId } from '../franchise/types';
@@ -165,6 +166,7 @@ export const SCOUT_WORDS = {
   tooFew: 'You haven’t thrown enough in one game for them to practice against it between drives.',
   practiced: 'Between drives they practice against your throws as you threw them, timing included, and may move men to where the ball lands.',
   off: 'Smarter defense is off, so they do nothing about any of this.',
+  still: 'Defenses don’t adapt in this league, so they do nothing about any of this.',
 };
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -224,18 +226,19 @@ function levelLine({ names: n, reads: r }: ScoutLevel): string {
 
 /**
  * The report, or null (too few snaps). `config`: the game's (its `next.ad`); `on`: whether your settings have Smarter
- * defense on; `practiced`: whether they draw up answers between drives (./next/ad_ideas.ts).
+ * defense on; `practiced`: whether they draw up answers between drives (./next/ad_ideas.ts); `rate`: how fast this
+ * league's defenses learn (src/league/adapt/speed.ts), on top of your level.
  */
-export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig, on: boolean, names: ScoutNames, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG, practiced = DEFAULT_AD_IDEAS.enabled): ScoutReport | null {
+export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig, on: boolean, names: ScoutNames, cfg: ScoutConfig = DEFAULT_SCOUT_CONFIG, practiced = DEFAULT_AD_IDEAS.enabled, rate = 1): ScoutReport | null {
   const played = games.slice(-cfg.games).filter((g) => g.snaps.length), all = played.flatMap((g) => g.snaps), n = all.length;
   if (n < cfg.minSnaps) return null;
-  const acts = on && config.next.ad.enabled, L = config.next.ad.learn, W = SCOUT_WORDS;
+  const acts = on && config.next.ad.enabled && rate > 0, L = config.next.ad.learn, W = SCOUT_WORDS;
   // The levels you last played at, for every game: the next one is played there unless you change them.
   const level = played.at(-1)!.level, levels = level?.reads ?? READS_AS_BUILT, thrown = configAt(config, levels.pass);
   // Each game from its first snap, as they'd read it: what was on film before each snap, never the snap itself.
   const reads: { kind: AdKind | null; built: AdKind | null; pet: string | null; swap: number; usual: Record<AdKind, number>; man: { slot: ReceiverSlot; chance: number } | null; slide: number; at: number; game: number }[] = [];
   played.forEach((g, game) => g.snaps.forEach((s, at) => {
-    const film = g.snaps.slice(0, at).map((x) => x.seen).slice(-L.window), { axis, read: r, swap } = readAt(film, { distance: s.distance }, config, config.next.ad, levels), built = readAt(film, { distance: s.distance }, config, config.next.ad, READS_AS_BUILT).read;
+    const film = g.snaps.slice(0, at).filter((_, i) => onFilm(i, rate)).map((x) => x.seen).slice(-L.window), { axis, read: r, swap } = readAt(film, { distance: s.distance }, config, config.next.ad, levels), built = readAt(film, { distance: s.distance }, config, config.next.ad, READS_AS_BUILT).read;
     const onto = (x: typeof r): AdKind | null => (x.key !== null && x.keyBy >= AD_WORDS.from ? x.key : null);
     reads.push({ kind: onto(r), built: onto(built), pet: built.pet, swap, usual: r.usual, man: manChance(film, thrown), slide: sideSlide(r.side, configAt(config, levels[axis])), at, game });
   }));
@@ -304,6 +307,6 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
     downs: downs.map(([label, d]) => { const at = all.filter((s) => (d === 4 ? s.down >= 4 : s.down === d)), run = at.filter((s) => s.seen.kind === 'run').length; return { label, run, pass: at.length - run }; }).filter((d) => d.run + d.pass > 0),
     items: [...items.filter((i) => i.acts), ...items.filter((i) => !i.acts)],
     level: acts && level ? levelLine(level) : null,
-    notes: acts ? [W.fresh, W.spots] : [W.off],
+    notes: acts ? [W.fresh, W.spots] : [on && rate <= 0 ? W.still : W.off],
   };
 }
