@@ -384,6 +384,11 @@ export function openSeason(o: SeasonScreenOptions): void {
     };
   }
 
+  /** The writer's column; a record of his that can't be read costs his column, never the page (it holds export and rewind). */
+  function writers(): Node | null {
+    try { return o.frame.column?.() ?? null; } catch { return null; }
+  }
+
   function draw(): void {
     unlisten?.();
     unlisten = null;
@@ -395,7 +400,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       F.drawn?.();
       return;
     }
-    let season = seasonParts(v), week = weekKept(state), top = F.top(), column = F.column?.() ?? null;
+    let season = seasonParts(v), week = weekKept(state), top = F.top(), column = writers();
     const here = page(F.bar(), [
       ...top,
       season.stats,
@@ -432,7 +437,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       top = F.top();
       for (const n of top) if (n) season.stats.parentNode?.insertBefore(n, season.stats);
       column?.parentNode?.removeChild(column);
-      column = F.column?.() ?? null;
+      column = writers();
       if (column) season.week.parentNode?.insertBefore(column, season.hurt.nextSibling);
     });
     F.drawn?.();

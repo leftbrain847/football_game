@@ -66,16 +66,27 @@ describe('a take is made from facts and settled by later ones', () => {
     expect(run([won(1)]).takes).toEqual([]);
   });
 
-  it('counts a job won late, as the column did, and one lost late', () => {
+  it('settles an opinion about a job by what its words say and what the column told since', () => {
     const d = { how: 'drafted', round: 1, pick: 9 }, job = (kind: string, y: number, w: number): Fact => fact(at(y, w), kind, { slot: 'CB1', trial: false }, MAN);
     const pick = [fact(at(2027, 0), 'drafted', { round: 1, pick: 9, starts: false }, MAN), season(2027), year(2027, 1, { ...d, seasons: 0 })], won = job('won_job', 2028, 17);
-    // Started seven of 17, and the job is his: the opinion was right, and that fact settled it.
+    // "He will have a job here by the end of 2028": seven starts, and the job is his.
     expect(only([...pick, won, season(2028), year(2028, 7, { ...d, seasons: 1 })])).toMatchObject({ kind: 'pick_will_start', settled: { right: true, by: [won.id] } });
-    // Won it and lost it again: seven starts are only seven starts.
-    expect(only([...pick, job('won_job', 2028, 8), job('lost_job', 2028, 14), season(2028), year(2028, 7, { ...d, seasons: 1 })]).settled).toMatchObject({ right: false });
-    // A starter to the end of the deal, but for the end.
+    // Won and lost again: he did have one.
+    const early = job('won_job', 2028, 3);
+    expect(only([...pick, early, job('lost_job', 2028, 10), season(2028), year(2028, 7, { ...d, seasons: 1 })]).settled).toMatchObject({ right: true, by: [early.id] });
+    // "He will not lose his place here before 2029 is over": losing it settles it, though he starts most games or wins it back.
     const lost = job('lost_job', 2028, 12);
     expect(only([kept(2027, 24, 3), season(2027), year(2027, 17), lost, season(2028), year(2028, 12)]).settled).toEqual({ when: at(2028, END), right: false, by: [lost.id] });
+    const back = [kept(2027, 24, 3), season(2027), year(2027, 17), season(2028), year(2028, 17), job('lost_job', 2029, 2), job('won_job', 2029, 17), season(2029), year(2029, 2)];
+    expect(only(back).settled).toMatchObject({ right: false });
+    // "I don't think he will have the job by 2030": he had it for seven weeks.
+    const six = { how: 'drafted', round: 6 }, waits = [fact(at(2027, 0), 'drafted', { round: 6 }, MAN), season(2027), year(2027, 0, { ...six, seasons: 0 }), season(2028), year(2028, 0, { ...six, seasons: 1 })];
+    expect(only([...waits, job('won_job', 2029, 3), job('lost_job', 2029, 10), season(2029), year(2029, 7, { ...six, seasons: 2 })])).toMatchObject({ kind: 'wont_start', settled: { right: false } });
+  });
+
+  it('counts wins as wins, a tie as none', () => {
+    const tied = (w: number, l: number): Fact => fact(at(2028, END), 'season', { w, l, t: 1, pf: 300, pa: 300 });
+    expect(run([season(2027, 11, { pf: 340, pa: 360 }), tied(8, 8)]).takes[0]).toMatchObject({ kind: 'will_slip', test: { earned: 8 }, settled: { right: true } });
   });
 
   it('never doubts again a man who proved him wrong', () => {
@@ -212,9 +223,12 @@ describe('until it runs', () => {
   it('says in the first weeks what the summer had no room for, until the weeks have answered it', () => {
     const pick = fact(at(2029, 0), 'drafted', { round: 1, pick: 9, starts: false }, MAN), game = fact(at(2029, 1), 'game', { us: 20, them: 10, w: 1, l: 0, t: 0 });
     const quiet = onlyPrinted(run([pick], at(2029, 0)), []);
-    expect(run([pick, game], at(2029, 1), quiet).takes).toMatchObject([{ kind: 'pick_will_start', made: at(2029, 1) }]);
-    expect(run([pick, game, fact(at(2029, 1), 'first_start', {}, MAN)], at(2029, 1), quiet).takes).toEqual([]);
-    expect(run([pick, { ...game, when: at(2029, 5) }], at(2029, 5), quiet).takes).toEqual([]);
+    const here = { ...fact(at(2029, 1), 'roster', {}, null, 0), players: [MAN] };
+    expect(run([pick, game, here], at(2029, 1), quiet).takes).toMatchObject([{ kind: 'pick_will_start', made: at(2029, 1) }]);
+    expect(run([pick, game, here, fact(at(2029, 1), 'first_start', {}, MAN)], at(2029, 1), quiet).takes).toEqual([]);
+    // Cut or traded before the first game: a backup leaves no fact, only a list without him.
+    expect(run([pick, game, { ...here, players: ['p9'] }], at(2029, 1), quiet).takes).toEqual([]);
+    expect(run([pick, { ...game, when: at(2029, 5) }, { ...here, when: at(2029, 5) }], at(2029, 5), quiet).takes).toEqual([]);
   });
 });
 

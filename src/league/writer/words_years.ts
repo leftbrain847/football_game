@@ -95,7 +95,7 @@ const TAKES: Phrase[] = [
   ]),
   ...made('wont_start', [
     "{name} has been here {waited#season} and has never had the job. I don't think he will have it by {by}, either.",
-    'It has been {waited#season} for {name}, all of them as a backup. He will still be one in {by}.',
+    'It has been {waited#season} for {name}, all of them as a backup. He will not have a starting job before {by} is over.',
   ]),
   ...made('will_keep_job', [
     '{name} won the job at {slot} over the summer. He will start at least half of the games this year.',
@@ -175,10 +175,10 @@ const TAKES: Phrase[] = [
   ...say('take.came', 'also', 'retired', ['He has retired.'], (r) => r['settledBy'] === 'retired'),
   ...say('take.came', 'also', 'starts', ['He started {starts} of {of}.'], all(from('starts', 1), (r) => r['settledBy'] === 'player_season', not(yes('ranked')), not(yes('passed')))),
   ...say('take.came', 'also', 'none', ['He did not start a game this year.'], all((r) => r['starts'] === 0 && r['settledBy'] === 'player_season', not((r) => r['ranked'] === true))),
-  // A job that changed hands settles it, however few games he started: the column said so at the time.
-  ...say('take.came', 'also', 'took', ['He has had the job since week {jobWeek}.'], all((r) => r['settledBy'] === 'won_job', from('jobWeek', 1))),
+  // A job that changed hands settles it, however few games he started: the column said so at the time. (After that week's game, facts.ts.)
+  ...say('take.came', 'also', 'took', ['He won the job after week {jobWeek}.'], all((r) => r['settledBy'] === 'won_job', from('jobWeek', 1))),
   ...say('take.came', 'also', 'took_summer', ['He won the job over the summer.'], all((r) => r['settledBy'] === 'won_job', is('jobWeek', 0))),
-  ...say('take.came', 'also', 'lost', ['He had the job until week {jobWeek}.'], all((r) => r['settledBy'] === 'lost_job', from('jobWeek', 1))),
+  ...say('take.came', 'also', 'lost', ['He lost the job after week {jobWeek}.'], all((r) => r['settledBy'] === 'lost_job', from('jobWeek', 1))),
   ...say('take.came', 'also', 'ranked', ['He had {n} {units}, {rank} in the league.'], all((r) => r['ranked'] === true, has('rank'))),
   ...say('take.came', 'also', 'unranked', ['He had {n} {units}, and that was not in the top {top}.'], all((r) => r['ranked'] === true, not(has('rank')))),
   ...say('take.came', 'also', 'nothing', ['He did not start a game this year.'], (r) => r['settledBy'] === 'season' && r['known'] === true),
