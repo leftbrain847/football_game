@@ -151,7 +151,7 @@ export const SCOUT_WORDS = {
     fake: 'They are later to a real run, but little gets easier against this one: mix it up.',
   } satisfies Record<AdKind, string>,
   slot: { X: 'outside receiver, lined up on the weak side', Z: 'outside receiver, lined up on the strong side', H: 'slot receiver', Y: 'tight end', RB: 'back' } satisfies Record<ReceiverSlot, string>,
-  fresh: 'They start every game knowing none of this. They learn it from your snaps as you play, so a habit counts only if you repeat it today.',
+  fresh: 'They start every game knowing none of these habits, and learn them from your snaps, so a habit counts only if you repeat it today. A play you have run in games you played is another matter: their film may have it already.',
   spots: 'At the goal line, on third and long and late in a game within two scores they often play the situation instead.',
   /** Too few throws in any one game for that (`AdIdeasConfig.minThrows`). */
   tooFew: 'You haven’t thrown enough in one game for them to practice against it between drives.',
