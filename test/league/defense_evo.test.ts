@@ -170,6 +170,13 @@ describe('an offseason', () => {
     expect(ideas(99).report).toMatchObject({ kept: 0 });
     expect(ideas(99).book).toHaveLength(book.length);
   }, 60_000);
+  it('one the rules no longer allow goes before a legal one with worse film', () => {
+    const no = (x: string, more: Partial<DefenseDesign>): DefenseBookEntry => ({ design: { ...theirs, id: x, ...more }, since: 2, origin: 'invented', turns: true });
+    const out = run({}, { defenseBook: [...book, no(id, {}), no('def.gone', { packageId: 'noSuchPackage' })], decisions: film(-0.4) }, { ...on, copy: { ...on.copy, max: 0 }, book: { max: book.length + 1, keepPackage: 1 } });
+    expect(out.report.dropped).toBe(1);
+    expect(out.book.map((e) => e.design.id)).toContain(id);
+    expect(out.book.map((e) => e.design.id)).not.toContain('def.gone');
+  });
   it('a gift from the user is left alone', () => {
     const gift: DefenseBookEntry = { design: { ...theirs, id: 'def.1' }, since: 1, origin: 'user' };
     expect(run({}, { defenseBook: [gift, ...book] }).book[0]).toEqual(gift);

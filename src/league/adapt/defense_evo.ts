@@ -307,7 +307,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (screen) { x = practiced(0, screen, x); if (!x[0] || x[1] / x[0] > cfg.invent.screen.margin - cfg.invent.keepMargin) { report.cut++; continue; } }
     x = practiced(screen, full, x);
     if (!x[0] || x[1] / x[0] > -cfg.invent.keepMargin) continue;
-    // Believed to be worth what its parent is, and in its own situation what practice showed beyond that, as film would be.
+    // Believed to be worth what its parent is, and in its own situation a little more: what practice showed, well doubted (`doubtSnaps`).
     const was = book.find((e) => e.design.id === made.from.id)!, worthNow = r3(worthOn(film, was.design.id, was.start ?? 0, cfg.call, was.drawn));
     const drawn = { sit: aim.sit, gain: r3((was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
     p.names.add(design.name);
