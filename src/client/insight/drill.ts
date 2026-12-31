@@ -14,6 +14,7 @@ import type { Warehouse } from '../../league/playlog';
 import { filmPlayer, playViews } from '../league/playview';
 import { chartBox } from '../viz/box';
 import { barList, lineChart, streamChart } from '../viz/charts';
+import { tipBox } from '../tips/wait';
 import { el } from '../ui';
 import { indexesFor, ask } from './data';
 import { familyFilm, teamFilm } from './film_links';
@@ -313,7 +314,11 @@ export function snapPage(nav: Nav, r: Extract<Route, { k: 'snap' }>): HTMLElemen
     // The play exactly as it played out: kept, else the season's rows, else re-simmed from its snapshot (with progress).
     let wh: Warehouse | null = null, row = r.row, grade: { score: number; reasons: string[] } | null = null, exact = true, remade = false;
     if (src.recall) {
-      const rc = await src.recall({ season: r.season, row: r.row }, (p) => { if (p.stage === 'regenerate') note.textContent = `Making the season again to find this snap: week ${p.week ?? '?'} of ${p.weeks ?? '?'} (${Math.round(p.share * 100)}%)…`; });
+      const rc = await src.recall({ season: r.season, row: r.row }, (p) => {
+        if (p.stage !== 'regenerate') return;
+        if (!note.nextSibling) box.appendChild(tipBox(nav.ctx.follow));
+        note.textContent = `Making the season again to find this snap: week ${p.week ?? '?'} of ${p.weeks ?? '?'} (${Math.round(p.share * 100)}%)…`;
+      });
       ({ wh, row, exact } = rc);
       grade = rc.grade;
       remade = rc.from === 'regenerated';

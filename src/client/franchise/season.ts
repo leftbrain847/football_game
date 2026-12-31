@@ -46,6 +46,8 @@ import { openDraftRoom } from './draft';
 import { openSummer } from './summer';
 import { withChartInForce } from '../../league/store/charts';
 import { checkpointIn } from '../../league/store/rewind';
+import { followedLines } from '../tips/followed';
+import { beforeGame, tipBox } from '../tips/wait';
 import type { SimHost, SimJob } from '../league/job';
 import { markRoute } from '../shell/shell';
 
@@ -127,7 +129,7 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
   const r = ratesOf(state);
-  return { ...base, staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense) };
+  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */
@@ -161,7 +163,12 @@ export function openSeason(o: SeasonScreenOptions): void {
   function play(v: SeasonView, job: GameJob): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
     // A first season under a rulebook learns its expected points first (src/client/league/learn_first.ts), then comes back here.
-    if (learnFirst({ state: o.state, save: o.save, busy }, () => play(v, job))) return;
+    if (learnFirst({ state: o.state, save: o.save, busy, teams: [job.home, job.away] }, () => play(v, job))) return;
+    beforeGame(() => kickOff(v, job), () => followedLines(o.state(), [job.home, job.away]));
+  }
+
+  /** `play`, once nothing is left to learn and its card is up. */
+  function kickOff(v: SeasonView, job: GameJob): void {
     const state = o.state(), opp = job.home === me ? job.away : job.home;
     // The game as the league plays this job: its context (film, charts, decision records) and its rules and clock.
     const sg = seasonGame(state, job, me);
@@ -253,7 +260,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
     // House rules changed since the season's start: the teams practice them first, with the page alive, and it is saved.
     if (learnFirst({ state: o.state, save: o.save, busy }, () => draftRoom(year))) return;
-    render(page(null, [pageHeader({ kicker: `${year} offseason`, title: 'Opening the draft room', sub: 'Aging, retirements, expiring deals and the new rookie class.' }), skeleton(5, 'Opening the draft room')], 'fr'));
+    render(page(null, [pageHeader({ kicker: `${year} offseason`, title: 'Opening the draft room', sub: 'Aging, retirements, expiring deals and the new rookie class.' }), skeleton(5, 'Opening the draft room'), tipBox(() => followedLines(o.state()))], 'fr'));
     // Let the page paint before the offseason up to the draft is worked out (a second or two on a phone).
     requestAnimationFrame(() => setTimeout(() => {
       let room: FranchiseState;

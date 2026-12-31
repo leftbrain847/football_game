@@ -10,6 +10,7 @@ import type { FormatHost, FormatSpec, RuleFormat } from '../types';
 import { ruleSentence } from './sentence';
 import { SCOPE, ruleSheet } from './word_sheet';
 import { PRACTICE_LEAD, practiceWords, whatCounts } from './wording';
+import { tipBox } from '../../../tips/wait';
 import './sentence.css';
 
 const snapsText = (n: number): string => `${n.toLocaleString('en-US')} snaps`;
@@ -99,7 +100,7 @@ function make(host: FormatHost): RuleFormat {
       const size = host.snaps(), turn = running = ++tryTurn;
       const alive = (): boolean => turn === tryTurn && result.isConnected;
       note.textContent = 'Playing snaps…';
-      result.replaceChildren(note);
+      result.replaceChildren(note, tipBox(host.follow));
       busyTry(true);
       const over = (): void => { if (running === turn) { running = 0; busyTry(false); } };
       void playTryRun(startTryRun(r, host.settings(), host.seed(), { size }), (n) => { note.textContent = `Playing snaps… ${n.toLocaleString('en-US')} of ${size.toLocaleString('en-US')}`; }, alive).then((res) => {

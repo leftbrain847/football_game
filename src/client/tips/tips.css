@@ -1,0 +1,24 @@
+/* Loading tips (wait.ts): quiet type on the page's own colours; only the words change. */
+.tip-box { display: grid; gap: var(--sp-3); margin: 0; text-align: left; }
+.tip-box[hidden], .tip-box [hidden] { display: none; }
+.ds-skeleton + .tip-box, .wp-bar + div > .tip-box, .rw-tips > .tip-box, .lg-trial .tip-box, .setup-tips > .tip-box, .setup-progress + .tip-box, .sb-note + .tip-box { margin-top: var(--sp-5); }
+.tip-words { display: grid; align-content: start; gap: var(--sp-1); min-height: 7.4em; padding-left: var(--sp-3); border-left: 2px solid var(--c-accent); }
+.tip-label { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-accent); }
+.tip-box p { margin: 0; overflow-wrap: anywhere; }
+.tip-text { font-size: var(--fs-md); line-height: 1.4; color: var(--c-ink); }
+.tip-where { font-size: var(--fs-sm); color: var(--c-ink-2); }
+.tip-follow { padding-top: var(--sp-3); border-top: 1px solid var(--c-line); font-size: var(--fs-sm); color: var(--c-ink-2); font-variant-numeric: tabular-nums; }
+
+/* A wait of its own: docked over the bottom of the page, above the tab bar and under anything opened over the page (sheets, a player's card). */
+.wait-card { position: fixed; z-index: 28; left: 50%; bottom: calc(var(--sp-4) + var(--safe-b)); transform: translateX(-50%); width: min(94vw, 440px); display: grid; gap: var(--sp-3); padding: var(--sp-4);
+  border-radius: var(--r-lg); border: 1px solid var(--c-line-2); background: var(--c-surface-1); box-shadow: var(--e-3); }
+/* It takes the taps that land on it, so nothing hidden under it is pressed by accident, and the page gets room to scroll clear of it. On a screen of its own (a game started meanwhile) it stays away. On a wide screen it makes room for the rail. */
+body:has(.wait-card) #app::after { content: ''; display: block; height: 360px; }
+body:has(#app > :is(.game, .intro, .xp, .dc, .te)) .wait-card { display: none; }
+body.shell .wait-card { bottom: calc(var(--nav-h) + var(--sp-3) + var(--safe-b)); }
+@media (min-width: 900px) { body.shell .wait-card { bottom: calc(var(--sp-4) + var(--safe-b)); margin-left: calc(var(--rail-w) / 2); } }
+.wait-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-bold); }
+.wait-bar[hidden] { display: none; }
+.wait-bar { width: 100%; height: 6px; accent-color: var(--c-accent); }
+/* A short message (kit.ts toast) goes to the top while a card is up, off its words. */
+body:has(.wait-card) .ui-toast, body.shell:has(.wait-card) .ui-toast { top: calc(var(--sp-4) + env(safe-area-inset-top, 0px)); bottom: auto; }

@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { afterSeason, coachingOf, finishYear, newSeason, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startGame, startYear, withResults, type LeagueSeason, type LeagueWorld, type Tape } from '../../src/league';
 import { DEFAULT_ADAPT_CONFIG, mixAfter, mixInSeason, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
 import { NORMAL_RATES, keepAt, rateAt, ratesOf, sideOfDecision, speedOf, stampSpeed, trimSpeed, type AdaptRates, type LeagueSpeed, type SpeedStamp } from '../../src/league/adapt/speed';
 import { familiarity, offenseView, type TeamStaff } from '../../src/league/adapt/staff';
 import { evolveSchemes } from '../../src/league/adapt/scheme';
+import { addLiveFilm, agedLiveFilm, liveFilmsOf, withLiveFilm } from '../../src/league/livefilm';
 import { learnedAt } from '../../src/league/season';
 import { traitsAt } from '../../src/league/world';
 import { learnUsage } from '../../src/league/usage/learn';
@@ -94,7 +95,10 @@ describe('film', () => {
     const plain = studyFilm(1, 2030, staff(), film(), 0.5), d = studyFilm(1, 2030, staff(), film(), 0.5, DEFAULT_ADAPT_CONFIG, OFF_D);
     expect([offenseView(d).defense, d.defense]).toEqual([plain.defense, staff().defense]);
     expect(offenseView(withSeasonFilm(staff(), film(), undefined, OFF_D)).defense).toEqual(withSeasonFilm(staff(), film()).defense);
-    expect(studyFilm(1, 2030, staff(), film(), 0.5, DEFAULT_ADAPT_CONFIG, OFF_O)).not.toHaveProperty('callFilm');
+    // Off, it keeps what it had, and goes on from there when it learns again (not from what defenses have learned since).
+    const still = studyFilm(1, 2030, staff(), film(), 0.5, DEFAULT_ADAPT_CONFIG, OFF_O);
+    expect(offenseView(still).defense).toEqual(staff().defense);
+    expect(offenseView(studyFilm(1, 2031, still, film(), 0.5)).defense).toEqual(studyFilm(1, 2031, staff(), film(), 0.5).defense);
     expect(offenseView(plain)).toBe(plain);
   });
 
@@ -126,7 +130,24 @@ describe('film', () => {
   });
 });
 
+describe('film of the snaps you play yourself', () => {
+  const played = (speed: LeagueSpeed) => addLiveFilm({ ...smallFranchise(11), extra: { sandbox: { speed } } }, 't', { games: 1, plays: { a: [40, 4] }, defense: { 'zone+0|a': [40, 4] } });
+  it('fades as ever at Normal, not at all when Off, and nothing you play then is added', () => {
+    const f = played({}), y = f.clock.year, n = (s: typeof f, years: number): number[] => { const x = withLiveFilm(staff(), liveFilmsOf(s)!['t'], y + years); return [x.beliefs['a']![0] - 40, x.defense['zone+0|a']![0] - 30]; };
+    expect(agedLiveFilm(f)).toBe(f);
+    const set = (s: typeof f, speed: LeagueSpeed): typeof f => ({ ...s, extra: { ...s.extra, sandbox: { speed } } });
+    const off = agedLiveFilm(agedLiveFilm(set(f, { offense: 'off', defense: 'fast' }))), now = n(f, 0);
+    expect(n(off, 2)[0]).toBeCloseTo(now[0]!, 8);
+    expect(n(off, 2)[1]).toBeCloseTo(n(f, 4)[1]!, 8);
+    expect(n(f, 2)[0]).toBeLessThan(now[0]!);
+    expect(liveFilmsOf(played({ offense: 'off' }))!['t']![String(y)]!.plays).toEqual({});
+  });
+});
+
 describe('an offseason, the same season’s film at every speed', () => {
+  // The two seasons under every test here, played once.
+  beforeAll(() => { played(); }, 180_000);
+
   const each = (w: LeagueWorld, f: (s: TeamStaff) => unknown): unknown => Object.fromEntries(Object.entries(w.adapt!.staffs).map(([t, s]) => [t, f(s)]));
   const books = (w: LeagueWorld): unknown => each(w, (s) => s.book);
   const schemes = (w: LeagueWorld): unknown => each(w, (s) => [s.style, s.defense, s.defenseBook, w.adapt!.mix[s.teamId]]);
@@ -196,7 +217,8 @@ describe('which men a side comes to want', () => {
     expect(traitsAt(found, undefined, OFF_O).by).not.toHaveProperty('WR');
     const slow = traitsAt(found, { ...found, whole: { WR: 60 }, by: {} }, { offense: 0.5, defense: 1 });
     expect([slow.whole.WR, slow.by.WR!.speed!.w]).toEqual([80, 5]);
-    // Off with something learned before: it stays.
+    // Off with something learned before: it stays, under new rules too.
+    expect(traitsAt(found, undefined, OFF_O, { ...found, key: 'old', whole: { WR: 60 }, by: {} })).toMatchObject({ key: 'k', whole: { WR: 60, CB: 40 } });
     expect(traitsAt(found, { ...found, whole: { WR: 60 }, by: {} }, OFF_O).whole.WR).toBe(60);
   });
 

@@ -45,7 +45,7 @@ import { DEFAULT_USAGE_CONFIG, physicsPractice, type UsageConfig } from './usage
 import { heightKeyAt, learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
 import { usageLine, usageModel, type UsageModel } from './usage/model';
 import { usageDepthCharts } from './usage/depth';
-import { liveFilmsOf, staffsWithLiveFilm } from './livefilm';
+import { agedLiveFilm, liveFilmsOf, staffsWithLiveFilm } from './livefilm';
 import { DEFAULT_ADJUSTED_CONFIG, type AdjustedConfig } from './adjusted/config';
 import { measureRun, rulesKey } from './adjusted/measure';
 import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
@@ -216,7 +216,7 @@ function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, d
   let r = run.next();
   for (;; r = run.next()) {
     while (!r.done && isAsk(r.value)) r = run.next(yield r.value);
-    if (r.done) return r.value ? { ...w, [physics ? 'physicsTraits' : 'traits']: traitsAt(r.value, physics ? physicsTraitsOf(w) : traitsOf(w), ratesOf(w.franchise)) } : w;
+    if (r.done) return r.value ? { ...w, [physics ? 'physicsTraits' : 'traits']: traitsAt(r.value, physics ? physicsTraitsOf(w) : traitsOf(w), ratesOf(w.franchise), physics ? w.physicsTraits : w.traits) } : w;
     const pct = Math.floor((r.value as number) * 100);
     // Told when the share moves, and every few snaps when it does not (a rule that seldom pays practices past its
     // share): a page that runs this stays alive, and its Stop works.
@@ -227,15 +227,15 @@ function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, d
 /**
  * What a season's practice changes in what each position is wanted for, at its side's speed (./adapt/speed.ts): a side
  * that learns slowly moves part of the way from what it thought (`before`: the same rules' practice; none, nothing), one
- * that doesn't learn stays there. The sums the next practice adds to stay whole. At Normal or faster: `found` itself.
+ * that doesn't learn stays there, whatever rules it learned it under (`last`: the last practice, these rules' or not). The sums the next practice adds to stay whole. At Normal or faster: `found` itself.
  */
-export function traitsAt(found: TraitState, before: TraitState | undefined, rates: AdaptRates): TraitState {
+export function traitsAt(found: TraitState, before: TraitState | undefined, rates: AdaptRates, last: TraitState | undefined = before): TraitState {
   if (rates.offense >= 1 && rates.defense >= 1) return found;
   const whole: TraitState['whole'] = {}, by: TraitState['by'] = {}, mix = (r: number, a = 0, b = 0): number => (r >= 1 ? b : a + r * (b - a));
   for (const pos of POSITIONS) {
-    const r = rateAt(rates, pos), w = mix(r, before?.whole[pos], found.whole[pos]);
+    const r = rateAt(rates, pos), from = r > 0 ? before : last, w = mix(r, from?.whole[pos], found.whole[pos]);
     if (w) whole[pos] = w;
-    const old = before?.by[pos], now = found.by[pos], out: NonNullable<TraitState['by'][Position]> = {};
+    const old = from?.by[pos], now = found.by[pos], out: NonNullable<TraitState['by'][Position]> = {};
     for (const k of new Set([...Object.keys(old ?? {}), ...Object.keys(now ?? {})] as (keyof typeof out)[])) {
       const a = old?.[k], b = now?.[k], v = mix(r, a?.w, b?.w);
       if (v) out[k] = { w: v, mean: (r > 0 ? b ?? a : a ?? b)!.mean };
@@ -443,6 +443,8 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     world = { ...world, adapt: { ...a.adapt, staffs } };
     adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
   }
+  // Your own snaps' film, a year older (./livefilm.ts): only a league off Normal keeps count.
+  if (w.adapt) world = { ...world, franchise: agedLiveFilm(world.franchise) };
   // Each player's decision record takes the season's games; players who left the league leave it.
   const tendencies = recordsAfter(w.tendencies ?? {}, learnedAt(season.learned, w.franchise.players, w.adapt ? ratesOf(w.franchise) : undefined), world.franchise.players);
   // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
