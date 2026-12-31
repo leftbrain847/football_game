@@ -69,6 +69,13 @@ export interface SandboxContext {
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
+/** The bar at the foot of the page: what waits to be applied, or what the league plays under now. `rulebook`: its bent rulebook rules. */
+export function applyBarWords(dirty: boolean, n: number, rulebook: number): string {
+  if (dirty) return `${n} change${n === 1 ? '' : 's'} not applied yet`;
+  if (n) return `${n} change${n === 1 ? '' : 's'} in effect${rulebook ? `, and ${rulebook} in the rulebook` : ''}`;
+  return rulebook ? `${rulebook} rulebook change${rulebook === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game';
+}
+
 /** Draw the Sandbox into `root`. Returns a function that redraws it. */
 export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void {
   const league = !!ctx.state;
@@ -109,7 +116,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     // Tried on a throwaway copy before it is applied: rules, physics and bodies together (league/rule_trial.ts).
     const tryFirst = league && dirty() && !ctx.busy?.() && canTry(ctx.state!()) ? [button(TRIAL_WORDS.go, tryPage, 'secondary')] : [];
     bar.classList.toggle('two', tryFirst.length > 0);
-    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), ...tryFirst, apply);
+    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: applyBarWords(dirty(), n, bentRulebook()) }), ...tryFirst, apply);
   }
   /** Everything picked on every tab, tried: `picks` are the rulebook's own, not confirmed yet (one back at what the league plays is no pick). */
   const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null => {
@@ -122,6 +129,11 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const back = returnTo(draw), body = trial(pendingRules());
     root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : 'League rules', title: TRIAL_WORDS.title, back: { label: 'Back to the rules', onClick: back } }), [body ?? el('p', { className: 'ui-note', text: 'Nothing has changed, so there is nothing to try.' })], 'sb'));
     window.scrollTo(0, 0);
+  }
+  /** Rulebook rules the league already plays that aren't the standard ones: the Rulebook tab changes those, not this draft. */
+  function bentRulebook(): number {
+    const rules = league ? leagueOf(ctx.state!())?.rules : undefined;
+    return rules ? RULEBOOK.filter((r) => ruleValue(rules, r) !== ruleValue({}, r)).length : 0;
   }
   function changeCount(): number {
     const t = tidySandbox(draft);

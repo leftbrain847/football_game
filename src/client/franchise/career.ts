@@ -3,7 +3,7 @@
  * his memory (the moments the sim wrote, in words). Pure drawing over src/franchise/career; text goes in as text.
  */
 import {
-  addLines, ageOf, careerOf, careerTotals, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
+  addLines, ageOf, careerOf, careerTotals, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf, teamOfPlayer,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
 import { habitOf, habitWords } from '../../league/mind/habits';
@@ -90,7 +90,8 @@ export interface CareerPageOptions {
 /** The page for one player (any player in the league). */
 export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOptions): HTMLElement {
   const p = state.players[id]!, role = roleOf(state, id), c = playerCareer(state, id), totals = careerTotals(c);
-  const team = role ? state.league.teams.find((t) => t.id === role.teamId) : undefined;
+  // On a roster is on a team, with or without a place on its depth chart (`roleOf` is null for a man with none).
+  const teamId = teamOfPlayer(state, id), team = teamId ? state.league.teams.find((t) => t.id === teamId) : undefined;
   const games = careerOf(state).games;
   const section = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
 

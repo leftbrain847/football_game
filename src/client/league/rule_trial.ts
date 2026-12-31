@@ -196,10 +196,10 @@ export function trialBodies(plan: TrialPlan, picks: TrialPicks): string[] {
   });
 }
 
-/** What a trial can't show is picked too (coach styles, practice time). */
+/** What a trial can't show is picked too (coach styles, how fast each side adapts, practice time). */
 const pickedApart = (state: FranchiseState, picks: TrialPicks): boolean => {
   const was = tidySandbox(sandboxOf(state)), next = tidySandbox(picks.sandbox);
-  return JSON.stringify(was.coaches ?? {}) !== JSON.stringify(next.coaches ?? {}) || was.practiceSnaps !== next.practiceSnaps;
+  return JSON.stringify(was.coaches ?? {}) !== JSON.stringify(next.coaches ?? {}) || JSON.stringify(was.speed ?? {}) !== JSON.stringify(next.speed ?? {}) || was.practiceSnaps !== next.practiceSnaps;
 };
 
 /** The rows as they read: what clearly changed, then the rest in one line. */
