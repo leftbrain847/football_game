@@ -84,7 +84,7 @@ export const DEFAULT_CHALLENGE: ChallengeConfig = {
   questions: [
     { id: 'runShare', text: 'Does the league’s run share pass 70% by season {n}?', seasons: 20, measure: { kind: 'reaches', stat: 'runShare', dir: 'above', value: 70, unit: '%' }, obviousWith: ['noForwardPass'] },
     { id: 'points', text: 'Points a game in season {n}: up, down or about the same as season 1?', seasons: 10, measure: { kind: 'change', stat: 'points', band: 0.15, noun: 'Points a game' } },
-    { id: 'rbWeight', text: 'Starting running backs in season {n}: heavier or lighter than in season 1?', seasons: 15, measure: { kind: 'starterWeight', pos: 'RB', bandLb: 10, noun: 'Starting running backs' } },
+    { id: 'rbWeight', text: 'Starting running backs in season {n}: heavier or lighter than in season 1?', seasons: 15, measure: { kind: 'starterWeight', pos: 'RB', bandLb: 10, noun: 'Starting running backs' }, obviousWith: ['giants'] },
     { id: 'champions', text: 'How many different champions in {n} seasons?', seasons: 15, measure: { kind: 'champions', edges: [5, 9] } },
     {
       id: 'breaker', text: 'Who leads the league in broken tackles in season {n}?', seasons: 10,
