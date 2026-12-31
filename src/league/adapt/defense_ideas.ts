@@ -88,11 +88,14 @@ export function defenseIdea(parent: DefenseDesign, hits: readonly HitSpot[], sea
 export function placedOn(d: DefenseDesign, ref: readonly Seat[], lined: Pick<PlayState, 'disks' | 'spotX' | 'mirror'>): DefenseDesign {
   if (strongSideOf(lined) === 1) return d;
   const now = seatsOf(lined as PlayState), men = d.men.map(() => ({ at: null, duty: null }) as DefenseDesign['men'][number]), taken = new Set<number>();
-  // Each man's job goes to the man of his position who lines up nearest its mirror.
+  // Each man's job goes to the man of his position who lines up nearest its mirror. In a whole defense (`call`) it goes by
+  // his place across among them instead: the third corner in from the left is the third in from the right, wherever they stand.
+  const across = (xs: readonly Seat[], role: DefenseRole): Seat[] => xs.filter((x) => x.role === role).sort((a, b) => a.x - b.x || a.seat - b.seat);
   for (const s of ref) {
     const m = d.men[s.seat];
     if (!m || (!m.at && !m.duty)) continue;
-    const to = now.filter((x) => x.role === s.role && !taken.has(x.seat)).sort((a, b) => Math.abs(a.x + s.x) - Math.abs(b.x + s.x) || a.seat - b.seat)[0];
+    const mirrored = d.call ? across(now, s.role)[across(ref, s.role).reverse().findIndex((x) => x.seat === s.seat)] : undefined;
+    const to = mirrored ?? now.filter((x) => x.role === s.role && !taken.has(x.seat)).sort((a, b) => Math.abs(a.x + s.x) - Math.abs(b.x + s.x) || a.seat - b.seat)[0];
     if (!to) continue;
     taken.add(to.seat);
     men[to.seat] = { at: m.at ? { x: -m.at.x + 0, y: m.at.y } : null, duty: m.duty };
