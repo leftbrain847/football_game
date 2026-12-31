@@ -1,0 +1,4 @@
+/* The drills list (src/client/tutorial.ts `startDrills`): two to a row, each a tap. */
+.drill-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.drill-list .drill { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 60px; padding: 10px 12px; text-align: left; }
+.drill-list .drill span { font-size: var(--fs-sm, 13px); line-height: 1.3; color: var(--c-ink-2, inherit); }

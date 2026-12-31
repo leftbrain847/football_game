@@ -13,7 +13,7 @@
  * Pure and seeded: every draw comes from `deriveSeed(seed, label, year, ...)`.
  */
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withHeightPrefs, withPosPrefs, withRatingPrefs, withUsagePoints, type DraftConfig, type DraftPick, type DraftState } from '../franchise/draft';
+import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withHeightPrefs, withPosPrefs, withRatingPrefs, withSchemes, withUsagePoints, type DraftConfig, type DraftPick, type DraftState } from '../franchise/draft';
 import { autoDepthChart, pickJersey } from '../franchise/generate';
 import { dropPins, pinTable } from '../franchise/pins';
 import { DEFAULT_GEN } from '../franchise/genconfig';
@@ -27,6 +27,7 @@ import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, evaluate
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import { withCalledSchemes, type CalledScheme } from './called_scheme';
 import { developPlayer } from './develop';
 import type { Lesson } from './mind/mentor';
 import { reshapeProspect, shapeBodyLimits, trimShape } from './sandbox/players';
@@ -163,7 +164,7 @@ export type Prefs = Record<TeamId, Record<string, number>>;
  * and the most they move a price on a board (`max`).
  */
 export interface HeightPrefs { prefs: Prefs; binIn: number }
-export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: { of: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']; max?: number }, freaks: FreakClassConfig = DEFAULT_FREAK_CLASS_CONFIG): FranchiseState {
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: { of: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']; max?: number }, freaks: FreakClassConfig = DEFAULT_FREAK_CLASS_CONFIG, called?: Readonly<Record<TeamId, CalledScheme>>): FranchiseState {
   const draftYear = state.clock.year - 1;
   const cls = addScoutingClass(state, draftYear, DEFAULT_DRAFT_CONFIG, freaks);
   let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
@@ -171,6 +172,7 @@ export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?
   if (ratingPrefs) s = withRatingPrefs(s, ratingPrefs);
   if (heights) s = withHeightPrefs(s, heights.prefs, heights.binIn);
   if (points) s = withUsagePoints(s, points.of(cls.state, cls.ids), points.max);
+  if (called) s = withSchemes(s, Object.fromEntries(Object.entries(called).map(([t, c]) => [t, c.scheme])));
   feed.open?.(s);
   if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);
@@ -346,15 +348,15 @@ export function tradeModelsOf(usage?: UsageAdvice): TradeModels {
  * 5. AI trades: each team looks at its weakest starting spot (its best player there against the league's best-per-team
  * median), finds a team whose backup there beats its starter, and offers its own backup at the spot that team is
  * weakest. Neither side gives a man from a position it would leave under its roster minimum. Both sides must accept
- * by the trade model (`evaluateTrade`).
+ * by the trade model (`evaluateTrade`). `called`: each team's style as it called the season (`AiTradeConfig.calledSchemes`).
  */
-export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean, usage?: UsageAdvice): { state: FranchiseState; trades: TradeSides[] } {
+export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean, usage?: UsageAdvice, called?: Readonly<Record<TeamId, CalledScheme>>): { state: FranchiseState; trades: TradeSides[] } {
   let s = state;
   const done: TradeSides[] = [], year = state.clock.year, starters = cfg.trades.starters;
   // Worth: overall, or (an adaptive league) overall plus production. Gaps are weighed by what each position is worth.
   // One worth: each team's own (`worthTo`), a team's read of its own men and of the man it is after.
   const value = (t: TeamId, id: PlayerId): number => (usage ? (usage.worthTo ? usage.worthTo(t, s.players[id]!) : usage.worth(s.players[id]!)) : overall(s.players[id]!));
-  const models = tradeModelsOf(usage);
+  const models = called ? withCalledSchemes(tradeModelsOf(usage), called) : tradeModelsOf(usage);
   const tcfg = usage?.positionWeight ? { ...DEFAULT_TRADE_CONFIG, player: { ...DEFAULT_TRADE_CONFIG.player, positionWeight: usage.positionWeight } } : DEFAULT_TRADE_CONFIG;
   const weightOf = (p: Position): number => (usage?.positionWeight ? usage.positionWeight[p] / DEFAULT_TRADE_CONFIG.player.positionWeight[p] : 1);
   const at = (t: TeamId, p: Position): PlayerId[] => s.rosters[t]!.active.filter((id) => s.players[id]!.position === p).sort((a, b) => value(t, b) - value(t, a) || (a < b ? -1 : 1));
