@@ -189,7 +189,8 @@ describe('a league game', () => {
       run.step();
     }
     const rows = () => run.view().log!.plays.length, before = rows();
-    await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true });
+    // Not asked on your fourth down (docs/decisions/your_fourth_down.md; test/game/fourth_ask_screen.test.ts is that): your staff's kick.
+    await start({ clocked: true, run, lineups: run.view().lineups, leagueRules: true, fourthAsk: false });
     return { run, rows, before };
   };
   it('off: your staff\'s kick is words, as before', async () => {

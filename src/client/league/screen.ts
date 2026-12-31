@@ -460,4 +460,5 @@ export function openLeague(o: LeagueScreenOptions): void {
   // A play named outside the section opens straight on its page; else the section's front page.
   const opening = o.play ? openPlay(o.play.id, o.play.back, o.play.backLabel) : null;
   if (opening) opening(); else if (o.insight) openChange(o.insight); else home();
+  window.scrollTo(0, 0);
 }
