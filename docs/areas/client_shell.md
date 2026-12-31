@@ -11,6 +11,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - The Players tab's sample men come from `sampleClass` (`src/league/sandbox/samples.ts`), never from a real class (2026-12-30).
 - The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 - League rules › Coaches opens with how fast each side of the league adapts (`src/client/sandbox/speed.ts`, words in `src/league/adapt/speed_words.ts`, 2026-12-30, [decision](../decisions/adaptation_speed.md)); each line fits two rows at 390 px so the Apply bar never covers it. Anything that says what a coach does passes the league's rates to `coachTraits`.
+- The player card and the career page say where a man was drafted, or that nobody did (`draftedLine`, `src/franchise/draft/drafted.ts`, 2026-12-31, [decision](../decisions/draft_records.md)).
 - The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
 ## Contract with other areas
