@@ -218,7 +218,7 @@ export function buildTable(src: ExploreSource, cfg: ExploreConfig = DEFAULT_EXPL
     // that Known carries them, else blank. Personality is also hidden for rostered players with no provider; curve and
     // traits are not: no provider (rostered players, veterans) shows the truth.
     dev[i] = !k ? p.devCurve : (k.devCurve ?? '');
-    traits[i] = (!k ? p.traits : (k.traits ?? [])).map((t2) => TRAITS[t2].label).join(', ');
+    traits[i] = (!k ? p.traits : (k.traits ?? [])).filter((t2) => !src.idleTraits?.has(t2)).map((t2) => TRAITS[t2].label).join(', ');
     hand[i] = p.handedness;
     origin[i] = p.origin;
     height[i] = p.heightIn;

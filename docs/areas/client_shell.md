@@ -32,6 +32,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- Player card (2026-12-30, [decision](../decisions/player_card_parts.md)): `explore/star.ts` (his star style and the page of all seven), `explore/growth.ts` (peak and fade with an age bar), and in `who.ts` his school and background, a rare body, and the labels page. A prospect shows none of the hidden ones. The Roster table's Traits column leaves out labels that do nothing (`idleTraits`).
 - `facePortrait(id, size, { rookie: true })` (2026-12-30): a man as he was in his first season, in his drafting team's colours.
 - The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.
 - Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
@@ -69,6 +70,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - New moves on the title screen opens a list of the drills by group (2026-12-30, `startDrills` in `src/client/tutorial.ts`, `tutorial.css`), no longer all of them in a row.
 - Settings ends with **This device** (`src/client/save_move.ts` pure, `save_move_panel.ts` DOM, loaded on demand so the game screen's bundle stays free of franchise code): reload with the build stamp, and Move a league (`.league.json` out via a blob link, in via a file input, checked by `readSave`; replace only after a yes in a `sheet`). See `docs/decisions/moving_a_league.md`.
 - The Roster Grader lists the season in progress first (`seasonInProgress`: the checkpoint's season plus its saved weekly parts), graded through the last week played; finished seasons come from `rows`. Player pages (`grade.ts`) still read the newest finished season only.
+- League rules › Players and Presets, "When new shapes show up" (`whenShown` in `src/client/sandbox/index.ts`, words in `shapes.ts`, 2026-12-30): the draft that brings the first of them, and the "reshape every player now" box, unticked everywhere (J). In League setup the box stays as last applied, because every apply starts again from the league as it was made.
 
 - `storeParts().index` (`src/client/plays/source.ts`) grades an index from before grades (format 1–2) from its rows when they're stored and puts it back as format 3 (#241, docs/decisions/film_room.md); rows gone, it reads as no grade. Backfills run one at a time per store, oldest season first; the write-back is skipped if the chunk changed meanwhile, and a failed write-back still returns the grades (stored next open).
 
@@ -102,6 +104,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Design without a franchise (J, 2026-12-22; docs/decisions/reorg_2026_12_22.md): `openDesignHome` (`src/client/design/index.ts`, Plays / Defenses / Teams / Rules; nav wires it in). Device library `design/library.ts` (`football-game.designs.v1`, strict readers), copies by value `design/copy.ts`. The designers work through a host (`designer/host.ts`: franchise or device). Quick games and Oklahoma Run ask before using bent rules (`design/ask.ts`, list in `quick_rules.ts`); adjusted Oklahoma sets no best; the Gauntlet is always standard. Dev page `dev/design.html`; tests `test/client/design_*.test.ts` (stand-in DOM `fake_dom.ts`).
 
 - **New moves** tile (`menu.ts`, `tutorial.ts`; lessons in `src/game/next_drills.ts`): the drills for the Next gameplay features that are on; not shown while Next gameplay is off. Test setup (`test_setup.ts`) has quick-size buttons, 1 to 13 feet, only with Every body size on.
+- Roster's `teamTools` (`src/client/roster/index.ts`, 2026-12-30): buttons about your own team go at the top of Players, beside "My team"; that row wraps. `tools` is the bottom row, which is full at 390 px: a fifth button there is cut off.
 - **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. `tipBox` on a screen that waits, `waitCard` over the page, `beforeGame` around a game's start. A tip names a feature: change, rename or switch one off and its check in `test/client/tips.test.ts` fails until the tip in `tips/list.ts` follows.
 
 ## Next
