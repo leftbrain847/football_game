@@ -19,6 +19,7 @@ import type { NextPlay } from '../session';
 import { deriveSeed } from '../../franchise/seeds';
 
 export interface AdIdeasConfig {
+  /** On since docs/decisions/defenses_learn.md's switch-on (only your own snaps, and only with Smarter defense on; no simmed game reads it). */
   enabled: boolean;
   /** Your last snaps they run back, and how many it takes for one to be run back half as often. */
   window: number;
@@ -27,7 +28,7 @@ export interface AdIdeasConfig {
   minThrows: number;
   /** New ideas a break. */
   ideas: number;
-  /** Designs on the card at most (kept, or still being looked at), and how much of what one showed last break still counts. */
+  /** Designs on the card at most for one package (kept, or still being looked at), and how much of what one showed last break still counts. */
   card: number;
   keep: number;
   /** The most time at the line that is run back, once a man is in motion or a line call is made, ms: a man crosses the formation in less. */
@@ -36,7 +37,7 @@ export interface AdIdeasConfig {
   chooser: AdaptiveConfig;
 }
 export const DEFAULT_AD_IDEAS: AdIdeasConfig = {
-  enabled: false, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5, lineMs: 4000,
+  enabled: true, window: 16, halfLifeSnaps: 8, minThrows: 4, ideas: 8, card: 2, keep: 0.5, lineMs: 4000,
   practice: DEFAULT_DEFENSE_IDEAS, chooser: DEFAULT_ADAPTIVE_CONFIG,
 };
 
@@ -73,16 +74,23 @@ export class AdIdeas {
   clear(): void { this.snaps = []; this.card = []; this.breaks = 0; }
   get kept(): readonly Practiced[] { return this.card.filter((p) => clearBy(p) >= this.cfg.practice.practice.minZ); }
 
-  /** One of your snaps, over. `plain`: the snap as it was lined up before any design went on it. `taken`: what the engine took from you, tick by tick (absent: the play as called and the throw). */
-  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: readonly Rep['inputs'][number][]): void {
+  /** Your snaps as they run them back, oldest first. */
+  get film(): readonly Rep[] { return this.snaps.map((s) => s.rep); }
+
+  /**
+   * One of your snaps, over. `plain`: the snap as it was lined up before any design went on it. `taken`: what the engine took from you, tick by
+   * tick (absent: the play as called and the throw). `bare`: the snap before a man was sent with your favourite or a look put on it, which a
+   * design stands in place of (absent: the same as `plain`).
+   */
+  saw(end: PlayState, events: readonly SimEvent[], plain: Pick<NextPlay, 'setup' | 'config'>, playId: string, taken?: readonly Rep['inputs'][number][], bare: Pick<NextPlay, 'config'> = plain): void {
     if (!end.result || end.result.reason === 'throwaway') return;
     const thrown = events.find((e) => e.type === 'throw'), snap = plain.config.sim.tickMs, at = landingOf(end, events);
     // Your throw is run back as you threw it; anything else (a run, a sack) by the scout team's own passer and carrier.
     const layer: DeepPartial<LayeredConfig> = { yac: { carrier: { control: 'auto' } }, ...(thrown ? {} : { qb: { policy: DEFAULT_GAME_CONFIG.qb.policy } }) };
-    const config = deepMerge(plain.config, layer as DeepPartial<ResolvedConfig>);
+    const scout = (c: ResolvedConfig): ResolvedConfig => deepMerge(c, layer as DeepPartial<ResolvedConfig>);
     const film = taken && runBack(taken, at ? at.atMs : null, snap, this.cfg.lineMs), inputs: Rep['inputs'] = film ?? [{ tick: 0, input: { type: 'callPlay', playId } }, { tick: 0, input: { type: 'snap' } }];
     if (!film && thrown?.type === 'throw' && at) inputs.push({ tick: Math.max(1, Math.round(at.atMs / snap)), input: { type: 'throw', receiverId: thrown.receiverId, style: thrown.style } });
-    const rep: Rep = { drive: plain.config, config, setup: plain.setup, inputs };
+    const rep: Rep = { drive: plain.config, config: scout(plain.config), setup: plain.setup, inputs, ...(bare !== plain ? { bare: scout(bare.config) } : {}) };
     this.snaps = [...this.snaps, { rep, packageId: plain.config.formation.defensePackageId ?? '', hit: at ? { key: landKey(at), epa: 0, yards: end.result.yards } : null }].slice(-this.cfg.window);
     const s = this.snaps[this.snaps.length - 1]!;
     if (s.hit) s.hit.epa = worthOf(rep, end, events, this.ep);
@@ -115,7 +123,8 @@ export class AdIdeas {
     const known = mine.map((p): Practiced => ({ design: p.design, snaps: p.snaps * C.keep, diff: p.diff * C.keep, sq: p.sq * C.keep }));
     const seen = yield* practiceDefenses(repOf, ideas, ref, this.ep, C.practice.practice, known);
     this.refs.set(packageId, ref);
-    this.card = seen.filter((p) => p.diff < 0).sort((a, b) => a.diff / a.snaps - b.diff / b.snaps).slice(0, C.card);
+    // What they hold for another package wasn't practiced in this break, so it stands.
+    this.card = [...this.card.filter((p) => p.design.packageId !== packageId), ...seen.filter((p) => p.diff < 0).sort((a, b) => a.diff / a.snaps - b.diff / b.snaps).slice(0, C.card)];
   }
   private readonly refs = new Map<string, readonly Seat[]>();
 
