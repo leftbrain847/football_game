@@ -8,7 +8,7 @@
 - For LA: `trialPlan(state, picks)` (`src/league/rule_trial.ts`) gives both leagues, the one as it is and the copy with everything in. Start the long look from its `after`.
 - For RS: the trial reads your box (`reshapeNow`) and `shapeArrivals`, and reshapes the copy with `reshapePlayers`. It changes nothing of yours.
 
-- 13:20 PT | pushed, reviewed three times by a fresh agent (fail, then pass with nits, then pass), pictures in this chat. Waiting only for RS (#726), which it stands on; then the PR.
+- 13:20 PT | pushed, reviewed three times by a fresh agent (fail, then pass with nits, then pass), pictures in this chat. Stood on RS (#726), merged 17:45; the PR went up after it.
 
 ## Questions for J
 

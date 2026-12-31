@@ -42,5 +42,6 @@ Added as each lands.
 - **Reshaping every player now** (J, 2026-12-30): off unless ticked, new franchises included, and undoable ([sandbox](sandbox.md)). Ticked, it says how to undo it, then each shaped position's average weight, height and overall before and after, worked out on the players there are. Unticked, the screen says which draft brings the first of the new shapes.
 - **The first draft's contracts** (#617): players drafted in a new league are signed, so they no longer all leave after a year.
 - **Still open**, worst first: a size on each physics dial; a pinned player can still be cut in the offseason; the Moves page leaving out re-signings and expired deals.
+
 - **Your own plays and defenses** (J approved it, 2026-12-30): a defense in your book says which calls it plays on (all of them, unless another names that call first, and yours too), or that it never plays. A play says when a team still runs it as it was before your last change, and that deleting it leaves it in the playbooks that have it.
 - **The offseason** (J approved it, 2026-12-30): a sheet opens when it ends: how your team, offense and defense ratings moved, the cap room left, who stayed on a new deal, who came in and who left, with each man's deal and where he is now. Those who stayed come first. It is read from the league's own record of moves.

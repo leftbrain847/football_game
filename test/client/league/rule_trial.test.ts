@@ -157,6 +157,7 @@ describe('a trial', () => {
     run = runTrial(plan, NO_GAMES, 6, { ...here, onStep: (d) => { steps = d; if (d === 5) run!.stop(); } });
     expect((await run.done).before.length).toBe(3);
     expect(steps).toBe(6);
+    expect((await runTrial(plan, NO_GAMES, 2, { ...here, gone: () => true }).done).before).toEqual([]);
     let seen = 0;
     const g: TrialGames = await runTrial(plan, NO_GAMES, 6, { ...here, gone: () => ++seen > 9 }).done;
     expect(g.before.length).toBe(g.after.length);
