@@ -1,0 +1,70 @@
+/**
+ * Every rate at which defenses change from season to season (./defense_evo.ts), in one place: how many ideas a staff
+ * tries, how much practice they get, what is kept, copied and dropped, and how fast film moves its calls. The defense's
+ * side of `AdaptConfig`'s `invent`, `copy`, `book` and `caller.adaptive`, and starts at the offense's numbers.
+ */
+export interface DefenseEvoConfig {
+  /** Off: no staff has a book of defenses, nothing is drawn, filmed or practiced, and the league is as it was. */
+  enabled: boolean;
+  invent: {
+    /** Ideas a staff with curiosity 1 tries in an offseason. */
+    maxIdeas: number;
+    /** The most one staff practices in an offseason, whatever its curiosity. */
+    maxTried: number;
+    /** Extra ideas (multiplier) after a rule change. */
+    ruleChangeBoost: number;
+    /** Practice snaps an idea gets, each beside its parent on the same snap. */
+    snaps: number;
+    /** Share of those snaps against the kind of play that hurt it there; the rest against all it faced there. */
+    aimedShare: number;
+    /** Kept when it gives up this much less than its parent (EPA a snap). */
+    keepMargin: number;
+    /** After `snaps` of them, one more than `margin` short of the bar is dropped (0: no quick cut). */
+    screen: { snaps: number; margin: number };
+  };
+  mutate: {
+    /** Chance an idea crosses two defenses (one's front and rush with the other's coverage), else it edits one. */
+    crossChance: number;
+    /** Edits to one idea: 1 up to this many. */
+    maxEdits: number;
+    /** Share of a book, the best first, ideas are drawn from (never fewer than `minParents`). */
+    parentShare: number;
+    minParents: number;
+    /** How often each kind of edit is drawn (any scale). */
+    weights: { coverage: number; blitz: number; zone: number; man: number; fit: number };
+    /** A moved man goes up to this far from where he stood (yards). */
+    moveYds: { across: number; depth: number };
+  };
+  copy: {
+    /** Film a defense needs before anyone copies it: this share of the season's snaps (at least `minProof`). */
+    proofShare: number;
+    minProof: number;
+    /** It must beat the staff's own middle defense by this much (EPA a snap). */
+    margin: number;
+    /** Most a staff copies in one offseason. */
+    max: number;
+  };
+  book: {
+    /** Most defenses a staff holds; the worst on film go first. */
+    max: number;
+    /** The last this many for a package are never dropped. */
+    keepPackage: number;
+  };
+  call: {
+    /** Share of calls that come out of the book before film says anything; the rest are the coordinator's, as they were. */
+    share: number;
+    /** Snaps of film before a defense's record counts as much as where it started. */
+    priorSnaps: number;
+    /** The same for its record in one situation against one kind of play. */
+    sitPriorSnaps: number;
+  };
+}
+
+export const DEFAULT_DEFENSE_EVO: DefenseEvoConfig = {
+  enabled: false,
+  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, keepMargin: 0.1, screen: { snaps: 12, margin: 0.5 } },
+  mutate: { crossChance: 0.35, maxEdits: 3, parentShare: 0.5, minParents: 4, weights: { coverage: 1, blitz: 1, zone: 1, man: 1, fit: 1 }, moveYds: { across: 6, depth: 6 } },
+  copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2 },
+  book: { max: 20, keepPackage: 2 },
+  call: { share: 0.5, priorSnaps: 60, sitPriorSnaps: 20 },
+};
