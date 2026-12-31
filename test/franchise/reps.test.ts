@@ -59,4 +59,9 @@ describe('the bet, spelled out', () => {
     expect(gamesToLearn(0, 50)).toBe(0);
     expect(gamesToLearn(100, 0)).toBeNull();
   });
+
+  it('nothing to gain reads as that, not as "now 96 → learned 96"', () => {
+    const o = moveOutlook(F.players[de]!, 'RB', repsOf(moved, de))!;
+    expect(outlookLine({ ...o, now: 96, learned: 96 })).toBe('96 already');
+  });
 });

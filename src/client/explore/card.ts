@@ -127,7 +127,7 @@ function moveTo(p: Player, done: () => void): HTMLElement {
   const best = outs.find((x) => x.o && x.o.repsLeft > 0)?.o;
   return el('div', {}, [
     el('div', { className: 'xc-move' }, [here, ...outs.map(({ pos, o, now }) => {
-      const b = chip(o && o.repsLeft > 0 ? `${pos} ${o.now}→${o.learned}` : `${pos} ${now}`, false, () => { move(p, pos); done(); });
+      const b = chip(o && o.repsLeft > 0 && o.learned > o.now ? `${pos} ${o.now}→${o.learned}` : `${pos} ${now}`, false, () => { move(p, pos); done(); });
       b.setAttribute('aria-label', `List him at ${POSITION_SPECS[pos].label}`);
       return b;
     })]),
