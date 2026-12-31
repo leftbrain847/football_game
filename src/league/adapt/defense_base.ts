@@ -41,6 +41,8 @@ const base = (id: string, name: string, note: string, d: Draw, when: readonly De
   note, answers: { when, plays },
 });
 
+/** A design brings its own zones, so they turn over with it: a hook zone over the ball. */
+const MIDDLE: Record<string, DefenseArea> = { middle: { x: 0, y: 6, deep: false } };
 const RUNS = ['runInside', 'runOutside', 'option'] as const;
 export const BASE_DEFENSES: readonly BaseDefense[] = [
   base('43_cover3', '4-3 Cover 3', 'Four rush, three deep, four under.', { pkg: 'base43', call: 'cover3' }, ['early-long', 'late-long', 'twoMinute'], ['deep']),
@@ -64,8 +66,8 @@ export const BASE_DEFENSES: readonly BaseDefense[] = [
   base('dime_quarters', 'Dime Quarters', 'Four rush, four deep, three under.', { pkg: 'dime', call: 'quarters' }, ['late-long', 'late-medium'], ['playAction']),
   base('dime_two_man', 'Dime 2 Man', 'Man on every receiver with two safeties over the top.', { pkg: 'dime', call: 'hybrid' }, ['late-long', 'late-medium'], ['screen', 'runInside']),
   base('dime_tampa', 'Dime Tampa 2', 'Two deep, and the linebacker runs the middle between them.', { pkg: 'dime', call: 'tampa' }, ['late-long', 'late-medium'], ['deep', 'dropback']),
-  base('dime_drop8', 'Dime Drop Eight', 'Three rush and eight cover, with a tackle in the middle.', { pkg: 'dime', call: 'cover3', men: { 1: { duty: covers('hookMiddle') } } }, ['late-medium', 'late-long', 'twoMinute'], ['playAction']),
-  base('dime_prevent', 'Dime Prevent', 'Four across the back, deep. Catch it in front of us and go down.', { pkg: 'dime', call: 'quarters', men: { 1: { duty: covers('hookMiddle') }, 9: at(-7, 18), 10: at(7, 18) } }, ['twoMinute', 'late-long'], ['playAction', 'deep']),
+  base('dime_drop8', 'Dime Drop Eight', 'Three rush and eight cover, with a tackle in the middle.', { pkg: 'dime', call: 'cover3', men: { 1: { duty: covers('middle') } }, areas: MIDDLE }, ['late-medium', 'late-long', 'twoMinute'], ['playAction']),
+  base('dime_prevent', 'Dime Prevent', 'Four across the back, deep. Catch it in front of us and go down.', { pkg: 'dime', call: 'quarters', men: { 1: { duty: covers('middle') }, 9: at(-7, 18), 10: at(7, 18) }, areas: MIDDLE }, ['twoMinute', 'late-long'], ['playAction', 'deep']),
 ];
 
 const ROLES = ['DL', 'LB', 'CB', 'S'] as const;
