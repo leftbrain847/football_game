@@ -1,5 +1,5 @@
 /**
- * The person's trades, as the league stands today: every team's prices (its film included, as its own trades use),
+ * The person's trades, as the league stands today: every team's prices (its film and its style as it calls it, ./trade_rules.ts),
  * with what this season says about them: who is hurt, how much of the year is left, where each team will really pick,
  * and how many games a man has played. Pure; the rules are src/franchise/trade/terms.ts.
  */
@@ -7,11 +7,11 @@ import { DEFAULT_DEAL_RULES, DEFAULT_TRADE_CONFIG, tradeContext, weekCall, type 
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { isOut } from './injury';
 import { seasonDraftOf } from './myseason';
-import { leagueOf, worldOf } from './saved';
+import { leagueOf } from './saved';
 import { rankTeams } from './season';
 import { checkpointIn } from './store/rewind';
 import { transactionsOf } from './transactions';
-import { leagueTradeModels } from './world';
+import { atSeasonClock, sheetTradeModels } from './trade_rules';
 
 /** Everything known about a deal `user` might make now. */
 export function dealTerms(state: FranchiseState, user: TeamId, rules: DealRules = DEFAULT_DEAL_RULES): DealTerms {
@@ -45,7 +45,7 @@ function slotsSoFar(state: FranchiseState, season: NonNullable<ReturnType<typeof
 
 /** The trade context for the person's deals: the league's own prices, with `dealTerms`. */
 export const dealContext = (state: FranchiseState, user: TeamId): TradeContext =>
-  tradeContext(state, DEFAULT_TRADE_CONFIG, leagueTradeModels(worldOf(state)), { terms: dealTerms(state, user) });
+  tradeContext(atSeasonClock(state), DEFAULT_TRADE_CONFIG, sheetTradeModels(state), { terms: dealTerms(state, user) });
 
 /** Games of this season already played, as the phone counts weeks. */
 export function weekNow(state: FranchiseState): number {

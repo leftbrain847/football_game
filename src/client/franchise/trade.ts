@@ -11,6 +11,7 @@ import {
 import { lastYearOf } from '../../franchise/contracts';
 import { teamName } from '../../teams';
 import { dealContext } from '../../league';
+import { tradeDeadline } from '../../league/trade_rules';
 import { add, chip, openSheet } from '../explore/dom';
 import { toast } from '../kit';
 import { el } from '../ui';
@@ -111,7 +112,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const them = state.league.teams.find((t) => (o.deal ? t.id === o.deal.teamId : !!o.playerId && (state.rosters[t.id]?.active.includes(o.playerId) || state.rosters[t.id]?.practice.includes(o.playerId))));
   if (!me || !them || (!p && !o.deal)) return;
   // The other team weighs the offer as its staff weighs its own trades, with what the season says about the men in it.
-  const ctx = dealContext(state, me), cfg = ctx.cfg;
+  const ctx = dealContext(state, me), cfg = ctx.cfg, deadline = tradeDeadline(state, cfg);
   const offer = new Map((o.deal?.sends ?? []).map((a) => [assetKey(a), a])), asked = new Map((p ? [playerAsset(p.id)] : o.deal!.gets).map((a) => [assetKey(a), a]));
   const s = openSheet(o.host, p ? `Trade for ${fullName(p)}` : `Trade with ${teamName(them)}`);
   const summary = el('section', { className: 'tr-sides' }), verdict = el('section', { className: 'tr-verdict' });
@@ -192,9 +193,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   };
   const judge = (): void => {
     const v = evaluateTrade(ctx, sides());
-    const head = !ready() ? (asked.size === 0 ? 'Pick something to ask for.' : 'Add picks or players to make an offer.') : `${DECISION[v.decision] ?? v.decision}${v.blockers.length || v.accept ? '' : ` · you’re at ${Math.min(99, Math.round(v.interest * 100))}% of their price`}`;
-    verdict.className = `tr-verdict ${ready() ? v.decision : ''}`;
-    verdict.replaceChildren(el('b', { text: head }), ...(ready() ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
+    const head = !deadline.open ? deadline.text : !ready() ? (asked.size === 0 ? 'Pick something to ask for.' : 'Add picks or players to make an offer.') : `${DECISION[v.decision] ?? v.decision}${v.blockers.length || v.accept ? '' : ` · you’re at ${Math.min(99, Math.round(v.interest * 100))}% of their price`}`;
+    verdict.className = `tr-verdict ${ready() && deadline.open ? v.decision : ''}`;
+    verdict.replaceChildren(el('b', { text: head }), ...(ready() && deadline.open ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
     accept.disabled = !ready() || !v.accept;
     drawSides();
     drawRoom();
@@ -244,11 +245,15 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     el('h3', { text: 'Their picks' }), el('div', { className: 'x-chips tr-chips' }, theirs.picks),
     el('h3', { text: 'Their players' }), el('div', { className: 'x-chips tr-chips' }, theirs.men),
   ]);
-  add(s.body, ...intro, summary, verdict, yours, room, el('div', { className: 'tr-row' }, [accept]),
-    ...(p ? [] : [more]),
-    el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, own.picks),
-    el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, own.men),
-    ...(p ? [more] : []),
+  // Past the deadline there is no deal to make.
+  add(s.body, ...intro, ...(deadline.open ? [el('p', { className: 'muted tr-deadline', text: deadline.text }), summary] : []), verdict,
+    ...(deadline.open ? [
+      yours, room, el('div', { className: 'tr-row' }, [accept]),
+      ...(p ? [] : [more]),
+      el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, own.picks),
+      el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, own.men),
+      ...(p ? [more] : []),
+    ] : []),
   );
   judge();
 }

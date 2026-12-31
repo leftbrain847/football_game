@@ -1,11 +1,12 @@
 /** What the season says about the person's trades (src/league/deals.ts): who is hurt, how much is left, where teams pick. */
 import { describe, expect, it } from 'vitest';
-import { answerCall, generateFranchise, type FranchiseState } from '../../src/franchise';
-import { DEFAULT_LEAGUE_SIM_CONFIG, dealTerms, franchiseOf, newSeason, weekNow, worldOf, type LeagueSeason } from '../../src/league';
+import { answerCall, generateFranchise, shopHim, type FranchiseState } from '../../src/franchise';
+import { callNow, dealContext, DEFAULT_LEAGUE_SIM_CONFIG, dealTerms, franchiseOf, newSeason, weekNow, worldOf, type LeagueSeason } from '../../src/league';
+import { withContracts } from '../../src/franchise/contracts';
 import { emptyLedger, withMoves } from '../../src/league/transactions';
 import { CHECKPOINT_KEY, gameCheckOf, yearWorld } from '../../src/league/store/rewind';
 
-const S = generateFranchise(2031), me = S.league.teams[3]!.id, base = newSeason(S, DEFAULT_LEAGUE_SIM_CONFIG);
+const S = withContracts(generateFranchise(2031)), me = S.league.teams[3]!.id, base = newSeason(S, DEFAULT_LEAGUE_SIM_CONFIG);
 const at = (over: Partial<LeagueSeason>, s: FranchiseState = S): FranchiseState => {
   const season = { ...base, ...over };
   return { ...s, extra: { ...s.extra, [CHECKPOINT_KEY]: { kind: 'year-checkpoint', v: 1, year: s.clock.year, week: season.week, season, check: 0 } } };
@@ -56,6 +57,15 @@ describe('dealTerms', () => {
     expect(dealTerms(signed, me).signed.has(man)).toBe(true);
     expect(dealTerms(at({ week: 14, players: { [man]: { team: me, gp: 12, line: {} } } }, signed), me).signed.has(man)).toBe(false);
   });
+});
+
+it('past the real deadline nobody offers and nobody calls; before it they do', () => {
+  const offers = (week: number): number => shopHim(dealContext(at({ week }), me), me, man).filter((a) => a.offer).length;
+  expect(offers(8)).toBeGreaterThan(0);
+  expect(offers(9)).toBe(0);
+  const rings = (week: number): boolean => { const s = at({ week }); return !!callNow(s, me); };
+  expect([1, 2, 3, 4, 5, 6, 7, 8].some(rings)).toBe(true);
+  expect([9, 10, 11, 12, 13, 14, 15, 16].some(rings)).toBe(false);
 });
 
 it('answering the phone changes nothing a game reads', () => {

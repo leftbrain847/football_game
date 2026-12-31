@@ -64,6 +64,10 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
   border-radius: var(--r-xl); border: 1px solid var(--c-line-2); background: var(--c-surface-1); box-shadow: var(--e-2); }
 .cr-head::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(6, 8, 12, 0) 35%, rgba(6, 8, 12, 0.7)); }
 .cr-head .face-card { width: 132px; height: 165px; box-shadow: var(--e-2); }
+.cr-faces { display: flex; align-items: flex-end; gap: var(--sp-3); }
+.cr-faces figure { margin: 0; }
+.cr-faces .face-card { width: 112px; height: 140px; }
+.cr-faces figcaption { margin-top: 4px; text-align: center; font-size: var(--fs-sm); color: var(--c-ink-2); }
 .cr-id { flex: 1 1 160px; min-width: 0; }
 .cr-id .ui-kicker { color: var(--c-ink); opacity: 0.85; white-space: normal; }
 .cr-id h1 { margin: 2px 0 var(--sp-2); font-size: var(--fs-2xl); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); }
@@ -197,8 +201,13 @@ button.cr-follow.on { background: var(--c-accent-soft); color: var(--c-accent); 
 /* Roster (roster.ts), inside the explorer's full-screen layout (.xp). */
 .ro .ro-title { font-size: var(--fs-lg); font-weight: var(--fw-heavy); }
 .ro-hint { margin: 0; padding: 0 var(--sp-3) var(--sp-1); font-size: var(--fs-xs); color: var(--c-ink-3); }
+.dr-talks { display: grid; }
+.xs .dr-talk { display: grid; gap: 2px; min-height: var(--tap); padding: var(--sp-2) 0; text-align: left; border-top: 1px solid var(--c-line); }
+.dr-talk span { font-size: var(--fs-sm); color: var(--c-ink-2); }
 .dr-mybar { flex: 0 0 auto; display: flex; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-1); }
 .dr .dr-mybar .dr-ghost { flex: 1 1 0; min-height: 38px; }
+.dr .dr-talkbtn { white-space: nowrap; font-size: var(--fs-xs); }
+.dr .dr-talkbtn[hidden] { display: none; }
 /* A narrower name column on a phone: more of every attribute in view. */
 .dr .w-name, .ro .w-name { width: 136px; }
 .dr .dr-mybar .dr-watch { font-size: var(--fs-sm); }

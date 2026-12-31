@@ -3,8 +3,9 @@
  * offer to open it on the trade sheet, where you can ask for something else. Also the card for the week's call, when
  * a team rings you. The offers come from src/franchise/trade/shop.ts; every one is a deal they'd really take.
  */
-import { fullName, offerFrom, overall, playerAsset, termsFor, theirRead, tradeWindow, type FranchiseState, type Reason, type ShopAnswer, type TradeCall, type Want } from '../../franchise';
+import { fullName, offerFrom, overall, playerAsset, termsFor, theirRead, type FranchiseState, type Reason, type ShopAnswer, type TradeCall, type Want } from '../../franchise';
 import { dealContext } from '../../league';
+import { tradeDeadline } from '../../league/trade_rules';
 import { teamName } from '../../teams';
 import { button, card } from '../ds/components';
 import { add, chip, openSheet } from '../explore/dom';
@@ -38,14 +39,15 @@ export function openShopSheet(o: ShopSheetOptions): void {
   const s = openSheet(host, `Shop ${fullName(p)}`, () => { gone = true; });
   const status = el('p', { className: 'muted sh-status' }), offers = el('div', { className: 'sh-list' }), passed = el('div', {});
   status.setAttribute('aria-live', 'polite');
-  const open = tradeWindow(state, ctx.cfg);
+  const deadline = tradeDeadline(state, ctx.cfg);
   // Asked with a price nothing holds back, a team names everything it knows about him.
   const known = termsFor(ctx, teams[0]!.id, him, Number.MAX_SAFE_INTEGER).reasons;
   const intro = [
     el('p', { className: 'muted', text: `${p.position} · OVR ${overall(p)}. Tap an offer to look at it or ask for something else.` }),
+    el('p', { className: 'muted tr-deadline', text: deadline.text }),
     ...(known.length ? [el('div', { className: 'sh-note' }, known.map((r) => el('p', { text: r.text })))] : []),
   ];
-  if (!open.open) { add(s.body, el('p', { text: open.reason })); return; }
+  if (!deadline.open) { add(s.body, el('p', { text: deadline.text })); return; }
 
   const nameOf = (id: string): string => teamName(state.league.teams.find((t) => t.id === id)!);
   const offerCard = (a: ShopAnswer): HTMLElement => {
