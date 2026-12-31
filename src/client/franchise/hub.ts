@@ -60,7 +60,7 @@ import { section, skeleton } from '../ds/components';
 import { graderSection } from '../nfldata/grade';
 import { openSandbox, type SandboxTab } from '../sandbox';
 import { lookAhead, lookWaits, onLookChip } from '../league/look_app';
-import { leagueOf } from '../../league/saved';
+import { adaptNow, leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { taughtBy } from '../../league/mind/passing';
@@ -345,7 +345,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     /** The way back to Film as it is at the tap: its tab, the search and where that was. */
     const here = (): (() => void) => { const m = shown?.memo(); return () => film(tab, at, back, m); };
     void playsStore().then(async (store) => {
-      const source = l && l.history.length ? await leagueSource(store, state, { franchise: state, history: l.history, hall: l.hall, adapt: l.adapt }, { label: state.league.name }) : null;
+      const source = l && l.history.length ? await leagueSource(store, state, { franchise: state, history: l.history, hall: l.hall, adapt: adaptNow(state) }, { label: state.league.name }) : null;
       if (!root.isConnected) return;
       shown = openFilmHome({
         root, tab, world, leagueName, ...(resume ? { resume } : at ? { at } : {}),
@@ -417,7 +417,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   const whatChanged = (): HTMLElement | null => {
     const l = leagueOf(state);
     if (!l) return null;
-    const almanac = { franchise: state, history: l.history, hall: l.hall, adapt: l.adapt };
+    const almanac = { franchise: state, history: l.history, hall: l.hall, adapt: adaptNow(state) };
     return whatChangedBox(world, () => playsStore().then((store) => leagueSource(store, state, almanac, { label: state.league.name })),
       (t) => { markRoute('league'); openLeague({ ...leagueOptions(), insight: t }); });
   };
@@ -493,7 +493,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** Followed players with their latest moment, newest follow first, then those who have retired; each opens his page. */
   function followed(): HTMLElement {
     const ids = [...careerOf(state).follow].reverse().filter((id) => state.players[id]);
-    const l = leagueOf(state), gone = l ? retiredFollows({ franchise: state, history: l.history, hall: l.hall, kept: l.kept, adapt: l.adapt }, careerOf(state).follow) : [];
+    const l = leagueOf(state), gone = l ? retiredFollows({ franchise: state, history: l.history, hall: l.hall, kept: l.kept, adapt: adaptNow(state) }, careerOf(state).follow) : [];
     const past = gone.length ? [
       el('h3', { className: 'fr-retired-h', text: `Retired · ${gone.length}` }),
       list(gone.map((r) => row({ lead: facePortrait(r.entry.id, 'thumb'), title: `${r.entry.pos} ${r.entry.name}`, sub: r.moments[0] ? `${r.entry.gp ? `${r.years}. ` : ''}${r.moments[0].text}` : playedWords(r), trail: [el('span', { className: 'fr-chev', text: '›' })], onClick: () => retired(r) }))),

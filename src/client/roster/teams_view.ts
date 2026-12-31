@@ -3,7 +3,7 @@ import { ratesOf } from '../../league/adapt/speed';
 import type { ModelOutput } from '../../../vendor/nfl_data/index.ts';
 import { mountNflData } from '../../../vendor/nfl_data/index.ts';
 import { unitRatings, type FranchiseState } from '../../franchise';
-import { leagueOf, styleRows } from '../../league';
+import { adaptNow, leagueOf, styleRows } from '../../league';
 import { simLabels } from '../../league/nfldata/adapter';
 import { coachTraits } from '../../league/adapt/coach';
 import { traitLines } from '../franchise/coach';
@@ -33,12 +33,12 @@ export function teamTable(t: TeamTableData, sort: { key: string; flip: boolean }
 function staffCard(f: FranchiseState, teamId: string): HTMLElement | null {
   const l = leagueOf(f);
   if (!l?.adapt) return null;
-  const r = styleRows({ franchise: f, history: l.history, hall: l.hall, adapt: l.adapt }).find((x) => x.team.id === teamId);
+  const r = styleRows({ franchise: f, history: l.history, hall: l.hall, adapt: adaptNow(f) }).find((x) => x.team.id === teamId);
   if (!r) return null;
   const facts = [r.runShare !== null ? `${r.runShare}% runs last season` : '', `${r.book} play${r.book === 1 ? '' : 's'} in the book`, r.signature ? `Ran most: ${r.signature}` : ''];
   return el('section', { className: 'ui-card rh-staff' }, [
     el('h3', { text: 'The staff' }),
-    traitLines(coachTraits(l.adapt.staffs[teamId]!.style, true, ratesOf(f))),
+    traitLines(coachTraits(adaptNow(f)!.staffs[teamId]!.style, true, ratesOf(f))),
     ...facts.filter(Boolean).map((x) => el('p', { className: 'muted', text: x })),
   ]);
 }

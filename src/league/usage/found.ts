@@ -7,7 +7,7 @@ import { customRuleWords, type CustomRule } from '../../../engine/src';
 import { RATING_LABELS } from '../../franchise/explore/table';
 import { POSITIONS, type Position } from '../../franchise/positions';
 import type { FranchiseState } from '../../franchise/types';
-import { leagueOf } from '../saved';
+import { adaptNow, leagueOf } from '../saved';
 import { physicsTraitsOf, traitsOf } from '../world';
 import { isBodyKey, type AttributeKey, type Evaluated } from './attributes';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './config';
@@ -71,7 +71,7 @@ export function findingsOf(what: Found['what'], t: TraitState, trust = 1, cfg: P
 export function foundIn(state: FranchiseState): Found[] {
   const l = leagueOf(state);
   if (!l || (!l.traits && !l.physicsTraits)) return [];
-  const trust = l.adapt?.staffs[state.userTeamId ?? '']?.style.trust ?? 1, rules = traitsOf(l), physics = physicsTraitsOf(l);
+  const trust = adaptNow(state)?.staffs[state.userTeamId ?? '']?.style.trust ?? 1, rules = traitsOf(l), physics = physicsTraitsOf(l);
   return [...(rules ? [findingsOf('rules', rules, trust)] : []), ...(physics ? [findingsOf('physics', physics, trust)] : [])];
 }
 

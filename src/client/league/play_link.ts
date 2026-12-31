@@ -4,7 +4,7 @@
  * page: its diagram, a film of one snap and its history). Screens get an `OpenPlay` from their host the way they get
  * `openPlayer`; this file holds the one resolver and the one way a name is drawn. DOM only for `playName`; text as text.
  */
-import { leagueOf, loreRow, type LoreRow } from '../../league';
+import { adaptNow, leagueOf, loreRow, type LoreRow } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { el } from '../ui';
 
@@ -15,7 +15,7 @@ export type OpenPlay = (id: string) => (() => void) | null;
 export function playRowOf(state: FranchiseState, id: string): LoreRow | null {
   const l = leagueOf(state);
   if (!l || !l.adapt) return null;
-  return loreRow({ franchise: state, history: l.history, hall: l.hall, adapt: l.adapt }, id);
+  return loreRow({ franchise: state, history: l.history, hall: l.hall, adapt: adaptNow(state) }, id);
 }
 
 /** A play's name: a link-styled button that opens its page, or plain text when nothing opens it. */

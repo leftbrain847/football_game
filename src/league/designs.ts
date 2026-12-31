@@ -8,11 +8,11 @@
 import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { programLegal, programViolations } from './adapt/legality/view';
-import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, type AdaptConfig, type AdaptState } from './adapt/learn';
 import { legalityOf, programOf, type PlayDesign } from './adapt/design';
 import type { PlayProgram } from './adapt/program';
 import type { BookEntry } from './adapt/staff';
-import { leagueFor, leagueOf, withLeague } from './saved';
+import { adaptNow, inBothMemories, leagueFor, leagueOf, withLeague } from './saved';
 import { sandboxEngine, sandboxOf } from './sandbox';
 import { DEFAULT_SPREAD_CONFIG } from './spread_config';
 
@@ -97,7 +97,7 @@ export function leagueProgramOf(state: FranchiseState, d: PlayDesign): PlayProgr
 
 /** The teams whose books hold any version of this design. */
 export function teamsWith(state: FranchiseState, id: string): TeamId[] {
-  const a = leagueFor(state).adapt;
+  const a = adaptNow(state) ?? leagueFor(state).adapt;
   if (!a) return [];
   const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
   return Object.values(a.staffs).filter((s) => s.book.some((e) => mine(e.program.id))).map((s) => s.teamId).sort();
@@ -115,7 +115,7 @@ const withoutMine = (book: readonly BookEntry[], mine: (pid: string) => boolean)
  * until it's given again.
  */
 export function teamsBehind(state: FranchiseState, d: PlayDesign): TeamId[] {
-  const a = leagueFor(state).adapt;
+  const a = adaptNow(state) ?? leagueFor(state).adapt;
   if (!a) return [];
   const drawn = ({ id: _id, ...rest }: PlayProgram): string => JSON.stringify(rest), now = drawn(programOf(d));
   const mine = (pid: string): boolean => pid === d.id || pid.startsWith(`${d.id}-`);
@@ -138,9 +138,9 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
   if (!league.adapt) return { ok: false, reasons: ['The league plays the standard book (the adaptive league is off), so it has no playbooks to add to.'] };
   let s = state;
   let program = leagueProgramOf(s, d);
-  const known = league.adapt.lore[program.id];
+  const known = [league.adapt.lore[program.id], league.adaptNew?.lore[program.id]];
   let newRev = false;
-  if (known && JSON.stringify(known.program) !== JSON.stringify(program)) {
+  if (known.some((k) => k && JSON.stringify(k.program) !== JSON.stringify(program))) {
     // Edited since it was given: a new revision.
     const b = designsOf(s), rev = (b.revs?.[id] ?? 0) + 1;
     s = withDesigns(s, { ...b, revs: { ...(b.revs ?? {}), [id]: rev } });
@@ -149,30 +149,33 @@ export function giveDesign(state: FranchiseState, id: string, teams: readonly Te
   }
   const valid = teams.filter((t) => league.adapt!.staffs[t]);
   const year = s.clock.year;
-  const staffs = { ...league.adapt.staffs };
-  for (const t of valid) {
-    const st = staffs[t]!;
-    const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
-    // A team that already runs this very play (given before, or copied) keeps its one entry, now yours to it: how well
-    // it runs it, since when and from whom stay. "Add to playbook" starts with every team that has the play ticked, so
-    // a second entry had a copier's staff call it about twice as often, and a second giving undid the practice.
-    // (A save from before may hold two: the earliest season, the best practice and the team it came from are kept.)
-    const has = st.book.filter((e) => e.program.id === program.id), from = has.find((e) => e.from)?.from;
-    const entry: BookEntry = { program, mastery: Math.max(cfg.mastery, ...has.map((e) => e.mastery)), since: Math.min(year, ...has.map((e) => e.since)), origin: 'user', ...(from ? { from } : {}) };
-    staffs[t] = { ...st, book: [...withoutMine(st.book.filter((e) => e.program.id !== program.id), mine), entry] };
-  }
-  const lore = { ...league.adapt.lore };
-  const prior = lore[program.id];
-  const holding = Object.values(staffs).filter((st) => st.book.some((e) => e.program.id === program.id)).length;
-  lore[program.id] = prior
-    ? { ...prior, teams: holding, peakTeams: Math.max(prior.peakTeams, holding), died: null }
-    : { program, by: s.userTeamId ?? valid[0] ?? null, user: true, born: year, died: null, teams: holding, peakTeams: holding, snaps: 0 };
+  const given = (a: AdaptState): AdaptState => {
+    const staffs = { ...a.staffs };
+    for (const t of valid) {
+      const st = staffs[t]!;
+      const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
+      // A team that already runs this very play (given before, or copied) keeps its one entry, now yours to it: how well
+      // it runs it, since when and from whom stay. "Add to playbook" starts with every team that has the play ticked, so
+      // a second entry had a copier's staff call it about twice as often, and a second giving undid the practice.
+      // (A save from before may hold two: the earliest season, the best practice and the team it came from are kept.)
+      const has = st.book.filter((e) => e.program.id === program.id), from = has.find((e) => e.from)?.from;
+      const entry: BookEntry = { program, mastery: Math.max(cfg.mastery, ...has.map((e) => e.mastery)), since: Math.min(year, ...has.map((e) => e.since)), origin: 'user', ...(from ? { from } : {}) };
+      staffs[t] = { ...st, book: [...withoutMine(st.book.filter((e) => e.program.id !== program.id), mine), entry] };
+    }
+    const lore = { ...a.lore };
+    const prior = lore[program.id];
+    const holding = Object.values(staffs).filter((st) => st.book.some((e) => e.program.id === program.id)).length;
+    lore[program.id] = prior
+      ? { ...prior, teams: holding, peakTeams: Math.max(prior.peakTeams, holding), died: null }
+      : { program, by: s.userTeamId ?? valid[0] ?? null, user: true, born: year, died: null, teams: holding, peakTeams: holding, snaps: 0 };
+    return { ...a, staffs, lore };
+  };
   // A list once begun is kept up, switch or no switch: a gap in it would make a team you gave the play to look like one that took it.
   if ((cfg.keepGiven || designsOf(s).given?.[program.id]) && valid.length) {
     const b = designsOf(s), rec = b.given?.[program.id] ?? { whole: newRev, teams: {} };
     s = withDesigns(s, { ...b, given: { ...(b.given ?? {}), [program.id]: { ...rec, teams: { ...Object.fromEntries(valid.map((t) => [t, year])), ...rec.teams } } } });
   }
-  league = { ...league, adapt: { ...league.adapt, staffs, lore } };
+  league = inBothMemories(league, given);
   return { ok: true, state: withLeague(s, league), teams: valid };
 }
 
@@ -181,12 +184,14 @@ export function takeBack(state: FranchiseState, id: string, teams: readonly Team
   const league = leagueFor(state);
   if (!league.adapt) return state;
   const mine = (pid: string): boolean => pid === id || pid.startsWith(`${id}-`);
-  const staffs = { ...league.adapt.staffs };
-  for (const t of teams) {
-    const st = staffs[t];
-    if (st) staffs[t] = { ...st, book: withoutMine(st.book, mine) };
-  }
-  return withLeague(state, { ...league, adapt: { ...league.adapt, staffs } });
+  return withLeague(state, inBothMemories(league, (a) => {
+    const staffs = { ...a.staffs };
+    for (const t of teams) {
+      const st = staffs[t];
+      if (st) staffs[t] = { ...st, book: withoutMine(st.book, mine) };
+    }
+    return { ...a, staffs };
+  }));
 }
 
 /** The game the league plays under its commissioner's rules (formation rules included): what designs are held to. */
@@ -209,7 +214,7 @@ export interface Benched { id: string; name: string; teams: TeamId[]; reasons: s
  * called (`playPriors` benches them), each with why. Empty when every given play is legal.
  */
 export function benchedDesigns(state: FranchiseState): Benched[] {
-  const a = leagueOf(state)?.adapt;
+  const a = adaptNow(state);
   if (!a) return [];
   const base = leagueRulesOf(state);
   const byId = new Map<string, Benched>();
@@ -232,7 +237,7 @@ export function benchedDesigns(state: FranchiseState): Benched[] {
  * staffs never call it.
  */
 export function bookDesigns(state: FranchiseState, teamId: TeamId): { program: PlayProgram; mastery: number }[] {
-  const st = leagueOf(state)?.adapt?.staffs[teamId];
+  const st = adaptNow(state)?.staffs[teamId];
   if (!st) return [];
   const base = leagueRulesOf(state);
   return st.book.filter((e) => e.origin === 'user' && programLegal(e.program, base)).map((e) => ({ program: e.program, mastery: e.mastery }));

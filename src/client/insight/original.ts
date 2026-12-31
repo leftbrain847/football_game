@@ -6,7 +6,7 @@
 import { partsSource, seasonLinesOf, simVocabulary, type InsightSource } from '../../league/insight';
 import type { AlmanacSource } from '../../league/almanac';
 import type { SeasonSummary } from '../../league/history';
-import { leagueOf } from '../../league/saved';
+import { adaptNow, leagueOf } from '../../league/saved';
 import { lineageOf, lineageWorlds, type PlaysLineage } from '../../league/store/chunks';
 import { listSlots, loadFranchise, openSaves, type SaveBackend } from '../franchise/store';
 import { storeParts } from '../plays/source';
@@ -20,7 +20,7 @@ async function savedFile(saves: SaveBackend, world: string): Promise<{ almanac: 
     if (!r?.ok || lineageOf(r.state).world !== world) continue;
     const l = leagueOf(r.state);
     if (!l) continue;
-    return { almanac: { franchise: r.state, history: l.history, hall: l.hall, adapt: l.adapt }, name: e.meta.name };
+    return { almanac: { franchise: r.state, history: l.history, hall: l.hall, adapt: adaptNow(r.state) }, name: e.meta.name };
   }
   return null;
 }

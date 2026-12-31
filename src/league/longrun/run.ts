@@ -10,6 +10,7 @@ import { generateFranchise } from '../../franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { playSeason } from '../season';
 import { afterSeason, coachingOf, newWorld, weekStep, withSeasonStart, type LeagueWorld } from '../world';
+import { adaptInUse } from '../learning/state';
 import { baseBook, type PlayProgram } from '../adapt/program';
 import { seasonRecord, type RunMode, type SeasonRecord } from './record';
 
@@ -59,8 +60,8 @@ export function startRun(seed: number, mode: RunMode, preset: RunPreset = 'full'
 export function programsOf(w: LeagueWorld): Record<string, PlayProgram> {
   const out: Record<string, PlayProgram> = {};
   if (!w.adapt) { for (const p of baseBook()) out[p.id.replace(/^base\./, '')] = p; return out; }
-  for (const l of Object.values(w.adapt.lore)) out[l.program.id] = l.program;
-  for (const st of Object.values(w.adapt.staffs)) for (const e of st.book) out[e.program.id] = e.program;
+  for (const l of Object.values(adaptInUse(w)!.lore)) out[l.program.id] = l.program;
+  for (const st of Object.values(adaptInUse(w)!.staffs)) for (const e of st.book) out[e.program.id] = e.program;
   return out;
 }
 

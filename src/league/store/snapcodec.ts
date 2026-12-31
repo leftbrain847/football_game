@@ -20,6 +20,8 @@
  */
 import type { PlayProgram } from '../adapt/program';
 import type { BookEntry } from '../adapt/staff';
+import type { AdaptState } from '../adapt/learn';
+import { adaptInUse } from '../learning/state';
 import { ByteReader, ByteWriter, readColumn, readJson, writeColumn, writeJson } from '../warehouse/bits';
 import type { SeasonSnapshot } from './season_log';
 
@@ -50,7 +52,11 @@ export const newCodecMemory = (): CodecMemory => ({ v: 1, blobs: {}, programs: {
 
 /** A season's playbooks: each team's book entries, the program as a reference into `programs`. */
 export type StoredBookEntry = Omit<BookEntry, 'program'> & { program: Ref };
-export interface SeasonBooks { kind: 'season-books'; v: 1; season: number; teams: Record<string, StoredBookEntry[]> }
+export interface SeasonBooks {
+  kind: 'season-books'; v: 1; season: number; teams: Record<string, StoredBookEntry[]>;
+  /** The new system's books (../learning/state.ts), once the league has any; `inUse`: they were the ones called from that season. */
+  fresh?: Record<string, StoredBookEntry[]>; inUse?: 'fresh';
+}
 
 export interface EncodedSnapshot {
   season: number;
@@ -170,7 +176,7 @@ function valueAt(v: unknown, p: readonly Seg[]): unknown {
 
 // --- encode -----------------------------------------------------------------------------------------------------------
 
-const MARK = { ref: '$ref', table: '$table', book: '$book', program: '$program' } as const;
+const MARK = { ref: '$ref', table: '$table', book: '$book', fresh: '$fresh', program: '$program' } as const;
 const MARKS = new Set<string>(Object.values(MARK));
 
 /** A season's snapshot as its body and new chunks, given what the store holds (`memory`; null: nothing yet). */
@@ -188,10 +194,11 @@ export function encodeSnapshot(snap: SeasonSnapshot, memory: CodecMemory | null,
     need.programs.add(s);
     return [s, h];
   };
-  const w = snap.world, adapt = w.adapt;
-  // Books: their own chunk.
-  const books: SeasonBooks = { kind: 'season-books', v: 1, season, teams: {} };
-  if (adapt) for (const [t, st] of Object.entries(adapt.staffs)) books.teams[t] = st.book.map((e) => ({ ...e, program: programRef(e.program) }));
+  const w = snap.world, adapt = w.adapt, fresh = w.adaptNew;
+  // Books: their own chunk. The new system's (../learning/state.ts) beside classic's, once the league has any.
+  const booksIn = (a: AdaptState): SeasonBooks['teams'] => Object.fromEntries(Object.entries(a.staffs).map(([t, st]) => [t, st.book.map((e) => ({ ...e, program: programRef(e.program) }))]));
+  const books: SeasonBooks = { kind: 'season-books', v: 1, season, teams: adapt ? booksIn(adapt) : {} };
+  if (fresh) { books.fresh = booksIn(fresh); if (adaptInUse(w) === fresh) books.inUse = 'fresh'; }
   // Tables: the players, each staff's beliefs.
   const tables: { keys: string[]; rows: unknown[]; person?: { fields: Set<string>; tags: number[] } }[] = [];
   const table = (t: (typeof tables)[number]): Record<string, number> => ({ [MARK.table]: tables.push(t) - 1 });
@@ -220,9 +227,12 @@ export function encodeSnapshot(snap: SeasonSnapshot, memory: CodecMemory | null,
     need.blobs.add(s);
     return { [MARK.ref]: [s, h] };
   };
-  const staffs = adapt ? Object.fromEntries(Object.entries(adapt.staffs).map(([t, st]) => [t, { ...st, beliefs: table({ keys: Object.keys(st.beliefs), rows: Object.values(st.beliefs) }), book: { [MARK.book]: t } }])) : null;
-  const lore = adapt ? Object.fromEntries(Object.entries(adapt.lore).map(([k, l]) => [k, { ...l, program: { [MARK.program]: programRef(l.program) } }])) : null;
-  const rest = intern({ ...snap, world: { ...w, franchise: { ...w.franchise, players: playersMark }, adapt: adapt ? { ...adapt, staffs, lore } : null } });
+  const packed = (a: AdaptState, mark: string): unknown => ({
+    ...a,
+    staffs: Object.fromEntries(Object.entries(a.staffs).map(([t, st]) => [t, { ...st, beliefs: table({ keys: Object.keys(st.beliefs), rows: Object.values(st.beliefs) }), book: { [mark]: t } }])),
+    lore: Object.fromEntries(Object.entries(a.lore).map(([k, l]) => [k, { ...l, program: { [MARK.program]: programRef(l.program) } }])),
+  });
+  const rest = intern({ ...snap, world: { ...w, franchise: { ...w.franchise, players: playersMark }, adapt: adapt ? packed(adapt, MARK.book) : null, ...(fresh ? { adaptNew: packed(fresh, MARK.fresh) } : {}) } });
   const out = new ByteWriter();
   out.byte(cfg.format);
   const head: SnapshotNeeds = { season, weeks: snap.config.calendar.regularSeasonWeeks, books: season, programs: [...need.programs].sort((a, b) => a - b), blobs: [...need.blobs].sort((a, b) => a - b), people: [...need.people].sort((a, b) => a - b) };
@@ -266,6 +276,7 @@ export function decodeSnapshot(body: Uint8Array, parts: SnapshotParts, cfg: Snap
       if (k === MARK.ref) { const [s, h] = x as Ref, b = parts.blobs[s]?.[h]; if (b === undefined) throw new Error(`snapshot: part ${h} missing from ${s}`); return expand(b); }
       if (k === MARK.table) { const t = tables[x as number]!; return Object.fromEntries(t.keys.map((key, i) => [key, t.rows[i]])); }
       if (k === MARK.book) return (parts.books.teams[x as string] ?? []).map((e) => ({ ...e, program: program(e.program) }));
+      if (k === MARK.fresh) return (parts.books.fresh?.[x as string] ?? []).map((e) => ({ ...e, program: program(e.program) }));
       if (k === MARK.program) return program(x as Ref);
     }
     return Object.fromEntries(ks.map((k) => [k, expand(v[k])]));
@@ -273,9 +284,9 @@ export function decodeSnapshot(body: Uint8Array, parts: SnapshotParts, cfg: Snap
   return expand(rest) as SeasonSnapshot;
 }
 
-/** A season's playbooks from its `books` chunk and the programs it points at (every team's book, as the world had it). */
+/** A season's playbooks from its `books` chunk and the programs it points at (every team's book, as its staff called from it). */
 export function booksOf(books: SeasonBooks, programs: SnapshotParts['programs']): Record<string, BookEntry[]> {
-  return Object.fromEntries(Object.entries(books.teams).map(([t, es]) => [t, es.map((e) => {
+  return Object.fromEntries(Object.entries((books.inUse && books.fresh) || books.teams).map(([t, es]) => [t, es.map((e) => {
     const p = programs[e.program[0]]?.[e.program[1]];
     if (!p) throw new Error(`books: program ${e.program[1]} missing from ${e.program[0]}`);
     return { ...e, program: structuredClone(p) } as BookEntry;
@@ -283,4 +294,4 @@ export function booksOf(books: SeasonBooks, programs: SnapshotParts['programs'])
 }
 
 /** The seasons of `programs` chunks a books chunk points into. */
-export const bookSeasons = (books: SeasonBooks): number[] => [...new Set(Object.values(books.teams).flatMap((es) => es.map((e) => e.program[0])))].sort((a, b) => a - b);
+export const bookSeasons = (books: SeasonBooks): number[] => [...new Set([...Object.values(books.teams), ...Object.values(books.fresh ?? {})].flatMap((es) => es.map((e) => e.program[0])))].sort((a, b) => a - b);
