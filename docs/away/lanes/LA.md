@@ -3,3 +3,13 @@
 - 14:01 PT, 12-30 | ARMED LA: skills loaded, repo leftbrain847/football_game confirmed, orders.md read, next wake-up 14:31.
 - 14:05 PT | "Try it first" (TF) isn't on main yet: it waits for #726 (RS). Built on TF's branch; this PR goes after both.
 - 14:12 PT | one season of a league, timed in a browser with one worker: 501 s here. Slowed to a quarter, the practice games alone took 160 s and each game about 7 s.
+- 15:15 PT | first whole look ahead in a browser: Giants, 3 seasons, both copies played, compared and deleted.
+- 15:30 PT | first fresh review: fail (a job that always fails replayed for ever, a Pause could be lost, two tabs could mix). Fixed, with tests.
+- 16:15 PT | **For the guide, LD and the hunts: a league with nothing changed runs away in its third season.** Points a team a game went from about 21 to 23.5, 26, 30 and 33 in four leagues, again on the evening's football, as coaches find the deep go route (0% of snaps, then 13 to 38%). Not mine to change. How to see it: `sims/look_luck.ts`. The page shows how far luck alone goes beside every number because of it.
+- 16:50 PT | one season timed in a browser slowed to a quarter, one worker: 31 minutes. So 3 seasons ahead is about 3 hours on a slow phone and 10 is about 10; three is picked, and the page says why.
+- 18:10 PT | second fresh review: fail on two points, fixed, then pass with nits, fixed.
+- New screens for QA: League rules, Try it first (the Look ahead card under it); the Look ahead page while it runs, paused and done; the row on League rules; the chip.
+
+## Questions for J
+
+None.
