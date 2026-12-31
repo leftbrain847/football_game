@@ -265,6 +265,18 @@
    "repo": "leftbrain847/football_game",
    "prefix": "as-",
    "done": false
+  },
+  {
+   "lane": "SD",
+   "repo": "leftbrain847/football_game",
+   "prefix": "sd-",
+   "done": false
+  },
+  {
+   "lane": "CO",
+   "repo": "leftbrain847/football_game",
+   "prefix": "co-",
+   "done": false
   }
  ]
 }
