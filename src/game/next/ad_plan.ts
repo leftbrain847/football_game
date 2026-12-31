@@ -6,8 +6,10 @@
  */
 import { onFilm } from '../../league/adapt/speed';
 import { adCall, adLayer, adLook, adMen, adSnapOf, adSpotCall, adSpotLayer, type AdBoard, type AdRead, type AdSnap, type DeepPartial, type DefenseCall, type GameConfig, type LayeredConfig, type PlayState, type ReceiverSlot, type SimEvent } from '../../../engine/src';
+import { drawer } from '../../../engine/src/math/rng';
 import type { AdSpotId } from '../../../engine/src/config/next/ad_spot';
 import type { NextPlay } from '../session';
+import { configAt, readAt, READS_AS_BUILT, SITS_FROM, type ReadLevels } from './ad_level';
 import type { EpModel } from '../../league/adapt/epa';
 import type { Practiced } from '../../league/adapt/defense_ideas';
 import type { Rep } from '../../league/adapt/practice_rep';
@@ -22,14 +24,17 @@ export const AD_WORDS = {
   drawn: 'They’ve moved help to where you’ve been throwing',
   spot: { goal: 'They’re loading up for the run', prevent: 'They’re giving you the short ones', killClock: 'They’re selling out for the run', sticks: 'They’re sitting at the sticks' } satisfies Record<AdSpotId, string>,
   /** Said only when a key or a lean is at least this strong (0–1). */
-  from: 0.5,
+  from: SITS_FROM,
 };
 
-/** What to say about a read, or null (not sure enough to show it). */
-export function adWords(read: AdRead | null): string | null {
+/** The draw for whether they play what they drew up, below full strength (`ReadLevel.hard`). */
+const DRAWN_SALT = 0x44524157;
+
+/** What to say about a read, or null (not sure enough to show it). `hard`: how much of a slide to a side they play (./ad_level.ts). */
+export function adWords(read: AdRead | null, hard = 1): string | null {
   if (!read) return null;
   if (read.key !== null && read.keyBy >= AD_WORDS.from) return AD_WORDS.key[read.key];
-  if (Math.abs(read.side) >= AD_WORDS.from) return read.side > 0 ? AD_WORDS.side.strong : AD_WORDS.side.weak;
+  if (Math.abs(read.side) * hard >= AD_WORDS.from) return read.side > 0 ? AD_WORDS.side.strong : AD_WORDS.side.weak;
   return null;
 }
 
@@ -39,9 +44,9 @@ export type AdDid = AdRead['key'] & string | 'strong' | 'weak' | 'man' | 'drawn'
 export interface AdAnswered { swapped: boolean; did: AdDid | null }
 
 /** The key or the lean it plays on the snap, when it is strong enough to have been said (`adWords`) and is really on it. */
-function didOf(read: AdRead, layer: DeepPartial<LayeredConfig>): AdDid | null {
+function didOf(read: AdRead, layer: DeepPartial<LayeredConfig>, hard: number): AdDid | null {
   if (read.key !== null && read.keyBy >= AD_WORDS.from) return read.key;
-  return Math.abs(read.side) >= AD_WORDS.from && layer.defense?.shade ? (read.side > 0 ? 'strong' : 'weak') : null;
+  return Math.abs(read.side) * hard >= AD_WORDS.from && layer.defense?.shade ? (read.side > 0 ? 'strong' : 'weak') : null;
 }
 
 export class AdMemory {
@@ -51,6 +56,8 @@ export class AdMemory {
   private plain: NextPlay | null = null;
   private drawn = false;
   private read: AdRead | null = null;
+  /** How hard they play that read (./ad_level.ts). */
+  private hard = 1;
   /** Whose man goes everywhere with him on the snap lined up now. */
   private on: ReceiverSlot | null = null;
   /** What your calls changed on the snap lined up now (null: it read nothing, or the switch is off). */
@@ -96,7 +103,7 @@ export class AdMemory {
   get answers(): readonly Practiced[] { return this.ideas?.kept ?? []; }
 
   /** The words for the snap lined up now (null: nothing to say, or the switch is off). */
-  words(): string | null { return this.drawn ? AD_WORDS.drawn : this.on ? AD_WORDS.on[this.on] : this.spot ? AD_WORDS.spot[this.spot] : adWords(this.read); }
+  words(): string | null { return this.drawn ? AD_WORDS.drawn : this.on ? AD_WORDS.on[this.on] : this.spot ? AD_WORDS.spot[this.spot] : adWords(this.read, this.hard); }
 
   /** What your calls this game changed on the snap lined up now. A spot anyone would play (the goal line, a lead) is not your doing. */
   answered(): AdAnswered | null { return this.answer && { ...this.answer, did: this.drawn ? 'drawn' : this.on ? 'man' : this.answer.did }; }
@@ -107,9 +114,10 @@ export class AdMemory {
   /**
    * Your snap, lined up against the defense that has read you. `first`: the snap as it stands; `snapOf`: its line-up
    * (null when it isn't one); `again`: the same snap with this call and these layers after every other. Your play is
-   * not read: only the film, the spot, the scoreboard (`board`) and how you line up.
+   * not read: only the film, the spot, the scoreboard (`board`) and how you line up. `levels`: how fast and how hard they
+   * read your runs and your passes, by your difficulty (absent: the defense as built).
    */
-  lineUp<T>(first: T, snapOf: (x: T) => NextPlay | null, base: GameConfig, again: (call: DefenseCall | undefined, last: readonly DeepPartial<LayeredConfig>[]) => T, board: AdBoard = { secondsLeft: null, lead: 0 }): T {
+  lineUp<T>(first: T, snapOf: (x: T) => NextPlay | null, base: GameConfig, again: (call: DefenseCall | undefined, last: readonly DeepPartial<LayeredConfig>[]) => T, board: AdBoard = { secondsLeft: null, lead: 0 }, levels: ReadLevels = READS_AS_BUILT): T {
     const n = snapOf(first);
     // Refused (the snap you had stands, and so do its words).
     if (!n) return first;
@@ -120,9 +128,12 @@ export class AdMemory {
     this.drawn = false;
     this.answer = null;
     if (n.offense !== 0 || !n.call || !n.config.next.ad.enabled) return first;
-    const spot = adSpotCall(n.setup, board, base, n.config.next.ad.spot, n.call, n.setup.seed), own = adCall(this.film, n.setup, base, n.config.next.ad.learn, n.call, n.setup.seed);
-    const { read } = own, call = spot ? spot.call : own.call;
+    const spot = adSpotCall(n.setup, board, base, n.config.next.ad.spot, n.call, n.setup.seed), { axis, read } = readAt(this.film, n.setup, base, n.config.next.ad, levels), level = levels[axis];
+    // Their numbers as they are for this snap: what they are onto at its level, your throws at the passing one.
+    const own = adCall(this.film, n.setup, base, configAt(n.config, level).next.ad.learn, n.call, n.setup.seed);
+    const call = spot ? spot.call : own.call;
     this.read = read;
+    this.hard = level.hard;
     // Said only when it's so: past the deepest it drops, it isn't at the sticks.
     this.spot = spot && !(spot.spot === 'sticks' && n.setup.distance > n.config.next.ad.spot.sticks.maxDepthYds + n.config.next.ad.spot.sticks.shortYds + 1) ? spot.spot : null;
     const same = call.coverage === n.call.coverage && call.blitzers === n.call.blitzers && call.packageId === n.call.packageId;
@@ -131,18 +142,19 @@ export class AdMemory {
     const m = snapOf(called);
     if (!m) return first;
     // In a spot everyone knows, it plays the spot; else what it has learned.
-    const layer = spot ? adSpotLayer(spot.spot, m.config, m.setup) : adLayer(read, m.config, m.setup), keyed = layer ? again(played, [layer]) : called;
-    this.answer = { swapped: !spot && !same, did: spot || !layer ? null : didOf(read, layer) };
+    const layer = spot ? adSpotLayer(spot.spot, m.config, m.setup) : adLayer(read, configAt(m.config, level), m.setup), keyed = layer ? again(played, [layer]) : called;
+    this.answer = { swapped: !spot && !same, did: spot || !layer ? null : didOf(read, layer, level.hard) };
     const c = snapOf(keyed);
     // What they drew up for you in a break, on the call as they'd play it; nothing else moves men on that snap.
-    const answer = c && !spot ? (this.ideas?.layerFor(c) ?? null) : null;
+    const drew = c && !spot && (levels.pass.hard >= 1 || drawer((n.setup.seed ^ DRAWN_SALT) >>> 0)() < levels.pass.hard);
+    const answer = c && drew ? (this.ideas?.layerFor(c) ?? null) : null;
     this.plain = c;
     if (answer) {
       this.drawn = true;
       return again(played, [...(layer ? [layer] : []), answer]);
     }
     // A man for the receiver you keep going to: a job, so no disguise on the same snap.
-    const men = c && adMen(this.film, c.config, c.setup);
+    const men = c && adMen(this.film, configAt(c.config, levels.pass), c.setup);
     if (men) {
       this.on = men.slot;
       return again(played, [...(layer ? [layer] : []), men.layer]);

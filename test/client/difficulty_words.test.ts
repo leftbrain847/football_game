@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, resolveConfig } from '../../engine/src';
 import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, difficultyLayer, levelFeel } from '../../src/game/difficulty';
-import { levelWords } from '../../src/client/difficulty';
+import { levelWords, readWords } from '../../src/client/difficulty';
 
 const base = resolveConfig(DEFAULT_GAME_CONFIG);
 
@@ -24,6 +24,19 @@ describe('what a level says it does', () => {
       // "the other way, by less", as the line says, for every part of it.
       expect(w[1]).toContain('the other way, by less');
       for (const k of ['react', 'shed', 'scatter'] as const) expect(Math.abs(theirs[k])).toBeLessThanOrEqual(Math.abs(yours[k]));
+    }
+  });
+
+  it('says how fast and how hard they read you: a little less than All-Pro on Pro, more above it', () => {
+    for (const axis of DIFFICULTY_AXES) {
+      const w = DEFAULT_DIFFICULTY.levels.map((l) => readWords(axis, l.id));
+      expect(w.every((x) => x.includes(`one ${axis} over and over`))).toBe(true);
+      expect(w[0]).toContain('never quite sit on it');
+      expect(w[1]).toContain('50% softer');
+      expect(w[2]).toContain('answer in full');
+      expect(w[4]).toContain('harder');
+      const after = w.map((x) => Number(/after about (\d+)/.exec(x)?.[1] ?? Infinity));
+      expect(after).toEqual([...after].sort((a, b) => b - a));
     }
   });
 

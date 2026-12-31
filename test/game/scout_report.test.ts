@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adLayer, adMen, adRead, resolveConfig, runPlay, DEFAULT_GAME_CONFIG, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type SimEvent } from '../../engine/src';
+import { readsOf, type DifficultySettings } from '../../src/game/difficulty';
 import { NEXT_AD } from '../../src/game/next/ad';
 import { AD_WORDS, AdMemory } from '../../src/game/next/ad_plan';
 import { DEFAULT_SCOUT_CONFIG, manChance, manFrom, scoutedGames, scoutReport, scoutSnapOf, SCOUT_WORDS, sideSlide, withScouted, type ScoutConfig, type ScoutGame, type ScoutSnap } from '../../src/game/scout_report';
@@ -16,11 +17,11 @@ const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: {
 const MEN = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`o${i}`, { id: `p-o${i}` }])) as never;
 
 /** A game of real snaps as the screen plays them: lined up against the memory, then seen by it and written down. */
-function play(plays: readonly string[], rate = 1): { game: ScoutGame; words: (string | null)[] } {
+function play(plays: readonly string[], rate = 1, at?: DifficultySettings): { game: ScoutGame; words: (string | null)[] } {
   const m = new AdMemory(undefined, undefined, rate), snaps: ScoutSnap[] = [], words: (string | null)[] = [];
   plays.forEach((id, i) => {
     const g = newGame(4000 + i, base), up = (defense?: DefenseCall, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(g, base, null, null, [LEARN, ...last], false, defense ? { defense } : {});
-    const np = m.lineUp(up(), (n) => n, base, up), events: SimEvent[] = [];
+    const np = m.lineUp(up(), (n) => n, base, up, undefined, at && readsOf(at)), events: SimEvent[] = [];
     words.push(m.words());
     const r = runPlay({ config: { ...np.config, qb: { ...np.config.qb, policy: base.qb.policy } }, setup: np.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: id } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => (events.push(...s.events), []), log: false });
     events.push(...r.state.events);
@@ -28,7 +29,7 @@ function play(plays: readonly string[], rate = 1): { game: ScoutGame; words: (st
     const s = scoutSnapOf(r.state, events, { ...np, onField: MEN }, id);
     if (s) snaps.push(s); else words.pop();
   });
-  return { game: { year: 2030, week: 4, snaps }, words };
+  return { game: { year: 2030, week: 4, snaps, ...(at ? { level: { names: at, reads: readsOf(at) } } : {}) }, words };
 }
 
 const runs = play(Array.from({ length: 24 }, () => 'power'));
@@ -59,6 +60,21 @@ describe('the scout report on you', () => {
     expect(r.notes).toEqual([SCOUT_WORDS.still]);
     // Smarter defense switched off is still said as that.
     expect(scoutReport([off.game], cfg, false, names, ON, true, 0)!.notes).toEqual([SCOUT_WORDS.off]);
+  });
+
+  it('counts at the levels you played at, and claims no more than the game said at any of them', () => {
+    const RUNS = Array.from({ length: 24 }, () => 'power'), SLANTS = Array.from({ length: 24 }, () => 'slants');
+    const said = (words: (string | null)[]): number => words.filter((w) => w !== null && (Object.values(AD_WORDS.key) as string[]).includes(w)).length;
+    const counted = (g: ScoutGame): number => Number(/on (\d+) of those/.exec(scoutReport([g], cfg, true, names, ON)!.items.find((i) => i.id === 'call')!.does)?.[1] ?? 0);
+    for (const [plays, at] of [[RUNS, { run: 'pro', pass: 'hallOfFame' }], [SLANTS, { run: 'rookie', pass: 'pro' }], [SLANTS, { run: 'rookie', pass: 'legend' }], [RUNS, { run: 'rookie', pass: 'legend' }], [SLANTS, { run: 'legend', pass: 'rookie' }]] as [string[], DifficultySettings][]) {
+      const { game, words } = play(plays, 1, at), n = said(words);
+      expect(counted(game), JSON.stringify(at)).toBe(n);
+      expect(n > 0).toBe(at[plays === RUNS ? 'run' : 'pass'] !== 'rookie');
+      const r = scoutReport([game], cfg, true, names, ON)!;
+      expect(r.level).toContain(`Your runs, at ${at.run}`);
+      expect(r.level).toContain(`Your passes and who you throw to, at ${at.pass}`);
+      if (n === 0) expect(r.items.find((i) => i.id === 'call')).toMatchObject({ price: null, does: expect.stringMatching(/^At your level they’re hardly ever sure enough/) });
+    }
   });
 
   it('counts your calls and throws from the snaps', () => {
@@ -165,5 +181,9 @@ describe('the scout report on you', () => {
     expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ rows: 3 }, null, { year: 1, week: 1, names: [5], rows: [] }] } }), ON)).toEqual([]);
     for (const rows of [[null], [[1, 2]], [Array(10).fill('x')]]) expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ year: 1, week: 1, names: [], rows }] } }), ON)).toEqual([]);
     expect(withScouted(f, { year: 1, week: 1, snaps: [] }, ON)).toBe(f);
+    // The levels come back too; ones that make no sense are dropped, the snaps kept.
+    const at: DifficultySettings = { run: 'rookie', pass: 'pro' }, level = { names: at, reads: readsOf(at) };
+    expect(scoutedGames(withScouted(f, { ...runs.game, level }, ON), ON)[0]).toEqual({ ...runs.game, level });
+    for (const bad of [5, {}, { names: at }, { names: at, reads: { run: level.reads.run, pass: { slow: 'x' } } }]) expect(scoutedGames(withScouted(f, { ...runs.game, level: bad as never }, ON), ON)[0]).toEqual(runs.game);
   });
 });
