@@ -98,6 +98,7 @@ export function afterWords(a: StayAnswer, cfg: StayConfig = DEFAULT_STAY_CONFIG)
   const total = STAY_REASONS.reduce((s, r) => s + a.points[r], 0), share = shareWords({ lo: (100 * a.asked) / a.market - 100, hi: (100 * a.asked) / a.market - 100 });
   const headline = a.outcome === 'left' ? `Left. He wanted ${Math.max(cfg.leaveAt + 1, Math.ceil(total))}% over the market to stay, and no team pays more than ${cfg.leaveAt}%`
     : a.outcome === 'noRoom' ? `Let go. He asked ${moneyWords(a.asked)} a season, and there was no room under the cap`
+    : a.outcome === 'letGo' ? `You let him go. He asked ${moneyWords(a.asked)} a season`
     : `Stayed for ${moneyWords(a.asked)} a season, ${share ? `${share} than the market` : 'the market price'}`;
   return { headline, lines: reasonLines(a.points, a.years) };
 }

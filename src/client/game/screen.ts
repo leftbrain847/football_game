@@ -74,6 +74,11 @@ import {
   DEFAULT_SOUND,
   playSeed,
   yourDefenseCall,
+  yourDefenseLayers,
+  yourDefenses,
+  type DefensivePlay,
+  type YourCall,
+  type YourDefense,
   type CoverageLine,
   type DefenseCallsConfig,
   ballOn,
@@ -347,10 +352,12 @@ import type { LineChange } from '../../league/adapt/legality/line_change';
 import { carrierChoices, carrierLayers, carrierRowShown, defaultCarrierId, motionChoices, routeChoices, whyRefused, CARRIER_CHOICES, type LineChoice, type LineContext } from '../../game/line_choices';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import { learnedNote, pickerTag } from '../../league/adapt/know';
 import { bookPrograms, staffBookPlays } from '../../game/staff_book';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
 import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
+import type { DefenseDesign } from '../../league/adapt/defense_design';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
 import { addSnap, endedQuarter, quarterReport, type QuarterSnap, type QuarterTally } from '../../game/quarter_report';
@@ -514,6 +521,8 @@ export function runGame(
     finalCard?: (game: GameState, again: () => void, menu: () => void) => HTMLElement;
     /** Your team's designed plays (the play designer), each with how cleanly your staff runs it: extra cards in your play picker. */
     designs?: readonly { program: PlayProgram; mastery: number }[];
+    /** Your designed defenses, where no staff's book has them (quick games): extra cards when you call the defense. */
+    defenses?: readonly DefenseDesign[];
     /** Engine settings on top of the tries setting when `base` isn't given: quick play passes the sandbox's exhibition
      *  settings (`exhibitionLayer`), a franchise game its league's sandbox. None: the standard game (the tutorial). */
     layer?: DeepPartial<GameConfig>;
@@ -1357,7 +1366,7 @@ export function runGame(
   let nextGame = shared ? NEXT_NONE : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
-  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep);
+  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep, (opts.run?.view().staffs?.[0].rates ?? opts.staff?.rates)?.defense);
   /**
    * Your drive is over (a score, a turnover, a kick, whatever ended it): they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
    * is idle and never while a ball is live or a kick is on its meter, so the picture never waits for it. Not done by your next snap, it goes on
@@ -1643,6 +1652,10 @@ export function runGame(
   // Every program card: with a book, its plays the engine doesn't have (designs, the staff's own and copied plays).
   const designs = bookOn ? bookPrograms(yourBook!, base, engineIdSet()) : opts.designs ?? [];
   function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
+  // Your defense cards: the standard calls, then the defenses in your book (quick games: your library's). Reps and lessons have the standard calls.
+  const defenseCards: readonly (DefensivePlay | YourDefense)[] = opts.tutorial || opts.rep ? C.defense.plays
+    : [...C.defense.plays, ...yourDefenses(yourBook ? yourBook.defenseBook ?? [] : (opts.defenses ?? []).map((design) => ({ design })), base, C.defense)];
+  const defenseCard = (id: string | null): DefensivePlay | YourDefense | undefined => defenseCards.find((x) => x.id === id);
   const designLayer = (id: string): DeepPartial<LayeredConfig>[] => {
     const d = designOf(id);
     return d ? [compileProgram(d.program, d.mastery, playSeed(game) ^ 0x2545f491)] : [];
@@ -2142,16 +2155,23 @@ export function runGame(
    */
   /** The engine's plays on offer: with New plays on (src/game/next/), a quick game's picker has those too. */
   const enginePlays = () => { const quick = !lg && !tut && !repRun; return [...pickerBook(cfg(), quick), ...(quick && !opts.leagueRules ? qbPlays(cfg()) : [])]; };
-  type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
+  type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string; known?: { word: string; good: boolean } };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
-  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
+  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}|${difficulty.run}|${difficulty.pass}`; };
   function pickerPlays(): PickerPlay[] {
     const key = situationKey();
     if (pickerMemo && pickerMemo.np === np && pickerMemo.key === key) return pickerMemo.list;
     let list: PickerPlay[];
     if (bookOn && yourBook) {
       const labels = (id: string): string | undefined => cfg0Of().plays.entries.find((p) => p.id === id)?.label;
-      list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
+      list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => {
+        // What their defense makes of it, and how well your team runs it (src/league/adapt/know.ts): only where it changes
+        // the snap. Any level but All-Pro sets their reactions itself, over what their film taught them (`difficultyLayer`).
+        const known = pickerTag(lg?.theyKnow(b.entry.program.id) ?? null, edgeOf(difficulty, b.kind, 'offense'));
+        // A standard play on the screen's own loop is the engine's, clean whatever the book says.
+        const learned = lg || b.pickerId === b.entry.program.id ? learnedNote(b.entry) : '';
+        return { id: b.pickerId, type: b.kind, label: b.label, note: [b.note, learned].filter(Boolean).join(' · '), ...(known ? { known } : {}) };
+      });
     } else {
       list = [
         ...enginePlays().map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
@@ -2171,7 +2191,7 @@ export function runGame(
     const drawn = new Map([...enginePlays().map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
     const cards = pickerPlays().flatMap((p): PickerCard[] => {
       const c = drawn.get(p.id);
-      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
+      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}), ...(p.known ? { known: p.known } : {}) }] : [];
     });
     cardsMemo = { np, key, flip, cards };
     return cards;
@@ -2973,9 +2993,9 @@ export function runGame(
   /** Your call against their ball: each card drawn on the formation it will line up in. */
   function showDefensePicker(easeMs = 0): void {
     const d = game.series.drive;
-    const cards = C.defense.plays.map((p) => {
+    const cards = defenseCards.map((p) => {
       const call = yourDefenseCall(p, np.setup, base, defSeed());
-      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call) : nextPlay(game, base, call, null, [], false, aiPlay ? { offense: aiPlay } : {});
+      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call) : nextPlay(game, base, call, null, yourDefenseLayers(p), false, aiPlay ? { offense: aiPlay } : {});
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     if (repRun) {
@@ -2989,7 +3009,7 @@ export function runGame(
   }
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
-  function leagueCard(call: DefenseCall): NextPlay {
+  function leagueCard(call: YourCall): NextPlay {
     const l = lg!.lineUp({ defense: call, card: true });
     return l && !isRefused(l) && 'ov' in l ? l.next : np;
   }
@@ -2997,7 +3017,7 @@ export function runGame(
   /** Line up in your call; they call theirs and snap after a moment to read it. */
   function callDefense(id: string): void {
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
-    const p = C.defense.plays.find((x) => x.id === id);
+    const p = defenseCard(id);
     if (!p) return;
     theySwitched = false;
     if (lg) {
@@ -3019,7 +3039,7 @@ export function runGame(
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : theirPlay())).playId;
-    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
+    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...yourDefenseLayers(p), ...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
     // Smarter offense: a run called into a loaded box may be checked at the line, once they see how you line up.
     const look = repRun || tut || forcedPlay || !aiPlay ? null : theirCheckOf(nextGame, game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow());
@@ -3028,7 +3048,7 @@ export function runGame(
     if (check) {
       aiPlay = check;
       playId = check.playId;
-      newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
+      newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...yourDefenseLayers(p), ...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
       callNow(playId);
     }
     coverage = coverageLines(curr, cfg(), C.defense.marks);
@@ -3043,7 +3063,7 @@ export function runGame(
   const theirCadenceMs = (): number => C.theirPresnapMs + (cfg().next.du.enabled ? (nextFloat(defSeed()).value * 2 - 1) * DU.snapVaryMs : 0);
 
   function theirPresnapControls(): void {
-    const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
+    const label = defenseCard(defCallId)?.label ?? 'Defense';
     // Change defense and Sim ▸▸ are in the pause menu.
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label })]));
     if (!newHere(false) && !tut && !watching) hud.setHint(tipLine());
@@ -5983,7 +6003,7 @@ export function runGame(
       if (tut) return;
       if (key === 's' && stage.kind === 'theirs') skipDrive();
       else if (stage.kind === 'theirs' && stage.step === 'call' && digit !== null) {
-        const p = C.defense.plays[digit - 1];
+        const p = defenseCards[digit - 1];
         if (p) callDefense(p.id);
       } else if (stage.kind === 'theirs' && stage.step === 'presnap' && K.back.includes(key)) recall();
       return;

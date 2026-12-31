@@ -3,11 +3,13 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Career leaders list the four kicking boards when anyone has kicked (`ROSTER_UI.leaderStats` counts how many of the almanac's boards show, 2026-12-30).
 - `src/client/`
 - `src/app.ts`
 
 - The Players tab's sample men come from `sampleClass` (`src/league/sandbox/samples.ts`), never from a real class (2026-12-30).
 - The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
+- League rules › Coaches opens with how fast each side of the league adapts (`src/client/sandbox/speed.ts`, words in `src/league/adapt/speed_words.ts`, 2026-12-30, [decision](../decisions/adaptation_speed.md)); each line fits two rows at 390 px so the Apply bar never covers it. Anything that says what a coach does passes the league's rates to `coachTraits`.
 - The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
 ## Contract with other areas
@@ -20,7 +22,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/ds/components` (used by franchise, league)
 - `src/client/faces/plan` (used by franchise, game_screen)
 - `src/client/insight` (used by franchise, league)
-- The designers say when a design is used (`playedOnWords`, `playbookWords` in `src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)).
+- The designers say when a design is used (`playbookWords` in `src/client/designer/host.ts`; `usedWords` in `designer/defense_use.ts`), and a defense's page sets it: how often, package, down, yards to go, each tap kept at once (2026-12-30, [decision](../decisions/your_defenses.md)).
 - `src/client/nav/keep` (used by franchise, league)
 - `src/client/plays/source` (used by franchise, league)
 - `src/client/plays/store` (used by franchise, league)
@@ -32,6 +34,10 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- Trends, Bodies opens on what a starter looks like (`insight/bodies.ts`, 2026-12-30, [decision](../decisions/league_insight.md)): a position picker (`pos` on the trends route), four charts, every position's first seasons against its last. `lineChart` takes `error`: a shaded band round its first series.
+- Story asks "Has football settled?" once there are 20 seasons (`insight/settled.ts`, 2026-12-30, [decision](../decisions/league_insight.md)).
+- The designer's list of your defenses leaves out the whole defenses your staff evolves (`src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/defenses_evolve.md)).
+- League rules' Apply bar has "Try it first" while something is picked (`tryPage`, `src/client/sandbox/index.ts`, 2026-12-30): one trial of every tab's picks, the rulebook's unconfirmed ones too (`pendingRules`).
 - Player card (2026-12-30, [decision](../decisions/player_card_parts.md)): `explore/star.ts` (his star style and the page of all seven), `explore/growth.ts` (peak and fade with an age bar), and in `who.ts` his school and background, a rare body, and the labels page. A prospect shows none of the hidden ones. The Roster table's Traits column leaves out labels that do nothing (`idleTraits`).
 - `facePortrait(id, size, { rookie: true })` (2026-12-30): a man as he was in his first season, in his drafting team's colours.
 - The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.
@@ -47,6 +53,8 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Rewind and old snapshots (2026-12-27): a re-run of a stored season (`src/client/plays/rewind.ts` `rerun`) plays under `configOfSnapshot`, so a snapshot written before in-game reads were on replays with reads off. The bridge to a later season (`snapshotAt`) sims the seasons between under `configOfSnapshot` too (2026-12-27 follow-up: it had used the snapshot's config as it lay, so switches an older snapshot does not state fell to today's defaults), and the snapshot it reaches states those settings. `REMAKE_WORDS.mismatch` names both causes: something done by hand, or an older version's settings. `test/client/plays_store.test.ts`.
 - **Try it sizes** (J, 2026-12-27; `src/client/sandbox/index.ts` `ruleCard`, `src/client/sandbox/tryrun.ts`): each house rule's Try it has a size: Quick (the default: today's check and its film, unchanged), 100, 500, 1,000 (`DEFAULT_TRY_RUN.sizes`, league area). A sized run is played by `playTryRun` in 24 ms slices on the main thread (`TRY_RUN_VIEW.sliceMs`) with a "Playing snaps… n of N" line, and is dropped when the rule changes or its card goes. `tryRunView` draws the result with the insight charts (`viz/charts.ts` `lineChart` in `chartBox`, legend `.vz-legend`): calls that moved most, points a snap (scored, paid by the rule, EPA), how often the rule fired, and coverages only when they shifted; the takeaway line comes from the league area's counts. The x axis is the last snap of each window. Checked in headless Chrome at 390 px wide (no sideways scroll, charts and legends readable), not on a real phone. The page can hitch for one step (up to about 160 ms measured); a worker would end that and is not built. Tests: `test/client/tryrun.test.ts` (the slicing; no DOM tests exist for the sandbox).
 - A team's staff on Roster and in League is `traitLines` (every dial, `league/adapt/coach.ts`, 2026-12-30).
+- The rules page's House rules and Physics tabs open with what teams found in practice (`teamsFoundSection`, 2026-12-30).
+- The play designer says how well your team knows a play you gave it (`knowsLine`, 2026-12-30).
 - **What pays** (J, 2026-12-27, [adjusted overall](../decisions/adjusted_overall.md)): Roster has a sixth section, What pays (`SECTIONS` in `src/client/roster/config.ts`; the page is the league area's `src/client/league/what_pays.ts`), and the players table an Adjusted overall column `adj` (`withAdjusted`, in the column picker; blank until the league is measured). The player card shows ADJ beside OVR when the table has a number for him. `RosterHomeOptions.edit` keeps the franchise after a measurement (the hub passes its `edit`); without it the page only reads. Gotcha: `arrived` and the first seasons load do not redraw What pays (a measurement under way lives in that page's DOM). Not yet looked at on a phone: six tabs in the Roster bar.
 - The game is called Breaking Football ([name](../decisions/name.md)): title, app config, installed app. The app id, the first snapshot and the live file's name keep the old one; `demo/live.mjs` names the live file after the first snapshot.
 - The office TV shows a broadcast: `OFFICE_TV.look` (`'broadcast'`) is passed to the replay's `embed.look`, and `office.css` brightens the picture and scales its middle to fill the screen (`.office-tv-screen canvas`). The player's own field look is neither read nor changed by it.
@@ -77,6 +85,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 - Film Room pickers (#241 Q8b): "Where they lined up" chips (`areaChoices` from league's `DEFAULT_ALIGNMENT_CONFIG`; same chip again clears) and a package picker, both in `src/client/insight/filmroom.ts` with the pure helpers in `film_looks.ts` (`FilmState.area`/`pkg` -> `FilmQuery.area`/`package`). The package list is built in the client on a tap ("Show packages"), never on open: `buildBook` folds each season's rows (`addSeason`, one season per `setTimeout` yield) over the picked range (none picked: latest 10), kept per section; established packages only (20 snaps a season), most snaps first, 12 shown, with name, first seen, inventor, snaps. Seasons whose rows are gone are named, not guessed. Nothing stored. Tests: `test/client/film_looks.test.ts`, plus the page test in `test/client/filmroom.test.ts`.
 
+- The player card's `signOrCut` hook (`src/client/explore/hooks.ts`, the franchise's, 2026-12-30) adds Cut him beside Shop him, and puts Sign him where a free agent's Trade for him was. A screen with its own copy of the franchise sets it to undefined, as the draft room does.
 - Film Room deep links (#241 item 5b): `{ k: 'film', filter }` carries the filters (`FilmFilter` = part of `FilmState`), set over a fresh state when the page opens; changing a filter swaps the route to plain `{ k: 'film' }` (Back from a snap keeps the change). Links are `nav.go` (a page of their own; Back returns). Sources (`src/client/insight/film_links.ts`, pure): a fact row's "On film ›" (its seasons, and its concept for a run/pass concept's fact), Explore's "Watch these snaps in the Film Room ›" (counting snaps only; what doesn't carry is named) and a "Film ›" cell per row grouped by concept/offense/defense/season/down/distance, a team page, a concept page. Tested in `test/client/film_links.test.ts`.
 
 - Reels (#241 item 6, docs/decisions/reels.md): `src/client/plays/reels.ts` (`reelShelf`: one `reel` chunk per reel, list/get/ids/create/save/remove (new ids after every stored chunk, damaged ones too), `.reels.json` export/import) and `src/client/insight/reels.ts` (Save to reel on the snap page, routes `{ k: 'reels' }` and `{ k: 'reel', id }`, linked as "Your reels ›" atop the Film Room). `InsightCtx.reels` absent: none of it shows. Dev page: `dev/insight.html?at=reels` (an IndexedDB store of its own; `&memory` for one that dies with the page). Tests: `test/league/reels.test.ts`, `test/client/reels.test.ts`.
@@ -108,7 +117,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. `tipBox` on a screen that waits, `waitCard` over the page, `beforeGame` around a game's start. A tip names a feature: change, rename or switch one off and its check in `test/client/tips.test.ts` fails until the tip in `tips/list.ts` follows.
 
 ## Next
-- Design: library defenses don't reach quick games (`runGame` takes no defense design); the team editor's back button still says "Back to the menu" (teams area).
+- Design: the team editor's back button still says "Back to the menu" (teams area).
 - A run's carrier can be a WR/TE (league `carriers` rule, docs/areas/league.md): the league's play still (`src/client/league/playview.ts`) draws the named carrier (`carrierIdOf`); the designer panel reads the new `engine.carrier` reason ("this run shape can't hand to him") from `dutyChoices` unchanged.
 (What the next session should pick up, in order.)
 - Designer: tapping a disabled duty chip could light up the men its reason names (needs `dutyChoices` to return the violations, league area); a QB number field (`qbNumber` is stored, no input yet).
@@ -124,6 +133,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Explorer card's "Trade for him" (A5): `src/client/explore/trade_button.ts` (pure `tradeButtonState`, `paintTradeButton`). While the league sims the button is disabled and labelled "Simming: stop it to trade"; the hub's `tradeBusy` / `onTradeBusy` hooks (sim `start`/`done`) repaint it, so it re-enables when the sim stops. Tested in `test/client/trade_button.test.ts`.
 
 ## Gotchas
+- The player card leaves out Rd when there is none to show (a prospect in the draft room, 2026-12-30).
 - A played season game's overtime (J, 2026-12-18): `playedOfResult` (league_run.ts) and `playedGameOf` (season.ts, 7th arg) set `PlayedGame.overtime`; a new `GameResult` field a season game keeps must be carried there too.
 - The hub's `change` carries the year in progress on with every edit (`carryYear`, not while the sim runs), so its screens and the next game read the year as the sim will; the sim never replays played weeks (docs/decisions/played_games_stay.md).
 - A Back's scroll restore (`restoreView`, nav/keep.ts) runs for up to 90 frames and ends with its screen: it stops at its next pass once the page on `#app` it started for is replaced, or the page is gone (no window: teardown). A screen-level restore goes through `returnTo`, `stayPut` or `restoreScreen`, which keep it (one at a time) so `render` (ui.ts) cancels it the moment a screen is left; never call bare `restoreView` for a whole screen. The insight section keeps its own (`mountSection`: go, swap, back, leaving, and every host hand-off: openPlayer, openPlay, rewindTo, rebuild). Tested in `test/client/restore_cancel.test.ts` and `test/client/restore_screens.test.ts` (the real hub and League screen).

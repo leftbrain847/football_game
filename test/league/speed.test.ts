@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { afterSeason, coachingOf, finishYear, newSeason, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startGame, startYear, withResults, type LeagueSeason, type LeagueWorld, type Tape } from '../../src/league';
-import { DEFAULT_ADAPT_CONFIG, mixAfter, mixInSeason, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
-import { NORMAL_RATES, keepAt, rateAt, ratesOf, sideOfDecision, speedOf, stampSpeed, trimSpeed, type AdaptRates, type LeagueSpeed, type SpeedStamp } from '../../src/league/adapt/speed';
+import { PLAYOFF_WEEK, afterSeason, coachingOf, finishYear, newSeason, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startGame, startYear, withResults, type LeagueSeason, type LeagueWorld, type Tape } from '../../src/league';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, mixAfter, mixInSeason, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
+import { NORMAL_RATES, PLAYOFFS, keepAt, rateAt, ratesOf, sideOfDecision, speedOf, stampSpeed, trimSpeed, type AdaptRates, type LeagueSpeed, type SpeedStamp } from '../../src/league/adapt/speed';
 import { familiarity, offenseView, type TeamStaff } from '../../src/league/adapt/staff';
 import { evolveSchemes } from '../../src/league/adapt/scheme';
 import { addLiveFilm, agedLiveFilm, liveFilmsOf, withLiveFilm } from '../../src/league/livefilm';
@@ -60,7 +60,7 @@ describe('the setting', () => {
 
   it('knows whose each thing is: kicking down and the try belong to the team with the ball, the package to the defense', () => {
     expect(['fourth@f1-d1|go', 'fourthWp@f1-d1|go', 'try@kick|two', 'flip@run-mid|flip', 'lat@normal|off', 'check@7-1|stay'].map(sideOfDecision)).toEqual(Array(6).fill('offense'));
-    expect(['pkg@3wr-long|nickel', 'design@base.mesh|own'].map(sideOfDecision)).toEqual(['defense', 'defense']);
+    expect(['pkg@3wr-long|nickel', 'design@base.mesh|own', 'evo@x|y'].map(sideOfDecision)).toEqual(Array(3).fill('defense'));
     expect([rateAt(OFF_O, 'WR'), rateAt(OFF_O, 'CB'), rateAt(OFF_O, 'K'), rateAt(OFF_D, 'DT')]).toEqual([0, 1, 1, 0]);
   });
 });
@@ -174,8 +174,15 @@ describe('an offseason, the same season’s film at every speed', () => {
 
     expect(schemes(d.after)).toEqual(schemes(d.before));
     expect(defenseMoved(d.before.adapt!, d.after.adapt!)).toEqual({ scheme: 0, calls: 0, pack: 0 });
-    expect(books(d.after)).toEqual(books(n.after));
-    expect(offenseMoved(d.before.adapt!, d.after.adapt!)).toEqual(offenseMoved(n.before.adapt!, n.after.adapt!));
+    // A defense that is Off also keeps what it wants in a man, so its draft and cuts leave other rosters, and an offense
+    // tries its ideas with its own men (docs/decisions/adaptation_speed.md): the two learn here on the same rosters, Normal's.
+    const learned = (speed: LeagueSpeed, b: LeagueWorld): typeof n.after.adapt => adaptOffseason(at(speed, n.after).franchise, b.adapt!, played().season.tape, played().season.year + 1, b.rules, ruledOf(b, SMALL).game, QUICK).adapt;
+    const plays = (a: typeof n.after.adapt): unknown => Object.fromEntries(Object.entries(a!.staffs).map(([t, s]) => [t, s.book]));
+    const normal = learned({}, n.before), off = learned({ defense: 'off' }, d.before), moved = offenseMoved(n.before.adapt!, n.after.adapt!);
+    expect(plays(normal)).toEqual(books(n.after));
+    expect(offenseMoved(n.before.adapt!, normal!)).toEqual(moved);
+    expect(plays(off)).toEqual(books(n.after));
+    expect(offenseMoved(d.before.adapt!, off!)).toEqual(moved);
   }, 60_000);
 
   it('Off, Slow, Normal and Fast come out in that order, on both sides', () => {
@@ -266,6 +273,16 @@ describe('in a game and through a season', () => {
     const s1 = stampSpeed(s0, at({ offense: 'off' }).franchise), s2 = stampSpeed(s1, at({ offense: 'fast' }).franchise);
     expect(s2.speeds).toEqual([[4, 'fast', 'normal']]);
     expect(stampSpeed(s2, at({ offense: 'fast' }).franchise)).toBe(s2);
+    // Set back before a game was played: nothing happened.
+    expect(stampSpeed(s1, at({}).franchise)).toEqual({ week: 3 });
+    // Between the last week and the playoffs, and once a champion is crowned (that season was played as it was).
+    const over: { week: number; schedule: { weeks: number }; speeds?: SpeedStamp[] } = { week: 18, schedule: { weeks: 18 } };
+    expect(PLAYOFFS).toBe(PLAYOFF_WEEK);
+    expect(stampSpeed(over, at({ offense: 'off' }).franchise)).toMatchObject({ speeds: [[PLAYOFFS, 'off', 'normal']] });
+    // Changed again there: a round may have been played in between, so both are kept.
+    expect(stampSpeed(stampSpeed(over, at({ offense: 'off' }).franchise), at({}).franchise).speeds).toEqual([[PLAYOFFS, 'off', 'normal'], [PLAYOFFS, 'normal', 'normal']]);
+    const done = { ...over, champion: 'x' };
+    expect(stampSpeed(done, at({ offense: 'off' }).franchise)).toBe(done);
 
     let j = startYear(newWorld(smallFranchise(11), { adaptive: true }), SMALL);
     for (let i = 0; i < 2; i++) j = withResults(j, pendingJobs(j).map((x) => playJob(j.context, x)));

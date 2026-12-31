@@ -5,7 +5,7 @@
  */
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
-import { DEFAULT_DEFENSE_BOOK, defenseBookOf, defenseEntriesOf, giveDefense, newDefenseId, takeBackDefense, teamsWithDefense, type DefenseBookConfig, type DefenseBookEntry } from './adapt/defense_book';
+import { DEFAULT_DEFENSE_BOOK, defenseBookOf, defenseEntriesOf, giveDefense, newDefenseId, setDefenseUse, takeBackDefense, teamsWithDefense, type DefenseBookConfig, type DefenseBookEntry, type DefenseUse } from './adapt/defense_book';
 import type { DefenseDesign } from './adapt/defense_design';
 import { leagueRulesOf } from './designs';
 import { leagueFor, leagueOf, withLeague } from './saved';
@@ -20,20 +20,26 @@ export function newDefenseDesignId(state: FranchiseState, acfg: AdaptConfig = DE
   return { id: n.id, state: withLeague(state, { ...league, adapt: n.adapt }) };
 }
 
-/** Give a defense design to these teams (only a legal one goes in; the league's rules judge it). */
-export function giveDefenseDesign(state: FranchiseState, design: DefenseDesign, teams: readonly TeamId[], acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, cfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK): GiveDefenseResult {
+/** Give a defense design to these teams (only a legal one goes in; the league's rules judge it). `use`: when their staffs play it. */
+export function giveDefenseDesign(state: FranchiseState, design: DefenseDesign, teams: readonly TeamId[], acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, cfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK, use?: DefenseUse): GiveDefenseResult {
   const league = leagueFor(state, acfg);
   if (!league.adapt) return { ok: false, reasons: [cfg.text.noLeague] };
-  const r = giveDefense(league.adapt, design, teams, state.clock.year, leagueRulesOf(state), state.userTeamId ?? null, cfg);
+  const r = giveDefense(league.adapt, design, teams, state.clock.year, leagueRulesOf(state), state.userTeamId ?? null, cfg, use);
   if (!r.ok) return r;
   return { ok: true, state: withLeague(state, { ...league, adapt: r.adapt }), teams: r.teams };
 }
 
-/** Take the user's gift of this design back out of these teams' books. */
+/** Say when and how often your staff plays a design in your book. */
+export function useDefenseDesign(state: FranchiseState, id: string, use: DefenseUse): FranchiseState {
+  const league = leagueOf(state), team = state.userTeamId;
+  return league?.adapt && team ? withLeague(state, { ...league, adapt: setDefenseUse(league.adapt, id, team, use) }) : state;
+}
+
+/** Take the user's gift of this design back out of these teams' books (out of your own, one your staff copied too). */
 export function takeBackDefenseDesign(state: FranchiseState, id: string, teams: readonly TeamId[]): FranchiseState {
   const league = leagueOf(state);
   if (!league?.adapt) return state;
-  return withLeague(state, { ...league, adapt: takeBackDefense(league.adapt, id, teams) });
+  return withLeague(state, { ...league, adapt: takeBackDefense(league.adapt, id, teams, state.userTeamId ?? null) });
 }
 
 /** A team's defense book, in order (empty when the team or the league has none). */

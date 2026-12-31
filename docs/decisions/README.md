@@ -30,6 +30,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Momentum on a turn](momentum_on_a_turn.md): engine `sim.turnCost` (`engine/src/config/sim.ts`, applied in `integrate`, `sim/steering.ts`).
 - [Run realism (test)](run_realism_test.md): ;
 - [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
+- [How well a play is known](play_knowledge.md): Surprise to Solved and "your team knows this play", on the play's page, in the designer and in the picker (`src/league/adapt/know.ts`); a run is never run badly for being new; defenses don't learn from games you play.
 - [The writer's opinions](writer_takes.md): `src/league/writer/takes.ts` makes takes from facts, settles them by later facts, and owns up in the words that were printed.
 - [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
 - [House rules on the try](house_rules_on_the_try.md): house rules now rule on a two-point (or XFL) try's snap as on any other (`applyTwoPoint(..., { drive, events })` in engine `series/specialTe
@@ -88,6 +89,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [AI carrier moves](ai_carrier_moves.md): every carrier no person drives (`yac.carrier.control: 'auto'`: league sims, Sim drive, Watch, the AI offense) makes moves through the same `
 - [AI move sides](ai_move_sides.md): an engine-run carrier's juke, spin and stiff-arm go a way read off where the tackler stands when he sends the move (`aiMoveSide` in engine `
 - [Move stats](move_stats.md): play log schema 5 (pack v5) adds `fact_move.after` (hundredths the carrier gained from the move to the end of his carry, from the tracker's
+- [Your defenses: who picks, and when](your_defenses.md): J, 2026-12-30: your designs are cards when you call the defense; for the staff, each says when and how often; one nobody has set plays as before.
 - [Play designer](play_designer.md): the user draws plays and gives them to any team;
 - [Play legality as data](play_legality_as_data.md): `src/league/adapt/legality/` (pure).
 - [All eleven in play](all_eleven_in_play.md): a design can place the five linemen too (`PlayDesign.line`: `DesignLineman` at, number, reported, route;
@@ -96,6 +98,8 @@ One file per topic. Read the file for the area you're changing before you change
 - [Design system and shell](design_system_and_shell.md): see `docs/design-system.md`.
 - [Contracts and the cap](contracts_and_the_cap.md): `src/franchise/contracts/` (pure;
 - [He has a say when his deal ends](he_has_a_say.md): each man weighs his years here, winning, his job, money; asks less, more, or leaves; the same for every team; built off (`LeagueSimConfig.stay`).
+- [Who decides](who_decides.md): deals, free agents, cuts, trades, the draft and the depth chart each on Me, Ask me or Staff; new franchises ask about deals, cuts and trades; the summer stops for your answers, and a run of several seasons stops each summer or lets the staff answer.
+- [You run the roster](you_run_the_roster.md): J, 2026-12-30: sign, cut, bring back or let go by hand, under the rules every team has; each sheet says the cap before and after and what it does to your team.
 - [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
 - [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
@@ -198,6 +202,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Switch on, fourth pass](switch_on_4.md): 2026-12-28 (J): contact physics, carriers moving by expected points, real bodies and kick units on; the person's tackle bonus off; the pins that moved with their ablation; what a person will notice; saved seasons keep their own switches.
 - [A carrier learns from his own moves](carrier_own_moves.md): J (2026-12-29): his wins on each kind of move against the odds he was given move the odds he gives himself; never his real odds, never a person's moves; how much is him and how much is luck, measured.
 - [Kick returns](kick_returns.md): 2026-12-29: returns on in simmed games, the three kickoff rules, why too many go all the way (chasers blocked in the back) and the rule that stops it (off, waiting for J), rates beside football's with sources, pins.
+- [Kicking stats](kicking_stats.md): 2026-12-30 (J): every field goal, extra point and punt on the line of the man who kicked it, any position; what no stat covers yet; old leagues say when counting began; no score, play or roster moves.
 - [Teams practice a rule change](trait_practice.md): J (2026-12-28): under house rules every trait at every position is tested on paired practice snaps scored with and without the rules; what two runs agree on goes into every man's worth (draft, free agency, depth charts). No trait is named.
 - [Teams practice a physics change](physics_practice.md): the same nudged practice snap played under the league's physics and the standard ones from one seed; what two runs agree on goes where house-rule practice goes. No dial is named. Not the size of the field.
 - [Faster checks](faster_checks.md): J (2026-12-28): the test suite is split over 12 runners and a newer PR push cancels the old run; J (2026-12-29): a PR runs only the tests it can reach, main runs them all.
@@ -207,10 +212,12 @@ One file per topic. Read the file for the area you're changing before you change
 - [Loading tips](loading_tips.md): J, 2026-12-30: one shared piece on every wait, a tip that is true today and where to find it, and a line about a player you follow; how to add or change a tip
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
+- [Try it first](try_it_first.md): J, 2026-12-30: rules, physics and bodies tried together on a throwaway copy of the league, 12, 24 or 100 games each way and Play more; always plain that nobody in the league has changed.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
-- [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; off, for J to look at. What each part of the defense really goes by.
+- [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; on. What each part of the defense really goes by.
 - [The player card says more](player_card_parts.md): 2026-12-30, from the hidden parts list: a man's star style, where he came from and what he leans on, each counted or worked out from the code that acts on it.
 - [Rare bodies in every draft class](rare_bodies.md): 2026-12-30, from the hidden parts list: a league's own draft classes never rolled for the five rare bodies, so they died out; now they can, at the same chance; on.
 - [Adaptation speed](adaptation_speed.md): J, 2026-12-30: Off, Slow, Normal or Fast for each side of the ball, in each league's rules; everything that adapts, whose it is, and what each speed does to it.
 - [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
+- [The defenses a staff starts with](base_defenses.md): J, 2026-12-30: 23 whole defenses as data, what each is for, and whether it does it (paired snaps, with the ones dropped); off with the rest of defenses that evolve.
