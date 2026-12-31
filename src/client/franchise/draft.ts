@@ -125,15 +125,15 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   const rosterIds = new Set(r0 ? [...r0.active, ...r0.practice, ...r0.reserve] : []);
   const ids = [...d0.pool, ...[...rosterIds].filter((id) => !d0.pool.includes(id))];
   // Built again (same players, same rows) only when a card's Move to… lists one of them at another position.
-  const tableOf = (s: FranchiseState): ReturnType<typeof buildTable> => buildTable({ ...sourceFromFranchise(s, { noTeam: DRAFT_POOL, knowledge: draftKnowledge(s) }), players: ids.map((id) => s.players[id]!) });
+  const tableOf = (s: FranchiseState): ReturnType<typeof buildTable> => buildTable({ ...sourceFromFranchise(s, { noTeam: DRAFT_POOL, noRound: d0.kind === 'rookie', knowledge: draftKnowledge(s) }), players: ids.map((id) => s.players[id]!) });
   let table = tableOf(state);
   const rowOf = new Map(table.players.map((p, r) => [p.id, r] as const));
-  /** The table is built once: a man taken since gets his team and round written in, for his card. */
+  /** The table is built once, and again on a Move to…: a man taken by now says who drafted him on his card. */
   function labelTaken(): void {
-    const team = table.text.get('team') as string[], round = table.num.get('draftRound')!;
+    const team = table.text.get('team') as string[];
     for (const p of draftOf(state)?.picks ?? []) {
       const r = rowOf.get(p.playerId);
-      if (r !== undefined) { team[r] = abbr.get(p.teamId) ?? p.teamId; round[r] = p.round; }
+      if (r !== undefined) team[r] = `Drafted by ${abbr.get(p.teamId) ?? p.teamId}`;
     }
   }
   // Every attribute as a column, best first.
@@ -170,6 +170,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     if (next === state) return false;
     state = next;
     table = tableOf(state);
+    labelTaken();
     return true;
   }
   function moveTo(p: { id: PlayerId }, pos: Position): void {

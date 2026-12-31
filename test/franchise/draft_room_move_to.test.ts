@@ -385,16 +385,46 @@ describe('interviews in the room (docs/decisions/who_he_is.md)', () => {
     expect(saves).toHaveLength(1);
   });
 
-  it('a prospect is in the draft, not a free agent who went undrafted; once taken, his card has his team and round', () => {
+  const facts = (): string => top().all().find((n) => n.has('xc-facts'))!.textContent;
+  const abbrOf = (s: FranchiseState, id: string): string => s.league.teams.find((t) => t.id === id)!.abbreviation;
+
+  it('a prospect is in the draft, not a free agent who went undrafted; once taken, his card says who drafted him', () => {
     enter(simToUserPick(PRE));
     openMan();
-    const card = top().textContent, mine = PRE.league.teams.find((t) => t.id === ME)!.abbreviation;
-    expect(card).toContain(' · In the draft · #');
-    expect(card).not.toMatch(/UDFA| · FA/);
+    expect(top().textContent).toContain(' · In the draft · #');
+    expect(top().textContent).not.toMatch(/UDFA| · FA/);
+    expect(facts()).not.toContain('Rd');
     button(top(), /^Draft /)!.click();
     runTimers();
-    const round = draftOf(saved)!.picks.at(-1)!.round;
-    expect(top().textContent).toContain(` · ${mine} · #`);
-    expect(top().textContent).toContain(`Rd${round}`);
+    expect(draftOf(saved)!.picks.at(-1)!.teamId).toBe(ME);
+    expect(top().textContent).toContain(` · Drafted by ${abbrOf(PRE, ME)} · #`);
+    // As before: a man drafted in the room can't be moved from it.
+    expect(button(top(), /^Move to/)!.disabled).toBe(true);
+  });
+
+  it('moving one of your men keeps who drafted whom on the other cards', () => {
+    enter(simToUserPick(PRE));
+    openMan();
+    button(top(), /^Draft /)!.click();
+    runTimers();
+    const taken = draftOf(saved)!.picks.at(-1)!.playerId;
+    exploreHooks().moveTo!(PRE.players[aStarter(PRE).id]!, 'RB');
+    while (sheets().length) button(top(), /^✕$/)!.click();
+    button(app, /^My team$/)!.click();
+    top().all().filter((n) => n.textContent.includes(`${PRE.players[taken]!.lastName}Drafted`)).at(-1)!.click();
+    expect(top().textContent).toContain(`Drafted by ${abbrOf(PRE, ME)}`);
+  });
+
+  it('a full draft: a veteran keeps his own round, and one never drafted is still UDFA', () => {
+    const full = simToUserPick(startFranchise(41, 'full_draft', { year: 2026, userTeamId: ME }));
+    enter(full);
+    openMan();
+    const name = top().textContent, man = draftOf(full)!.pool.map((id) => full.players[id]!).find((p) => name.startsWith(`${p.firstName} ${p.lastName}`))!;
+    const round = man.draft ? `Rd${man.draft.round}` : 'RdUDFA';
+    expect(facts()).toContain(round);
+    button(top(), /^Draft /)!.click();
+    runTimers();
+    expect(top().textContent).toContain(`Drafted by ${abbrOf(full, ME)}`);
+    expect(facts()).toContain(round);
   });
 });

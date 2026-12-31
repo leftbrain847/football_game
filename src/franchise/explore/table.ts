@@ -212,7 +212,7 @@ export function buildTable(src: ExploreSource, cfg: ExploreConfig = DEFAULT_EXPL
     exp[i] = p.experience;
     jersey[i] = p.jersey;
     dYear[i] = p.draft ? p.draft.year : NaN;
-    dRound[i] = p.draft ? p.draft.round : !t && src.noTeam ? NaN : cfg.undraftedRound;
+    dRound[i] = p.draft ? p.draft.round : !t && src.noRound ? NaN : cfg.undraftedRound;
     dPick[i] = p.draft ? p.draft.pick : NaN;
     // Hidden truth: for a pool prospect (a knowledge provider returns a Known) the curve and traits show only where
     // that Known carries them, else blank. Personality is also hidden for rostered players with no provider; curve and
