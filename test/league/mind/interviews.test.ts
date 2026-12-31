@@ -104,7 +104,7 @@ describe('what an interview tells you', () => {
     expect(typeRead(pre, id)).toBeNull();
     expect(typeRead(s, pool.find((x) => x !== id)!)).toBeNull();
     expect(r.type).toBe(as.devCurve);
-    expect(r.odds).toMatch(/^right about [5-9] times in 10$/);
+    expect(r.odds).toMatch(/^Right about [5-9] times in 10\.$/);
     const aging = DEFAULT_LEAGUE_SIM_CONFIG.aging, each = growthRate(as, characterIn(s, id)!.character.workEthic.mean, aging) * growthShown(p, aging);
     expect(r.means).toBe(`If so, he grows for ${summersLeft(p, as.devCurve, 2026)} more summers, about ${each.toFixed(1)} overall points each and never past his ceiling, and fades from ${careerAges(as).declineAge}.`);
     // With his true type and work ethic the number would be another one.

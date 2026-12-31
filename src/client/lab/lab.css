@@ -22,3 +22,9 @@
 .lab.setup .ui-actionbar { padding-top: var(--sp-3); background: var(--c-bg); border-top: 1px solid var(--c-line); }
 .setup-status { color: var(--c-ink-3); font-size: var(--fs-xs); margin: 0; }
 .setup-progress { width: 100%; height: 6px; accent-color: var(--c-accent); }
+/* The lab on Design, Rules. */
+.lab-any { display: grid; gap: var(--sp-3); margin-top: var(--sp-4); }
+.lab-any h3, .lab-any p { margin: 0; }
+.lab-any > p { color: var(--c-ink-2); font-size: var(--fs-sm); line-height: 1.45; }
+.lab-any > .lab-note, .lab-any > .setup-status { color: var(--c-ink-3); }
+.lab-any .setup-status:empty { display: none; }
