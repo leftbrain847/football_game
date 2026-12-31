@@ -231,7 +231,8 @@ export function playedOnWords(on: readonly string[], packs: readonly { id: strin
 
 export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
   const storage = (): KeyValue | null => (o.storage !== undefined ? o.storage : deviceStorage());
-  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId) : []; };
+  // The staff's own whole defenses (src/league/adapt/defense_evo.ts) aren't the coach's to edit here.
+  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId).filter((e) => e.origin === 'user' || !e.design.call) : []; };
   return {
     get owner() { return o.state().league.name; },
     heading: 'Your defenses',
