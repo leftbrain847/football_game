@@ -27,4 +27,13 @@ The rows under the first are worked out from it. Ten seasons is not reasonable o
 
 ## What luck does, measured
 
-LUCK
+`sims/look_luck.ts` plays the very same league, nothing changed, under other seeds: four leagues, three seasons each, on 2026-12-30's football (another four on that morning's gave much the same). How far one league strays (one standard deviation), in its first, second and third season:
+
+| | 1st | 2nd | 3rd |
+| --- | --- | --- | --- |
+| Points a team a game | 0.33 | 0.54 | 4.4 |
+| Runs, share of calls | 3.7 | 2.0 | 6.5 |
+| Yards a pass | 0.08 | 0.22 | 0.79 |
+| Yards a run | 0.16 | 0.18 | 0.32 |
+
+The third season is the story: one league scored 23.5 points a team a game and another 33.3 with nothing changed between them, because some leagues' coaches find the deep go route and pass it round (0% of snaps in the first season, 13 to 38% in the third). Two sides are called clearly apart at 3 × √2 of these (`LOOK_LUCK`; a season never counts as steadier than the one before). Starters' bodies hardly move by luck (about 1 lb, 0.1 in). Four leagues is few, so the third-season figures are rough; seasons past the third weren't measured and use the third's.

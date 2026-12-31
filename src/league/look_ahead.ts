@@ -109,18 +109,18 @@ export type LookNumber = (typeof LOOK_NUMBERS)[number]['id'];
 export interface LookLuck { numbers: Record<LookNumber, readonly [number, number, number]>; bodies: Partial<Record<Position, { weightLb: number; heightIn: number }>>; play: number }
 export const LOOK_LUCK: LookLuck = {
   numbers: {
-    points: [0.67, 1.2, 3.9],
-    runShare: [3.7, 3.7, 6.6],
-    ypc: [0.11, 0.11, 0.26],
-    ypa: [0.14, 0.18, 0.68],
-    compPct: [0.99, 0.99, 1.2],
-    sacks: [0.18, 0.18, 0.4],
-    ints: [0.052, 0.052, 0.096],
-    brokenTackles: [0.29, 0.37, 0.7],
-    plays: [0.75, 0.82, 2.1],
+    points: [0.33, 0.54, 4.4],
+    runShare: [3.7, 3.7, 6.5],
+    ypc: [0.16, 0.18, 0.32],
+    ypa: [0.084, 0.22, 0.79],
+    compPct: [1.2, 1.2, 1.2],
+    sacks: [0.23, 0.23, 0.79],
+    ints: [0.11, 0.11, 0.11],
+    brokenTackles: [0.33, 0.33, 0.94],
+    plays: [0.76, 0.76, 1.6],
   },
   bodies: {
-    QB: { weightLb: 1.4, heightIn: 0.24 }, RB: { weightLb: 1.7, heightIn: 0.10 }, WR: { weightLb: 0.9, heightIn: 0.15 }, TE: { weightLb: 0.3, heightIn: 0.05 }, OT: { weightLb: 1.0, heightIn: 0.05 }, OG: { weightLb: 0.4, heightIn: 0.08 }, C: { weightLb: 1.2, heightIn: 0.13 }, DE: { weightLb: 0.5, heightIn: 0.06 }, DT: { weightLb: 0.4, heightIn: 0.06 }, LB: { weightLb: 0.8, heightIn: 0.08 }, CB: { weightLb: 0.6, heightIn: 0.10 }, S: { weightLb: 0.6, heightIn: 0.10 }, K: { weightLb: 0.8, heightIn: 0.17 }, P: { weightLb: 0.5, heightIn: 0.10 },
+    QB: { weightLb: 1.4, heightIn: 0.20 }, RB: { weightLb: 1.2, heightIn: 0.14 }, WR: { weightLb: 0.7, heightIn: 0.14 }, TE: { weightLb: 0.6, heightIn: 0.05 }, OT: { weightLb: 1.1, heightIn: 0.05 }, OG: { weightLb: 0.5, heightIn: 0.10 }, C: { weightLb: 1.0, heightIn: 0.13 }, DE: { weightLb: 0.8, heightIn: 0.13 }, DT: { weightLb: 1.1, heightIn: 0.13 }, LB: { weightLb: 0.9, heightIn: 0.05 }, CB: { weightLb: 0.7, heightIn: 0.13 }, S: { weightLb: 0.4, heightIn: 0.13 }, K: { weightLb: 0.7, heightIn: 0.10 }, P: { weightLb: 1.5, heightIn: 0.10 },
   },
   play: 0.08,
 };
