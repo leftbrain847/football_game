@@ -98,6 +98,7 @@ export const DEFENSE_TEXT = {
   depth: '{x} is more than {n} yards past the line.',
   field: '{x} is off the field: keep him within {n} yards of the ball.',
   spacing: '{x} and {n} are standing on each other.',
+  call: 'Its coverage isn\'t one this game knows, or it sends more than {n} linebackers.',
   dropped: '{x}\'s job is one the game can\'t play: the area or the player it names isn\'t there.',
   kind: '{x}\'s job isn\'t one the game knows.',
   name: 'The name is longer than {n} characters.',
@@ -162,8 +163,8 @@ export function readDefenseDesign(raw: unknown): ReadDefense {
   if (typeof raw['packageId'] === 'string') d.packageId = raw['packageId'];
   if (raw['call'] !== undefined) {
     const c = raw['call'];
-    if (isObj(c) && (COVERAGE_TYPES as readonly unknown[]).includes(c['coverage']) && num(c['blitzers']) && c['blitzers'] >= 0) d.call = { coverage: c['coverage'] as CoverageType, blitzers: Math.min(DEFENSE_DESIGN_LIMITS.maxBlitzers, Math.floor(c['blitzers'])) };
-    else problems.push('Its coverage isn\'t one this game knows.');
+    if (isObj(c) && (COVERAGE_TYPES as readonly unknown[]).includes(c['coverage']) && num(c['blitzers']) && Number.isInteger(c['blitzers']) && c['blitzers'] >= 0 && c['blitzers'] <= DEFENSE_DESIGN_LIMITS.maxBlitzers) d.call = { coverage: c['coverage'] as CoverageType, blitzers: c['blitzers'] };
+    else problems.push(say(DEFENSE_TEXT.call, DEFENSE_DESIGN_LIMITS.maxBlitzers, ''));
   }
   if (isObj(raw['areas'])) {
     const areas: Record<string, DefenseArea> = {};
@@ -275,6 +276,7 @@ export function defenseViolationsOf(d: DefenseDesign, base: GameConfig = DEFAULT
   if (d.men.length !== lim.seats) return [{ rule: 'engine.seats', text: say(DEFENSE_TEXT.seats, lim.seats, d.men.length), players: [], engine: true }];
   if (d.name.length > lim.maxName) eng('engine.name', say(DEFENSE_TEXT.name, lim.maxName, ''));
   if (d.packageId !== undefined && !base.formation.defensePackages.some((p) => p.id === d.packageId)) eng('engine.package', say(DEFENSE_TEXT.package, d.packageId, d.packageId));
+  if (d.call && !((COVERAGE_TYPES as readonly unknown[]).includes(d.call.coverage) && Number.isInteger(d.call.blitzers) && d.call.blitzers >= 0 && d.call.blitzers <= lim.maxBlitzers)) eng('engine.call', say(DEFENSE_TEXT.call, lim.maxBlitzers, ''));
   const room = roomOf(base);
   d.men.forEach((m, i) => {
     if (!m.at) return;

@@ -5,6 +5,7 @@
  * and a team's staff (its style, inventions, first copies, every season's playbook). Every number comes from
  * src/league/insight/people.ts (pure, tested).
  */
+import { ratesOf } from '../../league/adapt/speed';
 import {
   bookSizes, careerOf, eraPeople, erasOf, innovators, lineageTree, positionBoard, POSITION_GROUPS, schemeHistory, seasonBook, staffProfile,
   staffProfiles, STAT_WORDS, storiesOf, type LineageNode, type PlayStory, type PlayerSeasonRow, type PositionGroup,
@@ -262,7 +263,7 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
   if (!p.style && !p.invented.length && !books.some((b) => b.plays)) return null;
   const st = p.style;
   const style = almanac?.adapt?.staffs[team]?.style;
-  const styleKpis = style ? traitLines(coachTraits(style, true)) : null;
+  const styleKpis = style ? traitLines(coachTraits(style, true, ratesOf(almanac?.franchise ?? {}))) : null;
   const at = season !== undefined && rs.some((r) => r.season === season) ? season : rs[rs.length - 1]?.season;
   const i = rs.findIndex((r) => r.season === at);
   const book = i >= 0 ? seasonBook(rs[i]!, team, stories, src.vocabulary) : [];

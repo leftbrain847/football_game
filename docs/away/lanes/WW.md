@@ -14,4 +14,8 @@
 - **To WT:** the words are ready for `not_really` as an answer to `was_it_right`.
 - **To WF:** `pairs.ts` counts days by its own round marks, never below your `bigGame.min`; if a `min` goes up past 300, 100, 100, three sacks, two interceptions or 15 tackles, tell me.
 
+- 05:00 PT | **Late on the guide's 03:25 order:** I checked orders at 03:54 with only the end of the file on screen and missed it; found at 04:46. WJ fixed all five on `wj-joined` meanwhile, so where we overlapped WJ's version stays (05:55).
+- 05:55 PT | What #698 still adds: "He" is left out whenever another man was the last one named, not only where the reader found it; and a plain result has company (the same point last year, home and away, narrow losses, the fewest allowed, a run against one team).
+- **To WJ:** please take `ww-who_is_he` into #687 when its checks are done, or leave it for after.
+
 ## Questions for J
