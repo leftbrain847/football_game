@@ -3,6 +3,8 @@ import { DEFAULT_GAME_CONFIG, resolveConfig, type DeepPartial } from '../../../e
 import { generateFranchise, startDraft, type FranchiseState } from '../../../src/franchise';
 import { draftOf } from '../../../src/franchise/draft';
 import { leagueFor, withLeague } from '../../../src/league/saved';
+import { newSeason } from '../../../src/league';
+import { withCheckpoint, type YearCheckpoint } from '../../../src/league/store/rewind';
 import { STAR_STYLES, starOnCard, starsOf, starTexts, styleFor } from '../../../src/game/next/star_card';
 
 const f = generateFranchise(11);
@@ -46,6 +48,16 @@ describe('star styles off the field', () => {
     const off = withLeague(s, { ...leagueFor(s), rules: { next: { st: { enabled: false } } } });
     expect(starOnCard(off, id)).toBeNull();
     expect(starsOf(off, team)).toEqual({});
+  });
+
+  it('reads the chart the staff changed to in season, not the one the season began with', () => {
+    const team = f.league.teams[0]!.id, own = f.depthCharts[team]!, id = own.slots.RB![0]!;
+    const s = with_(id, { strength: 99, elusiveness: 40, speed: 80, acceleration: 80 });
+    expect(starsOf(s, team)[id]).toBe('power');
+    const season = { ...newSeason(s), week: 5, charts: { [team]: { ...own, slots: { ...own.slots, RB: [...own.slots.RB!.slice(1), id] } } } };
+    const later = withCheckpoint(s, { kind: 'year-checkpoint', v: 1, year: s.clock.year, week: 5, season, check: 1 } as YearCheckpoint);
+    expect(starsOf(later, team)[id]).toBeUndefined();
+    expect(starOnCard(later, id)).toEqual({ style: 'power', plays: false });
   });
 
   it('the words carry the engine’s own numbers', () => {
