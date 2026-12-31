@@ -272,6 +272,8 @@ describe('in a game and through a season', () => {
     const over = { week: 18, schedule: { weeks: 18 } };
     expect(PLAYOFFS).toBe(PLAYOFF_WEEK);
     expect(stampSpeed(over, at({ offense: 'off' }).franchise)).toMatchObject({ speeds: [[PLAYOFFS, 'off', 'normal']] });
+    // Changed again there: a round may have been played in between, so both are kept.
+    expect(stampSpeed(stampSpeed(over, at({ offense: 'off' }).franchise), at({}).franchise).speeds).toEqual([[PLAYOFFS, 'off', 'normal'], [PLAYOFFS, 'normal', 'normal']]);
     const done = { ...over, champion: 'x' };
     expect(stampSpeed(done, at({ offense: 'off' }).franchise)).toBe(done);
 

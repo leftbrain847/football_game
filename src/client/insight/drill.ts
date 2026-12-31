@@ -73,7 +73,7 @@ export function eraPage(nav: Nav, r: Extract<Route, { k: 'era' }>): HTMLElement 
     e.family && r.cube === 'call' ? el('p', { className: 'ins-foot' }, [link(`${e.label}: every season ›`, () => nav.go({ k: 'call', key: e.family! }))]) : null,
     spanStream(nav, sub, r.cube, r.cube === 'family' ? 'Concepts in the era' : 'Calls in the era', e.family ?? undefined),
     e.champions.length ? section('Champions', [champs(nav, e.champions)]) : null,
-    e.rules.length ? section('Changes to the rules and their speed', e.rules.map((c) => ruleLine(nav, c))) : null,
+    e.rules.length ? section(changesTitle(e.rules), e.rules.map((c) => ruleLine(nav, c))) : null,
     facts.filter((f) => f.influence !== 'rules').length ? section('What changed', facts.filter((f) => f.influence !== 'rules').slice(0, 10).map((f) => factRow(nav, f))) : null,
     prev ? el('p', { className: 'ins-foot' }, [link(`Compare with ${span(prev.from, prev.to)} ›`, () => nav.go({ k: 'compare', a: [prev.from, prev.to], b: [e.from, e.to] }))]) : null,
   ]);
@@ -100,7 +100,7 @@ export function decadePage(nav: Nav, r: Extract<Route, { k: 'decade' }>): HTMLEl
     ], 'ins-two')]),
     movesSpanSection(nav, d.from, d.to),
     d.champions.length ? section('Champions', [champs(nav, d.champions)]) : null,
-    d.rules.length ? section('Changes to the rules and their speed', d.rules.map((c) => ruleLine(nav, c))) : null,
+    d.rules.length ? section(changesTitle(d.rules), d.rules.map((c) => ruleLine(nav, c))) : null,
     d.facts.filter((f) => f.influence !== 'rules').length ? section('What changed', d.facts.filter((f) => f.influence !== 'rules').slice(0, 10).map((f) => factRow(nav, f))) : null,
     prev ? el('p', { className: 'ins-foot' }, [link(`Compare with ${span(prev.from, prev.to)} ›`, () => nav.go({ k: 'compare', a: [prev.from, prev.to], b: [d.from, d.to] }))]) : null,
   ]);
@@ -148,6 +148,9 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
     )]) : null,
   ]);
 }
+
+/** The heading over a stretch's changes: rules, or how fast a side adapts too. */
+const changesTitle = (rules: Parameters<typeof ruleChangeWords>[0][]): string => (rules.some((c) => c.edits.some((e) => / adapt$/.test(e.label))) ? 'Rule and speed changes' : 'Rule changes');
 
 /** A season's rules in the rulebook's words: the change that took effect that season, and the house rules in force. */
 function seasonRules(nav: Nav, season: number): HTMLElement | null {
