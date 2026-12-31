@@ -21,7 +21,7 @@ import { teamName, type TeamSpec } from '../../teams';
 import {
   draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, teamHurt, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
-import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
+import { PLAYOFF_WEEK, rankTeams, type GameJob, type TeamRecord } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
@@ -99,6 +99,17 @@ export interface SeasonFrame {
   bottom: () => (Node | null)[];
   /** After each draw (the hub's toasts). */
   drawn?: () => void;
+}
+
+/**
+ * Your record as you know it: the season's, plus the game you have just played while the rest of its week is still to
+ * come (the season counts a week whole). A playoff game is in no record.
+ */
+export function recordNow(v: Pick<SeasonView, 'mine' | 'played' | 'season' | 'stage'>, me: TeamId): Pick<TeamRecord, 'w' | 'l' | 't' | 'pf' | 'pa'> | undefined {
+  const rec = v.season.records[me], g = v.mine && v.stage !== 'playoffs' ? playedFor(v.played, v.mine) : null;
+  if (!rec || !g) return rec;
+  const side = v.mine!.home === me ? 0 : 1, us = g.score[side], them = g.score[1 - side]!;
+  return { w: rec.w + (us > them ? 1 : 0), l: rec.l + (us < them ? 1 : 0), t: rec.t + (us === them ? 1 : 0), pf: rec.pf + us, pa: rec.pa + them };
 }
 
 /** "Week 5", "Wild card round" style labels: playoff rounds by number. */
@@ -286,7 +297,9 @@ export function openSeason(o: SeasonScreenOptions): void {
       else actions.push(button(made ? 'Back to the draft room ▸' : 'Draft room ▸', () => draftRoom(year), 'primary'), button('Auto-draft for me', () => run({}, year)));
     } else if (v.mine) {
       const job = v.mine, opp = job.home === me ? job.away : job.home, home = job.home === me, done = playedFor(v.played, job);
-      kids.push(el('span', { className: 'ds-kicker', text: weekLabel(job.week ?? v.season.week + 1) }), el('h2', { className: 'se-what', text: `${home ? 'vs' : 'at'} ${teamName(teamOf(opp))}` }), el('p', { className: 'ui-note', text: `${abbr(opp)} ${recordWords(v.season.records[opp])} · you ${recordWords(rec)}` }));
+      kids.push(el('span', { className: 'ds-kicker', text: weekLabel(job.week ?? v.season.week + 1) }), el('h2', { className: 'se-what', text: `${home ? 'vs' : 'at'} ${teamName(teamOf(opp))}` }));
+      // The records going in: once your game is over the tiles above have it.
+      if (!done) kids.push(el('p', { className: 'ui-note', text: `${abbr(opp)} ${recordWords(v.season.records[opp])} · you ${recordWords(rec)}` }));
       if (!done) kids.push(rivalCoachRow(o.state(), opp, abbr(opp)));
       if (done) {
         const [h, a] = done.score, us = home ? h : a, them = home ? a : h;
@@ -367,11 +380,11 @@ export function openSeason(o: SeasonScreenOptions): void {
 
   /** The parts of the page a played week changes. */
   function seasonParts(v: SeasonView): Record<'stats' | 'week' | 'hurt' | 'schedule' | 'standings', HTMLElement> {
-    const state = o.state(), rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
+    const state = o.state(), rec = recordNow(v, me), waiting = rec !== v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
     const u = unitRatings(state, me);
     return {
       stats: statRow([
-        statTile({ label: 'Record', value: recordWords(rec), note: v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
+        statTile({ label: 'Record', value: recordWords(rec), note: waiting ? 'The rest of the week is next' : v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
         statTile({ label: 'Team', value: u.team, note: `Off ${u.offense} · Def ${u.defense}` }),
         statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
       ]),
