@@ -65,7 +65,7 @@ export function tradeContext(
 /** Is trading allowed right now? With the reason in plain words when it isn't. */
 export function tradeWindow(state: FranchiseState, cfg: TradeConfig = DEFAULT_TRADE_CONFIG): { open: boolean; reason: string } {
   const { phase, week } = state.clock;
-  if (!cfg.window.openPhases.includes(phase)) return { open: false, reason: `Trades are closed during the ${phase.replace('_', ' ')}.` };
+  if (!cfg.window.openPhases.includes(phase)) return { open: false, reason: `Trades are closed during the ${phase === 'postseason' ? 'playoffs' : phase.replace('_', ' ')}. They reopen after the season.` };
   if (phase === 'regular_season' && week > cfg.window.deadlineWeek) return { open: false, reason: `The trade deadline was week ${cfg.window.deadlineWeek}; trades reopen after the season.` };
   return { open: true, reason: phase === 'regular_season' ? `Trades are open until the deadline after week ${cfg.window.deadlineWeek}.` : 'Trades are open.' };
 }

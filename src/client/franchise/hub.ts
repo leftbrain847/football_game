@@ -58,6 +58,8 @@ import { retiredFollows, usableCheckpoint, type HallRow } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
+import { coachLearned, gamesIn, yourFilm } from '../../game/coach_learned';
+import { coachLearnedCard, meetCoachCard } from './coach';
 import { challengeSection } from '../challenge/card';
 import { worthALookSection } from './worth_a_look';
 import { franchiseMilestones } from './milestones';
@@ -68,11 +70,19 @@ import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
 import { carryYear } from '../../league/store/rewind';
-import { nextInSeason } from '../../league/myseason';
+import { learningLine } from '../../league/moved_snaps';
+import { hurtLine, nextInSeason } from '../../league/myseason';
 import { franchiseLook } from '../game/watch3d';
 
 const PHASE_WORDS: Record<string, string> = { preseason: 'Preseason', regular_season: 'Regular season', postseason: 'Postseason', offseason: 'Offseason', draft: 'Draft', free_agency: 'Free agency' };
 export const phaseWord = (phase: string): string => PHASE_WORDS[phase] ?? phase;
+
+/** Positions with no plays or numbers of their own to call out or keep: blockers and kickers. */
+const UNSUNG: readonly string[] = ['OT', 'OG', 'C', 'K', 'P'];
+/** What following a man does, said when you follow your first (nobody else is followed yet), and how long it stays up. */
+export const followWords = (name: string, position: string): string =>
+  (UNSUNG.includes(position) ? `Following ${name}. His story is on Team.` : `Following ${name}. Games call out his milestones, sims keep some of his best plays, and his story is on Team.`);
+const FOLLOW_TOAST_MS = 7000;
 
 export interface HubOptions {
   /** Back to the save list. */
@@ -134,7 +144,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   const follow = { is: (id: PlayerId): boolean => isFollowed(state, id), toggle: (id: PlayerId): void => {
     if (!simming()) followEdits.clear();
     else followEdits.set(id, !isFollowed(state, id));
+    const first = careerOf(state).follow.length === 0;
     change(toggleFollow(state, id), !simming());
+    if (first && isFollowed(state, id)) toast(followWords(fullName(state.players[id]!), state.players[id]!.position), 'plain', FOLLOW_TOAST_MS);
   } };
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
@@ -181,6 +193,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   }));
   registerExploreHooks({
     follow,
+    learning: (id) => learningLine(state, id),
+    hurt: (id) => hurtLine(state, id),
     franchise: () => state,
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
@@ -377,7 +391,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       });
     };
     sub('Exhibition', returnTo(home),
-      hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers.'),
+      hero('Pick the opponent', 'A game outside the season. Both teams play their saved depth charts. The box score goes into careers, and the snaps you play teach your coach what to call.'),
       el('div', { className: 'team-list pick-list' }, others.map((t) => teamButton(t, `fr-${t.id}`, () => start(t)))),
     );
   }
@@ -424,17 +438,25 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     ]);
   }
 
+  /** Your coach's film as you last read what it taught him: a game you play adds to it, and Team says what that changed. */
+  let filmRead = yourFilm(state, team.id);
+  const learnedCard = (): HTMLElement | null => {
+    const year = state.clock.year;
+    if (simming() || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
+    return coachLearnedCard(coachLearned(state, team.id, filmRead), () => { filmRead = yourFilm(state, team.id); });
+  };
+
   /** Team: this week's game, the season round it (./season.ts), and what's yours. */
   function home(): void {
     openSeason({
-      state: () => state, sim, host: simHost,
+      state: () => state, sim, host: simHost, openPlayer: (id) => player(id, home, 'Team'),
       save: async (next) => { if (simming()) throw new Error('The league is simming: stop it to change your team.'); change(next, false); await persist(); },
       frame: {
         bar: () => appBar({ kicker: 'Franchise', title: team.abbreviation, back: { label: 'Back to your franchises', onClick: leave }, actions: [
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
-        middle: () => [el('div', { className: 'ui-grid fr-hub' }, [
+        middle: () => [...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),
         ])],

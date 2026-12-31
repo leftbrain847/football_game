@@ -189,6 +189,11 @@ export interface FreeAgencyConfig {
 export interface AiTradeConfig {
   /** Trades each team proposes in an offseason (the partner is seeded). */
   attemptsPerTeam: number;
+  /**
+   * The other teams' own trades and draft boards read each team's style off its calls that season (./called_scheme.ts),
+   * as the person's trade sheet always does. Absent: off, a style drawn from the seed (turning it on moves league results).
+   */
+  calledSchemes?: boolean;
   /** Starters per position: a team's strength at a spot is the mean overall of this many best players there. */
   starters: Record<Position, number>;
 }
@@ -218,7 +223,9 @@ export interface HistoryConfig {
 }
 
 import type { AdjustedConfig } from './adjusted/config';
+import type { FreakClassConfig } from '../franchise/outliers';
 import type { MentorConfig } from './mind/mentor';
+import type { MovedSnapsConfig } from './moved_snaps';
 import type { StayConfig } from './mind/stay';
 import type { WriterConfig } from './writer/types';
 
@@ -233,6 +240,8 @@ export interface LeagueSimConfig {
   trades: AiTradeConfig;
   playoffs: PlayoffConfig;
   history: HistoryConfig;
+  /** Who learns a position from simmed snaps (./moved_snaps.ts); absent: the men the person moved. */
+  movedSnaps?: MovedSnapsConfig;
   /** Contracts and the salary cap (franchise/contracts); absent: no cap (free agency signs by worth alone). */
   contracts?: ContractConfig;
   /**
@@ -259,6 +268,11 @@ export interface LeagueSimConfig {
    * shipped). A season snapshot states it when it is on; one that does not is played again with it off (store/season_log.ts).
    */
   stay?: StayConfig;
+  /**
+   * Rare bodies in every draft class (src/franchise/outliers.ts, docs/decisions/rare_bodies.md). Absent:
+   * `DEFAULT_FREAK_CLASS_CONFIG` (off as shipped). A season snapshot states it when it is on, as `stay`.
+   */
+  freaks?: FreakClassConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
   traits?: Partial<UsageConfig['traits']>;
   /**

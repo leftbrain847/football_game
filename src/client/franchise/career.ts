@@ -6,6 +6,10 @@ import {
   addLines, ageOf, careerOf, careerTotals, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
+import { habitOf, habitWords } from '../../league/mind/habits';
+import { storyOf } from '../../league/mind/story';
+import { moveProgress, progressWords } from '../../league/moved_snaps';
+import { hurtLine } from '../../league/myseason/hurt';
 import { leagueOf } from '../../league/saved';
 import { graderSection } from '../nfldata/grade';
 import { teachingSection } from '../explore/teaching';
@@ -18,6 +22,8 @@ import { el } from '../ui';
 export const CAREER_UI = {
   /** Most recent games listed in the game log (8). */
   gameLog: 8,
+  /** His rookie face stands beside today's from this many seasons and this age: before it the two look alike. */
+  thenAndNow: { seasons: 6, age: 32 },
 };
 
 const n = (l: StatLine, k: keyof StatLine): number => l[k] ?? 0;
@@ -60,6 +66,20 @@ export function movesSection(l: StatLine): HTMLElement[] | null {
 
 const feet = (inches: number): string => `${Math.floor(inches / 12)}'${inches % 12}"`;
 
+/** His ages in his first season and now, once enough years show in his face to set the two side by side; else null. */
+export function thenAndNow(state: FranchiseState, id: PlayerId): { rookie: number; now: number } | null {
+  const p = state.players[id]!, at = CAREER_UI.thenAndNow, now = ageOf(p, state.clock.year);
+  return p.experience < at.seasons || now < at.age ? null : { rookie: now - p.experience, now };
+}
+
+/** His portrait; once the years show, his rookie one beside it. */
+function faces(state: FranchiseState, id: PlayerId): HTMLElement[] {
+  const now = facePortrait(id, 'card'), ages = thenAndNow(state, id);
+  if (!ages) return [now];
+  const said = (pic: HTMLElement, text: string): HTMLElement => el('figure', {}, [pic, el('figcaption', { text })]);
+  return [el('div', { className: 'cr-faces' }, [said(facePortrait(id, 'card', { rookie: true }), `Rookie, ${ages.rookie}`), said(now, `Now, ${ages.now}`)])];
+}
+
 export interface CareerPageOptions {
   back: () => void;
   backLabel: string;
@@ -92,21 +112,25 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   // His simmed seasons (src/league): the league keeps every player's totals.
   const league = leagueOf(state)?.careers[id] ?? null;
 
+  const story = storyOf(state, id), habit = habitOf(state, id), lean = habit && habitWords(habit, p.position);
+
   const follow = el('button', { className: `cr-follow${o.following ? ' on' : ' ghost'}`, text: o.following ? '★ Following' : '☆ Follow', onClick: o.onFollow });
   follow.setAttribute('aria-pressed', String(o.following));
   return page(appBar({ kicker: 'Player', title: fullName(p), back: { label: o.backLabel, onClick: o.back }, actions: [follow] }), [
     el('div', { className: 'cr-head' }, [
       ...(team ? [teamBandEl(team, `cr-${id}`)] : []),
-      facePortrait(id, 'card'),
+      ...faces(state, id),
       el('div', { className: 'cr-id' }, [
         el('span', { className: 'ui-kicker', text: bio[0]! }),
         el('h1', { text: fullName(p) }),
         ...bio.slice(1).map((t) => el('p', { text: t })),
+        ...(story ? [el('p', { text: story })] : []),
+        ...((out) => (out ? [el('p', { className: 'cr-hurt', text: out })] : []))(hurtLine(state, id)),
       ]),
     ]),
     // His production as the Roster Grader grades it (the role he played), when a season's plays are on this device.
     ...(league ? [graderSection(state, id)] : []),
-    ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
+    ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...((m) => (m ? [el('p', { text: `${progressWords(m)}.` })] : []))(moveProgress(state, id, move.position)), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
     ...(totals.games || !league ? [section('Career',
       el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),
@@ -115,6 +139,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
       el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games you played and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
+    ...(lean ? [section('Habit', el('p', { text: `${lean.head} ${lean.count}` }), ...(lean.came ? [el('p', { className: 'muted', text: lean.came })] : []))] : []),
     ...((t) => (t ? [t] : []))(teachingSection(state, id, 'cr-sec ui-card')),
     section('Memory', memory.length
       ? el('ol', { className: 'cr-memory' }, memory.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })])))

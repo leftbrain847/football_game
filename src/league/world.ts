@@ -7,6 +7,7 @@ import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { calledSchemes } from './called_scheme';
 import { physicsKey, standardPhysics } from './physics_change';
 import { practiceChosen, practiceConfig } from './sandbox/practice';
 import { isAsk, practicingTraits, traitKey, type Dealt, type Practiced } from './trait_practice';
@@ -24,8 +25,9 @@ import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
 import { addMoments, careerFollowSet } from '../franchise/career/record';
 import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
+import { learnMoved } from './moved_snaps';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
-import { evolveSchemes, schemeCounts } from './adapt/scheme';
+import { evolveSchemes, schemeCounts, type SchemeMove } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
 import { taughtGain } from './develop';
@@ -371,6 +373,8 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     f = e.state; moves.push(...e.moves);
     if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left').map((a) => [a.player, a.team])); }
   }
+  // What each team's style is, as it called this season (off: the trade model's own seeded one).
+  const called = cfg.trades.calledSchemes ? calledSchemes(season.records, w.history.at(-1) ?? null) : undefined;
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
   const ranked = rankTeams(f, season, f.league.teams.map((t) => t.id));
   const order = [...ranked].reverse();
@@ -379,11 +383,11 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
   const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled && !one ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
   const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points), 'draft');
+  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, cfg.freaks, called), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
   f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam), 'freeAgency');
-  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice);
+  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice, called);
   f = step(f, t.state, 'trade');
   // Still over the cap: cut down to it.
   if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo), 'cuts');
@@ -413,9 +417,9 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg, x.practice ? { practice: new Map(x.practice) } : {});
     // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
     const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
-    const staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller);
+    const moves: SchemeMove[] = [], staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller, moves);
     world = { ...world, adapt: { ...a.adapt, staffs } };
-    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller) };
+    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
   }
   // Each player's decision record takes the season's games; players who left the league leave it.
   const tendencies = recordsAfter(w.tendencies ?? {}, season.learned, world.franchise.players);
@@ -467,7 +471,9 @@ function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConf
   const summary = summarize(w.franchise, season, ruled, w.rules);
   // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
   // So do the in-season depth chart changes (promoted, benched, moved: src/league/usage/inseason.ts).
-  const franchise = addMoments(withInjuries(w.franchise, season.injuries), [...injuryMoments(season.injuries, season.year, cfg.game.injury), ...depthMoments(season.depth, season.year)]);
+  // And the men you moved have learned their new position by the snaps they played there in simmed games.
+  const learned = learnMoved(w.franchise, season, cfg.movedSnaps);
+  const franchise = addMoments(withInjuries(learned.state, season.injuries), [...learned.moments, ...injuryMoments(season.injuries, season.year, cfg.game.injury), ...depthMoments(season.depth, season.year)]);
   // The season's weekly depth charts (the opening chart, the staffs' changes, who was out) and its moves go into the ledger.
   const keep = cfg.history.ledgerSeasons ?? 3, out = season.out ?? [], changes = season.depth ?? [];
   const depthSeason = { year: season.year, charts: openingCharts(w.franchise), out, ...(changes.length ? { changes: changes.map((c) => ({ week: c.week, team: c.team, lists: c.lists })) } : {}) };

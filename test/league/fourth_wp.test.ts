@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, fourthDownCall, resolveConfig, startSeries, type SeriesState } from '../../engine/src';
 import { DEFAULT_ADAPTIVE_CONFIG, decisionKey } from '../../src/league/adapt/choose';
-import { callFourth, conversionsOf, convertChance, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, fourthDownView, fourthSituation } from '../../src/league/adapt/decisions';
+import { callFourth, callTry, conversionsOf, convertChance, DEFAULT_DECISIONS_CONFIG, FOURTH_DECISION, FOURTH_WP_DECISION, fourthDownView, fourthSituation } from '../../src/league/adapt/decisions';
 import { centerOf, DEFAULT_WP_CONFIG, fitWp, heuristicWp, mergeWpSamples, refitWp, wpKey, wpOf, wpReady, wpSamples, type WpBin, type WpModel, type WpSpot } from '../../src/league/adapt/wp';
 import { staffsOf } from '../../src/league/season';
 import { emptyTape, playGame } from '../../src/league/match';
@@ -37,7 +37,21 @@ it('behind in overtime a staff never punts, nor kicks for three when it needs mo
     expect(calls(on, 20, -3, w).has('fieldGoal')).toBe(true);
     expect(calls(on, 70, 0, w).has('punt')).toBe(true);
   }
-  expect(calls(cfg, 70, -7).has('punt')).toBe(true);
+  expect(calls(resolveConfig(DEFAULT_GAME_CONFIG, { specialTeams: { fourthDown: { overtimeLastBall: false } } }), 70, -7).has('punt')).toBe(true);
+});
+
+it('two behind after an overtime touchdown a staff always goes for two; one behind, or with time to come, it may kick', () => {
+  const xfl = resolveConfig(DEFAULT_GAME_CONFIG, { specialTeams: { tries: { mode: 'xfl' } } }), ot = { secondsLeft: 300, overtime: true as const };
+  // The scorer is team 0: the ball is already team 1's to receive.
+  const picks = (c: typeof cfg, behind: number, ctx: { secondsLeft: number; overtime?: true }): Set<string> => {
+    const s0 = startSeries(c), s: SeriesState = { ...s0, score: [16, 16 + behind], drive: { ...s0.drive, offense: 1 } };
+    return new Set(Array.from({ length: 1000 }, (_, i) => callTry(staff(), s, c, ctx, i * 7919 + 3).option));
+  };
+  expect([...picks(cfg, 2, ot)]).toEqual(['two']);
+  expect(picks(cfg, 1, ot).has('kick')).toBe(true);
+  expect(picks(cfg, 2, { secondsLeft: 300 }).has('kick')).toBe(true);
+  expect([...picks(xfl, 3, ot)]).toEqual(['3']);
+  expect(picks(xfl, 2, ot).has('1')).toBe(false);
 });
 
 describe('the win-probability model', () => {
