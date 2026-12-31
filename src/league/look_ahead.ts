@@ -24,8 +24,9 @@ export const LOOK_AHEAD = {
   standard: 3,
   /** The two sides differ clearly past this many times what luck alone moves one season of one league (`LOOK_LUCK`). */
   clear: 3,
-  /** Concepts named as having taken over or faded, at most. */
-  plays: 6,
+  /** Concepts named as having moved most: this many at most, each by at least this share of the snaps. */
+  plays: 5,
+  playShare: 0.03,
 };
 export type LookConfig = typeof LOOK_AHEAD;
 export type LookSpan = (typeof LOOK_AHEAD.spans)[number];
@@ -100,15 +101,32 @@ export const LOOK_NUMBERS = [
 export type LookNumber = (typeof LOOK_NUMBERS)[number]['id'];
 
 /**
- * What luck alone does: how far one season's number strays (one standard deviation) between leagues that started as the
- * very same league under the same rules. Measured, not chosen: sims/look_luck.ts, docs/decisions/look_ahead.md.
+ * What luck alone does: how far a number strays (one standard deviation) between leagues that started as the very same
+ * league under the same rules, in their first, second and third season. Measured, not chosen: sims/look_luck.ts,
+ * docs/decisions/look_ahead.md. It grows: which staff finds which play first is luck, and by the third season one league
+ * scores 23 a team and another 32 with nothing changed. Later seasons use the third's.
  */
-export const LOOK_LUCK: { numbers: Record<LookNumber, number>; weightLb: number; heightIn: number; play: number } = {
-  numbers: { points: 1, runShare: 1, ypc: 1, ypa: 1, compPct: 1, sacks: 1, ints: 1, brokenTackles: 1, plays: 1 },
-  weightLb: 1, heightIn: 1, play: 0.01,
+export interface LookLuck { numbers: Record<LookNumber, readonly [number, number, number]>; bodies: Partial<Record<Position, { weightLb: number; heightIn: number }>>; play: number }
+export const LOOK_LUCK: LookLuck = {
+  numbers: {
+    points: [0.67, 1.2, 3.9],
+    runShare: [3.7, 3.7, 6.6],
+    ypc: [0.11, 0.11, 0.26],
+    ypa: [0.14, 0.18, 0.68],
+    compPct: [0.99, 0.99, 1.2],
+    sacks: [0.18, 0.18, 0.4],
+    ints: [0.052, 0.052, 0.096],
+    brokenTackles: [0.29, 0.37, 0.7],
+    plays: [0.75, 0.82, 2.1],
+  },
+  bodies: {
+    QB: { weightLb: 1.4, heightIn: 0.24 }, RB: { weightLb: 1.7, heightIn: 0.10 }, WR: { weightLb: 0.9, heightIn: 0.15 }, TE: { weightLb: 0.3, heightIn: 0.05 }, OT: { weightLb: 1.0, heightIn: 0.05 }, OG: { weightLb: 0.4, heightIn: 0.08 }, C: { weightLb: 1.2, heightIn: 0.13 }, DE: { weightLb: 0.5, heightIn: 0.06 }, DT: { weightLb: 0.4, heightIn: 0.06 }, LB: { weightLb: 0.8, heightIn: 0.08 }, CB: { weightLb: 0.6, heightIn: 0.10 }, S: { weightLb: 0.6, heightIn: 0.10 }, K: { weightLb: 0.8, heightIn: 0.17 }, P: { weightLb: 0.5, heightIn: 0.10 },
+  },
+  play: 0.08,
 };
 
-export interface LookRow { label: string; now: number; after: number; digits: number; unit: string; clear: boolean }
+/** A yearly number in one season. `luck`: how far apart luck alone can put the two sides that season. */
+export interface LookRow { label: string; season: number; now: number; after: number; luck: number; digits: number; unit: string; clear: boolean }
 /** The average starter at a position in the last season both sides played. */
 export interface LookBody { pos: Position; now: { weightLb: number; heightIn: number }; after: { weightLb: number; heightIn: number }; clear: boolean }
 export interface LookPlay { key: string; label: string; now: number; after: number }
@@ -117,6 +135,8 @@ export interface LookResult {
   seasons: number[];
   /** The yearly numbers in the last of them: changes come in over years (bodies with the drafts), so an average of all of them would hide where they lead. */
   rows: LookRow[];
+  /** The numbers clearly apart in some season, each in the last one where it was: early seasons can show what luck hides later. */
+  clear: LookRow[];
   bodies: LookBody[];
   /** The concepts whose share of the snaps moved most by the last season, the biggest first. */
   plays: LookPlay[];
@@ -126,18 +146,19 @@ export interface LookResult {
   what: WhatIf;
 }
 
-/** The concepts that moved most between the two sides: past `LOOK_LUCK.play`, `most` of them at most. */
-function movedPlays(a: SeasonRollup | null, b: SeasonRollup | null, luck: number, cfg: LookConfig): LookPlay[] {
+/** The concepts that moved most between the two sides. What happened, never called clear: luck moves them as far (`LookLuck.play`). */
+function movedPlays(a: SeasonRollup | null, b: SeasonRollup | null, cfg: LookConfig): LookPlay[] {
   if (!a || !b) return [];
   const share = (r: SeasonRollup, k: string): number => (r.total[0] ? (r.cubes.family[k]?.[0] ?? 0) / r.total[0] : 0);
   return [...new Set([...Object.keys(a.cubes.family), ...Object.keys(b.cubes.family)])].filter((k) => !k.startsWith('kick:'))
     .map((key) => ({ key, label: familyLabel(key), now: share(a, key), after: share(b, key) }))
-    .filter((p) => Math.abs(p.after - p.now) >= cfg.clear * luck * Math.SQRT2)
+    .filter((p) => Math.abs(p.after - p.now) >= cfg.playShare)
     .sort((x, y) => Math.abs(y.after - y.now) - Math.abs(x.after - x.now) || (x.key < y.key ? -1 : 1)).slice(0, cfg.plays);
 }
 
-/** Past luck: a difference between two leagues' same season, each straying by `luck` on its own. */
-const past = (a: number, b: number, luck: number, digits: number, cfg: LookConfig): boolean => Math.abs(a - b) >= cfg.clear * luck * Math.SQRT2 && a.toFixed(digits) !== b.toFixed(digits);
+/** How far apart luck alone can put two leagues' same season, each straying by `sd` on its own. */
+const reach = (sd: number, cfg: LookConfig): number => cfg.clear * sd * Math.SQRT2;
+const past = (a: number, b: number, luck: number, digits: number): boolean => Math.abs(a - b) >= luck && a.toFixed(digits) !== b.toFixed(digits);
 
 export interface LookSources { now: InsightSource; after: InsightSource; players?: Record<LookSide, ReadonlyMap<number, readonly PlayerSeasonRow[]>> }
 
@@ -150,18 +171,23 @@ export function lookResult(from: number, sides: Record<LookSide, readonly LookSe
   const upTo = (s: InsightSource): InsightSource => ({ ...s, rollups: () => s.rollups().filter((r) => has.has(r.season)), seasons: () => s.seasons().filter((x) => has.has(x)), seasonLines: () => s.seasonLines().filter((l) => has.has(l.season)) });
   const last = (xs: readonly LookSeason[]): LookSeason => xs[xs.length - 1]!, a = last(now).bodies, b = last(after).bodies, year = both[both.length - 1]!;
   const rollup = (s: InsightSource): SeasonRollup | null => s.rollups().find((r) => r.season === year) ?? null, numbers = compare({ source: src.now, from: year, to: year }, { source: src.after, from: year, to: year });
+  const row = (n: (typeof LOOK_NUMBERS)[number], i: number): LookRow => {
+    const x = now[i]!.averages[n.id], y = after[i]!.averages[n.id], sd = luck.numbers[n.id], can = reach(sd[Math.min(i, sd.length - 1)]!, cfg);
+    return { label: n.label, season: both[i]!, now: x, after: y, luck: can, digits: n.digits, unit: 'unit' in n ? n.unit : '', clear: past(x, y, can, n.digits) };
+  };
   return {
     seasons: both,
-    rows: LOOK_NUMBERS.map((n) => {
-      const x = last(now).averages[n.id], y = last(after).averages[n.id];
-      return { label: n.label, now: x, after: y, digits: n.digits, unit: 'unit' in n ? n.unit : '', clear: past(x, y, luck.numbers[n.id], n.digits, cfg) };
+    rows: LOOK_NUMBERS.map((n) => row(n, both.length - 1)),
+    clear: LOOK_NUMBERS.flatMap((n) => both.map((_, i) => row(n, i)).filter((x) => x.clear).slice(-1)),
+    bodies: POSITIONS.flatMap((pos) => {
+      const x = a[pos], y = b[pos], l = luck.bodies[pos];
+      return x && y && l ? [{ pos, now: x, after: y, clear: past(x.weightLb, y.weightLb, reach(l.weightLb, cfg), 0) || past(x.heightIn, y.heightIn, reach(l.heightIn, cfg), 1) }] : [];
     }),
-    bodies: POSITIONS.flatMap((pos) => { const x = a[pos], y = b[pos]; return x && y ? [{ pos, now: x, after: y, clear: past(x.weightLb, y.weightLb, luck.weightLb, 0, cfg) || past(x.heightIn, y.heightIn, luck.heightIn, 1, cfg) }] : []; }),
-    plays: movedPlays(rollup(src.now), rollup(src.after), luck.play, cfg),
+    plays: movedPlays(rollup(src.now), rollup(src.after), cfg),
     top: { now: numbers?.a.top ?? [], after: numbers?.b.top ?? [] },
     what: { ...whatIf(upTo(src.now), upTo(src.after), from, src.players ? { a: src.players.now, b: src.players.after } : {}), numbers: null },
   };
 }
 
-/** "Points a team a game 22.1 → 27.4". */
-export const lookWords = (r: Pick<LookRow, 'label' | 'now' | 'after' | 'digits' | 'unit'>): string => `${r.label} ${r.now.toFixed(r.digits)}${r.unit} → ${r.after.toFixed(r.digits)}${r.unit}`;
+/** "Points a team a game 22.1 → 27.4 in 2028". */
+export const lookWords = (r: Pick<LookRow, 'label' | 'season' | 'now' | 'after' | 'digits' | 'unit'>): string => `${r.label} ${r.now.toFixed(r.digits)}${r.unit} → ${r.after.toFixed(r.digits)}${r.unit} in ${r.season}`;

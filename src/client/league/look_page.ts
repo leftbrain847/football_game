@@ -5,7 +5,7 @@
  */
 import type { FranchiseState } from '../../franchise';
 import { changedShapes, trialPlan, type TrialPicks } from '../../league/rule_trial';
-import { canLook, lookFrom, lookPlan, lookWords, LOOK_AHEAD, type LookResult, type LookSpan } from '../../league/look_ahead';
+import { canLook, lookFrom, lookPlan, lookWords, LOOK_AHEAD, LOOK_LUCK, type LookResult, type LookRow, type LookSpan } from '../../league/look_ahead';
 import { COACH_PARAMS, measureText, sandboxOf, shapeArrivals, tidySandbox } from '../../league/sandbox';
 import { worldKey } from '../../league/store/chunks';
 import { familyLabel } from '../../league/insight';
@@ -58,16 +58,17 @@ export const LOOK_WORDS = {
   pause: 'Pause', resume: 'Carry on', end: 'End it here', again: 'Look ahead again', forget: 'Delete it',
   soFar: 'So far',
   tried: 'What was tried', men: 'Bodies, in the copy only',
-  clear: (y: number): string => `What had clearly changed by ${y}`,
-  none: 'No yearly number moved more than luck alone would move it.',
-  rest: 'No clear change',
-  luck: 'Told as clear only when it is well past what luck alone does: the same league with no change at all, played again, drifts too.',
+  clear: 'What clearly changed',
+  none: 'No yearly number moved further than luck alone can move it.',
+  numbers: (y: number): string => `Every number in ${y}`,
+  luckCol: 'Luck can do',
+  luck: 'Luck can do: how far apart the same league, with nothing changed, can end up when it is played again. It grows every season, because which coach finds which play first is luck. Only a gap past it is called clear.',
   winners: 'Which bodies win',
   winnersWhy: (y: number): string => `The average starter in ${y}.`,
   noBodies: 'No position’s starters ended up clearly bigger or smaller.',
   plays: 'Which plays took over',
-  playsWhy: (y: number): string => `Share of all snaps in ${y}.`,
-  noPlays: 'No kind of play took over or faded clearly.',
+  playsWhy: (y: number): string => `Share of all snaps in ${y}, the biggest gaps first. This is what happened in these two histories, not proof: luck alone has moved a play by ${Math.round(100 * 3 * Math.SQRT2 * LOOK_LUCK.play)} points of share.`,
+  noPlays: 'Both sides ran much the same plays.',
   history: 'Season by season',
   underlined: 'Underlined: where the two parted. Champions and best players part by luck too, so read them as two stories, not as proof.',
   done: 'The copies have been deleted. Only this page is kept.',
@@ -168,13 +169,14 @@ const whose = (r: LookRecord): HTMLElement => said(LOOK_WORDS.copies, ...(r.word
 
 /** The two histories. */
 export function lookHistories(r: LookRecord, x: LookResult): HTMLElement[] {
-  const clear = x.rows.filter((n) => n.clear), rest = x.rows.filter((n) => !n.clear), last = x.seasons[x.seasons.length - 1]!, bodies = x.bodies.filter((b) => b.clear);
+  const num = (n: LookRow, v: number): string => `${v.toFixed(n.digits)}${n.unit}`, last = x.seasons[x.seasons.length - 1]!, bodies = x.bodies.filter((b) => b.clear);
   const keys = [...new Set([...x.plays.map((p) => p.key), ...[...x.top.now, ...x.top.after].map((t) => t.key)])];
   const w: WhatIfWords = { a: LOOK_WORDS.sides.now, b: LOOK_WORDS.sides.after, team: (t) => r.teams[t] ?? { name: t, abbr: t }, family: familyLabel, slot: (k) => (keys.indexOf(k) + 1) % 9 };
   const block = (title: string, ...kids: HTMLElement[]): HTMLElement => el('section', { className: 'lg-look-part' }, [el('h3', { text: title }), ...kids]);
   const say = (m: { weightLb: number; heightIn: number }): string => `${measureText('heightIn', m.heightIn)}, ${measureText('weightLb', m.weightLb)}`;
   return [
-    block(LOOK_WORDS.clear(last), ...(clear.length ? [lines(clear.map(lookWords))] : [note(LOOK_WORDS.none)]), ...(rest.length ? [note(`${LOOK_WORDS.rest}: ${rest.map((n) => n.label.split(',')[0]!.replace(/ a (team|game).*$/, '').toLowerCase()).join(', ')}.`)] : []), note(LOOK_WORDS.luck)),
+    block(LOOK_WORDS.clear, x.clear.length ? lines(x.clear.map(lookWords)) : note(LOOK_WORDS.none), sub(LOOK_WORDS.numbers(last)),
+      table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }, { label: LOOK_WORDS.luckCol, num: true }], x.rows.map((n) => ({ cells: [n.label, num(n, n.now), n.clear ? el('b', { text: num(n, n.after) }) : num(n, n.after), `±${num(n, n.luck)}`] }))), note(LOOK_WORDS.luck)),
     block(LOOK_WORDS.winners, ...(bodies.length ? [note(LOOK_WORDS.winnersWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], bodies.map((b) => ({ cells: [b.pos, say(b.now), say(b.after)] })))] : [note(LOOK_WORDS.noBodies)])),
     block(LOOK_WORDS.plays, ...(x.plays.length ? [note(LOOK_WORDS.playsWhy(last)), table([{ label: '' }, { label: w.a, num: true }, { label: w.b, num: true }], x.plays.map((p) => ({ cells: [p.label, pct(p.now, 1), pct(p.after, 1)] })))] : [note(LOOK_WORDS.noPlays)]),
       ...(x.top.now.length ? [chartOf(x, w, last)] : [])),

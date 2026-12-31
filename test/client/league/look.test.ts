@@ -4,7 +4,7 @@ import type { FranchiseState } from '../../../src/franchise';
 import { newDigestState } from '../../../src/league';
 import { emptyDictionary } from '../../../src/league/warehouse';
 import { partsSource, simVocabulary } from '../../../src/league/insight';
-import { canLook, lookFrom, lookPlan, lookResult, lookSeasons, LOOK_AHEAD, LOOK_LUCK, LOOK_NUMBERS, seasonsPlayed, type LookSeason, type LookSide } from '../../../src/league/look_ahead';
+import { canLook, lookFrom, lookPlan, lookResult, lookSeasons, lookWords, LOOK_AHEAD, LOOK_LUCK, LOOK_NUMBERS, seasonsPlayed, type LookSeason, type LookSide } from '../../../src/league/look_ahead';
 import type { TrialPicks } from '../../../src/league/rule_trial';
 import { franchiseOf, leagueFor, leagueOf, worldOf } from '../../../src/league/saved';
 import { applyPicks, limitsOf, sandboxOf } from '../../../src/league/sandbox';
@@ -229,15 +229,20 @@ describe('what is called a difference', () => {
   const season = (y: number, points: number, weightLb = 220): LookSeason => ({ line: { season: y, champion: 'a', runnerUp: 'b', pointsPerGame: points, records: {}, rules: {} }, averages: { ...nine, points } as LookSeason['averages'], bodies: { RB: { weightLb, heightIn: 71 } } });
   const empty = (side: string, xs: LookSeason[]) => partsSource({ id: side, label: side, vocabulary: simVocabulary(null), rollups: [], dictionary: emptyDictionary(), seasonLines: xs.map((x) => x.line) });
   const of = (sides: Record<LookSide, LookSeason[]>) => lookResult(2030, sides, { now: empty('now', sides.now), after: empty('after', sides.after) });
-  const step = LOOK_AHEAD.clear * LOOK_LUCK.numbers.points * Math.SQRT2;
+  const luck = LOOK_LUCK.numbers.points.map((sd) => LOOK_AHEAD.clear * sd * Math.SQRT2), step = luck[0]!;
 
   it('only what is past luck is clear, and a season only one side has played is left out', () => {
     const x = of({ now: [season(2030, 20), season(2031, 99)], after: [season(2030, 20 + step * 1.05)] })!;
     expect(x.seasons).toEqual([2030]);
     expect(x.what.seasons.map((s) => s.season)).toEqual([2030]);
     expect(x.rows.filter((r) => r.clear).map((r) => r.label)).toEqual(['Points a team a game']);
-    // The last season both have played speaks, not an average of the way there.
-    expect(of({ now: [season(2030, 20), season(2031, 20)], after: [season(2030, 20), season(2031, 20 + step * 1.05)] })!.rows[0]).toMatchObject({ now: 20, clear: true });
+    // Luck reaches further every season: the same gap is clear in the first and not in the third, and is told by its year.
+    const three = (gap: number): LookSeason[] => [2030, 2031, 2032].map((y) => season(y, 20 + gap)), y = of({ now: three(0), after: three(step * 1.05) })!;
+    expect(y.rows[0]).toMatchObject({ season: 2032, clear: false });
+    expect(y.clear).toHaveLength(1);
+    expect(y.clear[0]!.season).toBeLessThan(2032);
+    expect(lookWords(y.clear[0]!)).toBe(`Points a team a game 20.0 → ${(20 + step * 1.05).toFixed(1)} in ${y.clear[0]!.season}`);
+    expect(of({ now: three(0), after: three(luck[2]! * 1.05) })!.clear[0]!.season).toBe(2032);
     expect(of({ now: [season(2030, 20)], after: [season(2030, 20 + step * 0.9)] })!.rows.some((r) => r.clear)).toBe(false);
     expect(of({ now: [season(2030, 20)], after: [] })).toBeNull();
     expect(of({ now: [season(2030, 20)], after: [season(2030, 20, 300)] })!.bodies).toMatchObject([{ pos: 'RB', clear: true }]);
@@ -277,7 +282,7 @@ describe('on screen', () => {
     await r.job.settled();
     expect(text()).toContain(LOOK_WORDS.copies);
     expect(text()).toContain('Looking ahead gives them to nobody in your league');
-    expect(text()).toContain(LOOK_WORDS.clear(f.clock.year));
+    expect(text()).toContain(LOOK_WORDS.numbers(f.clock.year));
     expect(text()).toContain('Champions');
     expect(text()).toContain(LOOK_WORDS.use);
   }, 600_000);
