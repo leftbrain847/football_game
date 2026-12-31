@@ -216,7 +216,7 @@ function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, d
   let r = run.next();
   for (;; r = run.next()) {
     while (!r.done && isAsk(r.value)) r = run.next(yield r.value);
-    if (r.done) return r.value ? { ...w, [physics ? 'physicsTraits' : 'traits']: traitsAt(r.value, physics ? physicsTraitsOf(w) : traitsOf(w), ratesOf(w.franchise), physics ? w.physicsTraits : w.traits) } : w;
+    if (r.done) return r.value ? { ...w, [physics ? 'physicsTraits' : 'traits']: traitsAt(r.value, physics ? w.physicsTraits : w.traits, ratesOf(w.franchise)) } : w;
     const pct = Math.floor((r.value as number) * 100);
     // Told when the share moves, and every few snaps when it does not (a rule that seldom pays practices past its
     // share): a page that runs this stays alive, and its Stop works.
@@ -226,16 +226,17 @@ function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, d
 
 /**
  * What a season's practice changes in what each position is wanted for, at its side's speed (./adapt/speed.ts): a side
- * that learns slowly moves part of the way from what it thought (`before`: the same rules' practice; none, nothing), one
- * that doesn't learn stays there, whatever rules it learned it under (`last`: the last practice, these rules' or not). The sums the next practice adds to stay whole. At Normal or faster: `found` itself.
+ * that learns slowly moves part of the way from what it wanted (`before`: the last practice, under these rules or the
+ * ones before them; none, nothing), one that doesn't learn stays there. The sums the next practice adds to stay whole.
+ * At Normal or faster: `found` itself.
  */
-export function traitsAt(found: TraitState, before: TraitState | undefined, rates: AdaptRates, last: TraitState | undefined = before): TraitState {
+export function traitsAt(found: TraitState, before: TraitState | undefined, rates: AdaptRates): TraitState {
   if (rates.offense >= 1 && rates.defense >= 1) return found;
   const whole: TraitState['whole'] = {}, by: TraitState['by'] = {}, mix = (r: number, a = 0, b = 0): number => (r >= 1 ? b : a + r * (b - a));
   for (const pos of POSITIONS) {
-    const r = rateAt(rates, pos), from = r > 0 ? before : last, w = mix(r, from?.whole[pos], found.whole[pos]);
+    const r = rateAt(rates, pos), w = mix(r, before?.whole[pos], found.whole[pos]);
     if (w) whole[pos] = w;
-    const old = from?.by[pos], now = found.by[pos], out: NonNullable<TraitState['by'][Position]> = {};
+    const old = before?.by[pos], now = found.by[pos], out: NonNullable<TraitState['by'][Position]> = {};
     for (const k of new Set([...Object.keys(old ?? {}), ...Object.keys(now ?? {})] as (keyof typeof out)[])) {
       const a = old?.[k], b = now?.[k], v = mix(r, a?.w, b?.w);
       if (v) out[k] = { w: v, mean: (r > 0 ? b ?? a : a ?? b)!.mean };

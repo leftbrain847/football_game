@@ -140,6 +140,11 @@ describe('film of the snaps you play yourself', () => {
     expect(n(off, 2)[0]).toBeCloseTo(now[0]!, 8);
     expect(n(off, 2)[1]).toBeCloseTo(n(f, 4)[1]!, 8);
     expect(n(f, 2)[0]).toBeLessThan(now[0]!);
+    // Playing on for years with both sides Off pushes none of it out, as it does at Normal.
+    const on = (speed: LeagueSpeed): number => { let s = set(f, speed); for (let i = 1; i <= 8; i++) s = addLiveFilm({ ...agedLiveFilm(s), clock: { ...s.clock, year: y + i } }, 't', { games: 1, plays: {}, defense: {} }); return n(s, 8)[0]!; };
+    expect(on({ offense: 'off', defense: 'off' })).toBeCloseTo(now[0]!, 8);
+    expect(on({ offense: 'off' })).toBeCloseTo(now[0]!, 8);
+    expect(on({})).toBe(0);
     expect(liveFilmsOf(played({ offense: 'off' }))!['t']![String(y)]!.plays).toEqual({});
   });
 });
@@ -218,7 +223,7 @@ describe('which men a side comes to want', () => {
     const slow = traitsAt(found, { ...found, whole: { WR: 60 }, by: {} }, { offense: 0.5, defense: 1 });
     expect([slow.whole.WR, slow.by.WR!.speed!.w]).toEqual([80, 5]);
     // Off with something learned before: it stays, under new rules too.
-    expect(traitsAt(found, undefined, OFF_O, { ...found, key: 'old', whole: { WR: 60 }, by: {} })).toMatchObject({ key: 'k', whole: { WR: 60, CB: 40 } });
+    expect(traitsAt(found, { ...found, key: 'old', whole: { WR: 60 }, by: {} }, OFF_O)).toMatchObject({ key: 'k', whole: { WR: 60, CB: 40 } });
     expect(traitsAt(found, { ...found, whole: { WR: 60 }, by: {} }, OFF_O).whole.WR).toBe(60);
   });
 
