@@ -73,7 +73,7 @@ export const wantsSnapshot = (season: number, firstOfRun: boolean, lastSnapshot:
 
 /**
  * A game config with every league switch written out (never left to the default), as a snapshot keeps it: the in-game
- * read, the check at the line, the end of a half, the conditions, the kicking and the one expected-points table (one worth beside it, in `snapshotOf`). See `configOfSnapshot`.
+ * read, the check at the line, the end of a half, the conditions, the kicking, the one expected-points table and the staffs' own defenses (one worth beside it, in `snapshotOf`). See `configOfSnapshot`.
  */
 function saidGame(g: GameSimConfig): GameSimConfig {
   const lc = g.lineCheck ?? DEFAULT_LINE_CHECK_CONFIG, late = g.late ?? DEFAULT_LATE_CONFIG, one = g.oneEp ?? DEFAULT_ONE_EP, ideas = g.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS;
