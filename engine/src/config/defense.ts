@@ -488,7 +488,7 @@ export const DEFAULT_DEFENSE: DefensePolicyConfig = {
   compress: { roomYds: 30, minScale: 0.4 },
   match: { enabled: true, floorYds: 0, sinkS: 0.5, behindWeight: 0.5, leadS: 0.6, shallowYds: 3, shallowPenaltyYds: 4, carryYds: 6, handoffYds: 3, launchShift: 0.5, maxLaunchShiftYds: 5, deepVerticalS: 1, backfieldYds: 1 },
   plant: true,
-  plantRun: false,
+  plantRun: true,
   contain: { enabled: true, pocketYds: 4, edgeShedPerS: 1.5, chaseShedPerS: 0.5, leadPasser: true },
   calls: DEFAULT_CALLS,
   trap: { depthYds: 3, carryYds: 3, reactMs: 80, rangeYds: 12 },
