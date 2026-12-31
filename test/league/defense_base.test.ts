@@ -40,6 +40,8 @@ describe('the starting book', () => {
       expect(decodeDefenseDesign(encodeDefenseDesign(d)), d.id).toEqual({ design: d, problems: [] });
       // Who stands where changes with the offense's formation, so nobody is given a man by his id.
       expect(d.men.some((m) => m.duty?.kind === 'guard'), d.id).toBe(false);
+      // And it brings every zone it names, so they turn over with it.
+      for (const m of d.men) if (m.duty?.kind === 'cover') expect(Object.keys(d.areas ?? {}), d.id).toContain(m.duty.area);
     }
   });
 

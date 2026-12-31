@@ -1,7 +1,7 @@
 /**
- * The share of the starting book (./defense_base.ts) each staff begins with. A staff knows every situation's best fit
+ * The share of the starting book (./defense_base.ts) each staff begins with. A staff has a defense for every situation
  * and at least a few defenses for each package; the rest of its book leans to its scheme (`Style.scheme`) and to the men
- * it has beside the league's (`packageFits`), with a seeded taste so two alike staffs still differ. So teams are
+ * it has beside the league's (`packageFits`), with a seeded taste so two alike staffs still differ: teams are
  * different from year one, and what they make of it is up to film.
  *
  * `giveStartingBooks` hands them out once a league: to a new one, or to a league part-way at its next offseason. A staff
@@ -11,8 +11,8 @@ import type { GameConfig } from '../../../engine/src';
 import { overall } from '../../franchise/player';
 import { hashNormal } from '../../franchise/trade';
 import type { FranchiseState, TeamId } from '../../franchise/types';
-import { BASE_DEFENSES, DEFENSE_MOMENTS, playableDefenses, type BaseDefense } from './defense_base';
-import { defenseBookOf, defenseEntriesOf, type DefenseBookEntry, type DefenseLore } from './defense_book';
+import { DEFENSE_MOMENTS, playableDefenses, type BaseDefense } from './defense_base';
+import { defenseBookOf, defenseEntriesOf, withTeamCounts, type DefenseBookEntry, type DefenseLore } from './defense_book';
 import type { AdaptState } from './learn';
 import { schemeOf } from './scheme';
 import { DEFAULT_CALLER_CONFIG, type CallerConfig, type Style } from './staff';
@@ -74,18 +74,18 @@ export function firstBook(team: TeamId, style: Pick<Style, 'scheme' | 'schemeMix
 
 /**
  * Every staff's first defenses, added to whatever it holds, and the league's record of them. Given once
- * (`DefenseBook.started`); after that the same league comes back. `base` is the game the league plays from `year`.
+ * (`DefenseBook.started`); after that, or with no package in the rules the book was drawn for, the same league comes back. `base` is the game the league plays from `year`.
  */
 export function giveStartingBooks(a: AdaptState, state: FranchiseState, year: number, base: GameConfig, cfg: DefenseStartConfig = DEFAULT_DEFENSE_START, caller: CallerConfig = DEFAULT_CALLER_CONFIG): AdaptState {
   const b = defenseBookOf(a);
   if (b.started !== undefined) return a;
-  const all = playableDefenses(base), teams = Object.keys(a.staffs).sort(), fits = packageFits(state, teams, base), staffs = { ...a.staffs }, held = new Map<string, number>();
+  const all = playableDefenses(base), teams = Object.keys(a.staffs).sort(), fits = packageFits(state, teams, base), staffs = { ...a.staffs }, lore: Record<string, DefenseLore> = { ...b.lore };
+  if (!all.length) return a;
   for (const t of teams) {
     const st = a.staffs[t]!, own = defenseEntriesOf(st), first = firstBook(t, st.style, (id) => fits(t, id), all, state.seed, cfg, caller).filter((x) => !own.some((e) => e.design.id === x.design.id));
-    for (const x of first) held.set(x.design.id, (held.get(x.design.id) ?? 0) + 1);
+    for (const x of first) lore[x.design.id] ??= { design: x.design, by: null, born: year, died: null, teams: 0, peakTeams: 0, snaps: 0, turns: true };
     staffs[t] = { ...st, defenseBook: [...own, ...first.map((x): DefenseBookEntry => ({ design: x.design, since: year, origin: 'base', turns: true }))] };
   }
-  const lore: Record<string, DefenseLore> = { ...b.lore };
-  for (const x of all) { const n = held.get(x.design.id) ?? 0; if (n) lore[x.design.id] = { design: x.design, by: null, born: year, died: null, teams: n, peakTeams: n, snaps: 0, turns: true }; }
-  return { ...a, staffs, defenses: { ...b, started: year, lore } };
+  const out: AdaptState = { ...a, staffs, defenses: { ...b, started: year, lore } };
+  return { ...out, defenses: withTeamCounts(out) };
 }

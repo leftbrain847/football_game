@@ -7,7 +7,7 @@ import { DEFAULT_GAME_CONFIG } from '../../engine/src';
 import { overall } from '../../src/franchise/player';
 import type { FranchiseState } from '../../src/franchise/types';
 import { BASE_DEFENSES, DEFENSE_MOMENTS, playableDefenses } from '../../src/league/adapt/defense_base';
-import { DEFAULT_DEFENSE_BOOK, defenseDesignFor, giveDefense, readDefenseBook } from '../../src/league/adapt/defense_book';
+import { readDefenseBook } from '../../src/league/adapt/defense_book';
 import { DEFAULT_DEFENSE_START, giveStartingBooks, packageFits, firstBook } from '../../src/league/adapt/defense_start';
 import { newAdaptState } from '../../src/league/adapt/learn';
 import { smallFranchise } from './fixtures';
@@ -35,6 +35,8 @@ describe('a staff\'s first defenses', () => {
 
   it('are the same every time they are given', () => {
     expect(giveStartingBooks(newAdaptState(state), state, 2030, base)).toEqual(given);
+    const turned = <T,>(o: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(o).reverse()), fresh = newAdaptState(state);
+    expect(giveStartingBooks({ ...fresh, staffs: turned(fresh.staffs) }, { ...state, players: turned(state.players), rosters: turned(state.rosters) }, 2030, base)).toEqual(given);
   });
 
   it('lean to its scheme and to the men it has', () => {
@@ -74,17 +76,16 @@ describe('giving them out', () => {
     expect(readDefenseBook(JSON.parse(JSON.stringify(now.defenses)))).toEqual(now.defenses);
   });
 
-  it('leaves room for the defenses a user draws, and lays none of its own on a call', () => {
-    const t = state.league.teams[0]!.id;
-    let a = given;
-    for (let i = 1; i <= DEFAULT_DEFENSE_BOOK.max; i++) {
-      const r = giveDefense(a, { ...BASE_DEFENSES[0]!.design, id: `def.${i}`, name: `Mine ${i}` }, [t], 2031, base);
-      expect(r.ok).toBe(true);
-      if (r.ok) a = r.adapt;
-    }
-    expect(giveDefense(a, { ...BASE_DEFENSES[0]!.design, id: 'def.99' }, [t], 2031, base).ok).toBe(false);
-    expect(defenseDesignFor(given.staffs[t]!, { packageId: 'nickel' })).toBeNull();
-    expect(defenseDesignFor(a.staffs[t]!, { packageId: 'base43' })!.id).toBe('def.1');
+  it('waits while the rules have none of the packages it was drawn for', () => {
+    const none = { ...base, formation: { ...base.formation, defensePackages: [] } }, fresh = newAdaptState(state);
+    expect(giveStartingBooks(fresh, state, 2030, none)).toBe(fresh);
+  });
+
+  it('adds to the record of one the league already has, and counts everyone who holds it', () => {
+    const fresh = newAdaptState(state), t = state.league.teams[0]!.id, d = BASE_DEFENSES[0]!.design, copied = { design: d, since: 2028, origin: 'copied' as const };
+    const old = { ...fresh, defenses: { v: 1 as const, next: 1, lore: { [d.id]: { design: d, by: null, born: 2027, died: null, teams: 1, peakTeams: 9, snaps: 500 } } }, staffs: { ...fresh.staffs, [t]: { ...fresh.staffs[t]!, defenseBook: [copied] } } }, now = giveStartingBooks(old, state, 2031, base);
+    expect(now.defenses!.lore[d.id]).toMatchObject({ born: 2027, snaps: 500, peakTeams: 9, teams: Object.values(now.staffs).filter((s) => s.defenseBook!.some((e) => e.design.id === d.id)).length });
+    expect(now.staffs[t]!.defenseBook!.filter((e) => e.design.id === d.id)).toEqual([copied]);
   });
 
   it('keeps a true count of who holds each one', () => {
