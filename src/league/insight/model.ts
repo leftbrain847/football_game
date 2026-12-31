@@ -542,5 +542,8 @@ export function factWords(f: Fact, vocab: Vocabulary = SIM): string {
   const word = f.influence === 'family' ? vocab.family(f.subject) : f.influence === 'call' ? vocab.call(f.subject) : f.influence === 'rules' ? rulePathWords(f.subject).toLowerCase() : null;
   let s = word ? f.text.split(f.subject).join(word) : f.text;
   if (f.influence === 'rules') s = s.replace(/ from (\S+) to (\S+?)\.$/, (_m, a: string, b: string) => ` from ${ruleValueWords(a)} to ${ruleValueWords(b)}.`);
+  // Who ran it first is a team id in the sentence.
+  const team = f.evidence['team'];
+  if (typeof team === 'string') s = s.replace(`, by ${team};`, () => `, by ${vocab.team(team).name};`);
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
