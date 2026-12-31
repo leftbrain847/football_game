@@ -33,6 +33,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 
 ## Current state
 - The designer's list of your defenses leaves out the whole defenses your staff evolves (`src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/defenses_evolve.md)).
+- Player card (2026-12-30, [decision](../decisions/player_card_parts.md)): `explore/star.ts` (his star style and the page of all seven), `explore/growth.ts` (peak and fade with an age bar), and in `who.ts` his school and background, a rare body, and the labels page. A prospect shows none of the hidden ones. The Roster table's Traits column leaves out labels that do nothing (`idleTraits`).
 - `facePortrait(id, size, { rookie: true })` (2026-12-30): a man as he was in his first season, in his drafting team's colours.
 - The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.
 - Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
@@ -102,6 +103,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Design without a franchise (J, 2026-12-22; docs/decisions/reorg_2026_12_22.md): `openDesignHome` (`src/client/design/index.ts`, Plays / Defenses / Teams / Rules; nav wires it in). Device library `design/library.ts` (`football-game.designs.v1`, strict readers), copies by value `design/copy.ts`. The designers work through a host (`designer/host.ts`: franchise or device). Quick games and Oklahoma Run ask before using bent rules (`design/ask.ts`, list in `quick_rules.ts`); adjusted Oklahoma sets no best; the Gauntlet is always standard. Dev page `dev/design.html`; tests `test/client/design_*.test.ts` (stand-in DOM `fake_dom.ts`).
 
 - **New moves** tile (`menu.ts`, `tutorial.ts`; lessons in `src/game/next_drills.ts`): the drills for the Next gameplay features that are on; not shown while Next gameplay is off. Test setup (`test_setup.ts`) has quick-size buttons, 1 to 13 feet, only with Every body size on.
+- Roster's `teamTools` (`src/client/roster/index.ts`, 2026-12-30): buttons about your own team go at the top of Players, beside "My team"; that row wraps. `tools` is the bottom row, which is full at 390 px: a fifth button there is cut off.
 - **Every wait shows the same piece** (J, 2026-12-30, [loading tips](../decisions/loading_tips.md)): `src/client/tips/wait.ts`. `tipBox` on a screen that waits, `waitCard` over the page, `beforeGame` around a game's start. A tip names a feature: change, rename or switch one off and its check in `test/client/tips.test.ts` fails until the tip in `tips/list.ts` follows.
 
 ## Next

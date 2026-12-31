@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateFranchise, overall, withCareer } from '../../../src/franchise';
 import { DEFAULT_CONTRACT_CONFIG as C, apyOf, capHit, lastYearOf, marketOf, payroll } from '../../../src/franchise/contracts';
-import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason } from '../../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, freeAgency, newWorld, offseason } from '../../../src/league';
 import { DEFAULT_STAY_CONFIG, STAY_REASONS, answersOf, stayAsk, stayBookOf, stayFacts, stayPoints, stayRange, yearsHere, type StayFacts } from '../../../src/league/mind/stay';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
 import { transactionsOf } from '../../../src/league/transactions';
@@ -111,11 +111,12 @@ describe('a summer with it on', () => {
   const year = season.year + 1, o = offseason(w, season, cfg), f = o.world.franchise, tx = transactionsOf(o.world.ledger!, year);
   const all = f.league.teams.flatMap((t) => answersOf(f, t.id));
 
-  it('off as shipped and off when stated are one summer, and the save holds nothing of it', () => {
-    const off = offseason(w, season), said = offseason(w, season, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...ON, enabled: false } });
+  it('off when stated, the save holds nothing of it; saying nothing means on', () => {
+    const off = offseason(w, season, { ...DEFAULT_LEAGUE_SIM_CONFIG, stay: { ...ON, enabled: false } });
     expect(stayBookOf(off.world.franchise)).toBeNull();
     expect(off.world.franchise.extra?.['stay']).toBeUndefined();
-    expect(JSON.stringify(said.world)).toBe(JSON.stringify(off.world));
+    // On as shipped: a league that says nothing of it is one where men have a say.
+    expect(JSON.stringify(offseason(w, season).world)).toBe(JSON.stringify(o.world));
   });
 
   it('every man who stayed signed for what he asked, and the reasons on record are his own', () => {
@@ -151,6 +152,28 @@ describe('a summer with it on', () => {
     expect(answersOf(after, a.team).find((x) => x.player === a.player)!.points.job).toBeGreaterThan(0);
   });
 
+  it('rosters are as full as without it: a team has a turn to fill the place of each man who left', () => {
+    const off = offseason(w, season, { ...cfg, stay: { ...ON, enabled: false } }).world.franchise, size = (x: typeof f): number => Object.values(x.rosters).reduce((a, r) => a + r.active.length, 0);
+    const left = all.filter((a) => a.outcome === 'left').length;
+    expect(left).toBeGreaterThan(5);
+    expect(size(f)).toBeGreaterThan(size(off) - left / 2);
+    for (const r of Object.values(f.rosters)) expect(r.active.length).toBeLessThanOrEqual(53);
+  });
+
+  it('the extra turn is that team’s alone, and only fills a place', () => {
+    // Every roster one man short, plenty of men free, no turns but the extra ones: [a] lost two men, [b] none, [c] one but is full.
+    const s0 = smallFranchise(), [a, b, c] = s0.league.teams.map((t) => t.id) as [string, string, string], none = { ...SMALL, freeAgency: { ...SMALL.freeAgency, rounds: 0, practiceFill: 0 } };
+    const cut = (t: string, n: number): string[] => s0.rosters[t]!.active.slice(-n), gone = [...cut(a, 3), ...cut(b, 3)];
+    const s = { ...s0, rosters: Object.fromEntries(Object.entries(s0.rosters).map(([t, r]) => [t, { ...r, active: r.active.filter((id) => !gone.includes(id)) }])) };
+    const left = new Map([[cut(a, 3)[0]!, a], [cut(a, 3)[1]!, a], [cut(b, 3)[0]!, c]]);
+    const after = freeAgency(s, [a, b, c], none, undefined, undefined, undefined, undefined, left), n = (x: typeof s, t: string): number => x.rosters[t]!.active.length;
+    expect([n(after, a) - n(s, a), n(after, b) - n(s, b)]).toEqual([2, 0]);
+    expect(after.rosters[a]!.active).not.toContain(cut(a, 3)[0]);
+    expect(n(s, c)).toBe(53);
+    expect(after.rosters[c]).toEqual(s.rosters[c]);
+    expect(freeAgency(s, [a, b, c], none).rosters[a]!.active).toEqual(s.rosters[a]!.active);
+  });
+
   it('every team is still under the cap with every man under contract', () => {
     for (const t of f.league.teams) expect(payroll(f, t.id, year), t.id).toBeLessThanOrEqual(C.cap);
     for (const r of Object.values(f.rosters)) for (const id of [...r.active, ...r.practice, ...r.reserve]) {
@@ -181,6 +204,9 @@ describe('the same again', () => {
     expect(JSON.stringify(offseason(w, newSeason(w.franchise, cfg), cfg).world)).toBe(JSON.stringify(a));
     expect(stayBookOf(a.franchise)!.year).toBe(a.franchise.clock.year);
     expect(configOfSnapshot(snapshotOf(a, cfg)).stay).toEqual(ON);
-    expect('stay' in snapshotOf(a, SMALL).config).toBe(false);
+    // A season played with it off is played again with it off, whatever the default is now.
+    const snap = snapshotOf(a, SMALL), { stay, ...before } = snap.config;
+    expect(stay!.enabled).toBe(true);
+    expect(configOfSnapshot({ ...snap, config: before }).stay!.enabled).toBe(false);
   });
 });

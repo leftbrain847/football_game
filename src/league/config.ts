@@ -267,8 +267,8 @@ export interface LeagueSimConfig {
    */
   mentor?: MentorConfig;
   /**
-   * A man has a say when his deal ends (./mind/stay.ts, docs/decisions/he_has_a_say.md). Absent: `DEFAULT_STAY_CONFIG` (off as
-   * shipped). A season snapshot states it when it is on; one that does not is played again with it off (store/season_log.ts).
+   * A man has a say when his deal ends (./mind/stay.ts, docs/decisions/he_has_a_say.md). Absent: `DEFAULT_STAY_CONFIG` (on as
+   * shipped). A season snapshot states it; one that does not was played with it off, and is again (store/season_log.ts).
    */
   stay?: StayConfig;
   /**
