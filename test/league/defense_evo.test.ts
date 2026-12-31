@@ -229,7 +229,10 @@ describe('in the league', () => {
     expect(keys.reduce((a, k) => a + r.tape.decisions![k]![0], 0)).toBe(all);
     expect(Object.values(r.tape.faced!).reduce((a, m) => a + n(m), 0)).toBe(all);
     for (let i = 0; i < wh.plays.length; i++) if (wh.plays[i]![COL.kind] === 0) expect(stateCheck(replayPlay(wh, i).state)).toBe(wh.plays[i]![COL.check]);
-    const off = play(false), before = playGame(w.franchise, job.home, job.away, 11, { config: TINY.game, staffs: staffsOf(c, job.home, job.away, season.tape)!, ep: c.ep, log: { season: 1, week: 1 } });
+    // A league with no staffs has nobody to hold a book: on or off, its games are the same.
+    const plain = (enabled: boolean) => fingerprint(playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: { ...on, enabled } } }));
+    expect(plain(true)).toBe(plain(false));
+    const off = play(false), before = playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: undefined as never, ...(DEFAULT_DEFENSE_EVO.enabled ? { defenseEvo: { ...on, enabled: false } } : {}) }, staffs: staffsOf(c, job.home, job.away, season.tape)!, ep: c.ep, log: { season: 1, week: 1 } });
     expect(fingerprint(off)).toBe(fingerprint(before));
     expect(off.tape.faced).toBeUndefined();
     expect(Object.keys(off.tape.decisions ?? {}).filter((k) => k.startsWith('evo@'))).toEqual([]);
@@ -281,7 +284,7 @@ describe('in the league', () => {
     // A bar anyone clears, and few snaps: the plumbing, not what is found.
     const evo: DefenseEvoConfig = { ...on, invent: { ...on.invent, maxIdeas: 4, snaps: 2, keepMargin: -99, screen: { snaps: 1, margin: 99 } } };
     const run = (enabled: boolean, memo?: PracticeMemo, only?: string[]) => adaptOffseason(w.franchise, w.adapt!, tape, year, {}, { ...TINY.game, defenseEvo: { ...evo, enabled } }, cfg, { ...(memo ? { practice: memo } : {}), ...(only ? { teams: only } : {}) });
-    const a = run(true), book = Object.values(a.adapt.staffs).flatMap((s) => s.defenseBook ?? []), invented = book.filter((e) => e.origin === 'invented');
+    const a = run(true), book = Object.values(a.adapt.staffs).flatMap((s) => s.defenseBook ?? []), invented = book.filter((e) => e.origin === 'invented' && e.since === year);
     expect(a.report.defenses!.kept).toBeGreaterThan(0);
     expect(invented).toHaveLength(a.report.defenses!.kept);
     for (const e of invented) expect(a.adapt.defenses!.lore[e.design.id]).toMatchObject({ born: year, teams: 1, parent: e.parent, aim: { sit: 'early-long' }, design: { name: expect.stringMatching(/\w/) as string } });

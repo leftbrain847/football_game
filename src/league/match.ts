@@ -850,7 +850,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // staffs reads nothing. Off: never written, never read.
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
   // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
-  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, EVO = cfgSim.defenseEvo ?? DEFAULT_DEFENSE_EVO, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
+  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, evoSet = cfgSim.defenseEvo ?? DEFAULT_DEFENSE_EVO, EVO = { ...evoSet, enabled: evoSet.enabled && !!o.staffs }, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
   const evos = [home, away].map((t) => evoMemo(EVO.enabled ? startingShare(state.seed, t, base, 0, EVO) : undefined));
   const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
