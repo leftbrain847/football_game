@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { trimBook, withWriter, bookOf, columnsOf, factsOf, writerOn, addToYear, emptyYear, putYear, DEFAULT_MEMORY_CONFIG, WRITER_KEY, type WriterBook } from '../../../src/league/writer/store';
-import { deskWeek, deskYear, franchiseWas, type WriterParts } from '../../../src/league/writer/desk';
+import { deskWeek, deskYear, franchiseWas, lostYear, type WriterParts } from '../../../src/league/writer/desk';
 import type { Fact } from '../../../src/league/writer/types';
 import { checkpointOf, franchiseOf, gameCheckOf, newFileFrom, resumeYear, simYears, snapshotOf, startYear, stepYear, yearWorld, type LeagueSimConfig, type LeagueWorld, type YearJob } from '../../../src/league';
 import { mine, TINY } from '../../client/sim_fixtures';
@@ -45,6 +45,14 @@ describe('the writer at his desk', () => {
     expect(told).toBeGreaterThan(0);
     const bare = (w: typeof on): string => { const { [WRITER_KEY]: _b, ...extra } = w.franchise.extra!; return JSON.stringify({ ...w, franchise: { ...w.franchise, extra } }); };
     expect(bare(on)).toBe(bare(simYears(hurt, 1, { ...TINY, writer: { enabled: false } })));
+  }, 120_000);
+
+  it('after a year he could not write up, he looks at the roster afresh, so nobody is called new who only came that summer', () => {
+    const w1 = simYears(yearWorld(withWriter(me, true)), 1, ON), book = bookOf(w1.franchise)!;
+    expect(book.seen).toBeDefined();
+    const { seen: _s, ...rest } = book;
+    expect(bookOf(lostYear(w1).franchise)).toEqual(rest);
+    expect(lostYear(yearWorld(me))).toEqual(yearWorld(me));
   }, 120_000);
 
   // One season with him on, told by a stand-in for his parts: a fact a week, a column on it, a count in his memory.

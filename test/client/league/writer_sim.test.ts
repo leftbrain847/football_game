@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { simSeasons } from '../../../src/client/league/sim';
 import { openPool } from '../../../src/client/league/pool';
 import { bookOf, checkpointIn, pendingJobs, playJob, readWriter, startYear, WRITER_KEY, yearWorld } from '../../../src/league';
@@ -39,6 +39,16 @@ describe('the writer in the league sim', () => {
     const plain = await run(from, 1, { workers: 0, config: OFF });
     expect(bookOf(plain)).toBeNull();
     expect(end.extra?.['league']).toEqual(plain.extra?.['league']);
+  }, 120_000);
+
+  it('a book with a broken year in it never stops the league, one season at a time or two at once', async () => {
+    const f = await run(mine(), 1, { workers: 0, config: ON }), book = bookOf(f)!, broken = { ...f, extra: { ...f.extra, [WRITER_KEY]: { ...book, years: [{}, ...book.years.slice(1)] } } } as FranchiseState;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let seasons = 0;
+    const done = await simSeasons(broken, 2, () => {}, async () => { seasons++; }, { workers: 0, config: ON }).done;
+    warn.mockRestore();
+    expect(done).toMatchObject({ seasons: 2 });
+    expect(seasons).toBe(2);
   }, 120_000);
 
   it('a game the person played himself is told like any other: its score, and what his men did in it', async () => {

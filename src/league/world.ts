@@ -49,7 +49,7 @@ import { agedLiveFilm, liveFilmsOf, staffsWithLiveFilm } from './livefilm';
 import { DEFAULT_ADJUSTED_CONFIG, type AdjustedConfig } from './adjusted/config';
 import { measureRun, rulesKey } from './adjusted/measure';
 import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
-import { deskWeek, deskYear, orWithout } from './writer/desk';
+import { deskWeek, deskYear, lostYear, orWithout } from './writer/desk';
 import { WRITER_PARTS } from './writer/parts';
 import { bookOf, writerOn } from './writer/store';
 
@@ -455,7 +455,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
   // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.
   const booted = withEpStart(next, ruled.game), done = mcfg ? measured(booted, cfg, mcfg) : booted;
-  return writerOn(cfg) ? orWithout(done, () => deskYear(w, season, done, WRITER_PARTS)) : done;
+  return writerOn(cfg) ? orWithout(lostYear(done), () => deskYear(w, season, done, WRITER_PARTS)) : done;
 }
 
 /** The league's sim settings with its rulebook merged in: what its next games are played with. */
