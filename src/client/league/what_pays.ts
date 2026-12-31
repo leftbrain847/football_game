@@ -11,6 +11,8 @@ import { DEFAULT_ADJUSTED_CONFIG } from '../../league/adjusted/config';
 import { paysView, withAdjustedColumn, type PaysPosition, type PaysView } from '../../league/adjusted/view';
 import { isBodyKey, type AttributeKey } from '../../league/usage/attributes';
 import { el } from '../ui';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import './league.css';
 
 export const WHAT_PAYS_UI = {
@@ -98,9 +100,10 @@ export function whatPaysSection(o: WhatPaysOptions): HTMLElement {
     const state = o.state(), w = worldOf(state);
     return paysView(state, w.adjusted, ruledOf(w, DEFAULT_LEAGUE_SIM_CONFIG).game, usageModelOf(w));
   }
-  function measure(status: HTMLElement, button: HTMLButtonElement): void {
+  function measure(status: HTMLElement, button: HTMLButtonElement, waiting: HTMLElement): void {
     if (running || !o.save) return;
     running = true; button.disabled = true;
+    waiting.appendChild(tipBox(() => followedLines(o.state())));
     const state = o.state(), run = measuring(worldOf(state), DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_ADJUSTED_CONFIG);
     const slice = (): void => {
       if (!root.isConnected) { running = false; return; }
@@ -116,9 +119,9 @@ export function whatPaysSection(o: WhatPaysOptions): HTMLElement {
     slice();
   }
   function draw(): void {
-    const v = view(), status = el('span', { className: 'muted wp-status' });
+    const v = view(), status = el('span', { className: 'muted wp-status' }), waiting = el('div', {});
     status.setAttribute('role', 'status');
-    const button = el('button', { className: 'primary wp-go', text: v ? WHAT_PAYS_WORDS.again : WHAT_PAYS_WORDS.measure, onClick: () => measure(status, button) });
+    const button = el('button', { className: 'primary wp-go', text: v ? WHAT_PAYS_WORDS.again : WHAT_PAYS_WORDS.measure, onClick: () => measure(status, button, waiting) });
     button.hidden = !o.save;
     const teams = new Map(o.state().league.teams.map((t) => [t.id, t.abbreviation]));
     root.replaceChildren(
@@ -126,6 +129,7 @@ export function whatPaysSection(o: WhatPaysOptions): HTMLElement {
       el('p', { className: 'muted wp-note', text: WHAT_PAYS_WORDS.intro }),
       el('p', { className: 'wp-note', text: v ? `Measured for ${v.year}: ${v.pairs.toLocaleString('en-US')} paired replays over ${v.seasons} season${v.seasons === 1 ? '' : 's'}. Measure more adds to this season’s; it is measured again every offseason.${v.stale ? ` ${WHAT_PAYS_WORDS.stale}` : ''}` : WHAT_PAYS_WORDS.none }),
       el('div', { className: 'wp-bar' }, [button, status]),
+      waiting,
       ...(v ? v.positions.map((p) => positionCard(p, (id) => teams.get(id) ?? id, o.openPlayer)) : []),
     );
   }
