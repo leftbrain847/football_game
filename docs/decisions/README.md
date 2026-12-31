@@ -44,7 +44,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
-- [Passing it down](passing_it_down.md): in the offseason a good older man speeds the growth of the young ones at his position, by his leadership and the Mentor label; some stay on as coaches; off (`LeagueSimConfig.mentor`).
+- [Passing it down](passing_it_down.md): in the offseason a good older man speeds the growth of the young ones at his position, by his leadership and the Mentor label; some stay on as coaches; on (`LeagueSimConfig.mentor`).
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).

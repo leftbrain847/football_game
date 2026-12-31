@@ -259,7 +259,7 @@ export interface LeagueSimConfig {
   oneWorth?: UsageConfig['oneWorth'];
   /**
    * Older men teach the young ones at their position in the offseason, and may stay on as coaches (./mind/mentor.ts,
-   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (off as shipped). A season snapshot
+   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (on). A season snapshot
    * states it when it is on; one that does not is played again with it off (store/season_log.ts).
    */
   mentor?: MentorConfig;
