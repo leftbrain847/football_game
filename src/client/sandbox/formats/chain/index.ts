@@ -10,6 +10,7 @@ import type { FormatHost, FormatSpec, RuleFormat } from '../types';
 import { ruleSentence } from './chain';
 import { SCOPE, chainCard } from './chain_card';
 import { certaintyWords } from './practice';
+import { tipBox } from '../../../tips/wait';
 import './chain.css';
 
 function make(host: FormatHost): RuleFormat {
@@ -94,6 +95,7 @@ function make(host: FormatHost): RuleFormat {
     // A sized run: played a slice at a time, the page free in between; dropped if the rule changes or the card goes.
     const playBtn = button(playWords(), () => {
       const size = host.snaps(), { turn, note } = started();
+      result.appendChild(tipBox(host.follow));
       const alive = (): boolean => turn === tryTurn && result.isConnected;
       void playTryRun(startTryRun(r, host.settings(), host.seed(), { size }), (n) => { note.textContent = `Playing snaps… ${n.toLocaleString('en-US')} of ${size.toLocaleString('en-US')}`; }, alive).then((res) => {
         if (res && alive()) tries.set(r, res);

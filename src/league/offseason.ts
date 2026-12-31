@@ -13,7 +13,7 @@
  * Pure and seeded: every draw comes from `deriveSeed(seed, label, year, ...)`.
  */
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withHeightPrefs, withPosPrefs, withRatingPrefs, withUsagePoints, type DraftConfig, type DraftPick, type DraftState } from '../franchise/draft';
+import { DEFAULT_DRAFT_CONFIG, bodyKey, draftOf, finishDraft, roundOf, simRest, startDraft, withHeightPrefs, withPosPrefs, withRatingPrefs, withSchemes, withUsagePoints, type DraftConfig, type DraftPick, type DraftState } from '../franchise/draft';
 import { autoDepthChart, pickJersey } from '../franchise/generate';
 import { dropPins, pinTable } from '../franchise/pins';
 import { DEFAULT_GEN } from '../franchise/genconfig';
@@ -21,12 +21,13 @@ import { ageOf, careerAges, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
 import { DEFAULT_FREAK_CLASS_CONFIG, maybeOutlier, type FreakClassConfig } from '../franchise/outliers';
 import { DEFAULT_SCOUTING_CONFIG, generateClass, generateSchools, measurablesOf } from '../franchise/scouting';
-import type { Prospect } from '../franchise/scouting/types';
+import type { Prospect, School } from '../franchise/scouting/types';
 import { deriveSeed, playerIdOf } from '../franchise/seeds';
 import { DEFAULT_FIT_MODEL, DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, evaluateTrade, executeTrade, hashUnit, playerAsset, tradeContext, type TradeModels, type TradeSides } from '../franchise/trade';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
 import { seeded } from '../teams';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
+import { withCalledSchemes, type CalledScheme } from './called_scheme';
 import { developPlayer } from './develop';
 import type { Lesson } from './mind/mentor';
 import { reshapeProspect, shapeBodyLimits, trimShape } from './sandbox/players';
@@ -118,6 +119,15 @@ export function playerFromProspect(p: Prospect, id: PlayerId, schoolName: string
   };
 }
 
+/** The prospects a league's own draft of `draftYear` brings (none who stayed in school), and the schools they come from: the same every time it is asked. */
+export function classOf(state: Pick<FranchiseState, 'seed' | 'league'>, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG): { prospects: Prospect[]; schools: School[] } {
+  const schools = generateSchools(state.seed);
+  // A class sized to the league: as many prospects per pick as the draft config's rookie classes (a 32-team league gets about the scouting default).
+  const size = Math.round(dcfg.rookieRounds * state.league.teams.length * dcfg.draftClass.perPick);
+  const scfg = { ...DEFAULT_SCOUTING_CONFIG, class: { ...DEFAULT_SCOUTING_CONFIG.class, size } };
+  return { schools, prospects: generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn) };
+}
+
 /**
  * 3a. This year's scouting class, added as free agents (withdrawn prospects stay in school). With the sandbox's player
  * shapes, each prospect is moved into them first (`reshapeProspect`: body, ratings and testing numbers). `testing` has
@@ -125,15 +135,11 @@ export function playerFromProspect(p: Prospect, id: PlayerId, schoolName: string
  * chance a new league's players have; his testing is measured again. A position the commissioner has shaped keeps his shape.
  */
 export function addScoutingClass(state: FranchiseState, draftYear: number, dcfg: DraftConfig = DEFAULT_DRAFT_CONFIG, freaks: FreakClassConfig = DEFAULT_FREAK_CLASS_CONFIG): { state: FranchiseState; ids: PlayerId[]; testing: Record<PlayerId, Measurables> } {
-  const schools = generateSchools(state.seed);
-  const school = new Map(schools.map((s) => [s.id, s.name] as const));
-  // A class sized to the league: as many prospects per pick as the draft config's rookie classes (a 32-team league gets about the scouting default).
-  const size = Math.round(dcfg.rookieRounds * state.league.teams.length * dcfg.draftClass.perPick);
-  const scfg = { ...DEFAULT_SCOUTING_CONFIG, class: { ...DEFAULT_SCOUTING_CONFIG.class, size } };
+  const cls = classOf(state, draftYear, dcfg), school = new Map(cls.schools.map((s) => [s.id, s.name] as const));
   // The sandbox's player shapes: the new class moved into the league's distributions.
   const shape = trimShape(sandboxOf(state).players ?? {});
   const shaped = Object.keys(shape).length > 0;
-  const prospects = generateClass(deriveSeed(state.seed, 'league-class'), draftYear, schools, scfg).filter((p) => !p.withdrawn).map((p) => (shaped ? reshapeProspect(p, shape) : p));
+  const prospects = shaped ? cls.prospects.map((p) => reshapeProspect(p, shape)) : cls.prospects;
   const players = { ...state.players }, ids: PlayerId[] = [], testing: Record<PlayerId, Measurables> = {};
   let next = state.nextPlayerNo;
   for (const p of prospects) {
@@ -158,7 +164,7 @@ export type Prefs = Record<TeamId, Record<string, number>>;
  * and the most they move a price on a board (`max`).
  */
 export interface HeightPrefs { prefs: Prefs; binIn: number }
-export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: { of: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']; max?: number }, freaks: FreakClassConfig = DEFAULT_FREAK_CLASS_CONFIG): FranchiseState {
+export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?: Prefs, prefBinLb = 10, posPrefs?: Record<TeamId, Partial<Record<string, number>>>, feed: DraftFeed = {}, ratingPrefs?: DraftState['ratingPrefs'], heights?: HeightPrefs, points?: { of: (withClass: FranchiseState, pool: readonly PlayerId[]) => DraftState['usagePoints']; max?: number }, freaks: FreakClassConfig = DEFAULT_FREAK_CLASS_CONFIG, called?: Readonly<Record<TeamId, CalledScheme>>): FranchiseState {
   const draftYear = state.clock.year - 1;
   const cls = addScoutingClass(state, draftYear, DEFAULT_DRAFT_CONFIG, freaks);
   let s = startDraft(cls.state, 'rookie', undefined, undefined, undefined, { pool: cls.ids, teamOrder: order, ...(prefs ? { prefs, prefBinLb } : {}) });
@@ -166,6 +172,7 @@ export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?
   if (ratingPrefs) s = withRatingPrefs(s, ratingPrefs);
   if (heights) s = withHeightPrefs(s, heights.prefs, heights.binIn);
   if (points) s = withUsagePoints(s, points.of(cls.state, cls.ids), points.max);
+  if (called) s = withSchemes(s, Object.fromEntries(Object.entries(called).map(([t, c]) => [t, c.scheme])));
   feed.open?.(s);
   if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);
@@ -341,15 +348,15 @@ export function tradeModelsOf(usage?: UsageAdvice): TradeModels {
  * 5. AI trades: each team looks at its weakest starting spot (its best player there against the league's best-per-team
  * median), finds a team whose backup there beats its starter, and offers its own backup at the spot that team is
  * weakest. Neither side gives a man from a position it would leave under its roster minimum. Both sides must accept
- * by the trade model (`evaluateTrade`).
+ * by the trade model (`evaluateTrade`). `called`: each team's style as it called the season (`AiTradeConfig.calledSchemes`).
  */
-export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean, usage?: UsageAdvice): { state: FranchiseState; trades: TradeSides[] } {
+export function aiTrades(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, fits?: (s: FranchiseState, sides: TradeSides) => boolean, usage?: UsageAdvice, called?: Readonly<Record<TeamId, CalledScheme>>): { state: FranchiseState; trades: TradeSides[] } {
   let s = state;
   const done: TradeSides[] = [], year = state.clock.year, starters = cfg.trades.starters;
   // Worth: overall, or (an adaptive league) overall plus production. Gaps are weighed by what each position is worth.
   // One worth: each team's own (`worthTo`), a team's read of its own men and of the man it is after.
   const value = (t: TeamId, id: PlayerId): number => (usage ? (usage.worthTo ? usage.worthTo(t, s.players[id]!) : usage.worth(s.players[id]!)) : overall(s.players[id]!));
-  const models = tradeModelsOf(usage);
+  const models = called ? withCalledSchemes(tradeModelsOf(usage), called) : tradeModelsOf(usage);
   const tcfg = usage?.positionWeight ? { ...DEFAULT_TRADE_CONFIG, player: { ...DEFAULT_TRADE_CONFIG.player, positionWeight: usage.positionWeight } } : DEFAULT_TRADE_CONFIG;
   const weightOf = (p: Position): number => (usage?.positionWeight ? usage.positionWeight[p] / DEFAULT_TRADE_CONFIG.player.positionWeight[p] : 1);
   const at = (t: TeamId, p: Position): PlayerId[] => s.rosters[t]!.active.filter((id) => s.players[id]!.position === p).sort((a, b) => value(t, b) - value(t, a) || (a < b ? -1 : 1));

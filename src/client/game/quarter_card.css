@@ -20,8 +20,13 @@
 @media (orientation: landscape) and (max-height: 560px) {
   .qr-card { width: min(100%, 720px); box-sizing: border-box; margin: 0 auto; padding: 12px 16px; gap: 6px; max-height: calc(100dvh - 20px); }
   .qr-body { display: block; columns: 2; column-gap: 28px; }
-  .qr-block { break-inside: avoid; margin-bottom: 8px; }
-  .qr-rows { font-size: 13px; row-gap: 1px; }
-  .qr-tip { font-size: 13px; padding: 4px 8px; }
-  .qr-go { min-height: 44px; }
+  .qr-block { break-inside: avoid; margin-bottom: 4px; gap: 1px; }
+  .qr-rows { font-size: 13px; line-height: 1.25; row-gap: 0; }
+  .qr-tip-list { gap: 3px; }
+  .qr-tip { font-size: 13px; line-height: 1.25; padding: 3px 8px; }
+  /* Beside the title, so the rows have the card's height. */
+  .qr-title { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+  .game .qr-card .qr-go { position: absolute; top: 8px; right: 14px; min-height: 44px; box-shadow: none; }
+  /* The half's top play (presentation/quick_replay.css) takes the other side of the title. */
+  .game .qr-card > .top-play { right: auto; left: 14px; }
 }
