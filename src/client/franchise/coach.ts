@@ -2,6 +2,7 @@
  * Coaches on Team: yours introduced when a franchise starts (until dismissed), and the coach you face this week, a tap
  * from the matchup. The words and sizes are src/league/adapt/coach.ts's. DOM and localStorage only.
  */
+import { ratesOf } from '../../league/adapt/speed';
 import type { FranchiseState, TeamId } from '../../franchise';
 import { coachOf, coachTraits, type CoachTrait } from '../../league/adapt/coach';
 import type { LearnedCall } from '../../game/coach_learned';
@@ -39,7 +40,7 @@ export function meetCoachCard(world: string, state: FranchiseState, me: TeamId):
   box.appendChild(card([
     el('h3', { className: 'co-title', text: 'Meet your coach' }),
     el('p', { className: 'ui-note', text: 'He calls the plays in every game you sim, and suggests them in the ones you play.' }),
-    traitLines(coachTraits(style)),
+    traitLines(coachTraits(style, false, ratesOf(state))),
     go,
   ]));
   return box;
@@ -49,7 +50,7 @@ export function meetCoachCard(world: string, state: FranchiseState, me: TeamId):
 export function rivalCoachRow(state: FranchiseState, them: TeamId, name: string): HTMLElement | null {
   const style = coachOf(state, them);
   if (!style) return null;
-  const list = coachTraits(style), word = (id: CoachTrait['id']): string | undefined => list.find((t) => t.id === id)?.word;
+  const list = coachTraits(style, false, ratesOf(state)), word = (id: CoachTrait['id']): string | undefined => list.find((t) => t.id === id)?.word;
   const d = word('scheme'), line = [word('runLean'), ...(d ? [`${d} defense`] : [])].join(' · ');
   const b = el('button', { className: 'co-rival', onClick: () => { sheet(`${name}: coach`).body.appendChild(traitLines(list)); } }, [
     el('span', { className: 'co-rival-k', text: 'Their coach' }), el('span', { className: 'co-rival-v', text: line }), el('span', { className: 'fr-chev', text: '›' }),

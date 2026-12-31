@@ -3,6 +3,7 @@
  * 2026-12-11). Pick choices, review them, confirm; the log lists every change by the season (and week) it took effect. DOM only: the rules, their words
  * and the log come from the rulebook.
  */
+import { stampSpeed } from '../../league/adapt/speed';
 import { erasWith, checkpointIn, leagueFor, ruleChanges, ruleGroups, rulesLog, ruleValue, ruleWords, standardOf, withLeague, withRules, type RuleValue } from '../../league';
 import { DEFAULT_ADAPT_CONFIG, sameFootball } from '../../league/adapt/learn';
 import type { FranchiseState } from '../../franchise';
@@ -33,7 +34,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
   const s = o.state(), league = leagueFor(s), rules = league.rules, year = s.clock.year, last = league.history.at(-1)?.year;
   // The season in progress on the record so far: its rules' stretches (a change since the last saved week: from the next).
   const cp = checkpointIn(s), inYear = cp && cp.year === year ? cp : null;
-  const record = [...league.history, { year, rules, ...(inYear?.eras ? { eras: erasWith(inYear.eras, inYear.week + 1, rules) } : {}) }];
+  const record = [...league.history, { year, rules, ...(inYear?.eras ? { eras: erasWith(inYear.eras, inYear.week + 1, rules) } : {}), ...((x) => (x.length ? { speeds: x } : {}))(stampSpeed({ week: inYear?.week ?? 0, ...(inYear?.season.speeds ? { speeds: inYear.season.speeds } : {}) }, s).speeds ?? []) }];
   const pending = withRules(rules, draft), changes = ruleChanges(rules, pending);
   const lastPlayed = league.history[league.history.length - 1]?.rules ?? {};
 

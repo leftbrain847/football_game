@@ -44,6 +44,11 @@
 - Back at Normal, a side learns on from where it stood. What was counted apart is counted together again once the two counts meet.
 - The season's record keeps the speeds it was played at and the week of any change (`SeasonSummary.speeds`; absent: Normal throughout).
 
+## On the screens
+
+- League rules › Coaches (Design › Rules › this league's rules, and League setup's rules before the first draft): two rows of four above the coach dials, a line under each saying what the choice does, when a change is felt, and that speed and the dials multiply.
+- Trends, the season's page and the rulebook's list of changes mark each change as they mark a rule change ("Defenses adapt: Normal → Slow from week 5"). A coach's page says what he does at the league's speed.
+
 ## Measured
 
 MEASURED

@@ -4,6 +4,7 @@
  * Rollups paint each page at once; what needs the per-play index (who ran a concept, its counters, a team's identity
  * by season) fills in when the index is read. Every number comes from src/league/insight.
  */
+import { speedEdits, speedsAfter } from '../../league/adapt/speed_words';
 import {
   compare, decadesOf, erasOf, familyDetail, familyPage, ruleChangeWords, ruleChanges, rulePage, seasonInsight, shareStream,
   situationWords, snapFacts, snapFilm, teamDetail, teamPage, ruleEdits, type Era, type RuleChange,
@@ -151,7 +152,8 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
 function seasonRules(nav: Nav, season: number): HTMLElement | null {
   const lines = nav.src.seasonLines(), line = lines.find((l) => l.season === season);
   const change = ruleChanges(lines).find((c) => c.season === season);
-  const inForce = line ? ruleEdits({}, line.rules as DeepPartial<GameConfig>) : [];
+  const [offense, defense] = speedsAfter(line?.speeds);
+  const inForce = line ? [...ruleEdits({}, line.rules as DeepPartial<GameConfig>), ...speedEdits([[1, offense, defense]])] : [];
   if (!change && !inForce.length) return null;
   return section('Rules', [
     ...(change ? [el('button', { className: 'ins-snapline', onClick: () => nav.go({ k: 'rule', season }) }, [el('b', { text: `Changed this season: ${ruleChangeWords(change)}` }), el('span', { text: 'Before and after' }), el('span', { className: 'ins-chev', text: '›' })])] : []),

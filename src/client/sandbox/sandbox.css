@@ -135,3 +135,10 @@
 
 /* The reshape warning comes into view above the Apply bar, not behind it. */
 .sb-reshape .sb-note { scroll-margin-bottom: calc(170px + var(--nav-h, 0px) + var(--safe-b, 0px)); }
+
+/* How fast the league adapts: offense and defense, four choices each (speed.ts). The longest line fits its row's note, so a choice never moves the page. */
+.sb-speed { display: flex; flex-direction: column; gap: var(--sp-4); }
+.sb-speed-row { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sb-speed .ds-seg-note { min-height: calc(2 * var(--lh-snug) * var(--fs-sm)); color: var(--c-ink-2); }
+.sb-speed .sb-note { margin: 0; }
+.sb-coaches-h { margin: var(--sp-6) 0 var(--sp-2); }
