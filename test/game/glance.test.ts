@@ -1,7 +1,7 @@
 /** Lessons read at a glance (src/game/glance.ts): a card each, and in play a few words beside what they are about. */
 import { describe, expect, it } from 'vitest';
 import { createPlay, step, threatOf, type PlayerInput, type PlayState, type ResolvedConfig } from '../../engine/src';
-import { CUE_WORDS, DEFAULT_TUTORIAL as T, GLANCES, GLANCE_VIEW, controlX, lessonBase, lessonPlay, NEXT_DRILLS, placeCue, type LessonConfig, type LessonId } from '../../src/game';
+import { CUE_WORDS, DEFAULT_TUTORIAL as T, GLANCES, GLANCE_VIEW, KICK_CUE, controlX, lessonBase, lessonPlay, NEXT_DRILLS, placeCue, type LessonConfig, type LessonId } from '../../src/game';
 import { glanceSvg } from '../../src/client/game/glance';
 import { walk } from '../../src/client/teams/svg';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../src/game/difficulty';
@@ -85,6 +85,7 @@ describe('the words in play', () => {
 
   it(`never more than ${CUE_WORDS} words, in any lesson, played or left alone`, () => {
     for (const l of ALL) for (const hand of [idle, () => [up], throwAt(1200), throwAt(2700)]) for (const w of told(l.id, hand)) expect([l.id, w, words(w) <= CUE_WORDS]).toEqual([l.id, w, true]);
+    for (const w of Object.values(KICK_CUE)) expect(words(w)).toBeLessThanOrEqual(CUE_WORDS);
   });
 });
 

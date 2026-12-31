@@ -244,7 +244,7 @@ import { AdMemory } from '../../game/next/ad_plan';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
-import { CUE_GAP, GLANCES } from '../../game/glance';
+import { CUE_GAP, GLANCES, KICK_CUE } from '../../game/glance';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -5097,6 +5097,12 @@ export function runGame(
     hud.cue(at ? { text: c.text, at, gap: dot ? CUE_GAP.dot : CUE_GAP.man, bottom: Math.min(padTop, dialTop) - 8 } : null);
   }
 
+  /** The kick lesson's words, beside the gold on its meter. */
+  function kickCue(): void {
+    const { w, h } = viewport(), gold = paused() ? null : kick.gold(w, h);
+    hud.cue(gold ? { text: gold.swinging ? KICK_CUE.go : KICK_CUE.hold, at: gold.at, gap: CUE_GAP.control, bottom: h } : null);
+  }
+
   /** The ghost thumb: the demo throws while they play, then (a ghost lesson, until your first attempt) the live ghost. */
   function drawGhost(w: number, h: number, dtS: number): void {
     const DEMO = demoC();
@@ -5145,6 +5151,7 @@ export function runGame(
       if (paused()) kick.cancel();
       if (!paused()) playOn();
       if (!replay.open) kick.frame(now, paused() ? 0 : dtS * gameSpeed);
+      if (glancing()) kickCue();
       raf = requestAnimationFrame(frame);
       return;
     }

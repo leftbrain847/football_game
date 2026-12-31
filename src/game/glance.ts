@@ -14,6 +14,8 @@ import type { ControlsSide } from './two_thumbs';
 
 /** At most this many words in play. */
 export const CUE_WORDS = 4;
+/** The kick lesson's words, beside the gold on its meter: before you swing, and as the bar climbs. */
+export const KICK_CUE = { hold: 'Hold to swing', go: 'Let go in gold' };
 /** How far the words stand off what they are about, px: a control, a catch dot, a man; `steerPx` is the word over the stick. */
 export const CUE_GAP = { control: 10, dot: 26, man: 40, steerPx: 24 } as const;
 /** The picture's size (its own units): the field above, the two controls below. */
@@ -73,8 +75,8 @@ const near = (s: PlayState, c: { pos: Vec }): number =>
 /** A man is in the picture from about here: words beside one far downfield would stand over nothing. */
 const IN_VIEW_YDS = 14;
 const onMan = (text: string) => (s: PlayState, c: { pos: Vec }): PlayCue | null => (near(s, c) <= IN_VIEW_YDS ? say(text, NEAREST) : null);
-/** On defense: wait for the ring, then swipe (`GO_MS` before the best moment, a thumb's time to answer). */
-const GO_MS = 350;
+/** On defense: wait for the ring, then swipe (`GO_MS` before the best moment, a thumb's time to answer at the lessons' half speed). */
+const GO_MS = 220;
 const onRing = (go: string, best: (i: CueIn) => number | null) => (i: CueIn): PlayCue | null => {
   const ms = i.play.phase === 'live' ? best(i) : null;
   return ms === null ? null : ms > GO_MS ? say('Wait for the ring', PAD) : say(go, PAD);
