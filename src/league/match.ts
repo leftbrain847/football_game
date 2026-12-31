@@ -88,7 +88,7 @@ import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury
 import { callFlip, callFlipPrior, DEFAULT_FLIP_CONFIG, drawnStrength, flipKey, flipSituation, sideLeanLayer } from './adapt/flip';
 import { NORMAL_RATES, type AdaptRates } from './adapt/speed';
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
-import { callCounter, callOptions, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
+import { callCounter, callOptions, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, familiarityLayer, callKey, offenseView, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey, pickIndex } from './adapt/choose';
 import { DEFAULT_INGAME_CONFIG, type InGameConfig, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
@@ -855,7 +855,12 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
   const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, evoSet = cfgSim.defenseEvo ?? DEFAULT_DEFENSE_EVO, EVO = { ...evoSet, enabled: evoSet.enabled && !!o.staffs }, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
   const evos = [home, away].map((t) => evoMemo(EVO.enabled ? startingShare(state.seed, t, base, 0, EVO) : undefined));
-  const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
+  // How fast each side of the league learns (./adapt/speed.ts): a side that doesn't reads nothing of the game either, a
+  // slower one needs more snaps of it to be moved as far, a faster one fewer.
+  const RT = o.staffs?.[0].rates ?? NORMAL_RATES;
+  const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled && RT.defense > 0, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled && RT.offense > 0;
+  const readAt = (rate: number): InGameConfig => (rate === 1 || rate <= 0 ? IG : { ...IG, seasonSnaps: IG.seasonSnaps / rate, sitSnaps: IG.sitSnaps / rate });
+  const IGO = readAt(RT.offense), IGD = readAt(RT.defense);
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
   // The last scrimmage snap, for `GameView.snap` (written, never read here).
   let snapNote: SnapNote | null = null;
@@ -1292,7 +1297,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
       // The defense's read: the opponent mix its chooser weighs is the season's blended with what this offense has
       // called today (the same film values it, the same draw picks).
-      const mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IG) : null;
+      const mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IGD) : null;
       if (EVO.enabled) pkgNote.values = new Map();
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[defTeam], undefined, pkgNote, mix);
       if (mix) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);

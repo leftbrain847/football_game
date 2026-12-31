@@ -170,7 +170,7 @@ describe('an offseason', () => {
   const cell = evoCell('early-long', 'pass', 'nickel'), film = (saved: number): TeamStaff['decisions'] => ({ [evoKey(cell, OWN)]: [500, 0], [evoKey(cell, id)]: [200, -200 * saved] });
   const run = (more: Partial<EvoOffseason> = {}, staff: Partial<TeamStaff> = {}, cfg = on) => evolveDefenses({
     staff: { ...w.adapt!.staffs[team]!, defenseBook: book, ...staff, style: { runLean: 0, trust: 1, curiosity: 0, copycat: 1, ...staff.style } }, prep: practicePrep(w.franchise, team, {}, TINY.game), faced: undefined, hits: [], plays: [],
-    lore: { [id]: { design: theirs, by: 'other', born: 1, died: null, teams: 1, peakTeams: 1, snaps: 200, turns: true, parent: 'p' } }, played: { other: { [id]: [200, 0, 0, 0, 0, 0] } }, leagueSnaps: 1000, year, seed: 3, ruleChange: false, ep: {}, ecfg: DEFAULT_EPA_CONFIG, mastery: 0.7, names: new Set(), ...more,
+    lore: { [id]: { design: theirs, by: 'other', born: 1, died: null, teams: 1, peakTeams: 1, snaps: 200, turns: true, parent: 'p' } }, played: { other: { [id]: [200, 0, 0, 0, 0, 0] } }, leagueSnaps: 1000, year, seed: 3, rate: 1, ruleChange: false, ep: {}, ecfg: DEFAULT_EPA_CONFIG, mastery: 0.7, names: new Set(), ...more,
   }, cfg);
   it('copies what beats its own on film, with where it came from; not what doesn\'t, nor what few have run', () => {
     const got = run({}, { decisions: film(0.4) });
@@ -202,6 +202,8 @@ describe('an offseason', () => {
       expect(e.drawn!.gain).toBeCloseTo(-e.practiced![1] / (e.practiced![0] + on.invent.doubtSnaps), 2);
     }
     expect(ideas(-99)).toEqual(all);
+    // The league's adaptation speed: twice as fast, more ideas.
+    expect(run({ plays, faced, rate: 2 }, { style: { runLean: 0, trust: 1, curiosity: 1, copycat: 0 } }, { ...on, book: { ...on.book, max: 99 }, invent: { ...on.invent, snaps: 4, screen: { snaps: 2, margin: 99 }, keepMargin: -99 } }).report.tried).toBeGreaterThan(all.report.tried);
     expect(ideas(99).report).toMatchObject({ kept: 0 });
     expect(ideas(99).book).toHaveLength(book.length);
   }, 60_000);

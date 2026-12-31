@@ -62,7 +62,7 @@ export function ratesOf(state: Pick<FranchiseState, 'extra'>, cfg: SpeedConfig =
 export const keepAt = (keep: number, rate: number): number => (rate === 1 ? keep : rate === 0 ? 1 : Math.pow(keep, rate));
 
 /** Whose film a staff's decision is (`<decision>@<situation>|<option>`): the package and the drawn-up defense are the defense's, everything else (fourth down, the try, the side of a play, laterals, checks) the team's with the ball. */
-export const sideOfDecision = (key: string): AdaptSide => (key.startsWith('pkg@') || key.startsWith('design@') ? 'defense' : 'offense');
+export const sideOfDecision = (key: string): AdaptSide => (key.startsWith('pkg@') || key.startsWith('design@') || key.startsWith('evo@') ? 'defense' : 'offense');
 
 const DEFENDERS: readonly Position[] = ['DE', 'DT', 'LB', 'CB', 'S'], KICKERS: readonly Position[] = ['K', 'P'];
 /** How fast the league learns about men at a position: their side's rate (a kicker belongs to neither: as ever). */
