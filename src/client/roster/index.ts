@@ -28,6 +28,8 @@ import { ratingRows, statRows, TEAM_SETS } from './team_rows';
 import { teamPage, teamTable } from './teams_view';
 import { whatPaysSection, withAdjusted } from '../league/what_pays';
 import '../nfldata/nfldata.css';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import './roster.css';
 
 export interface RosterHomeOptions {
@@ -145,7 +147,7 @@ export function openRosterHome(o: RosterHomeOptions): void {
   const statsStatus = (): HTMLElement | null => {
     if (seasons && !seasons.list.length) return emptyState('▦', played ? ROSTER_WORDS.gone : 'No games yet', played ? ROSTER_WORDS.goneWhy : ROSTER_WORDS.noGames);
     if (error) return emptyState('!', ROSTER_WORDS.failed, error);
-    if (!out) return el('div', { className: 'rh-loading' }, [skeleton(ROSTER_UI.skeletonLines, ROSTER_WORDS.building), el('p', { className: 'muted', text: ROSTER_WORDS.building })]);
+    if (!out) return el('div', { className: 'rh-loading' }, [skeleton(ROSTER_UI.skeletonLines, ROSTER_WORDS.building), el('p', { className: 'muted', text: ROSTER_WORDS.building }), tipBox(() => followedLines(o.state()))]);
     return null;
   };
 
