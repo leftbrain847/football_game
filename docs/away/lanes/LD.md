@@ -26,12 +26,15 @@
 - 21:51 PT | Merged, tested joined together first: #784, #783, #782, #780, **#778 (older men teach the young ones)**, #772, #773, #770. #699 closed: its change is in #778.
 - 22:18 PT | **Main red for about 25 minutes, my miss.** One test from #764 counted on fewer starting defenses than the 23 #772 brought; my joined test didn't include it. #787 already had it right, so it went first. It is on main (22:18 PT).
 - 22:27 PT | #768, #788, #785, #761 and #746 pushed with main merged in, stacked in that order; 332 related tests, the pinned ones included, pass on the last of them. #789 (three words) stands on those.
+- 22:35 to 22:53 PT | Merged, each on its own green checks and in order: #768, #788, #785, #761, #746, #789. #712, #720, #732 and #733 closed: #746 carried them, and everything they added is on main.
 
-## Where it stands (22:30 PT)
+## Where it stands (22:55 PT)
+
+- Every pull request on tonight's list is on main but three, and each of those waits for J on one test.
 
 - **#717, your defenses as cards: waits for J.** It and #787 disagree on one test: does your own design go on a standard call you make without you picking it? #787's test says yes (the old way), #717 says no. Main is merged in on `ld-wip_dc-pick_designs`.
 - **#781, rare bodies, and #686, your word: wait for J**, on one test (question 2). `test/league/speed.test.ts` asks that with the defense at Off every offense's new plays match a Normal league's exactly. They can't always: rosters differ, and an offense tries ideas with its own roster. At seed 11 it passes on main by luck; as of #762 seeds 12 to 16 all failed.
-- **#789:** its time-out was the machine: two other tests on it were 6 to 20 times slower than usual in the same half minute. The limit is untouched.
+- **#789's time-out** was the machine: two other tests on it were 6 to 20 times slower than usual in the same half minute. The limit is untouched, and its next checks, with main merged in, passed.
 
 ## Questions
 
