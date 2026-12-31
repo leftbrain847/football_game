@@ -38,6 +38,7 @@ import { DEFAULT_SPREAD_CONFIG } from '../../league/spread_config';
 import { indexesFor } from '../insight/data';
 import type { Formation, Formations, InsightSource } from '../../league/insight';
 import { franchiseLook } from '../game/watch3d';
+import { followedLines } from '../tips/followed';
 import './league.css';
 
 export interface LeagueScreenOptions {
@@ -202,6 +203,7 @@ export function openLeague(o: LeagueScreenOptions): void {
         ...(o.elsewhere ? { elsewhere: (r: Route) => { const memo = nav.memo(); return o.elsewhere!(r, () => { insightAt = memo; tab = page; home(); }); } } : {}),
         source,
         look: franchiseLook(o.state),
+        follow: () => followedLines(o.state()),
         // Faces from the portrait service (players still in the league and hall of famers; others have none).
         face: (id, size) => { const c = facePortrait(id, size); return c.dataset['player'] ? c : null; },
         // A player still in the league: his franchise page, coming back to the League section where he was opened.
@@ -492,4 +494,5 @@ export function openLeague(o: LeagueScreenOptions): void {
   // A play named outside the section opens straight on its page; else the section's front page.
   const opening = o.play ? openPlay(o.play.id, o.play.back, o.play.backLabel) : null;
   if (opening) opening(); else if (o.insight) openChange(o.insight); else home();
+  window.scrollTo(0, 0);
 }

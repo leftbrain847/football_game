@@ -10,6 +10,7 @@
  */
 import { ruledEvents, type GameClock, type HouseRuling, type MoveKind, type PlayState, type SeriesOutcome, type SimEvent } from '../../engine/src';
 import type { CoachKey, CoachNote } from './coach';
+import type { AdAnswered, AdDid } from './next/ad_plan';
 
 /** The moves aimed at a man (the box score's: juke, spin, stiff-arm, truck, hurdle). */
 export const REPORT_MOVES = ['juke', 'spin', 'stiffArm', 'truck', 'hurdle'] as const;
@@ -42,6 +43,19 @@ export interface QuarterLine {
   moves: Partial<Record<ReportMove, [number, number]>>;
   /** The coaching notes of your offensive snaps, by key (move notes also by move: `late:truck`). */
   notes: Record<string, number>;
+  /** What the other sideline changed because of you (Smarter defense and offense; absent: nothing was read). */
+  they?: TheyChanged;
+}
+
+/** What the other team changed over a quarter's snaps you played. */
+export interface TheyChanged {
+  /** Your snaps its defense had your calls to read on, and those it swapped its call on because of them. */
+  read: number;
+  swapped: number;
+  /** What else it did about you, by how many snaps. */
+  did: Partial<Record<AdDid, number>>;
+  /** Plays of theirs changed at the line once they saw your loaded box. */
+  checked: number;
 }
 
 /** Quarter number → its line (overtime periods go on past `clock.quarters`). */
@@ -62,6 +76,10 @@ export interface QuarterSnap {
   yards: number;
   /** The coaching note your snap got (offense; null: nothing to say). */
   note?: CoachNote | null;
+  /** What your calls this game changed in their defense on it (your offense; `AdMemory.answered`; null: it read nothing). */
+  answered?: AdAnswered | null;
+  /** They saw your loaded box and changed the play (your defense). */
+  checked?: boolean;
   /** A house rule that took the play back: only the events up to the throw count (as the box score). */
   ruling?: HouseRuling | null;
 }
@@ -96,6 +114,9 @@ export interface QuarterReportWords {
   defense: string;
   movesHead: string;
   tipsHead: string;
+  /** The block on what the other team changed: its rows' names (`doing`: what its defense did about you) and values. */
+  theyHead: string;
+  they: { swapped: string; ofCalls: string; ofSnaps: string; checked: string; once: string; times: string; doing: Record<AdDid, string> };
   /** The moves' names as they read in a row and in a tip (plural). */
   moveNames: Record<ReportMove, string>;
   /** The flick for each move, as the flick pad draws it. */
@@ -153,6 +174,19 @@ export const DEFAULT_QUARTER_REPORT: QuarterReportConfig = {
     defense: 'Your defense',
     movesHead: 'Your moves',
     tipsHead: 'Coach says',
+    theyHead: 'What they changed because of you',
+    they: {
+      swapped: 'Defensive calls',
+      ofCalls: '{n} of {of}',
+      ofSnaps: '{n} of {of} snaps',
+      checked: 'Switched plays on your loaded box',
+      once: 'once',
+      times: '{n} times',
+      doing: {
+        run: 'Sat on the run', short: 'Jumped your short throws', medium: 'Walled off the middle', deep: 'Played deep', fake: 'Stopped biting on fakes',
+        strong: 'Leaned to your strong side', weak: 'Leaned to your weak side', man: 'A man on your favorite target', drawn: 'Help moved to your throws',
+      },
+    },
     moveNames: { juke: 'jukes', spin: 'spins', stiffArm: 'stiff-arms', truck: 'trucks', hurdle: 'hurdles' },
     arrows: { juke: '← or →', spin: '↙ or ↘', stiffArm: '↖ or ↗', truck: '↑', hurdle: '↑ and back' },
     rows: {
@@ -258,6 +292,14 @@ export function addSnap(tally: QuarterTally, snap: QuarterSnap, c: QuarterReport
   const line = tally[snap.quarter] ?? emptyLine();
   const { side, moves } = snapCounts(snap, c);
   const next: QuarterLine = { ...line, moves: { ...line.moves }, notes: { ...line.notes } };
+  const a = snap.side === 'offense' ? snap.answered : null, checked = snap.side === 'defense' && !!snap.checked;
+  if (a || checked) {
+    const was = line.they ?? { read: 0, swapped: 0, did: {}, checked: 0 };
+    next.they = {
+      read: was.read + (a ? 1 : 0), swapped: was.swapped + (a?.swapped ? 1 : 0), checked: was.checked + (checked ? 1 : 0),
+      did: a?.did ? { ...was.did, [a.did]: (was.did[a.did] ?? 0) + 1 } : was.did,
+    };
+  }
   if (snap.side === 'defense') {
     next.defense = addSide(line.defense, side);
   } else {
@@ -298,6 +340,8 @@ export interface QuarterReport {
   offense: ReportRow[];
   defense: ReportRow[];
   moves: ReportRow[];
+  /** What the other team changed because of you (none: it changed nothing). */
+  they: ReportRow[];
   tips: string[];
 }
 
@@ -343,6 +387,17 @@ export function quarterTips(line: QuarterLine, c: QuarterReportConfig = DEFAULT_
   return line.offense.snaps > 0 ? [W.clean] : [];
 }
 
+/** What the other team changed because of you: calls swapped, what it did most, plays changed at the line. Only what happened. */
+export function theyRows(t: TheyChanged | undefined, w: QuarterReportWords = DEFAULT_QUARTER_REPORT.words): ReportRow[] {
+  if (!t) return [];
+  const T = w.they, most = (Object.entries(t.did) as [AdDid, number][]).reduce<[AdDid, number] | null>((best, x) => (!best || x[1] > best[1] ? x : best), null);
+  return [
+    ...(t.swapped ? [{ label: T.swapped, value: fill(T.ofCalls, { n: t.swapped, of: t.read }), tone: 'plain' as const }] : []),
+    ...(most ? [{ label: T.doing[most[0]], value: fill(T.ofSnaps, { n: most[1], of: t.read }), tone: 'plain' as const }] : []),
+    ...(t.checked ? [{ label: T.checked, value: t.checked === 1 ? T.once : fill(T.times, { n: t.checked }), tone: 'plain' as const }] : []),
+  ];
+}
+
 /**
  * The card for a quarter: null when you played fewer than `minSnaps` snaps in it (all simmed, say). Rows read as
  * counted: runs and passing with their averages, broken tackles, sacks, big plays, turnovers; your defense's the
@@ -377,11 +432,11 @@ export function quarterReport(tally: QuarterTally, quarter: number, quarters: nu
     const name = W.moveNames[m];
     moves.push(row(name.charAt(0).toUpperCase() + name.slice(1), fill(R.move, { won, tried }), won * 2 >= tried ? 'good' : 'bad'));
   }
-  return { quarter, title: fill(W.title, { period: periodName(quarter, quarters, W) }), offense, defense, moves, tips: quarterTips(line, c) };
+  return { quarter, title: fill(W.title, { period: periodName(quarter, quarters, W) }), offense, defense, moves, they: theyRows(line.they, W), tips: quarterTips(line, c) };
 }
 
 /** The report as plain lines (the share of it a test or a log reads; the screen draws the same rows). */
 export function reportText(r: QuarterReport, w: QuarterReportWords = DEFAULT_QUARTER_REPORT.words): string {
   const block = (head: string, rows: ReportRow[]): string[] => (rows.length ? [head, ...rows.map((x) => `  ${x.label}: ${x.value}`)] : []);
-  return [r.title, ...block(w.offense, r.offense), ...block(w.movesHead, r.moves), ...block(w.defense, r.defense), ...(r.tips.length ? [w.tipsHead, ...r.tips.map((t) => `  ${t}`)] : [])].join('\n');
+  return [r.title, ...block(w.offense, r.offense), ...block(w.movesHead, r.moves), ...block(w.defense, r.defense), ...block(w.theyHead, r.they), ...(r.tips.length ? [w.tipsHead, ...r.tips.map((t) => `  ${t}`)] : [])].join('\n');
 }

@@ -10,6 +10,8 @@ export interface Rep {
   /** The game's settings the drive starts under (its spot and score), and the snap's own. */
   drive: ResolvedConfig;
   config: ResolvedConfig;
+  /** What a design goes on, when the snap carries men sent somewhere already and the design stands in their place. Absent: `config`. */
+  bare?: ResolvedConfig;
   setup: PlaySetup;
   inputs: NonNullable<RunPlayOptions['inputs']>;
 }

@@ -36,6 +36,23 @@ export const DRAFT_KNOWN = {
 
 const UNKNOWN: KnownRange = { lo: NaN, hi: NaN };
 
+/** A prospect's school, with its level (a name the franchise's list doesn't have: `fallbackTier`). */
+function schoolIn(schools: readonly School[], byName: ReadonlyMap<string, School>, name: string): School {
+  return byName.get(name) ?? { id: 'sc00', name, region: schools[0]?.region ?? 'east', tier: DRAFT_KNOWN.fallbackTier };
+}
+
+/**
+ * The level a rookie prospect played at, and how much noisier the stats there are than a top conference's
+ * (`statNoise`; 1 = as good). His shown numbers already allow for the level (`knowledgeOf` takes the
+ * flattery off), so it says how sure they are, never which way they lean. Null for anyone but a rookie draft's pool.
+ */
+export function levelOfPlay(state: FranchiseState, id: PlayerId, cfg: ScoutingConfig = DEFAULT_SCOUTING_CONFIG): { label: string; noise: number } | null {
+  const d = draftOf(state), p = state.players[id];
+  if (!d || d.kind !== 'rookie' || !p || !d.pool.includes(id)) return null;
+  const schools = generateSchools(state.seed, cfg), t = cfg.tiers[schoolIn(schools, new Map(schools.map((s) => [s.name, s] as const)), p.origin).tier];
+  return { label: t.label, noise: t.statNoise };
+}
+
 /** The public record of a pool player as a scouting prospect (his truth only for the testing event to measure). */
 export function prospectRecord(seed: number, year: number, p: Player, school: School, cfg: ScoutingConfig = DEFAULT_SCOUTING_CONFIG): Prospect {
   const rand = seeded(deriveSeed(seed, 'draft-public', year, p.id));
@@ -82,7 +99,7 @@ export function draftKnowledge(state: FranchiseState, cfg: ScoutingConfig = DEFA
     if (!pool.has(p.id)) return null;
     let k = memo.get(p.id);
     if (!k) {
-      const school = byName.get(p.origin) ?? { id: 'sc00', name: p.origin, region: schools[0]?.region ?? 'east', tier: DRAFT_KNOWN.fallbackTier };
+      const school = schoolIn(schools, byName, p.origin);
       const pr = prospectRecord(state.seed, d.year, p, school, cfg);
       const reports = DRAFT_KNOWN.testing ? [observe({ seed: state.seed, year: d.year, week: 0 }, pr, school, null, 'testing', cfg)] : [];
       k = knownFromKnowledge(p.position, knowledgeOf(pr, reports, school, cfg), cfg);

@@ -183,6 +183,7 @@ import {
   drillOwn,
   type ScreenBand,
   lessonVerdict,
+  theirLessonThrow,
   nextLesson,
   afterSkip,
   type SkipChoice,
@@ -284,10 +285,12 @@ import { ENGINE_FOURTH, kickOffers, type KickOffer } from '../../game/next/ki_of
 import { runRealismLayer } from '../../game/run_realism';
 import { NEXT_NONE, nextHas, NEXT_FEATURES, nextLayers } from '../../game/next';
 import { catchCallout, catchPadWords, catchWay, DEFAULT_CATCH_PAD } from '../../game/next/ct_pad';
+import { mikeCall, mikeWords, type MikeCall } from '../../game/next/mike_note';
 import { DEFAULT_DU_PAD, duArms, duCallout, duChoices, duHelp, duInput, duOnWord, duPress, duSwipe, duWords } from '../../game/next/du_pad';
 import { drawDuBall, drawDuCue, drawDuTap } from './next/du_draw';
 import { CLEAR_SKY, skyFor, skyLayers, skyWords, slantOf, type GameSky } from '../../game/next/wx_weather';
 import { drawPrecip } from './next/weather';
+import { nextHelp } from '../../game/next/next_help';
 import { luminance } from '../../game/team_paint';
 import { qbBodyCue, qbBodyNote } from '../../game/next/qb_cue';
 import { biteLayer, leagueCheck, leagueKickNow, smartLeaguePlay, theirCheckOf, theirKicks, theirPlayOf } from '../../game/next/ao_calls';
@@ -314,7 +317,10 @@ import { FieldFx } from './next/field_fx';
 import { surfaceOf } from '../../game/next/fx_field';
 import { loadNext, nextPanel, saveNext } from './next/panel';
 import { BC_GAUGE, BC_NO_DOWNS, BC_WORDS, chainWord, freezeCallout, stumbleCallout } from '../../game/next/bc';
+import { loadTipsOn, saveTipsOn, tipsPanel } from '../tips_choice';
+import { lookedOff, Tips, TIPS, tipsUsed, type TipWhen } from '../../game/next/tips';
 import { drawBalance } from './next/bc_draw';
+import { moveEnergy } from '../../game/next/move_energy';
 import { STAR_TAG, edgeTag, starCallout, starTags } from '../../game/next/st';
 import { drawStarTags } from './next/st_draw';
 import { bzTestSetup, heldSetup, keepStored } from '../../game/next/bz_setup';
@@ -348,7 +354,7 @@ import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
-import { addSnap, endedQuarter, quarterReport, type QuarterTally } from '../../game/quarter_report';
+import { addSnap, endedQuarter, quarterReport, type QuarterSnap, type QuarterTally } from '../../game/quarter_report';
 import { loadQuarterReport, quarterReportPanel, saveQuarterReport } from '../quarter_report';
 import { quarterCard } from './quarter_card';
 import { el } from '../ui';
@@ -671,7 +677,9 @@ export function runGame(
     helpAt = hold();
     const line = nextHas(nextGame, 'ps') && !tut && !drillRun ? [lineHelp(coarse)] : [];
     const sheet = controlsHelp(coarse ? 'touch' : 'keys', undefined, undefined, undefined, { twoSpeed: pace.stick, clocked: !!game.clock && !repRun, side: controlsSide, throwControl, placement: placementOn() });
-    hud.showHelp([...(cfg().next.du.enabled ? duHelp(sheet, coarse) : sheet), ...line], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
+    const full = nextHelp(cfg().next.du.enabled ? duHelp(sheet, coarse) : sheet, cfg(), { touch: coarse, twoSpeed: pace.stick, side: controlsSide, fakes: !tut });
+    // Calls at the line come right after the rest of what you do before the snap.
+    hud.showHelp([...full.slice(0, 1), ...line, ...full.slice(1)], coarse ? '' : 'Press ? to open this any time.', closeHelp, (id) => (id === 'twoThumbs' ? twoThumbsSvg(thumbSides(landscape(), controlsSide)) : null));
   }
   function closeHelp(): void {
     if (helpAt === null) return;
@@ -782,6 +790,11 @@ export function runGame(
         suggestOn = on;
         saveSuggest(diffStore, on);
       })] : []),
+      // Moves to try: from the next line-up.
+      ...(opts.tutorial || opts.rep || opts.drill ? [] : [tipsPanel(tipsOn, (on) => {
+        tipsOn = on;
+        saveTipsOn(diffStore, on);
+      })]),
       // The quarter report (clocked games): from the next quarter's end.
       ...(F.clocked ? [quarterReportPanel(qrOn, (on) => {
         qrOn = on;
@@ -1347,19 +1360,23 @@ export function runGame(
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
   const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep);
   /**
-   * Your drive is over: they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
-   * is idle and never while a ball is live, so the picture never waits for it. Not done by your next snap, it goes on
+   * Your drive is over (a score, a turnover, a kick, whatever ended it): they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
+   * is idle and never while a ball is live or a kick is on its meter, so the picture never waits for it. Not done by your next snap, it goes on
    * between them and is played once it is. One still going at the next break is finished, not started over: a slow
    * phone would never get to the end of one.
    */
   let practicing: Generator<void, void> | null = null;
+  /** A drive of yours has gone on film since they last practiced. */
+  let practiceOwed = false;
+  /** At every new snap's first stage: is the ball theirs, or yours again on a new drive? */
   const practiceForYou = (): void => {
-    if (practicing || !nextHas(nextGame, 'ad')) return;
+    if (!practiceOwed || practicing || (game.series.drive.offense === 0 && game.series.drive.plays > 0) || !nextHas(nextGame, 'ad')) return;
+    practiceOwed = false;
     const run = (practicing = adMemory.practice(game.seed));
     let at = -Infinity;
     const slice = (): void => {
       if (stopped || practicing !== run || !run) return;
-      if (!sliceDue(curr.phase, framesDrawn - at, C.spread.holdPhases, C.spread.restFrames)) return later(slice);
+      if (kick.active || !sliceDue(curr.phase, framesDrawn - at, C.spread.holdPhases, C.spread.restFrames)) return later(slice);
       at = framesDrawn;
       perfRun('their practice', () => {
         const t0 = performance.now();
@@ -1372,6 +1389,7 @@ export function runGame(
   /** Your snap is over: on their film, and to whoever asked for it. */
   const sawYours = (end: PlayState): void => {
     adMemory.saw(end, tape, np, playId, filmed.all);
+    practiceOwed = true;
     opts.onYourSnap?.(end, tape, np, playId);
   };
   const adBoard = () => ({ secondsLeft: game.clock ? callContext(game.clock, cfg0Of()).secondsLeft : null, lead: game.series.score[0] - game.series.score[1], try: !!game.try });
@@ -1560,10 +1578,17 @@ export function runGame(
   let radarOn = loadRadar(diffStore);
   // The Coach's suggestion in your picker (franchise games): on unless stored off.
   let suggestOn = loadSuggest(diffStore);
+  // One move you haven't used, at the line (src/game/next/tips.ts): your own snaps in games, never a lesson, a drill or a rep.
+  let tipsOn = loadTipsOn(diffStore);
+  const tips = new Tips(diffStore);
   // The quarter report (src/game/quarter_report.ts): clocked games, on unless stored off. The snaps you played this
   // game by quarter, and the last quarter already reported (or passed over while watching).
   let qrOn = loadQuarterReport(diffStore);
   let qrTally: QuarterTally = {};
+  // On the snap they are lined up on: they saw your loaded box and changed the play.
+  let theySwitched = false;
+  /** What they changed because of you on the snap just played, for the quarter report. Your kneel or spike is no play of yours for them to answer. */
+  const theyDid = (): Pick<QuarterSnap, 'answered' | 'checked'> => ({ answered: np.offense === 0 && !np.config.clockPlays.call ? adMemory.answered() : null, checked: np.offense === 1 && theySwitched });
   let qrShown = 0;
   /** The quarter card's Continue while it shows (keys go to it and nothing else). */
   let qrGo: (() => void) | null = null;
@@ -1869,6 +1894,8 @@ export function runGame(
   const duOn = () => defending() && curr.phase === 'live' && cfg().next.du.enabled;
   const duTouches = new Map<number, { start: Vec; onPad: boolean; action: DefenderAction | null; arm: { way: PadArm; move: string } | null; fired: boolean; acted: boolean }>();
   let duBlocks = 0;
+  /** The linebacker you named on this snap, and whether he came (src/game/next/mike_note.ts). */
+  let mikeNow: MikeCall | null = null;
   // What a tap on the pad is for now; blocked, a rush move even while the next one isn't ready (it will be when the ring closes).
   const duAction = (): DefenderAction | null => (duRushCue(yourMan(), cfg()) ? 'rushMove' : defenderAction(yourMan(), cfg()));
   const dpr = () => Math.min(window.devicePixelRatio || 1, C.stage.maxPixelRatio);
@@ -2087,8 +2114,21 @@ export function runGame(
       return hud.setHint(text, true);
     }
     if (watching) return hud.setHint('');
-    hud.setHint((yours() ? yourPlays : defPlays) < C.hintPlays ? text : '');
+    hud.setHint(newHere(yours()) ? text : '');
   }
+
+  /** Your first few plays on this side of the ball, when no earlier game of yours got that far: the help line says how. */
+  const newHere = (mine: boolean): boolean => (mine ? yourPlays : defPlays) < C.hintPlays && !(tipsOn && tips.knew(mine ? 'throw' : 'defend'));
+  /** The move to try on this snap, once your first few plays' help is over ('' for none). */
+  function tipLine(): string {
+    if (!tipsOn || tut || repRun || watching || cfg().clockPlays.call) return '';
+    const mine = stage.kind === 'presnap', d = game.series.drive;
+    if (!(mine || (stage.kind === 'theirs' && stage.step === 'presnap')) || newHere(mine)) return '';
+    const when: TipWhen = mine ? curr.call.type : 'defense';
+    return tips.line(String(yourPlays + defPlays), when, { config: cfg(), touch: touchFirst, side: controlsSide, twoSpeed: pace.stick, down: d.down, distance: d.distance, yardsToGoal: d.yardsToGoal });
+  }
+  /** The help line at the line of scrimmage after your first few plays: what their defense is sitting on, then a move to try. */
+  const restLine = (): string => [stage.kind === 'presnap' ? adMemory.words() : '', tipLine()].filter(Boolean).join(' · ');
 
   /** " · QB #7 G. Name" when the passer is a franchise player. */
   function passerLine(): string {
@@ -2512,7 +2552,7 @@ export function runGame(
     const called = canFlip() ? `${playName(lg ? (lgPick ?? playId) : playId)}${flip ? ' ⇄' : ''} · ` : '';
     const read = adMemory.words();
     // The help fades after a few plays; what the defense is sitting on doesn't.
-    if (read && yourPlays >= C.hintPlays && !tut && !watching) hud.setHint(read);
+    if (!newHere(true) && !tut && !watching) hud.setHint(restLine());
     else hint((read ? `${read} · ` : '') + called + (pbHint(curr, cfg(), pbGuide()) ?? (lineCallsOn() && curr.call.type === 'pass' && yourPlays > 0 ? LC.words.hintPass : curr.call.type === 'run' ? 'Tap HIKE · then steer with the run stick' : throwControl === 'tap' ? 'Tap HIKE · then tap the field or a dot to throw · hold for a bullet · tap a receiver for routes' : throwControl === 'flick' ? 'Tap HIKE · then flick from the throw stick · tap a receiver for routes' : 'Tap HIKE · then pull back to throw · tap a receiver for routes')));
   }
 
@@ -2536,7 +2576,7 @@ export function runGame(
     else if (lg && lgNext) np = lgNext;
     else {
       // A new game: the defense has seen nothing yet.
-      if (game.series.plays === 0) { adMemory.clear(); practicing = null; }
+      if (game.series.plays === 0) { adMemory.clear(); practicing = null; practiceOwed = false; }
       const aiSnap = aiSnapOf(game, base, callers(), aiPlay, yourOffense);
       // (A new play offered before its switch went off is still played: its late layer goes after the switches', `difficultyFor`.)
       const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers(), ...extra.filter((l) => l === NEXT_PB.layer)]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
@@ -2663,12 +2703,29 @@ export function runGame(
   }
 
   /**
+   * A league game's quarter mostly ends in the run-off to the next snap, which only the peek of that step knows: its
+   * card is asked for here, so it comes before the next quarter's first snap and not after it.
+   */
+  function leagueQuarterCard(): boolean {
+    const g = lg!, c = g.view().clock;
+    if (c.secondsLeft > c.playClock) return false;
+    const l = g.lineUp({}, leagueLayers), at = !l || isRefused(l) ? null : 'ov' in l ? l.peeked : l;
+    if (!at || at.kind === 'over') return false;
+    const was = game;
+    game = g.state(at);
+    if (quarterCardBefore(stage)) return true;
+    game = was;
+    return false;
+  }
+
+  /**
    * A league game, your next snap (not watching): lined up by the stepper (`LeagueGame.lineUp`: a peek, nothing taken)
    * with the sim's calls for now, and the picker (your ball) or the defense picker (theirs) over it. A kick or the end
    * of the game in the gap is a step with no snap of yours: taken and drawn as a watched step is (`leagueNext`).
    */
   function leagueYours(now = false): void {
     const g = lg!;
+    if (!now && leagueQuarterCard()) return;
     lgPlay = null;
     aiPlay = null;
     theirSnapAt = null;
@@ -2748,6 +2805,9 @@ export function runGame(
     onsideOpen = false;
     kick.drop();
     stage = s;
+    // What they changed on the last snap is not this one's (a snap you watch is lined up without a read).
+    adMemory.unread();
+    theySwitched = false;
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
     if (!sameSnap && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       holdS = PRE.holdS;
@@ -2760,7 +2820,7 @@ export function runGame(
     }
     sameSnap = false;
     // A new snap (yours, theirs, watched): this game's depth chart goes in before it is lined up.
-    if (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call')) applyDepth();
+    if (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call')) { applyDepth(); practiceForYou(); }
     if (lg && watching && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
       leagueNext();
     } else if (lg && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
@@ -2932,7 +2992,7 @@ export function runGame(
     }
     hud.controls(hud.easeIn(easeMs, F.pickerRisePx, hud.defensePicker(`Defense · ${trySituation(game) ?? downAndDistance(d.down, d.distance, d.yardsToGoal)} · ${ballOn(d.yardsToGoal, away.abbreviation, home.abbreviation, sport.field.lengthYds)}`, cards, callDefense, pickerActsRow())));
     const sky = skyHint();
-    if (sky) hud.setHint(defPlays < C.hintPlays ? `Pick a defense · ${sky}` : sky);
+    if (sky) hud.setHint(newHere(false) ? `Pick a defense · ${sky}` : sky);
     else hint('Pick a defense');
   }
 
@@ -2947,6 +3007,7 @@ export function runGame(
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
     const p = C.defense.plays.find((x) => x.id === id);
     if (!p) return;
+    theySwitched = false;
     if (lg) {
       // A league game: their play is their staff's (or the engine caller's), your call and layers go on the step's snap.
       const l = lg.lineUp({ defense: yourDefenseCall(p, np.setup, base, defSeed()) }, leagueLayers);
@@ -2993,7 +3054,8 @@ export function runGame(
     const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
     // Change defense and Sim ▸▸ are in the pause menu.
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label })]));
-    hint(lineCallsOn() ? LC.words.hintDefense : 'Tap a defender to play him');
+    if (!newHere(false) && !tut && !watching) hud.setHint(tipLine());
+    else hint(lineCallsOn() ? LC.words.hintDefense : 'Tap a defender to play him');
   }
 
   /**
@@ -3071,6 +3133,7 @@ export function runGame(
 
   /** They changed the play at the line: the words stay until their snap puts up its own, however long a pause holds it. */
   function theyChecked(): void {
+    theySwitched = true;
     window.clearTimeout(calloutTimer);
     hud.setHint(CHECK_WORDS);
   }
@@ -3082,7 +3145,7 @@ export function runGame(
     hud.setHint(text);
     window.clearTimeout(calloutTimer);
     // Back to what the defense is sitting on, if you're still at the line.
-    calloutTimer = window.setTimeout(() => hud.setHint(stage.kind === 'presnap' && !tut && !watching ? (adMemory.words() ?? '') : tut ? lessonHint : '', !!tut), D.calloutMs);
+    calloutTimer = window.setTimeout(() => hud.setHint(tut ? lessonHint : watching ? '' : stage.kind === 'theirs' || !newHere(true) ? restLine() : stage.kind === 'presnap' ? (adMemory.words() ?? '') : '', !!tut), D.calloutMs);
   }
 
   /** The big action button (the bottom corner away from the run stick), labelled for the moment. */
@@ -3234,12 +3297,13 @@ export function runGame(
   }
 
   /** Calls at the line are on for this snap (`next.ps`, logged with it): not in a drill, while watching, or in a lesson (but one that teaches the hot route). */
-  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute || !!lesson()?.mike) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** Make a call at the line and say it; on their ball the snap waits for you to see it. */
   function lineMove(m: LineMove | null): void {
     if (!m || !lineCallsOn()) return;
     applyNow(m.input);
-    if (yours()) presnapControls();
+    if (tut) lessonPresnap();
+    else if (yours()) presnapControls();
     else if (theirSnapAt !== null) theirSnapAt = snapAfterCall(theirSnapAt, theirSnapDue, performance.now(), LC);
     callout(caughtJumping(curr) && m.input.call === 'hardCount' ? LC.words.jumped : m.word);
   }
@@ -3271,8 +3335,8 @@ export function runGame(
     const man = curr.disks.find((x) => x.id === t.man);
     if (!man || !(t.kind === 'defender' ? defending() : stage.kind === 'presnap') || !lineCallsOn()) return;
     const far = Math.hypot(d.x, d.y), flicked = far >= LC.flickPx;
-    // The hot-route lesson: only the flick on a receiver.
-    if (tut && (t.kind !== 'receiver' || !flicked)) return swallowClick();
+    // A lesson takes only the call it teaches: the flick on a receiver, or the tap on a linebacker.
+    if (tut && !(lesson()?.mike ? t.kind === 'backer' && !flicked : t.kind === 'receiver' && flicked)) return swallowClick();
     // Between a tap and a flick: on a receiver still a tap (his card), on anyone else nothing.
     if (!flicked && far > LC.tapPx && t.kind !== 'receiver') return;
     // The field's own ways (y up the field), whatever the camera's turn.
@@ -3304,6 +3368,7 @@ export function runGame(
   function onSnapped(): void {
     deck.clear();
     snapMs = curr.snapTimeMs ?? curr.timeMs;
+    mikeNow = null;
     skySaid = skyKey();
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
@@ -3410,9 +3475,16 @@ export function runGame(
     const tone = resultTone(r), t = tried && !spiked ? tryBanner(r) : { words, good: tone === 'good', bad: tone === 'bad' };
     hud.showBanner(`${who}${t.words.headline}`, withClockNote([t.words.detail, lg ? lgAfter : ''].filter(Boolean).join(' · ')), t.good ? 'good' : t.bad ? 'bad' : 'plain', F.resultHoldMs);
     // The coaching note: a quiet line after your snaps (your throws and your carrier's moves), when it's on.
+    let coachTone: string | null = null;
     if (COACH.inGames && r.offense === 0 && !watching && !spiked) {
       const said = coachNote(tape, coachIn, cfg().moves, COACH), note = qbBodyNote(tape, said?.key, coachIn) ?? said;
       if (note) hud.note(note.text, note.tone, COACH.gameMs);
+      coachTone = note?.tone ?? null;
+    }
+    // You named a linebacker: whether he was the one, in place of the coach's line (but what went wrong comes before what you got right).
+    if (mikeNow && r.offense === 0 && !watching) {
+      const said = mikeWords(mikeNow, (id) => { const n = np.onField[id]?.jersey; return n === undefined ? 'he' : `#${n}`; });
+      if (said && !(said.tone === 'good' && coachTone === 'bad')) hud.note(said.text, said.tone, COACH.gameMs);
     }
     // A milestone on the snap: its caption, a line above the coach's (src/franchise/career/milestones.ts).
     if (mileNow && opts.milestones) hud.milestone(milestoneText(mileNow, opts.milestones.name(mileNow.id), opts.milestones.seed), DEFAULT_MILESTONE_CONFIG.captionMs);
@@ -3987,7 +4059,7 @@ export function runGame(
     if (game.clock) {
       const after = applyPlay(game.series, state, cfg(), tape);
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ruling: houseRuling(after.last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: after.last?.outcome ?? 'continue', yards: after.last?.yards ?? 0, note, ...theyDid(), ruling: houseRuling(after.last, cfg()) });
     }
     const r = g.playYours(l, taken.all, state, lgTry, lgPick);
     let records: PlayRecord[];
@@ -4018,11 +4090,6 @@ export function runGame(
 
   /** Chains, score, possessions: the game moves on; the play's record comes back for the banner. */
   function finishPlay(state: PlayState): PlayRecord {
-    const yours = np.offense === 0 && !watching && !tut && !repRun, record = playOver(state);
-    if (yours && game.series.drive.offense !== 0) practiceForYou();
-    return record;
-  }
-  function playOver(state: PlayState): PlayRecord {
     if (lg && lgTaken) {
       const r = lgTaken.record;
       lgTaken = null;
@@ -4046,7 +4113,7 @@ export function runGame(
     if (game.clock && !watching && !game.try && !tut && !repRun) {
       const last = res.record;
       const note = np.offense === 0 ? coachNote(tape, coachIn, cfg().moves, COACH) : null;
-      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
+      qrTally = addSnap(qrTally, { quarter: game.clock.quarter, side: np.offense === 0 ? 'offense' : 'defense', play: state, events: tape, outcome: last.outcome, yards: last.yards, note, ...theyDid(), ruling: houseRuling(applyPlay(game.series, state, cfg(), tape).last, cfg()) });
     }
     const row = liveLog?.snap(game, np, playId, state, tape, res.game, game.try ? 'twoPoint' : 'scrimmage');
     frames.push(state);
@@ -4258,6 +4325,9 @@ export function runGame(
       played = lgPlay ? lgPlay.next(shown) : null;
       if (!played) return;
     }
+    // A lesson on defense: their pass goes when it is due.
+    const thrown = tut && defending() ? theirLessonThrow(lesson(), curr) : null;
+    if (thrown && !pending.some((i) => i.type === 'throw')) pending.push(thrown);
     const wasPre = curr.phase === 'presnap';
     // A state set outside a step (a call, a presnap input) is a drawn frame too.
     frames.push(curr);
@@ -4272,9 +4342,12 @@ export function runGame(
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
+    if (yours() && !watching && !tut && !repRun && lookedOff(prev, curr, cfg())) hud.pop(TIPS.lookedOff, 'good', MV.calloutMs);
+    if (!watching && !tut && !repRun && (yours() || defending())) tips.used(tipsUsed(pending, prev, curr, cfg(), yours() ? 'offense' : 'defense'));
     field.fx?.hear(curr.events);
     pending = [];
     tape.push(...curr.events);
+    if (yours() && !watching && curr.phase === 'live') mikeNow = mikeCall(curr) ?? mikeNow;
     stamina.tick(prev, curr, cfg());
     energy.tick(prev, curr, cfg());
     const pump = yours() && !watching ? curr.events.find((e) => e.type === 'pumpFake') : undefined;
@@ -4348,7 +4421,7 @@ export function runGame(
       const ch = lesson()?.carryHint;
       if (ch) hud.setHint(say(ch), true);
     } else if (!prev.yac && curr.yac && yours() && !watching && curr.phase === 'live') {
-      if (carries < MV.hintCarries) hud.setHint(touchFirst ? sideWords(MV.hint.touch, controlsSide) : MV.hint.keys);
+      if (carries < MV.hintCarries && !(tipsOn && tips.knew('move'))) hud.setHint(touchFirst ? sideWords(MV.hint.touch, controlsSide) : MV.hint.keys);
       else hud.setHint(''); // the line's hint ("tap to pitch it") is over once he has the ball
       carries++;
     }
@@ -4543,6 +4616,7 @@ export function runGame(
       move: moveShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
       cue: cueNow(),
       pump: pumpShown(curr, prevV.timeMs + (currV.timeMs - prevV.timeMs) * alpha),
+      moveEnergy: yours() && !watching && !tut ? moveEnergy(curr, cfg()) : null,
       reads: reads === NO_READS ? null : readsShown(reads, curr.yac?.carrierId ?? null, guideOpacity(axisOfPlay(curr.call.type), difficulty[axisOfPlay(curr.call.type)]), cueNow()?.defenderId ?? null),
       marks: marksNow(),
     });
@@ -5660,7 +5734,7 @@ export function runGame(
   }
 
   /** The d-pad fakes a throw now: Passing on (`next.qb`), your quarterback holding the ball on a live pass. */
-  const pumpOn = () => cfg().next.qb.enabled && !tut && !curr.yac && canThrow();
+  const pumpOn = () => cfg().next.qb.enabled && (!tut || !!lesson()?.pump) && !curr.yac && canThrow();
   function pumpFake(way: PadDirection): void {
     const qb = qbOf(), aim = qb && canPump(curr, cfg()) ? pumpAim(way, yawNow(), qb.pos, dots.curr) : null;
     if (aim) pending.push({ type: 'pumpFake', x: aim.x, y: aim.y });
@@ -6179,6 +6253,7 @@ export function runGame(
       enter({ kind: 'theirs', step: 'call' });
     };
     // Is their defense still practicing for you, and what it has kept.
+    hooks['report'] = () => qrTally;
     hooks['practice'] = () => ({ going: !!practicing, kept: adMemory.answers.length });
     hooks['log'] = () => liveLog?.wh.plays.length ?? 0;
     // The quick game's play log itself (its rows and their layers): for the checks that replay it.

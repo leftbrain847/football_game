@@ -28,6 +28,8 @@ export interface FitModel {
   positionsFor(state: FranchiseState, teamId: TeamId, player: Player, cfg: TradeConfig): Position[];
   /** The team's scheme: a key of `cfg.schemes`. */
   schemeOf(state: FranchiseState, teamId: TeamId, cfg: TradeConfig): string;
+  /** Why its scheme makes a man at a position (in words) worth more (`up`) or less to it; none, or null: said from the scheme's name. */
+  schemeWords?(state: FranchiseState, teamId: TeamId, position: string, up: boolean): string | null;
 }
 
 /** A team's misread of one player, in overall points (added to the truth). */
@@ -64,6 +66,7 @@ export const DEFAULT_FIT_MODEL: FitModel = {
   fitAt: (_s, _t, p, pos, _c, learned) => fitAt(p, pos, learned ? { reps: { [pos]: DEFAULT_FIT_CONFIG.familiarity.repsToLearn } } : {}).overall,
   // His listed position and, if he was relisted, where he learned the game (the trade values him at the better).
   positionsFor: (_s, _t, p) => (p.trainedAt && p.trainedAt !== p.position ? [p.position, p.trainedAt] : [p.position]),
+  // A draw from the seed, no link to what the team calls: the trade sheet reads the calls instead (src/league/called_scheme.ts).
   schemeOf(state, teamId, cfg) {
     const keys = Object.keys(cfg.schemes).sort();
     return keys[Math.floor(hashUnit(state.seed, 'trade-scheme', teamId) * keys.length)] ?? 'balanced';
