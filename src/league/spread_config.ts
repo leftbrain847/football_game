@@ -21,4 +21,4 @@ export interface SpreadConfig {
   luck: number;
 }
 
-export const DEFAULT_SPREAD_CONFIG: SpreadConfig = { enabled: false, minSnaps: 20, sureSe: 3, minCalls: 5, luck: 0.001 };
+export const DEFAULT_SPREAD_CONFIG: SpreadConfig = { enabled: true, minSnaps: 20, sureSe: 3, minCalls: 5, luck: 0.001 };
