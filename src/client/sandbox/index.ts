@@ -11,7 +11,7 @@ import {
 } from '../../../engine/src';
 import { POSITIONS, type Position } from '../../franchise';
 import type { FranchiseState } from '../../franchise/types';
-import { RULEBOOK, ruleWords, type RuleValue } from '../../league/rulebook';
+import { RULEBOOK, ruleValue, ruleWords, type RuleValue } from '../../league/rulebook';
 import { franchiseOf, leagueOf, worldOf } from '../../league/saved';
 import {
   AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
@@ -66,6 +66,13 @@ export interface SandboxContext {
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
+/** The bar at the foot of the page: what waits to be applied, or what the league plays under now. `rulebook`: its bent rulebook rules. */
+export function applyBarWords(dirty: boolean, n: number, rulebook: number): string {
+  if (dirty) return `${n} change${n === 1 ? '' : 's'} not applied yet`;
+  if (n) return `${n} change${n === 1 ? '' : 's'} in effect${rulebook ? `, and ${rulebook} in the rulebook` : ''}`;
+  return rulebook ? `${rulebook} rulebook change${rulebook === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game';
+}
+
 /** Draw the Sandbox into `root`. Returns a function that redraws it. */
 export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void {
   const league = !!ctx.state;
@@ -103,7 +110,12 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from the next game' : 'Save for quick games', () => void applyNow(), 'primary');
     apply.disabled = !dirty();
     bar.classList.toggle('idle', tab === 'rules' && !!format.quietBar && !dirty() && !n);
-    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: dirty() ? `${n} change${n === 1 ? '' : 's'} not applied yet` : n ? `${n} change${n === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game' }), apply);
+    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: applyBarWords(dirty(), n, bentRulebook()) }), apply);
+  }
+  /** Rulebook rules the league already plays that aren't the standard ones: the Rulebook tab changes those, not this draft. */
+  function bentRulebook(): number {
+    const rules = league ? leagueOf(ctx.state!())?.rules : undefined;
+    return rules ? RULEBOOK.filter((r) => ruleValue(rules, r) !== ruleValue({}, r)).length : 0;
   }
   function changeCount(): number {
     const t = tidySandbox(draft);
