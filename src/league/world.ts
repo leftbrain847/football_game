@@ -23,7 +23,7 @@ import { inSeasonDepth, withCharts } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
 import type { Tendencies } from '../../engine/src';
 import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
-import { addMoments, careerFollowSet } from '../franchise/career/record';
+import { addMoments, careerFollowSet, letGoIn } from '../franchise/career/record';
 import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
 import { learnMoved } from './moved_snaps';
@@ -399,8 +399,11 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     draft.deals?.({ state: f, year, contracts: C, ...(advice ? { worth: advice.worth } : {}), ...(advice?.worthTo ? { worthTo: advice.worthTo } : {}), ...(stay ? { stay } : {}), retired: r.retired });
     const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo, stay, undefined, draft.summer);
     f = e.state; moves.push(...e.moves);
-    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left').map((a) => [a.player, a.team])); }
+    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left' || a.outcome === 'letGo').map((a) => [a.player, a.team])); }
   }
+  // Nor does a man the person cut this past season come back to that team by his staff's hand (my_moves.ts `youCut`).
+  const cutByHim = [...letGoIn(f, season.year)].flatMap(([id, teams]) => [...teams].map((t) => [id, t] as const));
+  if (cutByHim.length) leftTeam = new Map([...cutByHim, ...(leftTeam ?? [])]);
   // What each team's style is, as it called this season (off: the trade model's own seeded one).
   const called = cfg.trades.calledSchemes ? calledSchemes(season.records, w.history.at(-1) ?? null) : undefined;
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
@@ -602,10 +605,11 @@ export interface DealsRoom {
 class DealsOpened { constructor(readonly at: DealsAt) {} }
 
 /**
- * The person's men whose deals end, as the offseason after `season` finds them (the same arguments as `afterSeason`):
- * everyone a year older, the retired gone, the market as it will be. `summer`: his word so far, his team.
+ * The men of `team` whose deals end, as the offseason after `season` finds them (the same arguments as `afterSeason`):
+ * everyone a year older, the retired gone, the market as it will be. Worked out once (the slow part); the function it
+ * gives back says how it all ends under any word of the person's.
  */
-export function dealsOpening(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, summer: SummerCalls, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): DealsRoom {
+export function dealsOpening(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, team: TeamId, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): (summer: Pick<SummerCalls, 'deals' | 'rest'>) => DealsRoom {
   let at: DealsAt | null = null;
   try {
     beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { deals: (x) => { throw new DealsOpened(x); } });
@@ -614,21 +618,23 @@ export function dealsOpening(w: LeagueWorld, season: LeagueSeason, ruled: League
     at = e.at;
   }
   if (!at) throw new Error('the offseason settled no deals');
-  const { state, year, contracts: C, worth, worthTo, stay } = at, team = summer.team, r = state.rosters[team]!, mine = new Set([...w.franchise.rosters[team]!.active, ...w.franchise.rosters[team]!.practice, ...w.franchise.rosters[team]!.reserve]);
+  const { state, year, contracts: C, worth, worthTo, stay, retired } = at, r = state.rosters[team]!, mine = new Set([...w.franchise.rosters[team]!.active, ...w.franchise.rosters[team]!.practice, ...w.franchise.rosters[team]!.reserve]);
   const market = marketOf(state, worth), eye = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(team, p as Player) }) : market, value = (p: Player): number => (worthTo ? worthTo(team, p) : worth ? worth(p) : overall(p));
   const ending = [...r.active, ...r.reserve].filter((id) => { const c = state.players[id]!.contract; return !c || lastYearOf(c) < year; });
-  // The step itself, as it will run: who ends up signed, and at what.
-  const done = expireContracts(state, year, C, worth, worthTo, stay, team, summer), after = done.state, still = new Set([...after.rosters[team]!.active, ...after.rosters[team]!.reserve]);
-  const rows = ending.map((id): DealsRow => {
-    const p = state.players[id]!, say = stay ? answerFor(p, team, year, market, stay, C, minSalary(p, C)) : null;
-    const staff = ageOf(p, year) > C.resignMaxAge ? 'tooOld' : percentileOf(eye, p) < C.resignPct ? 'notGoodEnough' : 'wants';
-    const contract = say?.ask.leaves ? null : say ? veteranContract(p, year, market, state.seed, C, say.asked) : veteranContract(p, year, market, state.seed, C);
-    const call = summer.deals[id] ?? null, told = call ?? summer.rest ?? null, wanted = told ? told === 'keep' : staff === 'wants';
-    const answer: StayAnswer | null = say && { player: id, team, outcome: say.ask.leaves ? 'left' : 'signed', market: say.market, asked: say.asked, years: say.years, points: say.ask.points };
-    return { player: id, staff, answer, contract, hit: capHit(contract, year), call, ends: still.has(id) ? 'signed' : !wanted ? 'letGo' : contract ? 'noRoom' : 'left' };
-  }).sort((a, b) => value(state.players[b.player]!) - value(state.players[a.player]!) || (a.player < b.player ? -1 : 1));
-  const over = capSpace(after, team, year, C), signed = rows.reduce((a, x) => a + (x.ends === 'signed' ? x.hit : 0), 0);
-  return { year, rows, retired: at.retired.filter((p) => mine.has(p.id)).map((p) => fullName(p)), room: { before: over + signed, after: over, kept: Math.round(C.cap * C.resignRoom) } };
+  return (summer) => {
+    // The step itself, as it will run: who ends up signed, and at what.
+    const done = expireContracts(state, year, C, worth, worthTo, stay, team, { ...summer, team }), after = done.state, still = new Set([...after.rosters[team]!.active, ...after.rosters[team]!.reserve]);
+    const rows = ending.map((id): DealsRow => {
+      const p = state.players[id]!, say = stay ? answerFor(p, team, year, market, stay, C, minSalary(p, C)) : null;
+      const staff = ageOf(p, year) > C.resignMaxAge ? 'tooOld' : percentileOf(eye, p) < C.resignPct ? 'notGoodEnough' : 'wants';
+      const contract = say?.ask.leaves ? null : say ? veteranContract(p, year, market, state.seed, C, say.asked) : veteranContract(p, year, market, state.seed, C);
+      const call = summer.deals[id] ?? null, told = call ?? summer.rest ?? null, wanted = told ? told === 'keep' : staff === 'wants';
+      const answer: StayAnswer | null = say && { player: id, team, outcome: say.ask.leaves ? 'left' : 'signed', market: say.market, asked: say.asked, years: say.years, points: say.ask.points };
+      return { player: id, staff, answer, contract, hit: capHit(contract, year), call, ends: still.has(id) ? 'signed' : !wanted ? 'letGo' : contract ? 'noRoom' : 'left' };
+    }).sort((a, b) => value(state.players[b.player]!) - value(state.players[a.player]!) || (a.player < b.player ? -1 : 1));
+    const over = capSpace(after, team, year, C), signed = rows.reduce((a, x) => a + (x.ends === 'signed' ? x.hit : 0), 0);
+    return { year, rows, retired: retired.filter((p) => mine.has(p.id)).map((p) => fullName(p)), room: { before: over + signed, after: over, kept: Math.round(C.cap * C.resignRoom) } };
+  };
 }
 
 /** Decision records after a season: the season's games added, players no longer in the franchise dropped. */

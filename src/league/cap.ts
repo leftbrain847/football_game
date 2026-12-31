@@ -11,7 +11,7 @@
 import { DEFAULT_ROSTER_CONFIG, type RosterConfig } from '../franchise/config';
 import {
   DEFAULT_CONTRACT_CONFIG, addDead, apyOf, capBookOf, capHit, capSpace, contractYears, cutSavings, deadIfCut, fillContracts, lastYearOf, marketOf, marketValue,
-  minSalary, payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig, type WorthFn,
+  minSalary, payroll, percentileOf, teamOfAll, veteranContract, withCapBook, type ContractConfig, type Market, type WorthFn,
 } from '../franchise/contracts';
 import { pinTable } from '../franchise/pins';
 import { ageOf, overall } from '../franchise/player';
@@ -86,7 +86,7 @@ export function settle(before: FranchiseState, after: FranchiseState, year: numb
  * `calls`: the person's word on his own men. One he keeps skips the staff's own test (good enough, not too old), and he
  * is signed before the staff's; his say, his price and the room are every team's. A practice squad deal always ends.
  */
-export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules, only?: TeamId, calls?: Pick<SummerCalls, 'team' | 'deals' | 'rest'>): { state: FranchiseState; moves: Transaction[]; answers?: StayAnswer[] } {
+export function expireContracts(state: FranchiseState, year: number, cfg: ContractConfig = DEFAULT_CONTRACT_CONFIG, worth?: WorthFn, worthTo?: (t: TeamId, p: Player) => number, stay?: StayRules, only?: TeamId, calls?: Pick<SummerCalls, 'team' | 'deals' | 'rest'>): { state: FranchiseState; moves: Transaction[]; /** What it priced them by. */ market: Market; answers?: StayAnswer[] } {
   const answers: StayAnswer[] = [];
   const market = marketOf(state, worth), players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   const moves: Transaction[] = [];
@@ -105,8 +105,10 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     const called = (id: PlayerId): DealCall | undefined => (calls && t === calls.team && !practice.has(id) ? calls.deals[id] ?? calls.rest : undefined);
     const order = [...ending].sort((a, b) => Number(called(b) === 'keep') - Number(called(a) === 'keep') || value(players[b]!) - value(players[a]!) || (a < b ? -1 : 1));
     for (const id of order) {
-      const p = players[id]!, call = called(id);
-      if (call ? call === 'keep' : !practice.has(id) && percentileOf(mine, p) >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge) {
+      const p = players[id]!, call = called(id), wants = !practice.has(id) && percentileOf(mine, p) >= cfg.resignPct && ageOf(p, year) <= cfg.resignMaxAge;
+      // Let go though his staff wanted him: he had his say all the same, so nobody signs him back round it this summer.
+      if (call === 'go' && wants && stay) { const say = answerFor(p, t, year, market, stay, cfg, minSalary(p, cfg)); answers.push({ player: id, team: t, outcome: say.ask.leaves ? 'left' : 'letGo', market: say.market, asked: say.asked, years: say.years, points: say.ask.points }); }
+      if (call ? call === 'keep' : wants) {
         const say = stay && answerFor(p, t, year, market, stay, cfg, minSalary(p, cfg));
         const c = say ? veteranContract(p, year, market, state.seed, cfg, say.asked) : veteranContract(p, year, market, state.seed, cfg);
         const stays = !say?.ask.leaves && capHit(c, year) <= room;
@@ -123,7 +125,7 @@ export function expireContracts(state: FranchiseState, year: number, cfg: Contra
     rosters[t] = { ...r, active: r.active.filter((id) => !out.has(id)), practice: r.practice.filter((id) => !out.has(id)), reserve: r.reserve.filter((id) => !out.has(id)) };
   }
   const settled = settle(s0, { ...s0, rosters }, year, 'expire', cfg);
-  return { state: settled.state, moves: [...moves, ...settled.moves], ...(stay ? { answers } : {}) };
+  return { state: settled.state, moves: [...moves, ...settled.moves], market, ...(stay ? { answers } : {}) };
 }
 
 /** Would this trade leave both teams within the cap (or no further over than before)? */

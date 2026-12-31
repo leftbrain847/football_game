@@ -45,9 +45,12 @@ export function withDealCall(state: FranchiseState, id: PlayerId, call: SummerCa
 export const dealsSettled = (state: FranchiseState): boolean => (seasonDraftOf(state, state.clock.year)?.picks.length ?? 0) > 0;
 
 /** Each of his men whose deal ends, and what he answers, once the season is over. Throws before that. */
-export function dealsRoomOf(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): DealsRoom {
+export const dealsRoomOf = (state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): DealsRoom => dealsRoomFor(state, cfg)(summerOf(state, state.clock.year));
+
+/** `dealsRoomOf` for a screen that asks again after every word: the summer is run up to its deals once (a second or two on a phone), and each answer after that is quick. */
+export function dealsRoomFor(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): (summer: SummerCalls | null) => DealsRoom {
   const cp = checkpointIn(state), year = seasonOver(state), team = state.userTeamId;
   if (!cp || year === null || !team) throw new Error('the season isn’t over yet');
-  const j = resumeYear(yearWorld(state), cfg, cp.season), summer = summerOf(state, year);
-  return dealsOpening(j.start, j.season, j.ruled, j.cfg, { ...(summer ?? { year, deals: {} }), team });
+  const j = resumeYear(yearWorld(state), cfg, cp.season), room = dealsOpening(j.start, j.season, j.ruled, j.cfg, team);
+  return (summer) => room(summer ?? { deals: {} });
 }
