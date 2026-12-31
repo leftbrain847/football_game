@@ -59,6 +59,7 @@ import { lineageOf, worldKey } from '../../league/store/chunks';
 import { section, skeleton } from '../ds/components';
 import { graderSection } from '../nfldata/grade';
 import { openSandbox, type SandboxTab } from '../sandbox';
+import { lookAhead, lookWaits, onLookChip } from '../league/look_app';
 import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
@@ -378,8 +379,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   };
 
   // This league's rules (src/client/sandbox): saved with the franchise, from the next game.
-  const rules = (back: () => void, tab?: SandboxTab): void => { if (waitForSim()) return; openSandbox({
-    state: () => state, busy: simming, ...(tab ? { tab } : {}), save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to Design', route: 'design',
+  const rules = (back: () => void, tab?: SandboxTab, look = false): void => { if (!look && waitForSim()) return; openSandbox({
+    state: () => state, busy: simming, ...(tab ? { tab } : {}), look, save: async (next) => { change(next, false); await persist(); }, onBack: returnTo(back), backLabel: 'Back to Design', route: 'design',
   }); };
 
   /** The plays kept on this device: how much room they take, files in and out, make a season again. */
@@ -598,4 +599,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // A run for this league goes on saving through this hub (the file opened again); one its page lost is picked up.
   sim.adopt(simHost);
   sim.resumePending(simHost);
+  // A Look ahead (../league/look.ts) plays copies of its own; opening its league carries on one the page lost.
+  onLookChip(() => { setShellFranchise(routes); rules(home, undefined, true); });
+  if (lookWaits()) lookAhead().opened(world);
 }

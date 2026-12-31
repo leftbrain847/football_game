@@ -8,6 +8,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/franchise/`
 - `src/client/franchise/`
 - `src/client/depth/`
+- Opening a franchise carries on its Look ahead (`lookAhead().opened`, `hub.ts`); deleting one deletes its look (`dropLookOf`, `screen.ts`). 2026-12-30.
 - `ExploreSource.idleTraits` (2026-12-30): labels the Traits column leaves out because nothing acts on them; the Roster table passes the league area's `idleLabels`.
 - Career page (`src/client/franchise/career.ts`, 2026-12-30, [decision](../decisions/player_card_parts.md)): his background line, his Habit (league area's `habitOf`), and his rookie face beside today's from 32 (`CAREER_UI.thenAndNow`).
 

@@ -25,7 +25,11 @@ import {
 import { sampleClass } from '../../league/sandbox/samples';
 import '../league/league.css';
 import { overallOf } from '../../franchise';
-import { pendingRules, rulesTab } from '../league/rules';
+import { pendingRules, pickRules, rulesTab } from '../league/rules';
+import { lookPage, lookRow, lookSection, LOOK_WORDS } from '../league/look_page';
+import { onLookChip } from '../league/look_app';
+import type { TrialPicks } from '../../league/rule_trial';
+import { worldKey } from '../../league/store/chunks';
 import { canTry, trialSection, TRIAL_WORDS } from '../league/rule_trial';
 import { teamsFoundSection } from '../league/teams_found';
 import { button, pageHeader, section, segmented } from '../ds/components';
@@ -53,6 +57,8 @@ export interface SandboxContext {
   tab?: SandboxTab;
   /** A league sim is running: the rulebook can't change under it. */
   busy?: () => boolean;
+  /** Open on the Look ahead, not the tabs. */
+  look?: boolean;
   /** The bottom bar's tab to light (default League; Design opens it too). */
   route?: 'league' | 'design';
   /**
@@ -127,12 +133,23 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null => {
     const st = ctx.state!(), rules = leagueOf(st)?.rules ?? {}, rulebook = Object.fromEntries(Object.entries(picks).filter(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return !!r && ruleValue(rules, r) !== v; }));
     const bodies = reshapeNow ? 'everyone' : ctx.setup?.reshaped?.() ? 'undo' : 'changed';
-    return trialSection({ state: st, picks: { sandbox: tidySandbox(draft), book: { ...ctx.setup?.book?.(), ...book }, rulebook, bodies, setup: !!ctx.setup }, listed });
+    const all: TrialPicks = { sandbox: tidySandbox(draft), book: { ...ctx.setup?.book?.(), ...book }, rulebook, bodies, setup: !!ctx.setup };
+    // The short half, then the long one: a few games now, or whole seasons on two copies (league/look_page.ts).
+    const kids = [trialSection({ state: st, picks: all, listed }), lookSection({ state: st, picks: all, ...(ctx.setup?.before ? { before: ctx.setup.before } : {}), open: () => { if (ctx.setup) onLookChip(lookNow); lookNow(); } })].filter((k): k is HTMLElement => !!k);
+    return kids.length ? el('div', { className: 'lg-tries' }, kids) : null;
   };
   /** The trial as its own page; Back lands where the changes were left. */
   function tryPage(): void {
     const back = returnTo(draw), body = trial(pendingRules());
     root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : 'League rules', title: TRIAL_WORDS.title, back: { label: 'Back to the rules', onClick: back } }), [body ?? el('p', { className: 'ui-note', text: 'Nothing has changed, so there is nothing to try.' })], 'sb'));
+    window.scrollTo(0, 0);
+  }
+  /** The Look ahead of this league: how far it is, or its two histories. */
+  function lookNow(): void {
+    // Opened from the chip while the league sims: the rules wait for it, so Back is out to the team.
+    const busy = !!ctx.busy?.(), back = (): void => { if (busy) ctx.onBack(); else { draw(); window.scrollTo(0, 0); } };
+    const use = (p: TrialPicks): void => { draft = clone(p.sandbox); book = { ...p.book }; reshapeNow = p.bodies === 'everyone'; pickRules(p.rulebook ?? {}); back(); };
+    root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : 'League rules', title: LOOK_WORDS.title, back: { label: busy ? ctx.backLabel ?? 'Back' : 'Back to the rules', onClick: back } }), [lookPage({ back, world: worldKey(ctx.state!()), ...(ctx.setup || busy ? {} : { use }) })], 'sb'));
     window.scrollTo(0, 0);
   }
   /** Rulebook rules the league already plays that aren't the standard ones: the Rulebook tab changes those, not this draft. */
@@ -187,6 +204,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const title = rulebookHere ? 'League rules' : 'Rules';
     root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : league ? 'League' : 'Quick games', title, back: { label: ctx.backLabel ?? 'Back', onClick: ctx.onBack } }), [
       pageHeader({ kicker: ctx.setup ? `${ctx.state!().league.name} · from season 1` : league ? `${ctx.state!().league.name} · from the next game` : 'Quick games and mini games on this device', title, sub: tab === 'rules' ? undefined : ctx.setup ? 'Every rule season 1 plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : rulebookHere ? 'Every rule your league plays under: the rulebook, house rules, physics, bodies and coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' : 'Bend anything: bodies, rules, physics, coaches. Nothing is refused for balance; untouched, the game is exactly the standard.' }),
+      ...((r) => (r ? [r] : []))(league ? lookRow(worldKey(ctx.state!()), lookNow) : null),
       tabs(TABS, tab, (t) => { tab = t; draw(); window.scrollTo(0, 0); }),
       body,
       ...(tab === 'rulebook' ? [] : [bar]),
@@ -431,7 +449,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     ]);
   }
 
-  draw();
+  if (ctx.look && league) lookNow(); else draw();
   return draw;
 }
 
