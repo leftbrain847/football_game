@@ -50,8 +50,10 @@ describe('the writer, joined', () => {
     for (const id of new Set(desk.columns.flatMap(itemsOf).flatMap((i) => i.players))) expect(storyOf(desk, id).years.length, id).toBeGreaterThan(0);
   });
 
-  it('shows nothing with the switch as shipped, whatever the save holds', () => {
-    expect(writerPage(after)).toBeNull();
-    expect(writerBook(after)).toBeNull();
+  it('shows nothing with the switch off, whatever the save holds, and all of it as shipped', () => {
+    expect(writerPage(after, { enabled: false })).toBeNull();
+    expect(writerBook(after, { enabled: false })).toBeNull();
+    expect(writerPage(after)?.columns).toEqual(writerPage(after, { enabled: true })?.columns);
+    expect(writerPage(after)).not.toBeNull();
   });
 });

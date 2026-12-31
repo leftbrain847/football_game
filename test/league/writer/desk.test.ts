@@ -18,10 +18,16 @@ function played(w: LeagueWorld, cfg: LeagueSimConfig): { j: YearJob; weeks: Leag
 type LeagueSeasons = YearJob['season'][];
 
 describe('the writer at his desk', () => {
-  it('off, as shipped, he is nowhere: not in a save, not in a season, and the world is the same as with him on', () => {
-    expect(writerOn({})).toBe(false);
-    expect(withWriter(me)).toBe(me);
-    const off = simYears(yearWorld(me), 1, TINY), on = simYears(yearWorld(withWriter(me, true)), 1, ON);
+  it('is on as shipped (J, 2026-12-30)', () => {
+    expect(writerOn({})).toBe(true);
+    expect(bookOf(withWriter(me))?.team).toBe(team);
+  });
+
+  it('off, he is nowhere: not in a save, not in a season, and the world is the same as with him on', () => {
+    const OFF = { ...TINY, writer: { enabled: false } };
+    expect(writerOn(OFF)).toBe(false);
+    expect(withWriter(me, false)).toBe(me);
+    const off = simYears(yearWorld(me), 1, OFF), on = simYears(yearWorld(withWriter(me, true)), 1, ON);
     expect(off.franchise.extra?.[WRITER_KEY]).toBeUndefined();
     const { [WRITER_KEY]: book, ...extra } = on.franchise.extra!;
     expect(bookOf(on.franchise)?.team).toBe(team);
