@@ -21,6 +21,7 @@ import { withNewDecides } from '../../league/decide';
 import { dropAhead, learnAhead } from '../league/learn';
 import { learningNow } from '../league/learn_first';
 import { leagueSim } from '../league/job_app';
+import { tipBox } from '../tips/wait';
 import './franchise.css';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
@@ -37,7 +38,7 @@ function show(back: () => void, backLabel: string, title: string, ...children: (
 
 /** A loading page while a franchise is built or read (both can take a few seconds on a phone): painted before the work starts. */
 function loading(title: string, sub: string): Promise<void> {
-  render(page(null, [pageHeader({ kicker: 'Franchise', title, sub }), skeleton(5, title)], 'fr fr-loading'));
+  render(page(null, [pageHeader({ kicker: 'Franchise', title, sub }), skeleton(5, title), tipBox()], 'fr fr-loading'));
   return new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
 }
 

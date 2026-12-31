@@ -12,7 +12,9 @@ import { deviceDefenseHost, devicePlayHost, franchiseDefenseHost, franchisePlayH
 import { teamButton } from '../game/pick';
 import { appBar, page, tabs, toast } from '../kit';
 import { returnTo } from '../nav/keep';
+import { labCard } from '../lab/anytime';
 import { openSandbox, type SandboxTab } from '../sandbox';
+import { exhibitionLayer } from '../sandbox/store';
 import { markRoute } from '../shell/shell';
 import { EDITOR, openEditor } from '../teams/editor';
 import { loadTeams, type KeyValue } from '../teams/store';
@@ -125,6 +127,7 @@ export function openDesignHome(o: DesignHomeOptions = {}): void {
       return [
         el('p', { className: 'ui-note', text: DESIGN_WORDS.leagueRules(fr.name) }),
         el('div', { className: 'dz-actions' }, [el('button', { text: DESIGN_WORDS.openLeagueRules, onClick: () => fr.onRules() })]),
+        labCard({ from: () => ({ state: fr.state() }), league: true, redraw: () => { section = 'rules'; draw(); } }),
       ];
     }
     const rules = quickRulesSummary(storage());
@@ -132,6 +135,7 @@ export function openDesignHome(o: DesignHomeOptions = {}): void {
       el('p', { className: 'ui-note', text: rules.bent ? DESIGN_WORDS.bent : DESIGN_WORDS.standard }),
       ...(rules.bent ? [el('ul', { className: 'dh-rules' }, rules.lines.map((t) => el('li', { text: t })))] : []),
       el('div', { className: 'dz-actions' }, [el('button', { text: DESIGN_WORDS.openRules, onClick: () => openSandbox({ onBack: returnTo(draw), backLabel: DESIGN_WORDS.back, route: 'design' }) })]),
+      labCard({ from: () => ({ layer: exhibitionLayer(storage()) }), league: false, redraw: () => { section = 'rules'; draw(); } }),
     ];
   }
 

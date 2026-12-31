@@ -12,6 +12,8 @@ import { canWake, setWakeWanted, wakeWanted } from '../wake_lock';
 import { offersWake, type SimHost } from './job';
 import { holdWakeForSim, leagueSim } from './job_app';
 import { timeLeftWords } from './sim';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import { learnWords } from './learn';
 import { decidesOf, summerWaits, type Simming } from '../../league/decide';
 import { seasonOver, summerReady } from '../../league/myseason';
@@ -46,8 +48,12 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
   /** The sim is running for this league (another league's run shows as busy, without its progress). */
   const mine = (): boolean => job.busy(world);
   const busy = (): boolean => job.busy();
+  /** One box for the whole run: the panel is drawn again at every step, the tip stays until it has been read. */
+  let tips: HTMLElement | null = null;
+  const tipsNow = (): HTMLElement => (tips ??= tipBox(() => followedLines(o.state())));
   const draw = (): void => {
     const v = job.view();
+    if (!mine()) tips = null;
     if (busy() && !mine()) {
       simBox.className = 'lg-sim';
       simBox.replaceChildren(
@@ -61,7 +67,7 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
       const live = el('span', { className: 'lg-live', text: 'Live' });
       const said = v.note ? [el('p', { className: 'ui-note lg-sim-said', text: v.note })] : [];
       if (!v.progress) {
-        simBox.replaceChildren(el('div', { className: 'lg-sim-top' }, [live, el('span', { className: 'lg-sim-run', text: 'Starting…' })]), ...said, ...wakeOffer(v.seasons));
+        simBox.replaceChildren(el('div', { className: 'lg-sim-top' }, [live, el('span', { className: 'lg-sim-run', text: 'Starting…' })]), tipsNow(), ...said, ...wakeOffer(v.seasons));
         return;
       }
       const p = v.progress;
@@ -77,6 +83,7 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
             el('span', { className: 'lg-sim-eta', text: 'Once per rulebook. The season starts right after.' }),
             el('button', { className: 'ghost lg-sim-stop', text: 'Stop', onClick: () => job.stop() }),
           ]),
+          tipsNow(),
           ...said,
         );
         return;
@@ -102,6 +109,7 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
           el('span', { className: 'lg-sim-eta', text: timeLeftWords(p.secondsLeft) }),
           el('button', { className: 'ghost lg-sim-stop', text: 'Stop', onClick: () => job.stop() }),
         ]),
+        tipsNow(),
         ...said,
         ...wakeOffer(p.seasons),
         el('p', { className: 'ui-note', text: 'Keeps going while you use the rest of the app. Saved after every week; stopping drops only the week in progress.' }),
