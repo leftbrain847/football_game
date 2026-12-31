@@ -6,6 +6,7 @@ import {
   CSV_COLUMNS, PLAY_LOG, finishYear, playJob, snapshotKept, thinnedSnapshots, type ChunkMeta, type GameResult, type LeagueWorld, type PackedWarehouse, type Warehouse, type YearJob,
 } from '../../src/league';
 import { deepMerge, DEFAULT_GAME_CONFIG, NEXT_ALL_ON } from '../../engine/src';
+import { DEFAULT_DEFENSE_EVO } from '../../src/league/adapt/defense_evo_config';
 import { DEFAULT_INGAME_CONFIG, ingameOfRow } from '../../src/league/adapt/ingame';
 import { DEFAULT_LATE_CONFIG } from '../../src/league/adapt/late';
 import { DEFAULT_LINE_CHECK_CONFIG } from '../../src/league/adapt/line';
@@ -189,6 +190,10 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     expect(on).not.toBe(off);
     for (const one of [{ lineCheck: OFF.lineCheck }, { late: OFF.late }, { conditions: OFF.conditions }, { kicking: OFF.kicking }, { oneEp: ONE_OFF }]) expect(rowsOf({ ...FULL, game: { ...FULL.game, ...one } }), Object.keys(one)[0]).not.toBe(on);
     // The snapshot as one taken before would be: none of the four stated, no engine defaults (and no one table).
+    // Defenses that evolve: written when on, and a snapshot that doesn't state them is never played with them on.
+    const evolves = { ...FULL, game: { ...FULL.game, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: true } } };
+    expect(configOfSnapshot(snapshotOf(w1, evolves)).game.defenseEvo).toEqual(evolves.game.defenseEvo);
+    expect(configOfSnapshot({ ...snapshotOf(w1, FULL), config: { ...FULL, game: { ...FULL.game, defenseEvo: undefined as never } } }).game.defenseEvo?.enabled ?? false).toBe(false);
     const snap = snapshotOf(w1, FULL), { lineCheck: _c, late: _l, conditions: _w, kicking: _k, oneEp: _p, ...game } = snap.config.game, { engineDefaults: _e, ...rest } = snap;
     const old = JSON.parse(JSON.stringify({ ...rest, config: { ...snap.config, game } }));
     const cfg = configOfSnapshot(old);
