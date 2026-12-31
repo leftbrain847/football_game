@@ -125,8 +125,8 @@ describe('what the franchise keeps', () => {
     expect(p.threads.map((t) => t.player)).toEqual([me]);
     expect(p.nameOf(me)).toEqual({ first: f.players[me]!.firstName, last: f.players[me]!.lastName });
   });
-  it('off, as shipped, nothing is read, whatever the file holds', () => {
-    expect(writerPage(kept)).toBeNull();
+  it('off, nothing is read, whatever the file holds; on, a file without him has no page', () => {
+    expect(writerPage(kept, { enabled: false })).toBeNull();
     expect(writerPage(f0, { enabled: true })).toBeNull();
   });
 });

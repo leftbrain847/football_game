@@ -27,6 +27,7 @@ import '../league/league.css';
 import { overallOf } from '../../franchise';
 import { pendingRules, rulesTab } from '../league/rules';
 import { canTry, trialSection, TRIAL_WORDS } from '../league/rule_trial';
+import { teamsFoundSection } from '../league/teams_found';
 import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
@@ -347,7 +348,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       format = FORMATS.find((f) => f.id === id)!; ruleFormat = null; saveFormat(storage(), id);
       stay();
     };
+    const found = league ? teamsFoundSection(ctx.state!(), 'rules') : null;
     return el('div', {}, [
+      ...(found ? [found] : []),
       ...(FORMATS.length > 1 ? [el('section', { className: 'sb-formats' }, [
         el('p', { className: 'sb-note', text: FORMAT_WORDS }),
         segmented(FORMATS.map((f) => ({ id: f.id, label: f.label })), format.id, pickFormat, 'House rules format'),
@@ -361,7 +364,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   // ---------- Physics ----------
   function physics(): HTMLElement {
     const groups = [...new Set(PHYSICS.map((p) => p.group))];
+    const found = league ? teamsFoundSection(ctx.state!(), 'physics') : null;
     return el('div', { className: 'sb-physics' }, [
+      ...(found ? [found] : []),
       el('p', { className: 'sb-lede', text: 'The physical constants the engine uses. Gravity, air and spiral shape every pass and kick; wind pushes passes in the air and carries kicks; height already counts a little on contested catches, and more when you turn it up. Every dial at its standard is the standard game, exactly.' }),
       ...groups.map((g) => section({ title: g }, PHYSICS.filter((p) => p.group === g).map((p) => dial(p.id)))),
     ]);

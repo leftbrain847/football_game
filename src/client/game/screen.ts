@@ -352,6 +352,7 @@ import type { LineChange } from '../../league/adapt/legality/line_change';
 import { carrierChoices, carrierLayers, carrierRowShown, defaultCarrierId, motionChoices, routeChoices, whyRefused, CARRIER_CHOICES, type LineChoice, type LineContext } from '../../game/line_choices';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import { learnedNote, pickerTag } from '../../league/adapt/know';
 import { bookPrograms, staffBookPlays } from '../../game/staff_book';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
 import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
@@ -2154,16 +2155,23 @@ export function runGame(
    */
   /** The engine's plays on offer: with New plays on (src/game/next/), a quick game's picker has those too. */
   const enginePlays = () => { const quick = !lg && !tut && !repRun; return [...pickerBook(cfg(), quick), ...(quick && !opts.leagueRules ? qbPlays(cfg()) : [])]; };
-  type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string };
+  type PickerPlay = { id: string; type: 'run' | 'pass'; label: string; note: string; known?: { word: string; good: boolean } };
   let pickerMemo: { np: NextPlay; key: string; list: PickerPlay[] } | null = null;
-  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}`; };
+  const situationKey = (): string => { const d = game.series.drive; return `${d.offense}|${d.down}|${d.distance}|${d.yardsToGoal}|${game.try?.option ? 'try' : ''}|${difficulty.run}|${difficulty.pass}`; };
   function pickerPlays(): PickerPlay[] {
     const key = situationKey();
     if (pickerMemo && pickerMemo.np === np && pickerMemo.key === key) return pickerMemo.list;
     let list: PickerPlay[];
     if (bookOn && yourBook) {
       const labels = (id: string): string | undefined => cfg0Of().plays.entries.find((p) => p.id === id)?.label;
-      list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => ({ id: b.pickerId, type: b.kind, label: b.label, note: b.note }));
+      list = staffBookPlays(yourBook, game, base, engineIdSet(), labels).map((b) => {
+        // What their defense makes of it, and how well your team runs it (src/league/adapt/know.ts): only where it changes
+        // the snap. Any level but All-Pro sets their reactions itself, over what their film taught them (`difficultyLayer`).
+        const known = pickerTag(lg?.theyKnow(b.entry.program.id) ?? null, edgeOf(difficulty, b.kind, 'offense'));
+        // A standard play on the screen's own loop is the engine's, clean whatever the book says.
+        const learned = lg || b.pickerId === b.entry.program.id ? learnedNote(b.entry) : '';
+        return { id: b.pickerId, type: b.kind, label: b.label, note: [b.note, learned].filter(Boolean).join(' · '), ...(known ? { known } : {}) };
+      });
     } else {
       list = [
         ...enginePlays().map((p) => ({ id: p.id, type: p.type, label: p.label, note: '' })),
@@ -2183,7 +2191,7 @@ export function runGame(
     const drawn = new Map([...enginePlays().map((play) => ({ play, diagram: playDiagram(fresh, play.id, fc) })), ...(tut ? [] : designCards())].map((c) => [c.play.id, c] as const));
     const cards = pickerPlays().flatMap((p): PickerCard[] => {
       const c = drawn.get(p.id);
-      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}) }] : [];
+      return c ? [{ play: { ...c.play, label: p.label }, diagram: c.diagram, ...(p.note ? { note: p.note } : {}), ...(p.known ? { known: p.known } : {}) }] : [];
     });
     cardsMemo = { np, key, flip, cards };
     return cards;

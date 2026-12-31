@@ -291,7 +291,7 @@ export interface LeagueSimConfig {
    * world.ts), with `DEFAULT_ADJUSTED_CONFIG`.
    */
   adjusted?: AdjustedConfig;
-  /** The writer who covers the person's team (./writer): absent, as shipped (`DEFAULT_WRITER_CONFIG`). He only reports: no game or move reads this. */
+  /** The writer who covers the person's team (./writer): absent, `DEFAULT_WRITER_CONFIG` holds (on). He only reports: no game or move reads this. */
   writer?: WriterConfig;
 }
 

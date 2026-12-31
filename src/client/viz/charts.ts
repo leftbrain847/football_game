@@ -144,11 +144,14 @@ export interface LineInput {
   markers?: Marker[];
   /** A season to ring (the one a page is about). */
   ring?: number;
+  /** How sure the first series is: a shaded band this far each side of its values (null: none there). In the tooltip too. */
+  error?: (number | null)[];
 }
 
 /** Up to four lines over the seasons (gaps where a season has no value), a zero line when the range crosses it. */
 export function lineChart(o: LineInput, w: number, hh = 180): Chart {
-  const vals = o.series.flatMap((x) => x.values).filter((v): v is number => v !== null);
+  const err = (o.error ?? []).flatMap((e, i) => { const v = o.series[0]?.values[i]; return e === null || v === null || v === undefined ? [] : [{ i, lo: v - e, hi: v + e }]; });
+  const vals = [...o.series.flatMap((x) => x.values).filter((v): v is number => v !== null), ...err.flatMap((e) => [e.lo, e.hi])];
   let lo = o.min ?? (vals.length ? Math.min(...vals) : 0), hi = o.max ?? (vals.length ? Math.max(...vals) : 1);
   if (o.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
   if (hi === lo) { hi += 1; lo -= o.min === undefined ? 1 : 0; }
@@ -156,6 +159,10 @@ export function lineChart(o: LineInput, w: number, hh = 180): Chart {
   if (o.min === undefined) lo -= padY;
   if (o.max === undefined) hi += padY;
   const n = o.seasons.length, s = scale(n, w, hh, lo, hi);
+  // The band in runs of neighbouring seasons (a season alone gets none: there is no width to shade).
+  const runs: (typeof err)[] = [];
+  for (const e of err) { const r = runs[runs.length - 1]; if (r && r[r.length - 1]!.i === e.i - 1) r.push(e); else runs.push([e]); }
+  const band = runs.filter((r) => r.length > 1).map((r) => h('polygon', { class: `vz-err s${o.series[0]!.slot}`, points: [...r.map((e) => `${s.x(e.i)},${s.y(e.hi)}`), ...[...r].reverse().map((e) => `${s.x(e.i)},${s.y(e.lo)}`)].join(' ') }));
   const lines = o.series.map((x) => {
     const segs: string[][] = [];
     x.values.forEach((v, i) => { if (v === null) { segs.push([]); return; } (segs[segs.length - 1] ?? segs[segs.push([]) - 1]!).push(`${s.x(i)},${s.y(v)}`); });
@@ -172,6 +179,7 @@ export function lineChart(o: LineInput, w: number, hh = 180): Chart {
     ...yGrid(s, ticks, o.fmt),
     ...(o.zero && lo < 0 && hi > 0 ? [h('line', { class: 'vz-zero', x1: s.x0, x2: s.x1, y1: s.y(0), y2: s.y(0) })] : []),
     ...(ringI >= 0 ? [h('rect', { class: 'vz-ring', x: r1(s.x(ringI) - 6), y: s.y1, width: 12, height: r1(s.y0 - s.y1), rx: 3 })] : []),
+    ...band,
     ...lines,
     ...xAxis(s, o.seasons, w, hh),
     ...markers(s, o.seasons, o.markers ?? []),
@@ -180,7 +188,7 @@ export function lineChart(o: LineInput, w: number, hh = 180): Chart {
     node, w, h: hh, label: o.label,
     hover: {
       xs: o.seasons.map((_, i) => s.x(i)), top: s.y1, bottom: s.y0, left: s.x0, right: s.x1,
-      tip: (i) => ({ title: String(o.seasons[i]), rows: o.series.map((x) => ({ slot: x.slot, label: x.label, value: x.values[i] === null ? '–' : o.fmt(x.values[i]!) })) }),
+      tip: (i) => ({ title: String(o.seasons[i]), rows: o.series.map((x, k) => { const e = k === 0 ? o.error?.[i] : null; return { slot: x.slot, label: x.label, value: x.values[i] === null ? '–' : `${o.fmt(x.values[i]!)}${e ? ` ±${o.fmt(e).replace('+', '')}` : ''}` }; }) }),
     },
   };
 }
