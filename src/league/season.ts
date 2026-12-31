@@ -15,7 +15,7 @@ import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_KICK_STATS, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { mergeTendencies, type DeepPartial, type GameConfig, type Tendencies } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, startGame, type GameResult, type GameRun, type GameStaff, type Tape } from './match';
-import type { TeamStaff } from './adapt/staff';
+import { DEFAULT_WATCHED, withWatched, type TeamStaff } from './adapt/staff';
 import { DEFAULT_ADAPT_CONFIG, mixInSeason, withSeasonFilm } from './adapt/learn';
 import { NORMAL_RATES, isNormal, rateAt, stampSpeed, type AdaptRates, type SpeedStamp } from './adapt/speed';
 import type { EpModel } from './adapt/epa';
@@ -53,8 +53,17 @@ export interface Coaching {
 export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape = emptyTape()): readonly [GameStaff, GameStaff] | undefined {
   if (!c) return undefined;
   const r = c.rates ?? NORMAL_RATES, at = isNormal(r) ? {} : { rates: r };
-  const one = (me: TeamId, them: TeamId): GameStaff => ({ staff: withSeasonFilm(c.staffs[me]!, film, DEFAULT_ADAPT_CONFIG, r), opponentMix: mixInSeason(c.mix[them], film, them, DEFAULT_ADAPT_CONFIG, r.defense), ...sidesOf(film, them, r.defense), ...at });
+  const one = (me: TeamId, them: TeamId): GameStaff => ({ staff: readyFor(withSeasonFilm(c.staffs[me]!, film, DEFAULT_ADAPT_CONFIG, r), film, them, r.defense), opponentMix: mixInSeason(c.mix[them], film, them, DEFAULT_ADAPT_CONFIG, r.defense), ...sidesOf(film, them, r.defense), ...at });
   return [one(home, away), one(away, home)];
+}
+
+/** A staff before a game against `them`: what its defense faced in games a person played this season, and what `them` has shown in them (`WatchedConfig`), at the rate defenses learn. */
+export function readyFor(staff: TeamStaff, film: Pick<Tape, 'live'>, them: TeamId, rate = 1): TeamStaff {
+  if (!film.live || rate <= 0) return staff;
+  let out = staff;
+  for (const by of Object.values(film.live)) out = withWatched(out, by[staff.teamId], DEFAULT_WATCHED.faced * rate);
+  for (const plays of Object.values(film.live[them] ?? {})) out = withWatched(out, plays, DEFAULT_WATCHED.scouted * rate);
+  return out;
 }
 
 /** The opponent's side record this season (`Tape.sides`), for the defense's lean, counted at the rate defenses learn; nothing when it has none yet, or they don't. */
@@ -72,6 +81,8 @@ export interface GameJob {
   home: TeamId; away: TeamId; seed: number; engine?: DeepPartial<GameConfig>; injuries: SeasonInjury[];
   /** The season (year) and week the game belongs to (a playoff game's week is 100 + its round): labels its play log. */
   season?: number; week?: number;
+  /** Film of the playoff games a person played in earlier rounds: both staffs study it with the season's. Absent: none (playoff games the league sims leave no film). */
+  shown?: Tape;
 }
 
 /**
@@ -86,6 +97,8 @@ export interface GameContext {
   learnBase?: Record<PlayerId, Tendencies>;
   /** Each player's decision record as the next games see it (career + this season so far): onto his snaps' setup. */
   tendencies?: Record<PlayerId, Tendencies>;
+  /** A person is playing its game (`PlayGameOptions.live`). Absent: simmed. */
+  live?: boolean;
   /**
    * The depth charts staffs changed in season (`LeagueSeason.charts`, src/league/usage/inseason.ts), put on the
    * franchise each game is played with. Kept apart from `franchise` so a week's change sends only these to workers.
@@ -159,7 +172,7 @@ export function startJob(ctx: GameContext, job: GameJob): GameRun {
 /** What `playGame` (or `startGame`) takes for a job. */
 function jobArgs(ctx: GameContext, job: GameJob): Parameters<typeof playGame> {
   const { home, away } = job;
-  return [withInjuries(withCharts(ctx.franchise, ctx.charts), job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}) }];
+  return [withInjuries(withCharts(ctx.franchise, ctx.charts), job.injuries), home, away, job.seed, { config: ctx.game, ...(job.engine ? { engine: job.engine } : {}), ...optStaffs(ctx.coaching, home, away, job.shown ? mergeTape(ctx.film ?? emptyTape(), job.shown) : ctx.film ?? emptyTape(), ctx.game.rotation), ...(ctx.log ? { log: { ...(job.season !== undefined ? { season: job.season } : {}), ...(job.week !== undefined ? { week: job.week } : {}) } } : {}), ...(ctx.tendencies ? { tendencies: ctx.tendencies } : {}), ...(ctx.live ? { live: true } : {}) }];
 }
 
 /** The jobs of a regular-season week. */
@@ -386,12 +399,18 @@ export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: Leagu
 export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<GameJob, LeagueSeason, GameResult> {
   const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [], rounds = s.rounds;
   let round = 1, cur = s;
+  // Playoff games a person played, by round: on film for the games of a later round that come after it
+  // (the brackets are walked one conference after the other, so not for the other conference's before his), and on the
+  // season's tape at the end.
+  const shown: [number, Tape][] = [];
+  const before = (r: number): { shown?: Tape } => { const l = shown.filter((x) => x[0] < r); return l.length ? { shown: l.map((x) => x[1]).reduce(mergeTape) } : {}; };
   function* runBracket(field: TeamId[], byes: number): Generator<GameJob, TeamId, GameResult> {
     let alive = field;
     for (let first = true; alive.length > 1; first = false, round++) {
       const p = pairings(alive, first ? byes : 0), won: TeamId[] = [];
       for (const [h, a] of p.games) {
-        const result = yield playoffJob(state, cur, round, h, a, cfg);
+        const result = yield { ...playoffJob(state, cur, round, h, a, cfg), ...before(round) };
+        if (result.tape.live) shown.push([round, result.tape]);
         const g: PlayoffGame = { round, home: h, away: a, score: result.score, ot: result.overtime, winner: result.winner ?? h };
         games.push(g); won.push(g.winner);
         // A playoff game is a week for both teams' hurt (teams on a bye don't tick: their next game is still ahead).
@@ -410,7 +429,7 @@ export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: League
   for (const field of seeds) { round = start; champs.push(yield* runBracket(field, cfg.playoffs.byes)); }
   const final = rankTeams(state, s, champs);
   const champion = final.length === 1 ? final[0]! : yield* runBracket(final, 0);
-  return { ...cur, seeds, playoffs: games, champion };
+  return { ...cur, ...(shown.length ? { tape: [cur.tape ?? emptyTape(), ...shown.map((x) => x[1])].reduce(mergeTape) } : {}), seeds, playoffs: games, champion };
 }
 
 /** Play out the regular season and the playoffs. */

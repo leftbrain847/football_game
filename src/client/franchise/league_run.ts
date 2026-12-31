@@ -7,7 +7,7 @@
  */
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../../league/config';
 import type { GameResult, GameRun } from '../../league/match';
-import { gameKey, type PlayedGame } from '../../league/myseason';
+import { filmNow, filmOf, gameKey, type PlayedGame } from '../../league/myseason';
 import { resumeYear, startYear, type YearJob } from '../../league/runner';
 import { startJob, type GameContext, type GameJob } from '../../league/season';
 import { carryYear, usableCheckpoint, yearWorld } from '../../league/store/rewind';
@@ -39,7 +39,7 @@ export function seasonContext(state: FranchiseState, cfg: LeagueSimConfig = DEFA
 
 /** A season game as a run: the same game `playJob(context, job)` plays, one step at a time. */
 export function seasonRun(state: FranchiseState, job: GameJob, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): GameRun {
-  return startJob(seasonContext(state, cfg), job);
+  return startJob({ ...seasonContext(state, cfg), live: true }, job);
 }
 
 /**
@@ -87,8 +87,10 @@ export function seasonGame(state: FranchiseState, job: GameJob, me: TeamId, cfg:
  */
 export function exhibitionRun(state: FranchiseState, home: TeamId, away: TeamId, seed: number, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): GameRun {
   const y = yearNow(state, cfg);
-  const ctx: GameContext = { ...y.context, log: true };
+  const ctx: GameContext = { ...y.context, log: true, live: true };
   delete ctx.charts;
+  // The games you have played whose film the season doesn't hold yet (this week's, the playoffs') are watched too.
+  if (ctx.film) ctx.film = filmNow(state) ?? ctx.film;
   return startJob(ctx, { home, away, seed: seed >>> 0, injuries: y.season.injuries });
 }
 
@@ -107,6 +109,6 @@ export function playedOfResult(state: FranchiseState, job: GameJob, r: GameResul
   if (r.home !== job.home || r.away !== job.away) throw new Error(`a ${r.away}@${r.home} result for the ${job.away}@${job.home} game`);
   return {
     key: gameKey(job), year: job.season ?? state.clock.year, week: job.week ?? 0, home: job.home, away: job.away,
-    score: [r.score[0], r.score[1]], box: r.box, snaps: { ...r.snaps }, plays: r.plays, ...(r.overtime ? { overtime: true } : {}), ...(r.injuries.length ? { injuries: [...r.injuries] } : {}),
+    score: [r.score[0], r.score[1]], box: r.box, snaps: { ...r.snaps }, plays: r.plays, ...(r.overtime ? { overtime: true } : {}), ...(r.injuries.length ? { injuries: [...r.injuries] } : {}), film: filmOf(r.tape),
   };
 }

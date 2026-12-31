@@ -91,6 +91,8 @@ export interface TeamStaff {
    * well it knows them (`familiarity`). Absent: the plays' own film (`beliefs`) says it, as ever.
    */
   known?: Record<string, number>;
+  /** Snaps of a play its defense has watched closely (`WatchedConfig`): faced in games a person played. Absent: none, and no snap changes. */
+  watched?: Record<string, number>;
   /**
    * Its offense's own copy of the calls-against-plays film (`defense`), once the two sides learn at different speeds:
    * what its reads of a game and its checks at the line go by (./ingame.ts, ./line.ts). Absent: `defense`, as ever.
@@ -399,15 +401,36 @@ export interface FamiliarityConfig {
 
 export const DEFAULT_FAMILIARITY: FamiliarityConfig = { halfSnaps: 40, baseKnown: 40, reactionCut: 0.35, anticipation: 0.5, enabled: true };
 
-/** How well `staff` knows program `pid` (0–1), in a league of `teams`. */
-export function familiarity(staff: Pick<TeamStaff, 'beliefs' | 'known'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): number {
-  const x = ((staff.known ? staff.known[pid] : staff.beliefs[pid]?.[0]) ?? 0) / Math.max(1, teams) + (pid.startsWith('base.') ? cfg.baseKnown : 0);
+/**
+ * What a defense gets from games a person played, over the league's film of them (J, 2026-12-30: huge outcomes "until a
+ * defense sees what's being targeted and adjusts"; docs/decisions/they_adjust.md). League film is shared out over the
+ * teams, since each staff studies all of it; these are snaps one staff has to itself, so they count whole.
+ */
+export interface WatchedConfig {
+  /** A snap this defense was on the field for: worth this many studied ones (what a staff's own snaps are worth to it, `AdaptConfig.ownWeight`). */
+  faced: number;
+  /** A snap its next opponent has shown this season: watched before the game. */
+  scouted: number;
+}
+export const DEFAULT_WATCHED: WatchedConfig = { faced: 2, scouted: 1 };
+
+/** A staff with more snaps of some plays that it has watched closely (`by` each; at 0 the staff itself). */
+export function withWatched<T extends Pick<TeamStaff, 'watched'>>(staff: T, plays: Readonly<Record<string, number>> | undefined, by: number): T {
+  if (!plays || by <= 0 || !Object.keys(plays).length) return staff;
+  const watched = { ...(staff.watched ?? {}) };
+  for (const [pid, n] of Object.entries(plays)) watched[pid] = (watched[pid] ?? 0) + n * by;
+  return { ...staff, watched };
+}
+
+/** How well `staff` knows program `pid` (0–1), in a league of `teams`; `more`: snaps of it studied closely on top (this game's own). */
+export function familiarity(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): number {
+  const x = ((staff.known ? staff.known[pid] : staff.beliefs[pid]?.[0]) ?? 0) / Math.max(1, teams) + (pid.startsWith('base.') ? cfg.baseKnown : 0) + (staff.watched?.[pid] ?? 0) + more;
   return x / (x + cfg.halfSnaps);
 }
 
 /** The defense's engine layer for one snap against `pid`: reactions scaled by familiarity (empty when it's off). */
-export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs' | 'known'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY): DeepPartial<GameConfig> {
-  return cfg.enabled ? familiarityLayerOf(familiarity(staff, pid, teams, cfg), base, cfg) : {};
+export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): DeepPartial<GameConfig> {
+  return cfg.enabled ? familiarityLayerOf(familiarity(staff, pid, teams, cfg, more), base, cfg) : {};
 }
 
 /** The familiarity layer from the familiarity itself (`familiarity`'s 0–1): what a play log row replays from. */

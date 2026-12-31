@@ -209,8 +209,8 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
  * within its own season (`staffsOf`); the history keeps the rest.
  */
 function withoutUsage(t: Tape): Tape {
-  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.epBy) return t;
-  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, epBy: _e, ...rest } = t;
+  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.live && !t.epBy) return t;
+  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, live: _v, epBy: _e, ...rest } = t;
   // Which of its own defenses each staff played (./adapt/defense_evo.ts) is read once too, after the season.
   return t.faced && rest.decisions ? { ...rest, decisions: Object.fromEntries(Object.entries(rest.decisions).filter(([k]) => !k.startsWith(`${EVO_DECISION}@`))) } : rest;
 }

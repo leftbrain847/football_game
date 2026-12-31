@@ -4,13 +4,13 @@
  * included. DOM only.
  */
 import type { FranchiseState } from '../../franchise';
-import { usableCheckpoint } from '../../league';
+import { filmNow } from '../../league/myseason/played';
 import { executionWords, knownWord, reactionWords, standingOf, type Execution, type PlayStanding } from '../../league/adapt/know';
 import { h, mount } from '../teams/svg';
 import { el } from '../ui';
 
 /** Where a play stands today in this franchise; null in a league without staffs. */
-export const playStanding = (state: FranchiseState, pid: string): PlayStanding | null => standingOf(state, pid, usableCheckpoint(state)?.season.tape);
+export const playStanding = (state: FranchiseState, pid: string): PlayStanding | null => standingOf(state, pid, filmNow(state));
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 /** A bar filled to `v` (0 to 1), or marked there; the CSP allows no inline styles, so it is drawn. */
@@ -33,7 +33,7 @@ export function playStandingEl(s: PlayStanding, abbr: (team: string) => string):
       el('p', { className: 'ps-head' }, [el('span', { text: 'To their defenses' }), el('b', { text: word })]),
       bar(s.known, `${word}, on a scale from Surprise to Solved`, true),
       el('p', { className: 'ps-ends' }, [el('span', { text: 'Surprise' }), el('span', { text: 'Solved' })]),
-      el('p', { className: 'ui-note', text: `${reactionWords(s.known)} to it.${knownWord(best.known) !== word || best.known - s.known >= 0.1 ? ` ${abbr(best.team)} knows it best.` : ''} They learn it from the league’s simmed games; a season game you play or watch adds nothing. In games you play it counts in full only on All-Pro: other levels set their reactions themselves.` }),
+      el('p', { className: 'ui-note', text: `${reactionWords(s.known)} to it.${knownWord(best.known) !== word || best.known - s.known >= 0.1 ? ` ${abbr(best.team)} knows it best.` : ''} ${s.learning ? 'They learn it from the league’s games. A defense you run it at yourself learns it as that game goes on, and your next opponent has watched the season games you played or watched.' : 'Defenses in this league learn no new plays: their adaptation speed is Off.'}` }),
     ]),
     ...(s.mine ? [knowsLine(s.mine)] : []),
   ]);
