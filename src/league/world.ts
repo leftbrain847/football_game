@@ -3,7 +3,7 @@
  * `simYear` plays a season (every snap by the engine), writes it into the history, then runs the offseason
  * (offseason.ts). Pure and seeded: the same world simmed the same number of years is the same, bit for bit.
  */
-import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
+import { DEFAULT_GAME_CONFIG, deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
 import type { FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
@@ -27,6 +27,8 @@ import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
 import { learnMoved } from './moved_snaps';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
+import { DEFAULT_DEFENSE_EVO } from './adapt/defense_evo_config';
+import { giveStartingBooks } from './adapt/defense_start';
 import { evolveSchemes, schemeCounts, type SchemeMove } from './adapt/scheme';
 import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
 import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
@@ -226,7 +228,15 @@ function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, d
 /** Everything a season's first game needs worked out and kept: its expected-points start, then the teams' practice. Every host's one call. */
 export function withSeasonStart(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): LeagueWorld {
   const run = practicing(withEpStart(w0, ruledOf(w0, cfg).game), cfg);
-  for (;;) { const r = run.next(); if (r.done) return r.value; }
+  for (;;) { const r = run.next(); if (r.done) return withStartingBooks(r.value, cfg); }
+}
+
+/** With defenses that evolve on, a league whose staffs have none yet gives each its own (./adapt/defense_start.ts), once, as a season starts. */
+export function withStartingBooks(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): LeagueWorld {
+  const { game } = ruledOf(w, cfg);
+  if (!w.adapt || !(game.defenseEvo ?? DEFAULT_DEFENSE_EVO).enabled) return w;
+  const adapt = giveStartingBooks(w.adapt, w.franchise, w.franchise.clock.year, deepMerge(DEFAULT_GAME_CONFIG, game.engine));
+  return adapt === w.adapt ? w : { ...w, adapt };
 }
 
 export const coachingOf = (w: LeagueWorld, game?: GameSimConfig, start?: SeasonBoot): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(w.adapt, start ?? epStartOf(w, game), epRulesKey(game.engine)) : w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}) } : undefined);

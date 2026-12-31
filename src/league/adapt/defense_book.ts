@@ -78,6 +78,8 @@ export interface DefenseBook {
   /** The next design number (`def.<next>`): ids are never reused. */
   next: number;
   lore: Record<string, DefenseLore>;
+  /** The season its staffs were given their first defenses (./defense_start.ts); absent: not yet. */
+  started?: number;
 }
 
 export interface DefenseBookConfig {
@@ -159,7 +161,7 @@ export const teamsWithDefense = (a: AdaptState, id: string): TeamId[] =>
   Object.values(a.staffs).filter((s) => defenseEntriesOf(s).some((e) => e.design.id === id)).map((s) => s.teamId).sort();
 
 /** The lore with each design's team count taken from the books (and peak and death kept up). */
-function withTeamCounts(a: AdaptState, year?: number): DefenseBook {
+export function withTeamCounts(a: AdaptState, year?: number): DefenseBook {
   const b = defenseBookOf(a), lore: Record<string, DefenseLore> = {};
   for (const [id, l] of Object.entries(b.lore)) lore[id] = { ...l, teams: 0 };
   for (const st of Object.values(a.staffs)) for (const e of defenseEntriesOf(st)) { const l = lore[e.design.id]; if (l) l.teams++; }
@@ -208,7 +210,7 @@ export function readDefenseBook(raw: unknown): DefenseBook {
     if (d) lore[id] = { ...l, design: d };
   }
   const next = typeof o['next'] === 'number' && o['next'] >= 1 ? Math.floor(o['next']) : 1;
-  return { v: DEFENSE_BOOK_VERSION, next, lore };
+  return { v: DEFENSE_BOOK_VERSION, next, lore, ...(typeof o['started'] === 'number' ? { started: o['started'] } : {}) };
 }
 
 export interface DefenseOffseason { defenses: DefenseBook; staffs: Record<TeamId, TeamStaff>; copied: number }

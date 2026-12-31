@@ -12,42 +12,48 @@
 
 ## Does each do what it says?
 
-Measured in the engine as league games play it, on paired snaps: same teams, play, spot, side and luck, once with the defense and once with what the engine's own coordinator calls there. Points a snap (expected points), below 0 is fewer given up; ± is one standard error.
+Measured in the engine with the league's game settings, on paired snaps: same teams, play, spot, side and luck, once with the defense and once with what the engine's own coordinator calls there (his standard odds, not a staff's film). Points a snap (expected points), below 0 is fewer given up; ± is one standard error.
 
-`CLAIMS=1 N=160 SEED=5 npm run tune -- test/realism/defense_base`: only the plays and situations each one claims, on snaps nobody had looked at when the claims were settled. The last column is from every play on normal downs (`N=16 SEED=6`): the kinds of play it is clearly worse than the coordinator against (more than 2.5 standard errors).
+`CLAIMS=1 N=160 SEED=8 npm run tune -- test/realism/defense_base`: only the plays and situations each one claims, on a seed not used before, once the claims and the drawings were settled. The last column is every play in every situation (`N=16 SEED=9`; seed 6 went to an earlier version of it): the kinds of play it is clearly worse than the coordinator against (more than 2.5 standard errors).
 
 | Defense | For | When | Points a snap | 20+ yard gains, with it and without | Worst at |
 | --- | --- | --- | --- | --- | --- |
-| 4-3 Cover 3 | deep shots | 1st/2nd & long, 3rd & long, two-minute | -0.29 ±0.09 (480) | 48, 63 | nothing clear |
-| 4-3 Cover 3 Sky | drop-backs | 1st/2nd & long, 1st/2nd & medium | -0.17 ±0.05 (960) | 75, 74 | inside runs +0.24, options +0.23 |
-| 4-3 Run Blitz | inside runs, outside runs, options | 1st/2nd & medium, 3rd & short | -0.23 ±0.02 (4,160) | 163, 88 | nothing clear |
-| 4-3 Edge Blitz | outside runs | 1st/2nd & medium, 3rd & short | -0.35 ±0.02 (1,920) | 18, 22 | nothing clear |
-| 4-3 Pinch | inside runs | 3rd & short, goal line | -0.34 ±0.04 (1,280) | 55, 16 | nothing clear |
-| Bear Front | outside runs, screens | 1st/2nd & medium, 1st/2nd & long | -0.11 ±0.02 (3,200) | 49, 54 | nothing clear |
-| Goal Line | inside runs, outside runs, options | goal line | -0.42 ±0.03 (2,080) | 0, 0 | nothing clear |
-| Nickel Cover 2 | quick throws | 3rd & medium, 3rd & long | -0.24 ±0.06 (960) | 78, 54 | inside runs +0.27, outside runs +0.11 |
-| Nickel Tampa 2 | drop-backs | 3rd & long, goal line | -0.22 ±0.06 (960) | 52, 49 | nothing clear |
-| Nickel Cover 2 Trap | quick throws, options | 1st/2nd & medium, 3rd & medium, 3rd & short | -0.17 ±0.03 (2,880) | 158, 128 | inside runs +0.30, outside runs +0.17 |
-| Nickel Quarters | play action | 1st/2nd & medium, 3rd & long | -0.23 ±0.06 (640) | 30, 35 | inside runs +0.27 |
-| Nickel Quarters Poach | play action | 3rd & long, 3rd & medium | -0.29 ±0.07 (640) | 43, 45 | inside runs +0.19 |
-| Nickel Cover 2 Sink | drop-backs | 3rd & long, 3rd & medium | -0.11 ±0.06 (960) | 99, 84 | inside runs +0.23, outside runs +0.15 |
-| Nickel Robber | inside runs, outside runs | 1st/2nd & short, 1st/2nd & long | -0.19 ±0.02 (3,200) | 23, 75 | nothing clear |
-| Nickel Cover 1 Blitz | inside runs, outside runs | 3rd & medium, 1st/2nd & short | -0.12 ±0.02 (3,200) | 49, 67 | nothing clear |
-| Nickel Slot Fire | play action | 1st/2nd & medium, 3rd & medium, 3rd & long | -0.51 ±0.06 (960) | 40, 60 | inside runs +0.26, options +0.20 |
-| Nickel Slot Blitz | options, outside runs | 1st/2nd & medium, 3rd & medium | -0.17 ±0.02 (2,880) | 40, 61 | nothing clear |
-| Nickel Zero | inside runs, outside runs | 3rd & short, 1st/2nd & medium | -0.25 ±0.02 (3,200) | 26, 48 | nothing clear |
-| Dime Quarters | play action | 3rd & long, 3rd & medium | -0.41 ±0.07 (640) | 41, 45 | inside runs +0.26, options +0.26 |
-| Dime 2 Man | screens, inside runs | 3rd & long, 3rd & medium | -0.28 ±0.02 (2,560) | 27, 44 | nothing clear |
-| Dime Tampa 2 | deep shots, drop-backs | 3rd & long, 3rd & medium | -0.24 ±0.06 (1,280) | 129, 131 | outside runs +0.14, screens +0.13 |
-| Dime Drop Eight | play action | 3rd & medium, 3rd & long, two-minute | -0.25 ±0.06 (960) | 66, 72 | outside runs +0.12 |
-| Dime Prevent | play action, deep shots | two-minute, 3rd & long | -0.35 ±0.06 (960) | 71, 90 | inside runs +0.14, outside runs +0.13 |
+| 4-3 Cover 3 | deep shots | 1st/2nd & long, 3rd & long, two-minute spot | -0.40 ±0.08 (480) | 33, 52 | inside runs +0.15 |
+| 4-3 Cover 3 Sky | drop-backs | 1st/2nd & long, 1st/2nd & medium | -0.04 ±0.05 (960) | 73, 65 | inside runs +0.29, options +0.17 |
+| 4-3 Run Blitz | inside runs, outside runs, options | 1st/2nd & medium, 3rd & short | -0.20 ±0.02 (4,160) | 180, 89 | nothing clear |
+| 4-3 Edge Blitz | outside runs | 1st/2nd & medium, 3rd & short | -0.35 ±0.03 (1,920) | 16, 23 | nothing clear |
+| 4-3 Pinch | inside runs | 3rd & short | -0.35 ±0.06 (640) | 32, 19 | nothing clear |
+| Bear Front | outside runs, screens | 1st/2nd & medium, 1st/2nd & long | -0.10 ±0.02 (3,200) | 53, 46 | nothing clear |
+| Goal Line | inside runs, outside runs, options | goal line | -0.37 ±0.03 (2,080) | 0, 0 | nothing clear |
+| Nickel Cover 2 | quick throws | 3rd & medium, 3rd & long | -0.15 ±0.05 (960) | 70, 50 | deep shots +0.45, inside runs +0.22 |
+| Nickel Tampa 2 | drop-backs | 3rd & long, goal line | -0.15 ±0.06 (960) | 56, 48 | screens +0.18 |
+| Nickel Cover 2 Trap | quick throws, options | 1st/2nd & medium, 3rd & medium, 3rd & short | -0.15 ±0.03 (2,880) | 162, 124 | deep shots +0.38, inside runs +0.24 |
+| Nickel Quarters | play action | 1st/2nd & medium, 3rd & long | -0.31 ±0.05 (640) | 29, 57 | inside runs +0.23, outside runs +0.16 |
+| Nickel Quarters Poach | play action | 3rd & long, 3rd & medium | -0.23 ±0.07 (640) | 36, 55 | inside runs +0.18 |
+| Nickel Cover 2 Sink | drop-backs | 3rd & long, 3rd & medium | -0.21 ±0.06 (960) | 89, 92 | inside runs +0.22, screens +0.15 |
+| Nickel Robber | inside runs, outside runs | 1st/2nd & short, 1st/2nd & long | -0.17 ±0.02 (3,200) | 23, 70 | nothing clear |
+| Nickel Cover 1 Blitz | inside runs, outside runs | 3rd & medium, 1st/2nd & short | -0.14 ±0.02 (3,200) | 54, 62 | nothing clear |
+| Nickel Slot Fire | play action | 1st/2nd & medium, 3rd & medium, 3rd & long | -0.65 ±0.06 (960) | 33, 84 | inside runs +0.31 |
+| Nickel Slot Blitz | options, outside runs | 1st/2nd & medium, 3rd & medium | -0.17 ±0.02 (2,880) | 44, 51 | nothing clear |
+| Nickel Zero | inside runs, outside runs | 3rd & short, 1st/2nd & medium | -0.31 ±0.02 (3,200) | 8, 48 | nothing clear |
+| Dime Quarters | play action | 3rd & long, 3rd & medium | -0.37 ±0.07 (640) | 46, 55 | inside runs +0.33, outside runs +0.17 |
+| Dime 2 Man | screens, inside runs | 3rd & long, 3rd & medium | -0.24 ±0.02 (2,560) | 30, 32 | nothing clear |
+| Dime Tampa 2 | deep shots, drop-backs | 3rd & long, 3rd & medium | -0.24 ±0.05 (1,280) | 141, 123 | screens +0.17, outside runs +0.14 |
+| Dime Drop Eight | play action | 3rd & medium, 3rd & long, two-minute spot | -0.18 ±0.06 (960) | 61, 81 | nothing clear |
+| Dime Prevent | play action, deep shots | two-minute spot, 3rd & long | -0.26 ±0.06 (960) | 67, 90 | screens +0.23, outside runs +0.14 |
 
-- **How it was done, so the numbers can be weighed:** 38 were drawn. Seed 1 was for looking at, on every play. Claims were then set and tried on seed 2, cut back where they failed, tried again on seeds 3 and 4, and the table is seed 5.
-- **The weakest is the sink:** 1.8 standard errors here. The same claim on seeds 2, 3 and 5 together is -0.15 ±0.04 over 1,920 snaps, and it was below 0 on all three.
+- **How it was done, so the numbers can be weighed:** 38 were drawn. Seed 1 was for looking at, on every play. Claims were then set and tried on seed 2, cut back where they failed, and tried again on seeds 3, 4 and 5. A fresh review then found drawing faults (below); they were fixed with the claims left alone (the pinch gave up its goal line claim), and the table is seed 8, after that. All of it is one 32-team league with neutral staffs, so the ± leaves out how much another league would differ.
+- **The weakest is Cover 3 Sky**, nothing to speak of on this seed. The same claim on seeds 3, 4, 5 and 8 together is -0.14 ±0.02 over 5,040 snaps, and it was below 0 on all four.
+- **"Two-minute spot" is only the spot:** first and ten or second and seven from 45 to 75 yards out. No clock was run and nobody hurried, so what a prevent does to the clock is not measured.
 - **Deep shots** are one play, four verticals: the only one an opening book has. **Play action** is two.
-- **Boom or bust:** the run blitz and the pinch give up about twice and three times as many 20-yard runs as the coordinator does, and still come out well ahead.
+- **Boom or bust:** the run blitz gives up twice as many gains of 20 yards as the coordinator does (180 to 89) and the pinch more too (32 to 19), and both still come out well ahead.
+
+- **Found by a fresh review and fixed:** turned over for an offense strong to the left, the run blitzes' unnamed safety stayed where he was (Edge Blitz had nobody deep), Nickel Zero's backers stood on their own tackles, and from one hash the outside corner blitzed in place of the slot corner. A whole defense now hands its jobs over by place across the field (`placedOn`), and a test lines up the men a defense places, and its safeties, both ways from the middle and both hashes.
+- **Men it doesn't place follow the engine**, which settles ties by a man's id, not by the side the offense is strong on. So in 12 of the 23 one of them has the other man's job against an offense strong to the left: in Nickel Cover 1 Blitz a different linebacker comes, in 4-3 Cover 3 the other safety has the middle. Both ways round are in the numbers.
 
 ## Dropped, because they didn't do what they were drawn for
+
+These drawings weren't kept in the repo, so their numbers (seed 1, 128 to 384 snaps a cell) can't be run again.
 
 - 4-3 Over, a front slid to the strong side against outside runs: +0.01. An eighth man in the box behind Cover 3 did not stop the run either (+0.16 inside): the engine counts a safety in the run fits only on a run blitz. The same look stayed in the book for what it does do, the crossers.
 - A goal line front with every man in man coverage: +0.17 on inside runs there. The one in the book has a man in each gap instead.
@@ -55,5 +61,19 @@ Measured in the engine as league games play it, on paired snaps: same teams, pla
 
 ## What the measuring turned up
 
-- **Man coverage stops the run too well.** Every man defense beats the coordinator on runs, even Dime 2 Man with five in the box (-0.43 ±0.03 on inside runs), and none has a kind of play it is clearly bad against, while most zones do. On film (22 traced paths a snap) the man covering a tight end who blocks follows him straight into the hole, and nobody blocks him. That is how the engine plays today, not a rule of this book.
-- **One was left out for that reason:** Dime 2 Man with a tackle dropped into the middle gave up less on nearly everything (-0.21 ±0.03 a snap over every play). Staffs that draw their own will find it.
+- **Man coverage stops the run too well.** Every man defense beats the coordinator on runs, even Dime 2 Man with one linebacker (-0.42 ±0.03 on inside runs), and none has a kind of play it is clearly bad against; every zone but Drop Eight has one. In the snaps watched as traced paths, the man covering a tight end who blocks follows him straight into the hole and nobody blocks him. That is the engine as it plays today, not something this book adds.
+- **The engine lines up nickel wrong against an offense strong to the left:** the third corner goes over the tight end, 0.2 yards from a linebacker, and nobody is over the slot receiver. It does so with no defense from this book on the field. Not fixed here: it would move every league game.
+- **One was left out for that reason:** Dime 2 Man with a tackle dropped into the middle gave up less on nearly everything (-0.21 ±0.03 a snap over every play on seed 1). Staffs that draw their own may well find it.
+
+## Each staff's share
+
+- **12 of the 23** (`giveStartingBooks`, `src/league/adapt/defense_start.ts`; sizes and weights in `DEFAULT_DEFENSE_START`): one for every situation, at least two for each package, and the rest by its scheme, its men and a seeded taste. In two 32-team leagues every book was different, and two staffs shared between 6 and 7 of their 12 on average.
+- **Given once a league** (`DefenseBook.started`): to a new league, or to one part-way when its next offseason asks. A staff keeps what it holds. How they are kept out of play while the switch is off, out of a user's list and out of the room for the ones he draws is [defenses that evolve](defenses_evolve.md)'s, and comes with it.
+- **Its men count by package, not by one speed or weight.** I first wrote "heavy tackles for the bear front, fast corners for man" and tested it (`test/realism/defense_men.tune.ts`, since changed: it bends ratings only, so the weight half can't be run again): 16 pounds or 8 points of speed either way helped the defenses that asked for them no more than the ones that didn't (6,000 paired snaps each, all four within one standard error or so). What does tell defenses apart is who is on the field. Every team's men made 12 points better against 12 worse, points a snap (9,200 paired snaps each):
+
+  | men | 4-3 | nickel | dime |
+  | --- | --- | --- | --- |
+  | corners from the third best on | 0.00 | -0.04 ±0.01 | -0.04 ±0.02 |
+  | linebackers from the second best on | -0.08 ±0.02 | -0.05 ±0.01 | -0.04 ±0.01 |
+
+  So a staff leans to the package whose extra men stand highest beside the league's (`packageFits`). Corners' speed helped man coverage a little more than zone (-0.03 ±0.01 against 0.00 ±0.01): a hint, not used.
