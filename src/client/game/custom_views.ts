@@ -13,7 +13,7 @@ import type { KeyValue } from '../teams/store';
 
 export const CUSTOM_VIEWS_COPY = {
   saveHeading: 'Save this camera',
-  saveNote: 'A Custom view keeps the camera as it is now: the framing, the camera dial’s turn and the zoom, height and line. Saving to a used slot replaces it.',
+  saveNote: 'A Custom view keeps the camera as it is now: the framing, its turn and the zoom, height and line. Saving to a used slot replaces it.',
   adjust: 'Adjust camera',
   adjustNote: 'Opens the field full screen with a zoom and a height slider.',
 };
