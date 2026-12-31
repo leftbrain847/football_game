@@ -13,6 +13,8 @@ import { playJob, type GameJob } from '../../league/season';
 import { segmented } from '../ds/components';
 import { lateralWords } from '../lab/rules_summary';
 import { shapedMen } from '../sandbox/shapes';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import { el } from '../ui';
 import { holdWake, wakeWanted } from '../wake_lock';
 import { learnPool } from './learn';
@@ -274,7 +276,7 @@ export function trialSection(o: TrialOptions): HTMLElement | null {
     const bar = el('progress', { className: 'lg-trial-bar' }), at = note(''), left = note(waitFor(add)), halt = el('button', { className: 'ghost', text: TRIAL_WORDS.stop });
     const step = (done: number, of: number, ms: number | null): void => { bar.max = of; bar.value = done; at.textContent = TRIAL_WORDS.at(done, of); if (ms !== null) left.textContent = done < of ? `${cap(waitWords(ms))} left.` : ''; };
     step(0, 2 * add, null);
-    box.replaceChildren(bar, at, left, said(whose), halt, note(TRIAL_WORDS.leave), ...list);
+    box.replaceChildren(bar, at, left, said(whose), halt, note(TRIAL_WORDS.leave), tipBox(() => followedLines(state)), ...list);
     const mine = ++runs, run = runTrial(plan, games, add, { cfg, onStep: step, gone: () => !root.isConnected, ...(o.open ? { open: o.open } : {}) });
     halt.addEventListener('click', () => { halt.disabled = true; halt.textContent = TRIAL_WORDS.stopping; run.stop(); });
     run.done.then(

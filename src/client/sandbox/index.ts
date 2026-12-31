@@ -35,6 +35,7 @@ import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, loadFormat, saveExhibition, saveExhibitionBook, saveFormat } from './store';
 import { arrivalWords, reshapeWords, stayWords } from './shapes';
 import { sandboxTabs, type SandboxTab } from './tabs';
+import { followedLines } from '../tips/followed';
 import './sandbox.css';
 // After the shared styles: a format's own, at the same weight, win by coming later.
 import { FORMATS, FORMAT_WORDS } from './formats';
@@ -311,6 +312,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   const host: FormatHost = {
     league, opened,
     seed: () => (league ? ctx.state!().seed : 1),
+    follow: league ? () => followedLines(ctx.state!()) : undefined,
     settings: () => draft,
     rules: () => (draft.houseRules ??= []),
     config: pending,
