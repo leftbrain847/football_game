@@ -612,7 +612,8 @@
 /* Custom 1, 2 and 3 under it: a tap goes to the view, a hold saves the camera into it. Empty ones are fainter. */
 .hud-views { display: flex; gap: 4px; }
 .hud-views[hidden] { display: none; }
-.hud-right { align-items: flex-end; }
+/* The camera button keeps its corner; your views stand beside it, clear of the hint under them. */
+.hud-side.hud-right { flex-direction: row-reverse; align-items: center; }
 .game .hud-view { position: relative; width: 32px; height: 32px; min-height: 32px; min-width: 32px; padding: 0; background: var(--g-glass); color: var(--g-ink); opacity: 0.6; touch-action: none;
   font-size: 12px; font-weight: var(--fw-heavy); line-height: 1; border: 1px dashed var(--g-line); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .game .hud-view::after { content: ''; position: absolute; inset: -6px -2px; }
