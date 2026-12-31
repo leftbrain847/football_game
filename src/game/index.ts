@@ -34,6 +34,7 @@ export * from './help';
 export * from './daily';
 export * from './live_log';
 export * from './two_thumbs';
+export * from './glance';
 export * from './flick_pad';
 export * from './flick_throw';
 export * from './control_places';

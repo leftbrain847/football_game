@@ -3,6 +3,7 @@
  * dial) and the HUD: score bug, down and distance, ball on, the result banner, and the bottom controls of the moment
  * (play picker, Hike, route chips, Skip, the final). Text goes in as text; no inline styles (classes only).
  */
+import { placeCue } from '../../game/glance';
 import type { PlayDef } from '../../../engine/src';
 import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
@@ -124,6 +125,7 @@ export class Hud {
   private fadeCfg: HudFadeConfig = DEFAULT_HUD_FADE;
   private popAnim: Animation | null = null;
   private thumbsEl: HTMLElement | null = null;
+  private cueEl: HTMLElement | null = null;
   private ghostEl: { root: SVGSVGElement; aim: SVGLineElement; target: SVGCircleElement; start: SVGCircleElement; band: SVGLineElement; ball: SVGCircleElement; hand: SVGGElement; skip: SVGTextElement } | null = null;
 
   /** `leave`: leaving the game (the pause menu's button). */
@@ -528,6 +530,31 @@ export class Hud {
     this.thumbsEl = scrim;
     this.phone.appendChild(scrim);
     go.focus();
+  }
+
+  /**
+   * A lesson's words in play (src/game/glance.ts): a few words in a small box pointing at the spot `at` they are about
+   * (screen px), clear of the lesson's line at the top and of `bottom`. Null hides them. Each frame: the spot moves.
+   */
+  cue(v: { text: string; at: { x: number; y: number }; gap: number; bottom: number } | null): void {
+    if (!v) {
+      this.cueEl?.remove();
+      this.cueEl = null;
+      return;
+    }
+    if (!this.cueEl) {
+      this.cueEl = el('div', { className: 'play-cue' });
+      this.cueEl.setAttribute('role', 'status');
+      this.phone.appendChild(this.cueEl);
+    }
+    const c = this.cueEl;
+    if (c.textContent !== v.text) c.textContent = v.text;
+    const { w, h } = { w: this.phone.clientWidth, h: this.phone.clientHeight };
+    const top = this.bug.getBoundingClientRect().bottom - this.phone.getBoundingClientRect().top + 6;
+    const p = placeCue(v.at, { w: c.offsetWidth, h: c.offsetHeight }, { w, h, top, bottom: v.bottom }, v.gap);
+    c.style.setProperty('transform', `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`);
+    c.style.setProperty('--tail', `${Math.round(p.tail)}px`);
+    c.classList.toggle('under', p.under);
   }
 
   hideThumbs(): void {
