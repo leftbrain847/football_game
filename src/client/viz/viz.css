@@ -42,6 +42,7 @@
 .vz-band { fill: var(--vz-c); stroke: var(--vz-surface); stroke-width: 1.5; stroke-linejoin: round; transition: opacity var(--dur, 200ms); }
 .vz-band.dim { opacity: 0.22; }
 .vz-line { fill: none; stroke: var(--vz-c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.vz-err { fill: var(--vz-c); opacity: 0.18; }
 .vz-dot, .vz-end { fill: var(--vz-c); stroke: var(--vz-surface); stroke-width: 2; }
 .vz-ring { fill: var(--c-accent-soft, rgba(255, 210, 31, 0.14)); }
 

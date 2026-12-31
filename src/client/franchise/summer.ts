@@ -6,6 +6,7 @@
 import { fullName, overall, unitRatings, type FranchiseState, type Player, type PlayerId, type TeamId } from '../../franchise';
 import { DEFAULT_CONTRACT_CONFIG } from '../../franchise/contracts';
 import { summerOf, type Joined, type Left, type Summer } from '../../league/summer';
+import { decidesOf, summerWaits } from '../../league/decide';
 import { sheet } from '../kit';
 import { el } from '../ui';
 
@@ -15,7 +16,7 @@ export const SUMMER_UI = { shown: 6 };
 export const SUMMER_WORDS = {
   title: (year: number): string => `Before the ${year} season`,
   /** Why your staff kept who it kept, from the rule it uses. */
-  why: (c = DEFAULT_CONTRACT_CONFIG): string => `Apart from picks you made yourself, these are your staff’s moves. When a contract ends, it re-signs a player who is in the top ${Math.round((1 - c.resignPct) * 100)}% at his position, ${c.resignMaxAge} or younger, and fits the cap.`,
+  why: (c = DEFAULT_CONTRACT_CONFIG, asks = false): string => `${asks ? 'These are your moves, and your staff’s where you left it to them. When a contract ends and it is theirs to decide, your staff' : 'Apart from what you decided yourself, these are your staff’s moves. When a contract ends and you haven’t said, it'} re-signs a player who is in the top ${Math.round((1 - c.resignPct) * 100)}% at his position, ${c.resignMaxAge} or younger, and fits the cap.`,
   kept: 'Stayed on a new deal', came: 'Came in', left: 'Left', nobody: 'Nobody',
   tool: 'Last offseason',
   more: (n: number): string => `Show ${n} more`,
@@ -71,7 +72,7 @@ export function openSummer(state: FranchiseState, team: TeamId, before?: Franchi
   sh.body.replaceChildren(el('div', { className: 'so' }, [
     ...(before ? [el('p', { className: 'so-sum', text: `${summerRatings(before, state, team)}.` })] : []),
     el('p', { className: 'ui-note', text: cap }),
-    el('p', { className: 'ui-note', text: SUMMER_WORDS.why() }),
+    el('p', { className: 'ui-note', text: SUMMER_WORDS.why(undefined, summerWaits(decidesOf(state))) }),
     part(SUMMER_WORDS.kept, s.kept.map((m) => item(m.id, joinedWords(m, abbr)))),
     part(SUMMER_WORDS.came, s.came.map((m) => item(m.id, joinedWords(m, abbr)))),
     part(SUMMER_WORDS.left, s.left.map((m) => item(m.id, leftWords(m, abbr)))),

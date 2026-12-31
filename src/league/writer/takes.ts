@@ -10,6 +10,7 @@ import { POSITION_AGE_SHIFT } from '../../franchise/config';
 import type { Position } from '../../franchise/positions';
 import { deriveSeed } from '../../franchise/seeds';
 import type { PlayerId, TeamId } from '../../franchise/types';
+import { DEFAULT_FACTS_CONFIG } from './facts_config';
 import type { Column, Fact, Take, When } from './types';
 
 export const TAKE_KINDS = [
@@ -66,6 +67,11 @@ export interface TakeConfig {
   maxSame: number;
   /** Weeks between new takes within a season (4). The offseason and the season's end are one moment each. */
   gapWeeks: number;
+  /**
+   * The week a season ends has more to tell than fits, so what he thinks of it is said again over the summer, and what
+   * he thinks of the summer up to this week (2), until one of them runs (`onlyPrinted` forgets the ones that didn't).
+   */
+  sayBy: number;
   /** Years before he has another opinion about the same man (2). */
   sameManYears: number;
   /** The least a man has to matter to a reader before he is worth an opinion: the weight of the fact it starts from (0.3). A man who waits matters to few by nature, so `wont_start` has no such floor. */
@@ -131,7 +137,7 @@ export const DEFAULT_TAKE_CONFIG: TakeConfig = {
     deal_too_long: 0.9, deal_will_pay: 0.3, pick_will_start: 0.55, wont_start: 0.8, will_keep_job: 0.4, wont_be_same: 0.75,
     best_behind: 0.8, next_step: 0.75, hot_start: 0.6, playoffs_yes: 0.65, playoffs_no: 0.65, run_ends: 0.6, slide_ends: 0.6, record_flatters: 0.85, better_than_record: 0.85, will_slip: 0.6, will_climb: 0.6,
   },
-  maxOpen: 5, maxOpenDoubts: 3, maxSame: 1, gapWeeks: 4, sameManYears: 2, leastWeight: 0.3,
+  maxOpen: 5, maxOpenDoubts: 3, maxSame: 1, gapWeeks: 4, sayBy: 2, sameManYears: 2, leastWeight: 0.3,
   starterShare: 0.5, hurtShare: 0.5,
   longDeal: 3, lateRound: 4, earlyRound: 2, earlyYears: 2, provesIn: 2,
   peakRank: 5, backIn: 2, topRank: 10, youngAge: 25, risingBy: 0.15, near: { py: 2800, ry: 1200, cy: 950, sk: 9, ik: 3, tk: 120 }, risesIn: 2,
@@ -203,33 +209,45 @@ function verdict(t: Take, d: Desk): Verdict {
   const berth = t.kind === 'playoffs_yes' || t.kind === 'playoffs_no' ? d.now.find((f) => f.kind === 'playoffs' && f.when.year === by) : undefined;
   if (berth) return { right: (berth.data['made'] === true) === (t.kind === 'playoffs_yes'), by: berth };
   if (t.kind === 'run_ends' || t.kind === 'slide_ends') return runVerdict(t, d, by);
-  const gone = d.now.find((f) => (f.kind === 'left' || f.kind === 'retired') && isAbout(f, t.about));
-  if (gone) {
-    if (gone.data['way'] === 'traded' || (RANKED.has(t.kind) && gone.kind === 'left')) return { drop: 'gone', by: gone };
-    return { right: DOUBTS.has(t.kind), by: gone };
+  const went = d.now.find((f) => (f.kind === 'left' || f.kind === 'retired') && isAbout(f, t.about));
+  if (went) {
+    if (went.data['way'] === 'traded' || (RANKED.has(t.kind) && went.kind === 'left')) return { drop: 'gone', by: went };
+    return { right: DOUBTS.has(t.kind), by: went };
   }
   return d.when.year > by ? { drop: 'unknown', by: null } : null;
 }
 
-/** At a season's end. No `player_season` means he never started a game in it (facts.ts). */
+/** The first time in year `y`, after the opinion was made, that the column told of him winning a job, or losing it. */
+const jobNews = (d: Desk, t: Take, y: number, kind: 'won_job' | 'lost_job'): Fact | undefined =>
+  d.all.find((f) => f.kind === kind && f.when.year === y && f.when.week < PLAYOFFS && isAbout(f, t.about) && compareWhen(f.when, t.made) > 0);
+
+/**
+ * At a season's end. The verdict follows the words that ran and what the column told since: a man has had a job here
+ * when he started half the games or won one, even if he lost it again; he has kept his place only when he started half
+ * the games and was never said to lose it. No `player_season` means he never started a game in it (facts.ts).
+ */
 function manVerdict(t: Take, d: Desk, season: Fact, by: number): Verdict {
   const y = season.when.year, last = y >= by, kind = t.kind as TakeKind;
-  const his = d.now.find((f) => f.kind === 'player_season' && isAbout(f, t.about)), job = hadJob(d, his);
-  const hurt = !job && wasHurt(d, t.about!, y, played(recordIn(season)));
+  const his = d.now.find((f) => f.kind === 'player_season' && isAbout(f, t.about)), starter = hadJob(d, his);
+  const won = starter ? undefined : jobNews(d, t, y, 'won_job'), lost = jobNews(d, t, y, 'lost_job'), job = starter || won !== undefined;
+  const hurt = !starter && wasHurt(d, t.about!, y, played(recordIn(season)));
   const lastWord = (right: boolean): Verdict => (!last ? null : hurt ? { drop: 'hurt', by: his ?? season } : { right, by: his ?? season });
   switch (kind) {
     // These hang on one year alone.
-    case 'deal_too_long': case 'wont_be_same': return job ? (last ? { right: false, by: his! } : null) : lastWord(true);
-    case 'will_keep_job': return job ? (last ? { right: true, by: his! } : null) : lastWord(false);
+    case 'deal_too_long': case 'wont_be_same': return job ? (last ? { right: false, by: won ?? his! } : null) : lastWord(true);
+    case 'will_keep_job': return starter ? (last ? { right: true, by: his! } : null) : lastWord(false);
     // These can be answered early.
-    case 'wont_start': return job ? { right: false, by: his! } : lastWord(true);
-    case 'pick_will_start': return job ? { right: true, by: his! } : lastWord(false);
-    case 'deal_will_pay': return job ? lastWord(true) : hurt ? lastWord(false) : { right: false, by: his ?? season };
+    case 'wont_start': return job ? { right: false, by: won ?? his! } : lastWord(true);
+    case 'pick_will_start': return job ? { right: true, by: won ?? his! } : lastWord(false);
+    case 'deal_will_pay': return lost ? { right: false, by: lost } : starter ? lastWord(true) : hurt ? { drop: 'hurt', by: his ?? season } : { right: false, by: his ?? season };
     case 'next_step': {
+      if (his && his.data['st'] !== t.test['st']) return last ? { drop: 'unknown', by: his } : null;
       if (his && his.data['st'] === t.test['st'] && (num(his, 'n') ?? 0) > Number(t.test['n'])) return { right: true, by: his };
       return last && !his && !hurt ? { drop: 'unknown', by: season } : lastWord(false);
     }
     case 'hot_start': case 'best_behind': {
+      // His year was told by another number (he changed position): nobody can say where he stood in this one.
+      if (his && his.data['st'] !== t.test['st']) return last ? { drop: 'unknown', by: his } : null;
       const rank = his && his.data['st'] === t.test['st'] ? num(his, 'rank') : undefined, up = rank !== undefined && rank <= Number(t.test['top']);
       if (up) return { right: false, by: his! };
       // Without a season to read there is no saying where he stood.
@@ -251,13 +269,13 @@ function runVerdict(t: Take, d: Desk, by: number): Verdict {
 
 function teamVerdict(t: Take, season: Fact, by: number): Verdict {
   if (season.when.year !== by) return null;
-  const [w, l, tie] = recordIn(season), [w0, l0] = [Number(t.test['w']), Number(t.test['l'])];
+  const [w, l] = recordIn(season), [w0, l0] = [Number(t.test['w']), Number(t.test['l'])];
   switch (t.kind as TakeKind) {
     case 'playoffs_yes': case 'playoffs_no': return { right: (season.data['playoffs'] === true) === (t.kind === 'playoffs_yes'), by: season };
-    case 'record_flatters': return { right: l - l0 >= w - w0, by: season };
-    case 'better_than_record': return { right: w - w0 >= l - l0, by: season };
-    case 'will_slip': return { right: w + tie / 2 <= Number(t.test['earned']), by: season };
-    case 'will_climb': return { right: w + tie / 2 >= Number(t.test['earned']), by: season };
+    case 'record_flatters': return { right: 2 * (l - l0) >= Number(t.test['left']), by: season };
+    case 'better_than_record': return { right: 2 * (w - w0) >= Number(t.test['left']), by: season };
+    case 'will_slip': return { right: w <= Number(t.test['earned']), by: season };
+    case 'will_climb': return { right: w >= Number(t.test['earned']), by: season };
     default: return null;
   }
 }
@@ -267,14 +285,27 @@ function teamVerdict(t: Take, season: Fact, by: number): Verdict {
 /** `size`: how big it is beside the moment's other ideas of its sort, 0 to 1 (a deal: its money against the biggest). */
 interface Idea { size?: number; kind: TakeKind; about: PlayerId | null; because: Fact[]; test: Record<string, string | number> }
 
-/** Every opinion this moment's facts support; `sayOne` picks from them. */
+/** What there is to have an opinion on: this moment's facts and, early in the year, the summer's and last season's. */
+function onHisMind(d: Desk): Fact[] {
+  const { year, week } = d.when;
+  if (week > d.cfg.sayBy) return [...d.now];
+  return [...d.now, ...d.all.filter((f) => (f.when.year === year && f.when.week === 0 && week > 0) || (f.when.year === year - 1 && f.when.week >= PLAYOFFS && (f.kind === 'player_season' || f.kind === 'season')))];
+}
+
+/** Has the summer already changed what last season said of him: gone, or a job won or lost? */
+const overtaken = (d: Desk, id: PlayerId): boolean =>
+  d.all.some((f) => f.when.year === d.when.year && isAbout(f, id) && ['left', 'retired', 'won_job', 'lost_job'].includes(f.kind));
+
+/** Every opinion the facts on his mind support; `sayOne` picks from them. */
 function ideas(d: Desk): Idea[] {
   const out: Idea[] = [];
-  for (const f of d.now) {
-    const id = f.players[0];
+  for (const f of onHisMind(d)) {
+    const id = f.players[0], old = f.when.year < d.when.year;
     if (f.kind === 'game') out.push(...recordIdeas(d, f), ...startIdeas(d, f), ...runIdeas(d, f));
     else if (f.kind === 'season') out.push(...luckIdeas(d, f));
-    else if (id) out.push(...manIdeas(d, f, id).filter((i) => i.kind === 'wont_start' || f.weight >= d.cfg.leastWeight));
+    else if (id && !(old && overtaken(d, id)) && !(d.when.week > 0 && f.when.week !== d.when.week && (moved(d, id) || !here(d, id)))) {
+      out.push(...manIdeas(d, f, id).filter((i) => (i.kind === 'wont_start' ? !old || here(d, id) : f.weight >= d.cfg.leastWeight)));
+    }
   }
   const most = Math.max(1, ...out.map((i) => Number(i.test['apy'] ?? 0)));
   return out.map((i) => (i.test['apy'] === undefined ? i : { ...i, size: Number(i.test['apy']) / most }));
@@ -283,9 +314,15 @@ function ideas(d: Desk): Idea[] {
 /** A year's regular-season facts of one kind so far. */
 const seen = (d: Desk, kind: string, y: number): Fact[] => d.all.filter((g) => g.kind === kind && g.when.year === y && g.when.week > 0 && g.when.week < PLAYOFFS);
 
+/** Have the first weeks already answered, or changed, what the summer said of him? */
+const moved = (d: Desk, id: PlayerId): boolean =>
+  d.all.some((f) => f.when.year === d.when.year && f.when.week > 0 && isAbout(f, id) && ['left', 'first_start', 'stand_in', 'won_job', 'lost_job', 'injury'].includes(f.kind));
+/** Is he on the team now? A backup who goes leaves no fact, so only the list of men (`roster`, parts.ts) can say. */
+const here = (d: Desk, id: PlayerId): boolean => d.now.some((f) => f.kind === 'roster' && f.players.includes(id));
+
 function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
   const { cfg, temper } = d, y = f.when.year, age = num(f, 'age') ?? 0, worry = temper.worryAge + (POSITION_AGE_SHIFT[f.data['pos'] as Position] ?? 0), old = age >= worry;
-  const idea = (kind: TakeKind, because: Fact[], test: Idea['test']): Idea[] => [{ kind, about: id, because, test: { ...test, age } }];
+  const idea = (kind: TakeKind, because: Fact[], test: Idea['test']): Idea[] => [{ kind, about: id, because, test: { ...test, age: kind === 'best_behind' ? age + d.when.year - y : age } }];
   switch (f.kind) {
     case 'kept': case 'signed': {
       const years = num(f, 'years') ?? 0, apy = num(f, 'apy') ?? 0, by = y + years - 1;
@@ -307,6 +344,9 @@ function manIdeas(d: Desk, f: Fact, id: PlayerId): Idea[] {
       return f.data['seasonEnding'] === true && old && before && hadJob(d, before) ? idea('wont_be_same', [before, f], { by: y + 1 }) : [];
     }
     case 'big_game': {
+      // Only the number his season will be told by can be held against him then (a back's catches can't).
+      const main = DEFAULT_FACTS_CONFIG.statsOf[f.data['pos'] as Position]?.[0];
+      if (main !== undefined && f.data['st'] !== main) return [];
       const st = f.data['st'], early = seen(d, 'big_game', y).filter((g) => isAbout(g, id) && g.data['st'] === st), last = seasonsOf(d, id).find((g) => g.when.year === y - 1);
       if (f.when.week > cfg.hotBy || early.length !== cfg.hotGames || !(cfg.hotStats as readonly unknown[]).includes(st) || (last && last.data['rank'] !== undefined)) return [];
       return idea('hot_start', [...early], { by: y, week: f.when.week, top: cfg.topRank, st: String(st) });
@@ -321,7 +361,7 @@ function seasonIdeas(d: Desk, f: Fact, id: PlayerId, idea: (k: TakeKind, because
   const { cfg, temper } = d, y = f.when.year, his = seasonsOf(d, id), st = f.data['st'], rank = num(f, 'rank'), n = num(f, 'n') ?? 0, prev = num(f, 'prev');
   if (wasHurt(d, id, y, num(f, 'of') ?? 0)) return [];
   const waited = (num(f, 'seasons') ?? 0) + 1;
-  if (f.data['how'] === 'drafted' && (num(f, 'round') ?? 0) > cfg.earlyRound && waited >= temper.patience && !his.some((g) => hadJob(d, g))) {
+  if (f.data['how'] === 'drafted' && (num(f, 'round') ?? 0) > cfg.earlyRound && waited >= temper.patience && !his.some((g) => hadJob(d, g)) && !d.all.some((g) => g.kind === 'won_job' && isAbout(g, id))) {
     // Never the starter, only if every one of his seasons here was recorded.
     const seen = Array.from({ length: waited }, (_, i) => y - i).every((x) => d.all.some((g) => g.kind === 'season' && g.when.year === x));
     return seen ? idea('wont_start', his, { by: y + cfg.provesIn, waited, round: num(f, 'round') ?? 0 }) : [];

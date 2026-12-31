@@ -72,7 +72,7 @@ export interface DefenseDesign {
 }
 
 export interface DefenseDesignLimits {
-  /** Seats in a defense (every sport's package has this many defenders). */
+  /** Seats in a defense whose package the game doesn't know (a known one has its own count: `defenseSeats`). */
   seats: number;
   /** Most yards past the line a defender may line up. */
   maxDepthYds: number;
@@ -108,6 +108,12 @@ const say = (t: string, n: string | number, x: string | number): string => t.rep
 const r1 = (v: number): number => Math.round(v * 10) / 10 + 0;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** How many men this game puts on defense: the package's own count, or with none named the count every package shares (`seats` when they differ). */
+export function defenseSeats(base: GameConfig, packageId: string | undefined, seats: number = DEFENSE_DESIGN_LIMITS.seats): number {
+  const men = base.formation.defensePackages.filter((p) => packageId === undefined || p.id === packageId).map((p) => p.counts.DL + p.counts.LB + p.counts.CB + p.counts.S);
+  return men.length && men.every((n) => n === men[0]) ? men[0]! : seats;
+}
 
 /** A seat's name in messages ("defender 3"; seats are 1-based to the coach). */
 export const seatLabel = (i: number): string => `defender ${i + 1}`;
@@ -273,7 +279,8 @@ const FRESH = { seed: 1, down: 1, distance: 10, yardsToGoal: 60 } as const;
 export function defenseViolationsOf(d: DefenseDesign, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DefenseDesignLimits = DEFENSE_DESIGN_LIMITS): Violation[] {
   const out: Violation[] = [];
   const eng = (rule: string, text: string, players: string[] = []): void => { out.push({ rule, text, players, engine: true }); };
-  if (d.men.length !== lim.seats) return [{ rule: 'engine.seats', text: say(DEFENSE_TEXT.seats, lim.seats, d.men.length), players: [], engine: true }];
+  const seats = defenseSeats(base, d.packageId, lim.seats);
+  if (d.men.length !== seats) return [{ rule: 'engine.seats', text: say(DEFENSE_TEXT.seats, seats, d.men.length), players: [], engine: true }];
   if (d.name.length > lim.maxName) eng('engine.name', say(DEFENSE_TEXT.name, lim.maxName, ''));
   if (d.packageId !== undefined && !base.formation.defensePackages.some((p) => p.id === d.packageId)) eng('engine.package', say(DEFENSE_TEXT.package, d.packageId, d.packageId));
   if (d.call && !((COVERAGE_TYPES as readonly unknown[]).includes(d.call.coverage) && Number.isInteger(d.call.blitzers) && d.call.blitzers >= 0 && d.call.blitzers <= lim.maxBlitzers)) eng('engine.call', say(DEFENSE_TEXT.call, lim.maxBlitzers, ''));
