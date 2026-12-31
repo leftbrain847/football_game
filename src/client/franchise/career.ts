@@ -53,7 +53,7 @@ export function movesSection(l: StatLine): HTMLElement[] | null {
   if (!m.tries && !m.beaten && !m.stopped) return null;
   const out: HTMLElement[] = [];
   if (m.tries) {
-    out.push(el('p', { text: `${m.won} tackles broken by a move in ${m.tries} tries (${pct(m.rate)}).` }));
+    out.push(el('p', { text: `${count(m.won, 'tackle')} broken by a move in ${m.tries} ${m.tries === 1 ? 'try' : 'tries'}${m.rate === null ? '' : ` (${pct(m.rate)})`}.` }));
     out.push(dataTable({
       keep: 'moves',
       columns: [{ label: 'Move' }, { label: 'Tries', numeric: true }, { label: 'Broken', numeric: true, help: 'Tackles broken by this move' }, { label: 'Win %', numeric: true, format: (v) => (v === null || v === undefined ? '–' : `${v}%`) }],
