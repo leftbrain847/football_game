@@ -64,8 +64,8 @@ export const keepAt = (keep: number, rate: number): number => (rate === 1 ? keep
 /** Does snap `i` (from 0) of a game you play go on their film, for a side that learns at `rate`? None at 0, every other one at a half, all of them at Normal or faster. */
 export const onFilm = (i: number, rate: number): boolean => rate >= 1 || (rate > 0 && i % Math.round(1 / rate) === 0);
 
-/** The decisions a defense makes: its package, a drawn-up answer, a defense out of its book. */
-const DEFENSE_FILM = ['pkg@', 'design@', 'evo@'];
+/** The decisions a defense makes: its package (`pkgmen`: as the new system learns it, ../learning/personnel.ts), a drawn-up answer, a defense out of its book. */
+const DEFENSE_FILM = ['pkg@', 'design@', 'evo@', 'pkgmen@'];
 /** Whose film a staff's decision is (`<decision>@<situation>|<option>`): `DEFENSE_FILM` is the defense's, everything else (fourth down, the try, the side of a play, laterals, checks) the team's with the ball. */
 export const sideOfDecision = (key: string): AdaptSide => (DEFENSE_FILM.some((d) => key.startsWith(d)) ? 'defense' : 'offense');
 
