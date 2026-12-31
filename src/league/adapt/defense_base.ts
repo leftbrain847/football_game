@@ -6,7 +6,9 @@
  * strong to the right (it is turned over for one strong to the left), id `def.base.<name>`, `rev` 0. Give a spot or a
  * job only to the men the defense moves; `null` leaves him where the package and the coverage put him. Nobody guards a
  * man by his id: who stands there changes with the offense's formation. A run blitz names both safeties' spots: the
- * engine always rolls the same one down, so an unnamed one would not turn over with the rest.
+ * engine always rolls the same one down, so an unnamed one would not turn over with the rest. Elsewhere an unnamed man
+ * plays what the engine gives him, and the engine settles a tie by his id, so some (Cover 1 Blitz's linebacker, the safety
+ * in a deep middle) are the other man against an offense strong to the left.
  */
 import { DEFAULT_GAME_CONFIG, type DefenseArea, type GameConfig } from '../../../engine/src';
 import { defenseSeats, isDefenseLegal, type DefenseDesign, type DefenseDuty, type DefenseMan } from './defense_design';

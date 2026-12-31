@@ -79,6 +79,12 @@ describe('the starting book', () => {
     }
   });
 
+  it('loses nobody\'s job when there are fewer men on the field than it was drawn for', () => {
+    const b = BASE_DEFENSES.find((x) => x.design.id === 'def.base.goal_line')!, play = createPlay(resolveConfig(withMen(9), { formation: { mirror: true } }, defenseLayer({ packageId: 'base43', ...b.design.call! })), setup), men = seatsOf(play);
+    const turned = placedOn({ ...b.design, areas: {} }, packageSeats(base, 'base43'), play), placed = turned.men.flatMap((m, seat) => (m.at ? [seat] : []));
+    for (const role of ['DL', 'LB', 'CB', 'S']) { const drawn = packageSeats(base, 'base43').filter((s) => s.role === role && b.design.men[s.seat]!.at).length, there = men.filter((s) => s.role === role); expect(placed.filter((s) => there.some((x) => x.seat === s)).length, role).toBe(Math.min(drawn, there.length)); }
+  });
+
   it('counts the men a package has, and falls back to eleven where that says nothing', () => {
     const nine = withMen(9), mixed = deepMerge(base, { formation: { defensePackages: [{ id: 'a', label: 'a', counts: { DL: 3, LB: 2, CB: 2, S: 1 } }, { id: 'b', label: 'b', counts: { DL: 3, LB: 2, CB: 2, S: 2 } }] } } as DeepPartial<GameConfig>);
     expect([defenseSeats(base, 'dime'), defenseSeats(base, undefined), defenseSeats(base, 'none'), defenseSeats(nine, undefined), defenseSeats(mixed, 'a'), defenseSeats(mixed, undefined)]).toEqual([11, 11, 11, 9, 8, 11]);
@@ -93,7 +99,7 @@ describe('the starting book', () => {
       expect(defenseLegalityOf(b.design, game), b.design.id).toEqual([]);
       if (n === 11) expect(b).toBe(BASE_DEFENSES.find((x) => x.design.id === b.design.id));
     }
-    for (const b of book.filter((_, i) => i % 6 === n % 6)) {
+    for (const b of book) {
       const { config, play } = lined(b, game);
       expect(play.disks.filter((d) => d.side === 'defense'), b.design.id).toHaveLength(n);
       expect(runPlay({ config, setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: 'curlFlat' } }, { tick: 1, input: { type: 'snap' } }], log: false }).state.result, b.design.id).toBeTruthy();

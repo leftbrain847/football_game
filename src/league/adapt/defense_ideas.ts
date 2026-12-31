@@ -95,7 +95,7 @@ export function placedOn(d: DefenseDesign, ref: readonly Seat[], lined: Pick<Pla
     const m = d.men[s.seat];
     if (!m || (!m.at && !m.duty)) continue;
     const mirrored = d.call ? across(now, s.role)[across(ref, s.role).reverse().findIndex((x) => x.seat === s.seat)] : undefined;
-    const to = mirrored ?? now.filter((x) => x.role === s.role && !taken.has(x.seat)).sort((a, b) => Math.abs(a.x + s.x) - Math.abs(b.x + s.x) || a.seat - b.seat)[0];
+    const to = mirrored && !taken.has(mirrored.seat) ? mirrored : now.filter((x) => x.role === s.role && !taken.has(x.seat)).sort((a, b) => Math.abs(a.x + s.x) - Math.abs(b.x + s.x) || a.seat - b.seat)[0];
     if (!to) continue;
     taken.add(to.seat);
     men[to.seat] = { at: m.at ? { x: -m.at.x + 0, y: m.at.y } : null, duty: m.duty };

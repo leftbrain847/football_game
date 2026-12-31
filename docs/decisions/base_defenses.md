@@ -14,7 +14,7 @@
 
 Measured in the engine with the league's game settings, on paired snaps: same teams, play, spot, side and luck, once with the defense and once with what the engine's own coordinator calls there (his standard odds, not a staff's film). Points a snap (expected points), below 0 is fewer given up; ± is one standard error.
 
-`CLAIMS=1 N=160 SEED=8 npm run tune -- test/realism/defense_base`: only the plays and situations each one claims, on snaps nobody had looked at when the claims and the drawings were settled. The last column is every play in every situation (`N=16 SEED=9`): the kinds of play it is clearly worse than the coordinator against (more than 2.5 standard errors).
+`CLAIMS=1 N=160 SEED=8 npm run tune -- test/realism/defense_base`: only the plays and situations each one claims, on a seed not used before, once the claims and the drawings were settled. The last column is every play in every situation (`N=16 SEED=9`; seed 6 went to an earlier version of it): the kinds of play it is clearly worse than the coordinator against (more than 2.5 standard errors).
 
 | Defense | For | When | Points a snap | 20+ yard gains, with it and without | Worst at |
 | --- | --- | --- | --- | --- | --- |
@@ -48,7 +48,8 @@ Measured in the engine with the league's game settings, on paired snaps: same te
 - **Deep shots** are one play, four verticals: the only one an opening book has. **Play action** is two.
 - **Boom or bust:** the run blitz gives up twice as many gains of 20 yards as the coordinator does (180 to 89) and the pinch more too (32 to 19), and both still come out well ahead.
 
-- **Found by a fresh review and fixed:** turned over for an offense strong to the left, the run blitzes' unnamed safety stayed where he was (Edge Blitz had nobody deep), Nickel Zero's backers stood on their own tackles, and from one hash the outside corner blitzed in place of the slot corner. A whole defense now hands its jobs over by place across the field (`placedOn`), and a test lines every one up both ways from the middle and both hashes.
+- **Found by a fresh review and fixed:** turned over for an offense strong to the left, the run blitzes' unnamed safety stayed where he was (Edge Blitz had nobody deep), Nickel Zero's backers stood on their own tackles, and from one hash the outside corner blitzed in place of the slot corner. A whole defense now hands its jobs over by place across the field (`placedOn`), and a test lines up the men a defense places, and its safeties, both ways from the middle and both hashes.
+- **Men it doesn't place follow the engine**, which settles ties by a man's id, not by the side the offense is strong on. So in 12 of the 23 one of them has the other man's job against an offense strong to the left: in Nickel Cover 1 Blitz a different linebacker comes, in 4-3 Cover 3 the other safety has the middle. Both ways round are in the numbers.
 
 ## Dropped, because they didn't do what they were drawn for
 
@@ -61,4 +62,5 @@ These drawings weren't kept in the repo, so their numbers (seed 1, 128 to 384 sn
 ## What the measuring turned up
 
 - **Man coverage stops the run too well.** Every man defense beats the coordinator on runs, even Dime 2 Man with one linebacker (-0.42 ±0.03 on inside runs), and none has a kind of play it is clearly bad against; every zone but Drop Eight has one. In the snaps watched as traced paths, the man covering a tight end who blocks follows him straight into the hole and nobody blocks him. That is the engine as it plays today, not something this book adds.
+- **The engine lines up nickel wrong against an offense strong to the left:** the third corner goes over the tight end, 0.2 yards from a linebacker, and nobody is over the slot receiver. It does so with no defense from this book on the field. Not fixed here: it would move every league game.
 - **One was left out for that reason:** Dime 2 Man with a tackle dropped into the middle gave up less on nearly everything (-0.21 ±0.03 a snap over every play on seed 1). Staffs that draw their own may well find it.
