@@ -53,4 +53,4 @@ export const STAT_SHORT: Record<StatKey, string> = {
   ratingAllowed: 'Rtg', completionAllowed: 'Cmp%A', ballsPlayedPerTarget: 'Ball/T',
 };
 
-export const ROSTER_UI = { hallPage: 40, leadersShown: 5, leaderStats: 9, skeletonLines: 6 };
+export const ROSTER_UI = { hallPage: 40, leadersShown: 5, leaderStats: 13, skeletonLines: 6 };

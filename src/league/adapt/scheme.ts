@@ -129,9 +129,10 @@ export interface SchemeSeason {
 /** A staff whose defense is another named scheme after an offseason than before it, or that copied one: `from` and `to` the names, `of` whose it took from. */
 export interface SchemeMove { t: TeamId; from: string; to: string; of?: TeamId }
 
-/** Every staff's scheme after the offseason (film, copying, taste), labelled by the named scheme it's nearest to. `moves`: filled with who changed and who copied whom. */
-export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, season: SchemeSeason, seed: number, year: number, cfg: SchemeConfig = DEFAULT_SCHEME_CONFIG, caller: CallerConfig = DEFAULT_CALLER_CONFIG, moves?: SchemeMove[]): Record<TeamId, TeamStaff> {
-  if (!cfg.enabled) return { ...staffs };
+/** Every staff's scheme after the offseason (film, copying, taste), labelled by the named scheme it's nearest to. `moves`: filled with who changed and who copied whom. `rate`: how fast the league's defenses learn (./speed.ts): how far each scheme moves, how readily it copies and how much it wanders. */
+export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, season: SchemeSeason, seed: number, year: number, cfg: SchemeConfig = DEFAULT_SCHEME_CONFIG, caller: CallerConfig = DEFAULT_CALLER_CONFIG, moves?: SchemeMove[], rate = 1): Record<TeamId, TeamStaff> {
+  const toward = Math.min(1, cfg.rate * rate);
+  if (!cfg.enabled || rate <= 0) return { ...staffs };
   const ids = Object.keys(staffs).sort();
   const allowed = ids.filter((t) => season.allowed[t] !== undefined).sort((a, b) => season.allowed[a]! - season.allowed[b]! || (a < b ? -1 : 1));
   const median = allowed.length ? season.allowed[allowed[Math.floor(allowed.length / 2)]!]! : Infinity;
@@ -143,14 +144,14 @@ export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, seaso
     let target = film, of: TeamId | undefined;
     // Copying a better defense's scheme.
     const peers = allowed.filter((x) => x !== t).slice(0, cfg.peers);
-    if (peers.length && (season.allowed[t] ?? -Infinity) > median && hashUnit(seed, 'scheme-copy', year, t) < st.style.copycat) {
+    if (peers.length && (season.allowed[t] ?? -Infinity) > median && hashUnit(seed, 'scheme-copy', year, t) < st.style.copycat * rate) {
       const from = peers[Math.floor(hashUnit(seed, 'scheme-peer', year, t) * peers.length) % peers.length]!;
       of = from;
       const theirs = normalized(schemeOf(staffs[from]!.style, caller));
       target = Object.fromEntries(COVERAGE_TYPES.map((c) => [c, (1 - cfg.copyWeight) * film[c] + cfg.copyWeight * theirs[c]])) as Record<CoverageType, number>;
     }
     const f = Math.pow(10, cfg.round);
-    const next = normalized(Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.max(cfg.min, ((1 - cfg.rate) * old[c] + cfg.rate * target[c]) * (1 + cfg.jitterSd * (st.style.drift ?? 1) * hashNormal(seed, 'scheme-taste', year, t, c)))])));
+    const next = normalized(Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.max(cfg.min, ((1 - toward) * old[c] + toward * target[c]) * (1 + cfg.jitterSd * (st.style.drift ?? 1) * rate * hashNormal(seed, 'scheme-taste', year, t, c)))])));
     const schemeMix = Object.fromEntries(COVERAGE_TYPES.map((c) => [c, Math.round(next[c] * f) / f])) as Mix;
     const label = schemeLabel(schemeMix, caller), was = moves && schemeLabel(schemeOf(st.style, caller), caller);
     if (moves && was !== undefined && label !== undefined && (was !== label || of)) moves.push({ t, from: was, to: label, ...(of ? { of } : {}) });

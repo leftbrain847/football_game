@@ -104,10 +104,10 @@ export function smartPlay(g: GameState, base: GameConfig, staff: LiveStaff | nul
 
 /**
  * The computer's play in a league game run by the stepper (src/game/league_game.ts `LeagueGame.theirCaller`): a play id
- * from its staff's book (a standard league: the engine's), for the snap `p` lines up. Null when `p` isn't a snap.
+ * from its staff's book (a standard league: the engine's), for the snap `p` lines up. Null when `p` isn't a snap, or offenses don't adapt in this league (their staff's own call stands).
  */
 export function smartLeaguePlay(v: GameView, p: PeekedStep, again = 0, look: CoverageType | null = null): string | null {
-  if (p.kind !== 'snap') return null;
+  if (p.kind !== 'snap' || v.staffs?.[p.series.drive.offense].rates?.offense === 0) return null;
   const offense = p.series.drive.offense, d = p.series.drive, seed = v.log?.games[0]?.seed ?? 0;
   const c = aoConfig(v.base), view0 = aoView({ seed, snapSeed: aoSeedAgain(p.snap.setup.seed, again), series: p.series, clock: p.clock, kicks: true }, aoHistory(v.log, offense, v.base), v.base, menOf(p.snap.config, p.snap.setup, p.snap.onField, c));
   const staff = v.staffs?.[offense].staff, all = staff ? staffBook(staff, d, v.base) : aoBook(v.base.plays.entries, d.distance, v.base.offenseCaller, v.base.defenseCaller);
@@ -121,7 +121,7 @@ export function smartLeaguePlay(v: GameView, p: PeekedStep, again = 0, look: Cov
  * usual caller (`aiPlayOf`), untouched.
  */
 export const theirPlayOf = (next: NextSettings, g: GameState, base: GameConfig, ai: AiCaller | null, staff: LiveStaff | null, log: Warehouse | null, lineups: Lineups = null, again = 0): AiPlay =>
-  nextHas(next, 'ao') && !g.try ? smartPlay(g, base, staff, log, lineups, again) : aiPlayOf(g, base, ai);
+  nextHas(next, 'ao') && !g.try && staff?.rates?.offense !== 0 ? smartPlay(g, base, staff, log, lineups, again) : aiPlayOf(g, base, ai);
 
 /**
  * The layer a play-action snap of theirs carries: the bite its runs today have earned (`aoBite`). Nothing on any other
@@ -161,7 +161,7 @@ export const theirCheckOf = (next: NextSettings, g: GameState, base: GameConfig,
 
 /** The same in a league game run by the stepper (`LeagueGame.theirChecker`): `p` is the snap with your defense on it. */
 export function leagueCheck(v: GameView, p: PeekedStep, again = 0): Checked<string> {
-  if (p.kind !== 'snap') return { saw: false, play: null };
+  if (p.kind !== 'snap' || v.staffs?.[p.series.drive.offense].rates?.offense === 0) return { saw: false, play: null };
   const c = aoConfig(v.base), look = aoLook(createPlay(p.snap.config, p.snap.setup), c), offense = p.series.drive.offense;
   const book = v.staffs?.[offense].staff.book, type = book?.find((e) => e.program.id === p.snap.playId)?.program.kind ?? v.base.plays.entries.find((x) => x.id === p.snap.playId)?.type;
   if (!look || !type || !aoChecks({ kind: type }, look, aoMode(kickView({ seed: 0, series: p.series, clock: p.clock }, v.base), c), aoSeedAgain(p.snap.setup.seed, again), c)) return { saw: !!look, play: null };

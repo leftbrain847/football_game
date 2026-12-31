@@ -246,6 +246,7 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wp-table .wp-name { text-align: left; }
 .wp-table td.wp-link { color: var(--c-ink); text-decoration: underline; cursor: pointer; }
 button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
+.lg-sim-many { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }
 
 /* Where a play you drew went (spread.ts): the headline, and what a staff changed in a play grown from it. */
 .lg-went .lg-lead { font-size: var(--fs-md); font-weight: var(--fw-bold); }
@@ -254,5 +255,16 @@ button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
 .lg-went b.lg-wl { color: var(--c-ink); }
 .lg-went h4.lg-sub-label { margin-top: var(--sp-5); }
 
-/* Try a rule change first (rule_trial.ts) */
+/* Try it first (rule_trial.ts) */
+.lg-trial-box { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lg-trial-box > *, .lg-trial-box .ui-note { margin: 0; }
+.lg-trial-box > button { align-self: stretch; }
+.lg-trial-sub { margin: 0 0 var(--sp-1); font-weight: var(--fw-semi); color: var(--c-ink); }
+/* A heading sits close to what it heads. */
+.lg-trial-box > .lg-trial-sub { margin-bottom: calc(-1 * var(--sp-2)); }
+/* Whose bodies these are: never just another line of small print. */
+.lg-trial-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); color: var(--c-ink); font-size: var(--fs-sm); }
+.lg-trial-box div > .ui-note { margin-top: var(--sp-2); }
+.lg-trial-note { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-left: 3px solid var(--c-accent); border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-ink); font-size: var(--fs-sm); }
+.lg-trial-note p { margin: 0; }
 .lg-trial-bar { width: 100%; height: 8px; accent-color: var(--c-accent); }

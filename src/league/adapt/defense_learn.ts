@@ -61,7 +61,7 @@ export interface DesignPick { design: DefenseDesign | null; entry: DefenseBookEn
 export function pickDesign(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' | 'style'>, call: Pick<DefenseCall, 'packageId'>, mix: Readonly<Record<string, number>>, draw: number, allowed: (d: DefenseDesign) => boolean, cfg: CallerConfig = DEFAULT_CALLER_CONFIG): DesignPick {
   const book = defenseEntriesOf(staff), given = defenseDesignFor({ defenseBook: book.filter((e) => e.origin === 'user') }, call);
   if (given) return { design: given, entry: null, chose: false };
-  const mine = book.filter((e) => e.origin !== 'user' && !e.use && (e.design.packageId === undefined || e.design.packageId === call.packageId) && allowed(e.design));
+  const mine = book.filter((e) => e.origin !== 'user' && !e.use && !e.design.call && (e.design.packageId === undefined || e.design.packageId === call.packageId) && allowed(e.design));
   if (!mine.length) return { design: null, entry: null, chose: false };
   const a = cfg.adaptive, options = [OWN_CALL, ...mine.map((e) => e.design.id)];
   const e = mine[pickIndex(chooseWeights(rulePriors(options, OWN_CALL, a), [0, ...mine.map((x) => savedBy(staff, x, mix, a))], chooserOf(staff.style), a), draw) - 1] ?? null;
@@ -98,7 +98,7 @@ export function learnDefenses(p: DefensePractice, cfg: DefenseIdeasConfig = DEFA
   const run = p.plays.filter((x) => x.snaps > 0), packageId = mostCalled(staff, base);
   if (!lineups || !run.length) return old;
   const ref = packageSeats(base, packageId), rand = seeded(deriveSeed(p.seed, 'defenseIdeas', p.year, t)), pseed = deriveSeed(p.seed, 'defensePractice', p.year, t);
-  const mine = book.filter((e) => e.origin !== 'user' && !e.use && e.design.packageId === packageId && e.practiced), parents = [blankFor(packageId), ...mine.map((e) => e.design)], ideas: DefenseDesign[] = [];
+  const mine = book.filter((e) => e.origin !== 'user' && !e.use && !e.design.call && e.design.packageId === packageId && e.practiced), parents = [blankFor(packageId), ...mine.map((e) => e.design)], ideas: DefenseDesign[] = [];
   for (let i = 0; i < p.ideas; i++) {
     const d = defenseIdea(parents[Math.floor(rand() * parents.length)]!, p.hits, ref, `def.${t}.${p.year}.${i}`, rand, base, cfg);
     if (d) ideas.push(d);

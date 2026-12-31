@@ -17,6 +17,7 @@ import { phaseWord, showHub } from './hub';
 import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, saveFranchise, type SaveBackend, type SlotEntry } from './store';
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { pageHeader, section, skeleton } from '../ds/components';
+import { withNewDecides } from '../../league/decide';
 import { dropAhead, learnAhead } from '../league/learn';
 import { learningNow } from '../league/learn_first';
 import { leagueSim } from '../league/job_app';
@@ -145,7 +146,7 @@ function showModes(onExit: () => void, seed: number, league: LeagueSpec, team: T
 /** Step 3: the league is made and saved, then its rules (every start), then the draft room or the hub. */
 async function build(onExit: () => void, seed: number, league: LeagueSpec, team: TeamSpec, mode: StartMode): Promise<void> {
   await loading(`Building ${teamName(team)}`, 'A new league: every roster, coach and schedule, made fresh.');
-  const state = startFranchise(seed, mode, { leagueSpec: league, userTeamId: team.id });
+  const state = withNewDecides(startFranchise(seed, mode, { leagueSpec: league, userTeamId: team.id }));
   // Saved at once, so the rules, the draft and depth chart edits have a slot to land in.
   const b = await saves(), free = freeSlot(await listSlots(b));
   let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
@@ -158,7 +159,8 @@ async function build(onExit: () => void, seed: number, league: LeagueSpec, team:
  * A franchise built elsewhere (the Monthly Challenge, src/client/challenge): saved at once in a free slot under
  * `name`, then the draft room or the hub, as a new franchise opens.
  */
-export async function openBuiltFranchise(state: FranchiseState, name: string, onExit: () => void): Promise<void> {
+export async function openBuiltFranchise(built: FranchiseState, name: string, onExit: () => void): Promise<void> {
+  const state = withNewDecides(built);
   const b = await saves(), free = freeSlot(await listSlots(b));
   let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';
   if (free) try { slot = await saveFranchise(b, free, state, name, nowIso()); note = 'Franchise saved.'; } catch (e) { note = (e as Error).message; }

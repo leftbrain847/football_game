@@ -194,7 +194,8 @@ export function yearsHere(src: Pick<StaySource, 'ledger' | 'careers' | 'season'>
     if (src.franchise) for (const m of playerCareer(src.franchise, id).m) if (m.k === 'traded' && m.y <= src.season) from = Math.max(from, m.to === team ? m.y : m.y + 1);
     for (const [y, t] of elsewhere.get(id) ?? []) if (t !== team) from = Math.max(from, y + 1);
     if (from > -Infinity) return { years: Math.max(1, src.season - from + 1), atLeast: false };
-    const c = src.careers?.[id], one = !!c && c.teams.every((t) => t === team);
+    // Seasons he only kicked in don't count here: they weren't on record when these odds were settled.
+    const all = src.careers?.[id], c = all?.field ? (all.field.seasons ? all.field : undefined) : all, one = !!c && c.teams.every((t) => t === team);
     // His career takes in a season only once it is over: one still being played is a season here too.
     const seen = c ? c.seasons + (c.last >= src.season ? 0 : 1) : 0, exp = src.franchise?.players[id]?.experience;
     // More seasons as a pro, this one included, than the league has seen of him: he was here (or somewhere) before its records began.
@@ -234,8 +235,8 @@ export function stayFacts(src: StaySource, year: number): (p: Player, team: Team
 
 // ---- after: what he did, and why ----
 
-/** `signed`: he stayed at his price; `left`: he would not stay; `noRoom`: he would have, but there was no room for his price. */
-export const STAY_OUTCOMES = ['signed', 'left', 'noRoom'] as const;
+/** `signed`: he stayed at his price; `left`: he would not stay; `noRoom`: he would have, but there was no room for his price; `letGo`: he would have, his staff wanted him, and the person let him go. Stored by place: new ones go on the end. */
+export const STAY_OUTCOMES = ['signed', 'left', 'noRoom', 'letGo'] as const;
 export type StayOutcome = (typeof STAY_OUTCOMES)[number];
 
 export interface StayAnswer { player: PlayerId; team: TeamId; outcome: StayOutcome; market: number; asked: number; /** Seasons here, 0 when the league's memory can't say. */ years: number; points: StayPoints }

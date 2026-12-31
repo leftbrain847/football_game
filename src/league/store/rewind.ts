@@ -29,6 +29,7 @@ import type { GameResult } from '../match';
 import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../season';
 import type { PlayerWeek } from '../warehouse/lines';
 import { franchiseOf, leagueFor, withLeague, worldOf, type LeagueSave } from '../saved';
+import { decidesIn, DECIDES_KEY } from '../decide/settings';
 import type { LeagueSeason } from '../season';
 import { epStartDue, epStarting, firstPractice, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
 import { WRITER_KEY } from '../writer/store';
@@ -49,8 +50,10 @@ export const CHECKPOINT_KEY = 'leagueYear';
 export const PLAYED_KEY = 'seasonPlayed';
 /** Where it keeps the picks made so far in this offseason's draft room (src/league/myseason/draft.ts). */
 export const SEASON_DRAFT_KEY = 'seasonDraft';
+/** Where it keeps his word on the coming summer (src/league/myseason/summer.ts). */
+export const SEASON_SUMMER_KEY = 'seasonSummer';
 /** What a franchise keeps about its year in progress: never part of the world the year is simmed from. */
-export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY] as const;
+export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY, SEASON_SUMMER_KEY] as const;
 
 /**
  * A league year stopped after a finished week: the regular season as it stood (`runner.ts` `resumeYear` picks it up),
@@ -231,6 +234,10 @@ export const NOT_GAMES = ['explore', 'watch', INTERVIEWS_KEY, WRITER_KEY, PHONE_
 export function gameCheckOf(w: LeagueWorld): number {
   const extra: Record<string, unknown> = { ...w.franchise.extra };
   for (const k of NOT_GAMES) delete extra[k];
+  // Who decides (../decide): only who sets the depth chart is read while games are played. The rest is about the summer,
+  // which reads his word on it (as it does the draft room's picks), never the settings.
+  const depth = decidesIn(w.franchise)?.who.depth ?? 'staff';
+  if (depth === 'staff') delete extra[DECIDES_KEY]; else extra[DECIDES_KEY] = depth;
   const c = extra['career'];
   if (isObj(c)) {
     const { follow: _f, ...rest } = c;

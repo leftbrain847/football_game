@@ -14,12 +14,14 @@ import { mergeWarehouses, type Warehouse } from './playlog';
 import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lines';
 import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
+import { stampSpeed } from './adapt/speed';
 import { afterSeason, coachingOf, epStartOf, weekStep, withEpStart, withSeasonStart, type LeagueWorld } from './world';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import type { SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
 import type { TeamId } from '../franchise/types';
 import type { DraftPick } from '../franchise/draft';
+import type { SummerCalls } from './cap';
 
 export type YearStage = 'season' | 'playoffs' | 'offseason' | 'done';
 
@@ -48,6 +50,8 @@ export interface YearJob {
    * rest. Absent: the AI drafts for every team, the person's too.
    */
   draft?: DraftPick[];
+  /** The person's word on this year's offseason (src/league/myseason/summer.ts). Absent: his staff's, as every team's. */
+  summer?: SummerCalls;
 }
 
 /** Some of the year's games: their play log, their place in the season, and their player rows (one per player per game). */
@@ -89,6 +93,8 @@ export function resumeYear(w: LeagueWorld, cfg: LeagueSimConfig, season: LeagueS
   else if (!j.season.ep && season.ep) { const { ep: _e, ...rest } = season; season = rest; }
   if (season.year !== j.season.year) throw new Error(`a ${season.year} checkpoint can't resume the ${j.season.year} season`);
   if (season.week === 0) return j;
+  // Set to another speed since (./adapt/speed.ts): the season says from which week.
+  season = stampSpeed(season, w.franchise);
   // A finished season (its champion crowned): the offseason is next.
   if (season.champion !== null) return { ...j, season, context: withFilm(j.context, season), stage: 'offseason', ...(o.log ? { logs: [...(o.logs ?? [])] } : {}) };
   return afterWeek({ ...j, season, context: withFilm(j.context, season), ...(o.log ? { logs: [...(o.logs ?? [])] } : {}) });
@@ -247,7 +253,7 @@ export function withAhead(j: YearJob, ahead: readonly AheadGame[]): { j: YearJob
 /** The offseason, once the last game is in: the year's world. */
 export function finishYear(j: YearJob): YearJob {
   if (j.stage !== 'offseason') return j;
-  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, j.draft ? { draft: j.draft } : {}), stage: 'done' };
+  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, { ...(j.draft ? { draft: j.draft } : {}), ...(j.summer ? { summer: j.summer } : {}) }), stage: 'done' };
 }
 
 /** One step on this thread: the next game, or the offseason. */

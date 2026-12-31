@@ -1,10 +1,13 @@
 /** The Players screen says when new shapes show up, and its "reshape everyone now" box is never ticked unless he ticks it. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { draftOf, startFranchise, type FranchiseState } from '../../src/franchise';
-import { mountSandbox, type SandboxContext } from '../../src/client/sandbox';
+import { applyBarWords, mountSandbox, type SandboxContext } from '../../src/client/sandbox';
 import { GUESSED, arrivalWords, reshapeWords, shapedMen, stayWords } from '../../src/client/sandbox/shapes';
 import { openLeagueSetup } from '../../src/client/lab/setup';
 import { SANDBOX_PRESETS, limitsOf, reshapeEffect, reshapePlayers, shapeArrivals, standardDist } from '../../src/league/sandbox';
+import { withRules } from '../../src/league/rulebook';
+import { franchiseOf, worldOf } from '../../src/league/saved';
+import { setRules } from '../../src/league/world';
 import { smallFranchise } from '../league/fixtures';
 import { fakePage, type FakeNode } from './fake_dom';
 
@@ -90,5 +93,19 @@ describe('the box', () => {
     page.app.button('Apply from season 1').click();
     await wait();
     expect(weight(s)).toBe(weight(s0));
+  });
+});
+
+describe('the bar at the foot of League rules', () => {
+  const bar = (s: FranchiseState): string => {
+    mountSandbox(page.app as unknown as HTMLElement, { onBack: () => {}, tab: 'players', state: () => s, save: () => {} });
+    return page.app.byClass('sb-applybar-txt')[0]!.textContent;
+  };
+  it('says the rulebook is bent on every tab, and nothing is only when nothing is', () => {
+    const w = worldOf(f), ruled = franchiseOf(setRules(w, withRules({}, { downs: 3 })), f.userTeamId);
+    expect(bar(f)).toBe('Nothing bent: the standard game');
+    expect(bar(ruled)).toBe('1 rulebook change in effect');
+    expect(applyBarWords(false, 2, 1)).toBe('2 changes in effect, and 1 in the rulebook');
+    expect(applyBarWords(true, 1, 1)).toBe('1 change not applied yet');
   });
 });

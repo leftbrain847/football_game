@@ -119,6 +119,13 @@ describe('a snap with a book design', () => {
     expect(fingerprint(r)).not.toBe(fingerprint(play(undefined)));
   });
 
+  it('a design with its own coverage is filmed and logged as that coverage, not the call it stood in for', () => {
+    const d: DefenseDesign = { ...sample('def.1', 'nickel'), call: { coverage: 'poach', blitzers: 2 } }, r = play([e(d)]), wh = r.log!, n = r.tape.defDesigns![job.away]!['def.1']![0];
+    expect(n).toBeGreaterThan(0);
+    expect(r.tape.defense['poach+2']![0]).toBeGreaterThanOrEqual(n);
+    for (let i = 0; i < wh.plays.length; i++) if (wh.plays[i]![COL.kind] === 0) expect(stateCheck(replayPlay(wh, i).state)).toBe(wh.plays[i]![COL.check]);
+  });
+
   it('the tape merges (a game, a season) and film reads it', () => {
     const r = play([e(sample())]);
     const two = mergeTape(r.tape, r.tape);

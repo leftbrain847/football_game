@@ -30,8 +30,11 @@ export interface DefenseBookEntry {
   design: DefenseDesign;
   /** Season it joined the book. */
   since: number;
-  /** `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea (./defense_learn.ts). */
-  origin: 'user' | 'copied' | 'invented';
+  /**
+   * `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea
+   * (./defense_learn.ts, ./defense_evo.ts); `base`: one of the defenses every staff starts with (./defense_base.ts).
+   */
+  origin: 'user' | 'copied' | 'invented' | 'base';
   /** When the staff plays it and how often, as its owner set it. Absent: on every call it fits that is left (`defenseDesignFor`). */
   use?: DefenseUse;
   /** What practice said of it: snaps, and the points it gave up on them beside the same snaps without it (sum, sum of squares). */
@@ -40,6 +43,12 @@ export interface DefenseBookEntry {
   turns?: true;
   /** Copied from this team. */
   from?: TeamId;
+  /** Lineage: the defense it grew from (./defense_evo.ts); a copy carries its source's. */
+  parent?: string;
+  /** What it was thought to add to its own call when it joined the book (EPA a snap saved), before film of its own: what its parent added to its. */
+  start?: number;
+  /** The situation it was drawn for, and what practice there said it saves beyond its parent (EPA a snap). */
+  drawn?: { sit: string; gain: number };
 }
 
 /** When a staff plays a design (its package says which calls it fits), and how often. */
@@ -90,6 +99,14 @@ export interface DefenseLore {
   snaps: number;
   /** As its entries' (`DefenseBookEntry.turns`). */
   turns?: true;
+  /** The defense it grew from, and in a cross the one whose coverage it has. */
+  parent?: string;
+  crossed?: string;
+  /** The situation and the kind of play it was drawn for (./defense_evo.ts `Aim`). */
+  aim?: { sit: string; playKind: string };
+  /** As its first entry's (`DefenseBookEntry.start`, `drawn`). */
+  start?: number;
+  drawn?: { sit: string; gain: number };
 }
 
 /** `AdaptState.defenses`. */
@@ -124,6 +141,9 @@ export const defenseBookOf = (a: AdaptState): DefenseBook => (a.defenses && a.de
 /** A team's designs, in book order. */
 export const defenseEntriesOf = (staff: Pick<TeamStaff, 'defenseBook'>): readonly DefenseBookEntry[] => staff.defenseBook ?? [];
 
+/** The designs that count against `max`: everything but the whole defenses the staff itself keeps (./defense_evo.ts has its own limit). */
+const givenIn = (book: readonly DefenseBookEntry[]): number => book.filter((e) => e.origin === 'user' || !e.design.call).length;
+
 /** A fresh id (`def.<n>`) and the league with its counter moved on. */
 export function newDefenseId(a: AdaptState): { id: string; adapt: AdaptState } {
   const b = defenseBookOf(a);
@@ -144,7 +164,7 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
   for (const t of valid) {
     const st = staffs[t]!, book = defenseEntriesOf(st);
     const at = book.findIndex((e) => e.design.id === design.id);
-    if (at < 0 && book.length >= cfg.max) continue;
+    if (at < 0 && givenIn(book) >= cfg.max) continue;
     const was = book[at], sameMen = !!was && JSON.stringify(was.design.men) === JSON.stringify(design.men);
     // Your own staff's design, only renamed: still its own, chosen as it was. Redrawn, or put with another package, it is yours,
     // and starts at a new design's share (never on every call by itself).
@@ -203,12 +223,14 @@ function withTeamCounts(a: AdaptState, year?: number): DefenseBook {
 
 /**
  * Among the designs nobody has said when to use (`DefenseBookEntry.use`), the one a staff plays on a defense call it
- * made: the first book entry that names the call's package, else the first with no package, else none.
+ * made: the first book entry that names the call's package, else the first with no package, else none. (A staff's own whole
+ * defenses, ./defense_evo.ts, are only ever weighed: in a league with that off they aren't played.)
  */
 export function defenseDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { packageId: string }): DefenseDesign | null {
   const book = staff.defenseBook?.filter((e) => !e.use);
   if (!book?.length) return null;
-  return (book.find((e) => e.design.packageId === call.packageId) ?? book.find((e) => e.design.packageId === undefined))?.design ?? null;
+  const plays = (e: DefenseBookEntry): boolean => e.origin === 'user' || !e.design.call;
+  return (book.find((e) => plays(e) && e.design.packageId === call.packageId) ?? book.find((e) => plays(e) && e.design.packageId === undefined))?.design ?? null;
 }
 
 /** Whether a design set to be used is played on this call, at this down and distance (in whole yards, as the scoreboard says it). */
@@ -296,29 +318,30 @@ export interface DefenseOffseason { defenses: DefenseBook; staffs: Record<TeamId
  * The offseason's part for the defense book: the season's film is added to each design's lore, designs on film are
  * picked up by staffs that lack them (see the file's header), and the lore's team counts and deaths move on. `staffs`
  * are the offseason's staffs (only `teams` are worked; the rest are returned as given). Nothing happens, and the same
- * objects come back, for a league with no defense designs.
+ * objects come back, for a league with no defense designs. `rate`: how fast the league's defenses learn (./speed.ts).
  */
-export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff>, tape: Tape, year: number, seed: number, teams: readonly TeamId[], base: GameConfig, proof: number, cfg: AdaptConfig, bcfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK): DefenseOffseason | null {
+export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff>, tape: Tape, year: number, seed: number, teams: readonly TeamId[], base: GameConfig, proof: number, cfg: AdaptConfig, bcfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK, rate = 1): DefenseOffseason | null {
   if (!a.defenses) return null;
   const b = defenseBookOf(a), lore: Record<string, DefenseLore> = {};
   for (const [id, l] of Object.entries(b.lore)) lore[id] = { ...l, snaps: l.snaps + defenseFilmOf(tape, id) };
   const out = { ...staffs };
   let copied = 0;
   // Designs on film, the most played first (ties by id), each with the team that played it most.
-  const onFilm = Object.keys(lore).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
+  // (A whole defense, one with its own call, spreads by what it's worth on film instead: ./defense_evo.ts.)
+  const onFilm = Object.keys(lore).filter((id) => !lore[id]!.design.call).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
     .sort((x, y) => y.snaps - x.snaps || (x.id < y.id ? -1 : 1));
-  for (const t of teams) {
+  for (const t of rate > 0 ? teams : []) {
     const st = out[t];
     if (!st) continue;
     const book = [...defenseEntriesOf(st)], have = new Set(book.map((e) => e.design.id));
-    const eager = Math.max(1, st.style.copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
+    const copycat = st.style.copycat * rate, eager = Math.max(1, copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
     let n = 0;
     for (const f of onFilm) {
-      if (n >= cap || book.length >= bcfg.max) break;
+      if (n >= cap || givenIn(book) >= bcfg.max) break;
       if (have.has(f.id) || f.snaps < needs) continue;
       const design = lore[f.id]!.design;
       if (defenseLegalityOf(design, base).length) continue;
-      if (hashUnit(seed, 'copyDefense', year, t, f.id) >= st.style.copycat) continue;
+      if (hashUnit(seed, 'copyDefense', year, t, f.id) >= copycat) continue;
       const from = Object.entries(tape.defDesigns ?? {}).filter(([, m]) => m[f.id]).sort((x, y) => (y[1][f.id]![0] - x[1][f.id]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
       book.push({ design, since: year, origin: 'copied', ...(from ? { from } : {}), ...(lore[f.id]!.turns ? { turns: true as const } : {}) });
       n++;

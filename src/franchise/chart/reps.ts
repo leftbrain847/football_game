@@ -93,6 +93,8 @@ export function moveOutlook(p: FitPlayer, pos: Position, reps: PositionReps = {}
 /** "now 63 → learned 75 (about 12 games)". */
 export function outlookLine(o: MoveOutlook): string {
   if (o.repsLeft <= 0) return `${o.now} at ${o.position}, learned`;
+  // Snaps there would teach him nothing his rating shows.
+  if (o.learned <= o.now) return `${o.now} already`;
   const when = o.games === null ? '' : ` (about ${o.games} game${o.games === 1 ? '' : 's'} as the starter)`;
   return `now ${o.now} → learned ${o.learned}${when}`;
 }

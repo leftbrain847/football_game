@@ -3,6 +3,7 @@
  * (designer.ts, defense_designer.ts) read and write only through these, so a play is drawn and tested the same way in
  * both. Copies between the two are by value (src/client/design/copy.ts).
  */
+import { ratesOf } from '../../league/adapt/speed';
 import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine/src';
 import type { FranchiseState } from '../../franchise';
 import {
@@ -43,7 +44,7 @@ export const HOST_WORDS = {
   added: 'A copy is now in this franchise',
   full: 'This franchise can’t keep any more plays.',
   deviceHero: 'Kept on this device, no league needed. Quick games offer your legal plays and defenses, and any franchise can take a copy.',
-  franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.',
+  franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it, where offenses adapt.',
   devicePlayNote: 'Saved on this device as you draw. Quick games offer it in your play picker when it\'s legal under the rules you pick.',
   deviceDefenseLegal: 'Legal ✓',
   deviceDefenseNote: 'Saved on this device as you go. In quick games it’s a card when you call the defense, when it’s legal under the rules you pick. Any franchise can take a copy.',
@@ -145,7 +146,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
     const body = (): void => {
       const teams = [...s.league.teams].sort((a, b) => (a.id === mine ? -1 : b.id === mine ? 1 : teamName(a).localeCompare(teamName(b))));
       sh.body.replaceChildren(
-        el('p', { className: 'ui-note', text: 'Pick the teams whose staffs get it. Yours is first. They\'ll run it in simmed games; everyone sees it on film and can copy it. It stays yours.' }),
+        el('p', { className: 'ui-note', text: `Pick the teams whose staffs get it. Yours is first. They'll run it in simmed games${ratesOf(s).offense ? '; everyone sees it on film and can copy it' : ', and nobody copies it, since offenses don’t adapt in this league'}. It stays yours.` }),
         // The button first: thirty-odd team chips run off a phone screen.
         el('div', { className: 'dz-actions' }, [
           el('button', { text: picked.size ? `Put it in ${picked.size} playbook${picked.size === 1 ? '' : 's'}` : holding.size ? 'Take it out of every playbook' : 'Pick a team', onClick: () => {
@@ -241,7 +242,8 @@ export function devicePlayHost(store: KeyValue | null): PlayHost {
 
 export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
   const storage = (): KeyValue | null => (o.storage !== undefined ? o.storage : deviceStorage());
-  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId) : []; };
+  // The staff's own whole defenses (src/league/adapt/defense_evo.ts) aren't the coach's to edit here.
+  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId).filter((e) => e.origin === 'user' || !e.design.call) : []; };
   /** How your staff uses each design in the book as it stands now (worked out once for a whole list). */
   const wordsNow = (): ((id: string) => string) => {
     const rules = leagueRulesOf(o.state()), entries = book(), packs = rules.formation.defensePackages;

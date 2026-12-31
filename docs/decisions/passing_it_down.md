@@ -1,6 +1,6 @@
 # Passing it down
 
-J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the user should be able to understand the impacts." Leadership and the Mentor label ("Young players at his position develop faster") did nothing. Now, behind `LeagueSimConfig.mentor` (`DEFAULT_MENTOR_CONFIG`, **off as shipped**, J switches it on), they do what they say. The rule is `src/league/mind/mentor.ts`.
+J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the user should be able to understand the impacts." Leadership and the Mentor label ("Young players at his position develop faster") did nothing. Now, behind `LeagueSimConfig.mentor` (`DEFAULT_MENTOR_CONFIG`, **on**), they do what they say. The rule is `src/league/mind/mentor.ts`.
 
 - **Who teaches whom.** In the offseason every man still growing and short of his ceiling is taught by one man: on his team, at his position, older, better than he is today, with five finished seasons. Of those, the one who adds most. A practice squad man learns but doesn't teach.
 - **What it adds.** A share of the pupil's own yearly growth: up to 0.24 for a leadership of 100, nothing at 50 or below, and 0.12 more for the label (the usual man's growth share is 0.85). It never takes him past his ceiling and never helps a man who is done growing. A poor leader takes nothing away.
@@ -10,7 +10,7 @@ J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the 
 - **The same for every team.** No team seeks teachers out: they don't change what a man is worth in a trade, the draft or free agency.
 - **On the field, nothing.** No snap reads any of it; young men simply arrive sooner.
 
-- **What you see.** Before: who would teach whom if the summer came today, what it is worth, and who would step in if he left (`src/league/mind/passing.ts`), by what you know of his leadership, never the true score. After: who he taught, as the half point it has reached ("at least half an overall point"; exact numbers would give the score away, and rounding up made two pupils add to more than the whole). `IMPACTS` says it on the player card once the switch is on.
+- **What you see.** Before: who would teach whom if the summer came today, what it is worth, and who would step in if he left (`src/league/mind/passing.ts`), by what you know of his leadership, never the true score. After: who he taught, as the half point it has reached ("at least half an overall point"; exact numbers would give the score away, and rounding up made two pupils add to more than the whole). The words go by a finer count, rounded down each summer (`sureGiven`): the rounded tenths of five summers could claim a whole point for 0.88. `IMPACTS` says it on the player card once the switch is on.
 
 ## The league with it on
 
