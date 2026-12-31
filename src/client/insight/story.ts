@@ -8,6 +8,7 @@ import { countOf } from '../../franchise/words';
 import { decadesOf, erasOf, headlineFacts, leagueLines, PEOPLE_CONFIG, ruleChangeWords, ruleChanges, rulePage, shareStream, subEra, thenAndNow, type Era, type RuleChange } from '../../league/insight';
 import { movesStory } from './moves';
 import { erasPeopleSection } from './people';
+import { settledSection } from './settled';
 import { surpriseBox } from './surprise';
 import { whatIfLink } from './whatif';
 import { chartBox } from '../viz/box';
@@ -103,6 +104,7 @@ export function story(nav: Nav): HTMLElement {
       eraLegend(defEras, 'call'),
       rc.length ? el('div', { className: 'ins-rules' }, rc.map((c) => link(`${c.season} · ${ruleChangeWords(c, false)}`, () => nav.go({ k: 'rule', season: c.season }), 'ins-rule-chip'))) : null,
     ].filter((x): x is HTMLElement => !!x), { note: 'An era is three seasons or more with one leader. Tap one to open it; the gold ticks are rule changes.' }),
+    settledSection(nav),
     insideEras(nav, offEras),
     rulesAnswered(nav, rc),
     endsCard,

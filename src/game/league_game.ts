@@ -400,6 +400,9 @@ export class LeagueGame {
   /** Your staff in the run (its book is what your picker offers, `staff_book.ts`): none in a league without staffs. */
   yourStaff(): TeamStaff | null { return this.view().staffs?.[this.seat]?.staff ?? null; }
 
+  /** How well their defense knows a play of your book (`GameRun.knows`); null in a league without staffs. */
+  theyKnow(programId: string): number | null { return this.run.knows(this.seat, programId); }
+
   /** The play the run takes for a picker id on your ball: an engine play id, or with staffs the program in your book. */
   bookId(pickerId: string): string | Refused {
     const v = this.view();

@@ -52,6 +52,7 @@ import { simPanel } from '../league/sim_panel';
 import { dataTab } from '../plays/panel';
 import { reelShelf } from '../plays/reels';
 import { reelWorld } from '../../league/store/reels';
+import { teamsFoundCard } from '../league/teams_found';
 import { whatChangedBox } from '../league/what_changed';
 import { playsStore } from '../plays/store';
 import { lineageOf, worldKey } from '../../league/store/chunks';
@@ -576,7 +577,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           tile('Exhibition', 'Any opponent, outside the season', play),
           tile(DECIDES_WORDS.tile[0]!, DECIDES_WORDS.tile[1]!, decides),
         ])],
-        sim: () => simPanel({ state: () => state, host: simHost, changed: whatChanged, decide: (simming) => edit(withDecides(state, { ...decidesOf(state), simming }), true) }),
+        sim: () => simPanel({ state: () => state, host: simHost, changed: () => { const news = [teamsFoundCard(world, state), whatChanged()].filter((n): n is HTMLElement => !!n); return news.length ? el('div', {}, news) : null; }, decide: (simming) => edit(withDecides(state, { ...decidesOf(state), simming }), true) }),
         bottom: () => [followed()],
         drawn: () => { if (note) toast(note); note = ''; },
       },
