@@ -32,11 +32,11 @@ describe('a whole defense', () => {
   const whole = (): DefenseDesign => ({ ...sample(), packageId: 'dime', call: { coverage: 'quarters', blitzers: 2 } });
   it('carries its own coverage and blitzers through the codec, and a bad one is dropped with a word', () => {
     expect(decodeDefenseDesign(encodeDefenseDesign(whole()))).toEqual({ design: whole(), problems: [] });
-    expect(readDefenseDesign({ ...whole(), call: { coverage: 'quarters', blitzers: 99 } }).design!.call).toEqual({ coverage: 'quarters', blitzers: DEFENSE_DESIGN_LIMITS.maxBlitzers });
-    for (const call of [{ coverage: 'cover9', blitzers: 1 }, { coverage: 'man', blitzers: -1 }, { coverage: 'man' }, 'man', null]) {
+    for (const call of [{ coverage: 'cover9', blitzers: 1 }, { coverage: 'man', blitzers: 99 }, { coverage: 'man', blitzers: 1.5 }, { coverage: 'man', blitzers: -1 }, { coverage: 'man' }, 'man', null]) {
       const r = readDefenseDesign({ ...whole(), call });
       expect(r.design!.call).toBeUndefined();
       expect(r.problems).toHaveLength(1);
+      if (call && typeof call === 'object') expect(isDefenseLegal({ ...whole(), call } as DefenseDesign)).toBe(false);
     }
   });
   it('plays them: they are in its layer; a design without a call leaves the call alone, as ever', () => {

@@ -21,7 +21,7 @@ import { carryYear } from '../../league/store/rewind';
 import { openPool, poolSize, type SimPool } from './pool';
 import { learnRules } from './learn';
 import type { EpLearning } from '../../league/ep_bootstrap';
-import { feedPlayed, heldJob, playedFor, playedOf, resultOf, seasonDraftOf, stopHere, weekResults, type PlayedGame, type SeasonStop, type StopWhy } from '../../league/myseason';
+import { feedPlayed, heldJob, playedFor, playedOf, resultOf, seasonDraftOf, stopHere, summerForRun, summerReady, weekResults, type PlayedGame, type SeasonStop, type StopWhy } from '../../league/myseason';
 
 export interface SimProgress {
   /** 1-based season of the run, and the run's length. */
@@ -99,7 +99,7 @@ export interface SimOptions {
   /**
    * Where to stop in the first season (the person's season loop, src/league/myseason/stop.ts): the year is saved as
    * it stands (`onWeek`) and the run ends `paused`. The person's played games (`extra.seasonPlayed`) and draft room
-   * picks (`extra.seasonDraft`) are used whether or not a run has a stop.
+   * picks (`extra.seasonDraft`) and his word on the summer (`extra.seasonSummer`) are used whether or not a run has a stop.
    */
   stop?: SeasonStop;
 }
@@ -220,7 +220,9 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         const keep: YearKeep = { ...(from !== null ? { from } : {}), ...(eras ? { eras } : {}), ...(inYear?.afterGames ? { afterGames: true as const } : {}) };
         const mark: Mark | null = o.onWeek && now !== null ? { check: now, keep } : null;
         // The person's own games this year (src/league/myseason): each replaces only its game's result.
-        const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = n === 0 ? o.stop : undefined;
+        const played = playedOf(cur, year), picks = seasonDraftOf(cur, year), stop = !o.stop?.summers ? (n === 0 ? o.stop : undefined) : o.stop.staffYear === year ? undefined : { year, team: o.stop.team, draft: true, summers: true };
+        // His summer: a run that stops for it goes on once every question is answered; one that doesn't leaves the rest to his staff.
+        const summer = summerForRun(cur, year), ready = summerReady(cur, year);
         const held = (job: Parameters<typeof heldJob>[1]): boolean => heldJob(stop, job, played);
         // A year stopped part-way picks up from its last finished week. With a week's log missing from the store, an
         // unchanged file plays the year again from week 1 (the same games: the logs come back); a changed one keeps
@@ -237,11 +239,12 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         const over = cp?.season.champion !== null && cp?.season.champion !== undefined;
         let j = cp ? resumeYear(w, cfg, cp.season, { log: !!sink, logs: partsToLogs(parts.filter((p) => p.week <= cp!.week || (over && p.week === PLAYOFF_WEEK))) }) : startYear(w, cfg, { log: !!sink });
         if (picks?.picks.length) j = { ...j, draft: picks.picks };
+        if (summer) j = { ...j, summer };
         // Playoff games a paused year already played, kept as played when the file changed since (an unchanged one
         // plays them again: the same games).
         let kept: AheadGame[] = cp?.bracket?.results && !exact ? bracketAhead(j, cp.bracket.results) : [];
         /** Stop here? The year is saved as it stands (the playoffs' logs too, once the season is over). */
-        const pauseAt = (y: YearJob): StopWhy | null => stopHere(y, stop, played, !!picks?.done);
+        const pauseAt = (y: YearJob): StopWhy | null => stopHere(y, stop, played, ready.done, ready.waits);
         const pause = async (y: YearJob, why: StopWhy): Promise<SimResult> => {
           if (sink && y.stage === 'offseason') { const p = playoffsLog(y); if (p) await safely('the playoffs', () => sink.week(year, { week: PLAYOFF_WEEK, log: p.log, rows: p.rows ?? [] })); }
           if (o.onWeek && mark) { const c = pauseCheckpoint(y, mark.check, mark.keep); if (c) await o.onWeek(withCheckpoint(base, c)); }

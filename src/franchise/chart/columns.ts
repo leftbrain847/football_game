@@ -1,7 +1,7 @@
 /**
  * What the depth chart's tables show per position, computed purely: the slot's key ratings (the heaviest parts of
  * its fit) and the production columns that matter there, from the stat lines the game records (career/stats.ts:
- * only what the engine emitted; no targets, pass breakups or kicking yet, so no such columns). A column with no
+ * only what the engine emitted; no targets or pass breakups yet, so no such columns). A column with no
  * data in the rows shown is left out rather than drawn as zeros.
  */
 import { careerOf, playerCareer } from '../career/record';
@@ -61,6 +61,15 @@ export const STAT_COLUMNS: Record<string, StatColumnDef> = {
   tk: { id: 'tk', label: 'Tkl', help: 'Tackles', decimals: 0, value: of('tk') },
   sk: { id: 'sk', label: 'Sacks', help: 'Sacks', decimals: 0, value: of('sk') },
   ik: { id: 'ik', label: 'INT', help: 'Interceptions', decimals: 0, value: of('ik') },
+  fg: { id: 'fg', label: 'FG', help: 'Field goals made', decimals: 0, value: of('fgm') },
+  fga: { id: 'fga', label: 'FGA', help: 'Field goals tried', decimals: 0, value: of('fga') },
+  fgp: { id: 'fgp', label: 'FG%', help: 'Field goal percentage', decimals: 1, value: (p) => { const v = rate(p.line.fgm ?? 0, p.line.fga ?? 0); return v === null ? null : v * 100; } },
+  fgl: { id: 'fgl', label: 'Long', help: 'Longest field goal made', decimals: 0, value: of('fgl') },
+  xp: { id: 'xp', label: 'XP', help: 'Extra points made', decimals: 0, value: of('xpm') },
+  xpp: { id: 'xpp', label: 'XP%', help: 'Extra point percentage', decimals: 1, value: (p) => { const v = rate(p.line.xpm ?? 0, p.line.xpa ?? 0); return v === null ? null : v * 100; } },
+  pn: { id: 'pn', label: 'Punts', help: 'Punts', decimals: 0, value: of('pn') },
+  pna: { id: 'pna', label: 'Avg', help: 'Yards a punt', decimals: 1, value: (p) => rate(p.line.pny ?? 0, p.line.pn ?? 0) },
+  pnl: { id: 'pnl', label: 'Long', help: 'Longest punt', decimals: 0, value: of('pnl') },
 };
 
 /** The production columns per position, in order (only stats the game records). */
@@ -72,7 +81,7 @@ export const POSITION_STATS: Record<Position, readonly string[]> = {
   OT: ['gp', 'snaps'], OG: ['gp', 'snaps'], C: ['gp', 'snaps'],
   DE: ['gp', 'tk', 'sk', 'ik'], DT: ['gp', 'tk', 'sk', 'ik'], LB: ['gp', 'tk', 'sk', 'ik'],
   CB: ['gp', 'tk', 'ik', 'sk'], S: ['gp', 'tk', 'ik', 'sk'],
-  K: ['gp'], P: ['gp'],
+  K: ['gp', 'fg', 'fga', 'fgp', 'fgl', 'xp', 'xpp'], P: ['gp', 'pn', 'pna', 'pnl'],
 };
 
 /** The columns for a slot's table: its position's, without any that has no data (null or 0) in every row. */

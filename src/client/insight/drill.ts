@@ -5,6 +5,7 @@
  * by season) fills in when the index is read. Every number comes from src/league/insight.
  */
 import { countOf } from '../../franchise/words';
+import { speedEdits, speedsAfter } from '../../league/adapt/speed_words';
 import {
   compare, decadesOf, erasOf, familyDetail, familyPage, ruleChangeWords, ruleChanges, rulePage, seasonInsight, shareStream,
   situationWords, snapFacts, snapFilm, teamDetail, teamPage, ruleEdits, type Era, type RuleChange,
@@ -73,7 +74,7 @@ export function eraPage(nav: Nav, r: Extract<Route, { k: 'era' }>): HTMLElement 
     e.family && r.cube === 'call' ? el('p', { className: 'ins-foot' }, [link(`${e.label}: every season ›`, () => nav.go({ k: 'call', key: e.family! }))]) : null,
     spanStream(nav, sub, r.cube, r.cube === 'family' ? 'Concepts in the era' : 'Calls in the era', e.family ?? undefined),
     e.champions.length ? section('Champions', [champs(nav, e.champions)]) : null,
-    e.rules.length ? section('Rule changes', e.rules.map((c) => ruleLine(nav, c))) : null,
+    e.rules.length ? section(changesTitle(e.rules), e.rules.map((c) => ruleLine(nav, c))) : null,
     facts.filter((f) => f.influence !== 'rules').length ? section('What changed', facts.filter((f) => f.influence !== 'rules').slice(0, 10).map((f) => factRow(nav, f))) : null,
     prev ? el('p', { className: 'ins-foot' }, [link(`Compare with ${span(prev.from, prev.to)} ›`, () => nav.go({ k: 'compare', a: [prev.from, prev.to], b: [e.from, e.to] }))]) : null,
   ]);
@@ -100,7 +101,7 @@ export function decadePage(nav: Nav, r: Extract<Route, { k: 'decade' }>): HTMLEl
     ], 'ins-two')]),
     movesSpanSection(nav, d.from, d.to),
     d.champions.length ? section('Champions', [champs(nav, d.champions)]) : null,
-    d.rules.length ? section('Rule changes', d.rules.map((c) => ruleLine(nav, c))) : null,
+    d.rules.length ? section(changesTitle(d.rules), d.rules.map((c) => ruleLine(nav, c))) : null,
     d.facts.filter((f) => f.influence !== 'rules').length ? section('What changed', d.facts.filter((f) => f.influence !== 'rules').slice(0, 10).map((f) => factRow(nav, f))) : null,
     prev ? el('p', { className: 'ins-foot' }, [link(`Compare with ${span(prev.from, prev.to)} ›`, () => nav.go({ k: 'compare', a: [prev.from, prev.to], b: [d.from, d.to] }))]) : null,
   ]);
@@ -149,16 +150,20 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
   ]);
 }
 
+/** The heading over a stretch's changes: rules, or how fast a side adapts too. */
+const changesTitle = (rules: Parameters<typeof ruleChangeWords>[0][]): string => (rules.some((c) => c.edits.some((e) => / adapt$/.test(e.label))) ? 'Rule and speed changes' : 'Rule changes');
+
 /** A season's rules in the rulebook's words: the change that took effect that season, and the house rules in force. */
 function seasonRules(nav: Nav, season: number): HTMLElement | null {
   const lines = nav.src.seasonLines(), line = lines.find((l) => l.season === season);
   const change = ruleChanges(lines).find((c) => c.season === season);
-  const inForce = line ? ruleEdits({}, line.rules as DeepPartial<GameConfig>) : [];
+  const [offense, defense] = speedsAfter(line?.speeds);
+  const inForce = line ? [...ruleEdits({}, line.rules as DeepPartial<GameConfig>), ...speedEdits([[1, offense, defense]])] : [];
   if (!change && !inForce.length) return null;
   return section('Rules', [
     ...(change ? [el('button', { className: 'ins-snapline', onClick: () => nav.go({ k: 'rule', season }) }, [el('b', { text: `Changed this season: ${ruleChangeWords(change)}` }), el('span', { text: 'Before and after' }), el('span', { className: 'ins-chev', text: '›' })])] : []),
     ...(inForce.length ? [el('div', { className: 'ins-chiprow' }, inForce.map((e) => el('span', { className: 'ins-pill static', text: `${e.label}: ${e.after}` })))] : []),
-  ], { note: inForce.length ? 'House rules in force (the standard game\'s other rules stand).' : undefined });
+  ], { note: inForce.length ? 'What is bent (the standard game\'s other rules stand).' : undefined });
 }
 
 /** A snap worth seeing: what it was, and its film when the rows are kept. */
@@ -291,7 +296,7 @@ export function rulePageView(nav: Nav, r: Extract<Route, { k: 'rule' }>): HTMLEl
   if (!p) return missing(`The rules didn't change in ${r.season}.`);
   const ll = rs.map((x) => x.season);
   return page('ins-rule', [
-    head(`Rule change · ${r.season}`, ruleChangeWords(p.change), `What the league did in the ${p.before.to - p.before.from + 1} seasons before (${span(p.before.from, p.before.to)}) and the ${p.after.to - p.after.from + 1} after (${span(p.after.from, p.after.to)}).`),
+    head(`${p.change.changes.length ? 'Rule change' : 'Adaptation speed'} · ${r.season}`, ruleChangeWords(p.change), `What the league did in the ${p.before.to - p.before.from + 1} seasons before (${span(p.before.from, p.before.to)}) and the ${p.after.to - p.after.from + 1} after (${span(p.after.from, p.after.to)}).`),
     section('Before and after', [table([{ label: '' }, { label: span(p.before.from, p.before.to), num: true }, { label: span(p.after.from, p.after.to), num: true }, { label: 'Change', num: true }],
       p.rows.map((x) => ({ cells: [x.label, unitWords(x.before, x.unit), unitWords(x.after, x.unit), delta(x.before, x.after, x.unit) ?? '–'] })))], { note: 'Averages of the seasons each side, as many as there are up to five.' }),
     p.movers.length ? section('Concepts that moved', [chartBox((w) => barList(p.movers.map((m) => ({ key: m.key, label: m.label, value: m.after - m.before, slot: nav.famSlots.get(m.key) ?? 0, note: `${pct(m.before, 1)} → ${pct(m.after, 1)}` })), w, { fmt: (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(1)}`, label: 'Change in share, points', signed: true }), { onMark: (i) => nav.go({ k: 'family', key: p.movers[i]!.key }), caption: 'Change in share of snaps, in points, after against before.' })]) : null,

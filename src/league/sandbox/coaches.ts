@@ -32,7 +32,7 @@ const uniformDist = ([lo, hi]: readonly [number, number]): Dist => ({ median: (l
 const ONE: Dist = { median: 1, p25: 1, p75: 1, min: 1, max: 1 };
 
 export const COACH_PARAMS: readonly CoachParamSpec[] = [
-  { id: 'invent', field: 'curiosity', label: 'Invent rate', help: 'Ideas a staff tries each offseason, as a share of the most (4). Past 1, more ideas than today allows.', planned: [0, 5], note: 'Each idea is practiced, so a staff tries at most 24 an offseason: past 6 (3 after a rule change) it invents as fast as it can.' },
+  { id: 'invent', field: 'curiosity', label: 'Invent rate', help: 'Ideas a staff tries each offseason, as a share of the most (4). Past 1, more ideas than today allows.', planned: [0, 5], note: 'Each idea is practiced, so a staff tries at most 24 an offseason: at Normal speed, past 6 (3 after a rule change) it invents as fast as it can.' },
   { id: 'mutation', field: 'mutation', label: 'Mutation size', help: 'How big its new ideas are: edits per idea and how far a route bends (1 = today).', planned: [0, 4] },
   { id: 'copycat', field: 'copycat', label: 'Copycat', help: 'Chance it copies a play that worked for someone else, and a better defense’s scheme.', planned: [0, 2], note: 'Past 1 it copies every time it can, copies that many times more plays an offseason (2 today) and believes a play on that much less film.' },
   { id: 'film', field: 'trust', label: 'Film weight', help: 'How hard it leans on what the film says works (0 = ignores it and calls by the usual odds). It picks starters and values bodies by the same weight.', planned: [0, 5] },

@@ -4,6 +4,7 @@
  * - `face`: a player's face (faces): `row` in the table's name column, `thumb` on the player card.
  * - `moveTo`: list a player at another position (his card's Move to…; the owner saves it and redraws).
  * - `tradeFor`: open the trade screen for a player (trades).
+ * - `signOrCut`: sign a free agent or cut your own man (the franchise's; ../franchise/moves.ts).
  * - `shopHim`: ask every team what it would give for one of your own (trades).
  * - `follow`: follow a player's career (careers); any player in the league.
  * - `production`: the Roster Grader's read of his production (src/client/nfldata/grade.ts).
@@ -29,6 +30,8 @@ export interface ExploreHooks {
   tradeBusy?: () => boolean;
   /** Calls `f` when the sim starts or stops; returns the unsubscribe. */
   onTradeBusy?: (f: () => void) => () => void;
+  /** Sign him (a free agent) or cut him (yours): the button's words and what it opens; null: neither. For a free agent, in place of Trade for him. */
+  signOrCut?: (p: Player) => { label: string; open: () => void } | null;
   follow?: FollowHook;
   /** How far he is at a position he was moved to ("240 of 600 snaps at RB"); null: at his own, or learned. */
   learning?: (id: string) => string | null;
