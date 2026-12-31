@@ -188,11 +188,12 @@ export function runDraft(state: FranchiseState, order: readonly TeamId[], prefs?
   if (heights) s = withHeightPrefs(s, heights.prefs, heights.binIn);
   if (points) s = withUsagePoints(s, points.of(cls.state, cls.ids), points.max);
   if (called) s = withSchemes(s, Object.fromEntries(Object.entries(called).map(([t, c]) => [t, c.scheme])));
+  // Before the draft room opens on it: who would go there is who goes here.
+  const d = feed.hold?.length ? draftOf(s) : null;
+  if (d) s = { ...s, extra: { ...s.extra, draft: { ...d, hold: [...feed.hold!] } } };
   feed.open?.(s);
   if (feed.picks?.length) s = withFedPicks(s, feed.picks);
   s = simRest(s);
-  const d = feed.hold?.length ? draftOf(s) : null;
-  if (d) s = { ...s, extra: { ...s.extra, draft: { ...d, hold: [...feed.hold!] } } };
   return finishDraft(s, undefined, undefined, undefined, hand && ((x, t, r, pts) => {
     if (t !== hand.team) return;
     hand.uncut?.({ ...x, rosters: { ...x.rosters, [t]: { ...r, active: [...r.active], practice: [...r.practice] } } });
@@ -308,7 +309,8 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     if (v === undefined) named.set(k, (v = capHit(deal(t, id), year)));
     return v;
   };
-  const wont = (t: TeamId, id: PlayerId): boolean => leftTeam?.get(id) === t || (word?.refuses(t, id) ?? false);
+  // A man he promised and cut this summer all the same is free, and won't be signed back to it.
+  const wont = (t: TeamId, id: PlayerId): boolean => leftTeam?.get(id) === t || (word?.refuses(t, id) ?? false) || (t === hand?.team && vowed.has(id));
   const fits = (t: TeamId, id: PlayerId): boolean => !C || askOf(t, id) <= space[t]!;
   // A player's worth to a team: his overall (plus his production), plus what its staff thinks of his body and position.
   const worth = (t: TeamId, id: PlayerId): number => { const p = s.players[id]!; return (usage ? (usage.worthTo ? usage.worthTo(t, p) : usage.worth(p)) + (usage.posPoints?.(t, p.position) ?? 0) : overall(p)) + prefPoints * ((prefs?.[t]?.[bodyKey(p, cfg.game.weightBinLb)] ?? 0) + (usage?.heightPref?.(t, p) ?? 0)); };
@@ -326,7 +328,7 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     players[id] = { ...p, contract: c };
     space[t] = space[t]! - capHit(c, year);
   };
-  hand?.market?.({ deal: (id, minimum) => (C && market && players[id] ? (minimum ? minimumContract(players[id]!, year, C) : deal(hand.team, id)) : null), left: new Set([...(leftTeam ?? [])].flatMap(([id, t]) => (t === hand.team ? [id] : []))), refuses: new Set(word ? [...pool].filter((id) => word.refuses(hand.team, id)) : []) });
+  hand?.market?.({ deal: (id, minimum) => (C && market && players[id] ? (minimum ? minimumContract(players[id]!, year, C) : deal(hand.team, id)) : null), left: new Set([...(leftTeam ?? [])].flatMap(([id, t]) => (t === hand.team ? [id] : []))), refuses: new Set([...pool].filter((id) => leftTeam?.get(id) !== hand.team && wont(hand.team, id))) });
   /** What a team's staff does with its turn (null: nothing). Changes nothing. */
   const plan = (t: TeamId): Signing | null => {
     const r = rosters[t]!;

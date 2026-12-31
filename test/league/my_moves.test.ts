@@ -6,7 +6,8 @@ import { changePosition, depthDataOf, PACKAGES, starterOf, teamChart, pinsOf, DE
 import { franchiseOf, freeAgents, newSeason, newWorld, leagueOf } from '../../src/league';
 import { withStayBook } from '../../src/league/mind/stay';
 import { askingOf, checkMove, cutsThatFit, moveYear } from '../../src/league/my_moves';
-import { withSeasonDraft } from '../../src/league/myseason';
+import { draftOf } from '../../src/franchise/draft';
+import { draftRoomOf, withSeasonDraft } from '../../src/league/myseason';
 import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { transactionsOf } from '../../src/league/transactions';
 import { smallFranchise } from './fixtures';
@@ -182,6 +183,16 @@ describe('your word, when you run the roster yourself (docs/decisions/your_word.
     expect(now / was).toBeGreaterThan(1.05);
     expect(now / was).toBeLessThan(1.07);
     expect(askingOf(known, other).get(id)!.apy).toBe(askingOf(s0, other).get(id)!.apy);
+  });
+
+  it('the draft room knows whom you promised before its first pick, as the cut after it does', () => {
+    const id = base.rosters[team]!.active.find((x) => lastYearOf(base.players[x]!.contract!) > year)!, s = over(withVows(base, [vow(id, { season: year + 1 })]));
+    expect(draftOf(draftRoomOf(s))!.hold).toContain(id);
+  });
+
+  it('who goes to make room: a man you promised is put forward last', () => {
+    const [s0, id] = freed(base, 'WR'), first = cutsThatFit(s0, team, id)[0]!;
+    expect(cutsThatFit(withVows(s0, [vow(first)]), team, id).at(-1)).toBe(first);
   });
 
   it('cutting a man you promised breaks it', () => {

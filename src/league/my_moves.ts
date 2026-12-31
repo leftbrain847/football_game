@@ -22,7 +22,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from './config';
 import { contracted, leagueOf, withLeague, worldOf } from './saved';
 import { dealsSettled } from './myseason/summer';
 import { answersOf, askedPrice, stayBookOf } from './mind/stay';
-import { wordRules, wordTerms, type WordTerms } from './mind/word';
+import { asSettled, vowsOf, wordRules, wordTerms, type WordConfig, type WordTerms } from './mind/word';
 import { freeAgents } from './offseason';
 import { checkpointIn } from './store/rewind';
 import { emptyLedger, withMoves } from './transactions';
@@ -107,13 +107,21 @@ const youCut = (state: FranchiseState, team: TeamId, id: PlayerId): boolean => l
 const drafting = (state: FranchiseState): boolean => { const d = draftOf(state); return (!!d && !isDraftDone(d)) || dealsSettled(state); };
 
 /** What the team's word does to a free agent's price, and who won't sign with it: the summer's own free agency reads the same (mind/word.ts). */
-const terms = new WeakMap<FranchiseState, WordTerms>();
+const terms = new WeakMap<FranchiseState, { W: WordConfig; t: WordTerms }>();
 function termsOf(state: FranchiseState, cfg: LeagueSimConfig): WordTerms | null {
   const W = wordRules(cfg);
   if (!W) return null;
-  let t = terms.get(state);
-  if (!t) terms.set(state, (t = wordTerms({ franchise: state, ledger: leagueOf(state)?.ledger, season: state.clock.year }, W)));
+  const had = terms.get(state);
+  if (had?.W === W) return had.t;
+  const t = wordTerms({ franchise: state, ledger: leagueOf(state)?.ledger, season: state.clock.year }, W);
+  terms.set(state, { W, t });
   return t;
+}
+
+/** The franchise with its promises as the season has decided them: once the champion is crowned a man can go, and the word given him was kept. */
+export function wordStands(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): FranchiseState {
+  const W = wordRules(cfg), cp = checkpointIn(state);
+  return W && cp && cp.year === state.clock.year && vowsOf(state).length ? asSettled(state, cp.season, W) : state;
 }
 
 /** His deal with this team: the market's price, moved by what the team is known for. */
@@ -141,7 +149,7 @@ function dealFor(state: FranchiseState, team: TeamId, id: PlayerId, year: number
 }
 
 export function checkMove(state0: FranchiseState, team: TeamId, move: RosterMove, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, R: RosterConfig = DEFAULT_FRANCHISE_CONFIG.roster): MoveCheck {
-  const state = contracted(state0), C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, year = moveYear(state), before = capSpace(state, team, year, C);
+  const state = wordStands(contracted(state0), cfg), C = cfg.contracts ?? DEFAULT_CONTRACT_CONFIG, year = moveYear(state), before = capSpace(state, team, year, C);
   const cutId = move.kind === 'cut' ? move.player : move.cut, cut = cutId !== undefined ? cutCost(state, cutId, year) : null;
   const base: MoveCheck = { ok: false, why: null, year, room: { before, after: before }, deal: null, cut, impact: null, spot: null, starts: false, next: null };
   const no = (why: MoveNo, x: Partial<MoveCheck> = {}): MoveCheck => ({ ...base, ...x, why });
@@ -201,12 +209,12 @@ function made(state: FranchiseState, team: TeamId, move: RosterMove, x: MoveChec
 }
 
 /**
- * Who the person could cut to sign `player`, so that the signing goes through: the weakest first, pinned men last. Empty: nobody's
+ * Who the person could cut to sign `player`, so that the signing goes through: the weakest first, pinned men and those he gave his word to last. Empty: nobody's
  * leaving makes it work (or nobody has to go: `checkMove` without a `cut` says).
  */
 export function cutsThatFit(state0: FranchiseState, team: TeamId, player: PlayerId, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): PlayerId[] {
   const state = contracted(state0);
-  const pinned = new Set(pinsOf(state, team).map((p) => p.id));
+  const pinned = new Set([...pinsOf(state, team).map((p) => p.id), ...(wordRules(cfg) ? vowsOf(state).filter((v) => v.team === team && v.state === 'open').map((v) => v.player) : [])]);
   return [...(state.rosters[team]?.active ?? [])].filter((cut) => fits(state, team, player, cut, cfg))
     .sort((a, b) => Number(pinned.has(a)) - Number(pinned.has(b)) || overall(state.players[a]!) - overall(state.players[b]!) || (a < b ? -1 : 1));
 }

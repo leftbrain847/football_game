@@ -1,12 +1,13 @@
 /** Sign or cut (src/client/franchise/moves.ts) and your word on Deals ending (deals.ts): what each says before you do it, and that it does that. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { capSpace } from '../../src/franchise/contracts';
-import { overall, releasePlayer, whereIs, type FranchiseState } from '../../src/franchise';
+import { capSpace, lastYearOf } from '../../src/franchise/contracts';
+import { fullName, overall, releasePlayer, whereIs, type FranchiseState } from '../../src/franchise';
 import { DEALS_WORDS, openDeals, roomHeadline } from '../../src/client/franchise/deals';
 import { MOVES_WORDS, openMoves, openMoveSheet, roomWords, whyNot, type MovesHost } from '../../src/client/franchise/moves';
 import { franchiseOf, newSeason, newWorld } from '../../src/league';
 import { checkMove } from '../../src/league/my_moves';
-import { dealsRoomOf, summerOf, withDealCall } from '../../src/league/myseason';
+import { promise, vowsOf, withVows } from '../../src/league/mind/word';
+import { dealsRoomOf, summerOf, withDealCall, withSeasonDraft } from '../../src/league/myseason';
 import { CHECKPOINT_KEY } from '../../src/league/store/rewind';
 import { smallFranchise } from '../league/fixtures';
 import { fakePage, type FakeNode } from './fake_dom';
@@ -90,6 +91,71 @@ describe('your word on Deals ending', () => {
     page.body.buttons().find((b) => b.textContent === DEALS_WORDS.go && b.attrs['aria-pressed'] === 'true')!.click();
     expect(summerOf(state, year)).toBeNull();
     expect(page.body.byClass('mv-room')[0]!.textContent).toBe(room);
+  });
+
+  /** The sheet over a finished season, and a man who would stay, opened. */
+  const openOn = (s: FranchiseState): (() => FakeNode) => {
+    state = s;
+    openDeals(state, team, { state: () => state, keep: host.keep });
+    vi.runAllTimers();
+    const r = dealsRoomOf(state).rows.find((x) => x.ends === 'signed')!, name = fullName(base.players[r.player]!);
+    const man = (): FakeNode => page.body.all().filter((n) => n.tagName === 'details').find((n) => n.textContent.includes(name))!;
+    const d = man() as FakeNode & { open: boolean };
+    d.open = true; d.fire('toggle');
+    return man;
+  };
+
+  it('a promise once the season is over: what he would say with it, again after your word on him changes, and then it is given', () => {
+    const man = openOn(over()), box = (): string => man().byClass('dl-offer').find((n) => n.has('asking'))!.textContent;
+    man().button(DEALS_WORDS.ask).click();
+    expect(box()).toContain(`${DEALS_WORDS.withIt} Stays for`);
+    man().button(DEALS_WORDS.go).click();
+    expect(box()).toContain(`${DEALS_WORDS.withIt} Let go.`);
+    man().button(DEALS_WORDS.go).click();
+    man().button('Give your word').click();
+    vi.runAllTimers();
+    expect(vowsOf(state)).toEqual([expect.objectContaining({ team, state: 'given', season: year + 1 })]);
+    expect(man().textContent).toContain('Promised: ');
+    man().button('Take it back').click();
+    vi.runAllTimers();
+    expect(vowsOf(state)).toEqual([]);
+  });
+
+  it('with a pick made the deals are settled: nothing to promise, and nothing to take back', () => {
+    const s = over(), r = dealsRoomOf(s).rows.find((x) => x.ends === 'signed')!, given = promise(s, team, r.player, 'safe');
+    expect(openOn(given)().textContent).toContain('Take it back');
+    page.body.button('✕').click();
+    const man = openOn(withSeasonDraft(given, { year, picks: [{ no: 1, round: 1, teamId: other, playerId: 'x', by: 'ai' }], done: false }));
+    expect(man().textContent).toContain(DEALS_WORDS.settled);
+    expect(page.body.textContent).not.toContain('Take it back');
+    expect(page.body.byClass('dl-offer')).toHaveLength(0);
+  });
+
+  it('a sim that moved the season on while the sheet was up: the promise isn’t given, and the sheet is a new one for how things stand', () => {
+    const man = openOn(over());
+    man().button(DEALS_WORDS.ask).click();
+    state = { ...base };
+    man().button('Give your word').click();
+    vi.runAllTimers();
+    expect(vowsOf(state)).toEqual([]);
+    expect(kept).toBe(0);
+    expect(sheets()).toHaveLength(1);
+    expect(page.body.textContent).not.toContain(DEALS_WORDS.real);
+  });
+
+  it('a man you promised: cutting him says it breaks it while the season runs, and nothing once it was kept', () => {
+    const id = base.rosters[team]!.active.find((x) => checkMove(base, team, { kind: 'cut', player: x }).ok && lastYearOf(base.players[x]!.contract!) > year)!;
+    const vow = (s: FranchiseState): FranchiseState => withVows(s, [{ player: id, team, kind: 'safe', season: year, state: 'open' }]);
+    state = vow(base);
+    openMoveSheet(host, { kind: 'cut', player: id });
+    expect(page.body.textContent).toContain('This breaks it.');
+    page.body.button('✕').click();
+    state = vow(over());
+    openMoveSheet(host, { kind: 'cut', player: id });
+    expect(page.body.textContent).not.toContain('This breaks it.');
+    page.body.byClass('mv-do')[0]!.click();
+    expect(whereIs(state, id)).toBeNull();
+    expect(vowsOf(state)).toEqual([expect.objectContaining({ state: 'kept' })]);
   });
 
   it('a practice squad man whose deal is up: nothing to cut, and nothing said of what it would cost', () => {

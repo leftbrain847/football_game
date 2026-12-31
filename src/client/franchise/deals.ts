@@ -121,14 +121,16 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
   const press = (text: string, onClick: () => void, quiet = false): HTMLElement => el('button', { className: `ds-btn ${quiet ? 'secondary' : 'primary'} dl-btn`, text, onClick });
   const give = (make: (now: FranchiseState) => FranchiseState): void => {
     asking = null;
-    if (!editNow(edit!, state, make)) toast(W.moved);
+    // A sim moved it on since the sheet was drawn: a new sheet, for how things stand now.
+    if (edit!.state() !== state) { toast(W.moved); sh.close(); openDeals(edit!.state(), team, edit); return; }
+    if (!editNow(edit!, state, make)) return draw();
     state = edit!.state();
     rerun();
   };
   /** The franchise with its promises settled if the season has decided them, and who hears what. */
   const heard = () => { const f = asSettled(state, season, rules!), src = { franchise: f, ledger: worldOf(state).ledger, season: season.year }; return { f, src, read: wordReader(src, rules!) }; };
   /** `effect`: what the promise does, for a man read as ranges (`row`), or from his real answer once the season is over. */
-  const offers = (id: PlayerId, effect: (kind: PromiseKind) => { title: string; effect: string | null; moves: boolean; words: () => ReturnType<typeof offerWords> }): HTMLElement => el('div', { className: 'dl-offers' }, [el('h4', { text: W.word }), ...PROMISE_KINDS.map((kind) => {
+  const offers = (id: PlayerId, effect: (kind: PromiseKind) => { title: string; effect: string | null; moves: boolean; words: () => ReturnType<typeof offerWords> }): HTMLElement | null => dealsSettled(state) ? null : el('div', { className: 'dl-offers' }, [el('h4', { text: W.word }), ...PROMISE_KINDS.map((kind) => {
     const key = `${id}|${kind}`, why = whyNot(state, team, id, kind, rules!), box = (...xs: (HTMLElement | null)[]): HTMLElement => el('div', { className: `dl-offer${asking === key ? ' asking' : ''}` }, xs.filter((x): x is HTMLElement => !!x));
     if (why === 'already') return box(el('b', { text: `Promised: ${PROMISE_TITLES[kind]}` }), el('p', { text: 'It is counted above. He hasn’t signed yet, so you can take it back.' }), press('Take it back', () => give((now) => takeBack(now, team, id, kind)), true));
     if (why === 'noSpot') return box(el('b', { text: PROMISE_TITLES[kind] }), el('p', { text: 'You can’t: every spot at his position is promised or locked for another man.' }));
@@ -145,7 +147,7 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
     if (!rules) return null;
     const { f, src } = heard(), nm = nameWords(teamNames(src, rules)[team]!, rules), said = [...vowsToTell(f, team, season.year, rules)].reverse().map((v) => {
       const now = standing(state, v, season.word, rules), cost = v.state === 'open' && !now.gone ? null : vowCost(now, rules, everyoneRemembers(v, season.year, rules), !!state.players[v.player]), p = state.players[v.player];
-      return el('li', { className: 'dl-vow' }, [el('b', { text: p ? fullName(p) : 'A player no longer in the league' }), el('span', { text: `“${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}”` }), el('span', { text: vowWords(now, v.state, rules) }), cost ? el('span', { className: 'dl-cost', text: cost }) : null, v.state === 'given' ? press('Take it back', () => give((x) => takeBack(x, team, v.player, v.kind)), true) : null].filter((x): x is HTMLElement => !!x));
+      return el('li', { className: 'dl-vow' }, [el('b', { text: p ? fullName(p) : 'A player no longer in the league' }), el('span', { text: `“${PROMISE_TITLES[v.kind].replace('next season', `in ${v.season}`)}”` }), el('span', { text: vowWords(now, v.state, rules) }), cost ? el('span', { className: 'dl-cost', text: cost }) : null, v.state === 'given' && !dealsSettled(state) ? press('Take it back', () => give((x) => takeBack(x, team, v.player, v.kind)), true) : null].filter((x): x is HTMLElement => !!x));
     });
     return el('section', { className: 'dl-part' }, [el('h3', { text: W.word }), el('p', { className: 'dl-name', text: nm.headline }), el('ul', { className: 'dl-why0' }, nm.lines.map((t) => el('li', { text: t }))), ...(said.length ? [el('ul', { className: 'dl-list' }, said)] : [])]);
   };
@@ -227,7 +229,7 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
   };
   /** The season over: what each man really answers (`dealsRoomFor`), and how it ends with every word as it stands. */
   const after = (ask0: (s: SummerCalls | null) => DealsRoom): void => {
-    let ask = ask0, tried: { key: string; room: DealsRoom } | null = null;
+    let ask = ask0, tried: { key: string; ask: (s: SummerCalls | null) => DealsRoom } | null = null;
     // A promise changes what he says: his summer is run up to the deals again with it.
     rerun = (): void => { tried = null; note(`${W.again}…`); setTimeout(() => { if (!open) return; try { ask = dealsRoomFor(state); draw(); } catch (e) { failed(e); } }, 30); };
     draw = (): void => {
@@ -238,8 +240,8 @@ export function openDeals(state0: FranchiseState, team: TeamId, edit?: DealsEdit
       };
       const men = x.rows.map((r) => ({ r, m: { id: r.player, rooms: () => rooms(r.player), headline: roomHeadline(r), lines: r.answer && r.ends !== 'letGo' ? afterWords(r.answer).lines : [], act: null, staff: staffWords(r.staff), hit: r.contract ? { lo: r.hit, hi: r.hit } : null, back: r.ends === 'signed', yours: r.contract !== null, ...(rules && r.answer ? { offers: () => offers(r.player, (kind) => ({ title: PROMISE_TITLES[kind], effect: null, moves: true, words: () => {
         const key = `${r.player}|${kind}`, base = offerWords({ kind, share: { lo: 0, hi: 0 }, floor: false, least: false }, { facts: { starts: false } } as StayPreview, heard().read(r.player, team, [kind]), rules);
-        if (tried?.key !== key) tried = { key, room: dealsRoomFor(promise(state, team, r.player, kind, rules))(summerOf(state, season.year)) };
-        const then = tried.room.rows.find((y) => y.player === r.player);
+        if (tried?.key !== key) tried = { key, ask: dealsRoomFor(promise(state, team, r.player, kind, rules)) };
+        const then = tried.ask(summerOf(state, season.year)).rows.find((y) => y.player === r.player);
         return { ...base, effect: then ? `${W.withIt} ${roomHeadline(then)}.` : base.effect };
       } })) } : {}) } satisfies Man }));
       const list = (signed: boolean): HTMLElement[] => men.filter((y) => (y.r.ends === 'signed') === signed).map((y) => drawMan(y.m, room));
