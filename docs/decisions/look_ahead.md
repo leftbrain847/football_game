@@ -7,6 +7,24 @@ J, 2026-12-30: "ideally, a user can see the full impact of all rule, physics and
 - **The league is only read, once.** The copies live in a database of their own (`football-game-look`), so neither the franchise's saves nor its plays are ever written. A test plays a look on a league where every part is write-protected. The page says before, during and beside the result that these are copies, that nothing in the league has changed and that nobody in it has the new bodies.
 - **In turns, a season each**, so whenever it stops the sides are at most one season apart, and the result so far shows after every pair.
 - **It stops and picks up safely**: saved after every week; Pause and Carry on; a closed page carries on when the franchise opens; back from the background it picks up as the league sim does. It waits while the real league sims, runs in one tab only, and ends early with what it has if the game was updated in between (both copies must be played by the same game).
-- **Never on the page's own thread.** No workers, no look ahead: it would freeze the game being played. It takes one worker fewer than the league sim, and folds a finished week in at the whistle, not in the middle of a play (`whistle`, `src/client/game/live_play.ts`).
+- **Never on the page's own thread.** No workers, no look ahead: it would freeze the game being played. It takes one worker fewer than the league sim. Workers that keep failing pause it. The page still folds each finished week in (0.1 to 0.2 s here, so up to about 0.8 s on a cheap phone), and that waits for the whistle, never in the middle of a play (`whistle`, `src/client/game/live_play.ts`). If only the last step fails, counting a season's plays, the page does that itself.
 - **Storage**: a copy is about 4 MB of text a week, under 1 MB as stored, and the season's plays another 4 MB until it ends. When the look is done the copies are deleted and only the comparison stays (tens of KB); deleting the franchise deletes its look.
-- **What is told.** Yearly numbers and starters' bodies are called changed only past three times what luck alone moves them; concepts the same way. Champions, the concept run most, points and the best player season by season come from the insight section's own comparison ([compare with the original](compare_with_the_original.md)), underlined where they part and said to be stories, not proof.
+- **What is told.** Every yearly number of the last season, both sides, with how far apart luck alone can put them; only a gap past that is called clear, and a gap that was clear in an earlier season is told by its year. The average starter's body, the plays that moved most (what happened, not proof), then season by season: champions, the concept run most, points and the best player, from the insight section's own comparison ([compare with the original](compare_with_the_original.md)).
+- **What it can't show.** One history each. A change that moves scoring by a few points a game can hide behind luck by the third season; the short trial, with the same games on both sides, sees those better. The page says so in numbers rather than leaving a gap to be read as an effect.
+
+## The wait, measured
+
+One 32-team season at the standard clock, headless Chrome at 390 px on the one-page build, two cores, so one worker. "Slowed" stops the page's whole process, workers included, three quarters of the time (the browser's own slow-down setting leaves workers nearly at full speed). A look ahead plays two copies, so twice the seasons.
+
+| | This machine | Slowed 4x |
+| --- | --- | --- |
+| One season, a new league's first, with its practice games | 501 s, with other work on the machine | 1,850 s (31 min) |
+| 3 seasons ahead | about 45 min | about 3 hours |
+| 5 seasons ahead | about 75 min | about 5 hours |
+| 10 seasons ahead | about 2.5 hours | about 10 hours |
+
+The rows under the first are worked out from it. Ten seasons is not reasonable on a phone, so three is picked for everyone and the page says why beside ten. After a first look the wait is told at the device's own pace. Not measured: a real phone, and more than one worker (a phone with more cores should wait less).
+
+## What luck does, measured
+
+LUCK
