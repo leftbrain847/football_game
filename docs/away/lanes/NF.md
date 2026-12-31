@@ -4,7 +4,8 @@
 - 17:55 ET item 1 built: the setting, the two memories, the hooks (`docs/decisions/new_learning.md`, "How it is built"). Pull request #810.
 - 18:05 ET independent review: pass with nits. Fixed: film only `new` keeps could reach classic after a mid-season switch; what the matrix and a rule change work out now reaches the games and the save; a test that didn't prove its name.
 - 18:33 ET #810 merged: lanes can build on it.
-- 18:40 ET the screens, the plays you give a team and the stored seasons follow the system in use: pull request next.
+- 18:40 ET the screens, the plays you give a team and the stored seasons follow the system in use: #814, merged 18:46 ET.
+- 18:58 ET items 2 to 5 built as one piece (`film.ts`), since all four read the same film: pull request next.
 
 ## For the other lanes
 
@@ -17,3 +18,5 @@
 ## Questions for J
 
 1. While `new` makes the calls, classic studies every season but invents nothing. Inventing too would double every summer's practice, for plays nobody runs. Recommendation and default taken: study only.
+2. What a position or a body is worth on the field (`src/league/usage`) stays league-wide at every coaches setting: the table speaks of plays, and thin film there would make rosters lurch. Default taken: leave it.
+3. A staff scouts its next opponent's plays as if it had faced them, snap for snap, the weight you gave games you play. If new plays stop paying because of it, `FilmConfig.scouted` is the number to lower (NS and NM measure it).

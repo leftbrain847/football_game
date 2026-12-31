@@ -52,7 +52,20 @@ How much a man learns from **other people's** experience. His own always counts 
 | `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop | `adaptOffseason` |
 | `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
 | `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
-| `film` (lane NF, next) | whose snaps a coach studies: until it lands the Coaches slider does nothing | |
+| `film.ts` `ownCamera`, `teamTape` | who was on the field, and what each staff makes of it | `match.ts`, `studyFilm`, `staffBefore` |
 
 - **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
 - **The test that holds it together** (`test/league/learning_switch.test.ts`): `new` with every part off plays classic's games and summers exactly. A part that leaks fails it.
+
+## Each team's own film (2026-12-31, `src/league/learning/film.ts`)
+
+- **What is kept:** every snap goes on the league's tape as before, and on both teams' own (`Tape.own`), with the ball and without. It is read in season and once in the summer, then dropped.
+- **Whose side is a man's own:** an offense's own plays, a defense's own calls. "The other side" is what was run at that defense and what was called at that offense.
+- **A staff's own snaps count once.** Classic counts them twice in the summer, over everyone's; here "own" is what the slider is about.
+- **Knowing a play** (what makes a defense react faster) is counted in the staff's own snaps: 30 times faced is 43% known in any league, where classic's share of the league's film made it 2% in one of 32 teams. Its own offense's snaps count by the slider; other teams' snaps past 1.0, one team's share.
+- **Scouting:** at every setting a defense knows what its next opponent has run this season, a snap for a snap (`FilmConfig.scouted`), and its season's play mix as before.
+- **Games you play:** still worth two snaps each to the defense that faced them.
+- **Copying:** up to 1.0 a play must have been run at the staff (`copyProof`, 6 snaps as the slider counts them, so none at 0); past it the bar rises to classic's as the film does. Schemes are copied from defenses it has met.
+- **A rule change** cuts film from before it, and what a staff remembers from other years, to the share classic keeps after one (15%), from the next game on. A clock change cuts nothing. A side at speed Off forgets nothing.
+- **Weeks played on classic** count whole for everyone, so a league that switches part-way loses nothing.
+- **Not by the slider:** what points and the clock are worth, and what a position or a body is worth on the field (`usage/`), which stay the league's.

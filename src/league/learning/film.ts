@@ -79,6 +79,12 @@ export function mergeOwn(a: OwnTape = {}, b: OwnTape = {}): OwnTape {
   return out;
 }
 
+/** The film with nothing on it but one play's own line (how often each team ran it and faced it). */
+export const onlyPlay = (own: OwnTape, pid: string): OwnTape => {
+  const half = (h: HalfFilm): HalfFilm => ({ ...emptyHalf(), ...(h.plays[pid] ? { plays: { [pid]: h.plays[pid]! } } : {}) });
+  return Object.fromEntries(Object.entries(own).map(([key, teams]) => [key, Object.fromEntries(Object.entries(teams).map(([t, f]) => [t, { ...f, ball: half(f.ball), without: half(f.without) }]))]));
+};
+
 // --- studying ---------------------------------------------------------------------------------------------------------
 
 /** What the slider makes of a snap: of the other side of a team's own games, and of a game it wasn't in (`games`: the league's over its own). */
