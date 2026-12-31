@@ -4,7 +4,7 @@
  * asked and why. Pure.
  */
 import { DEFAULT_CONTRACT_CONFIG, type ContractConfig } from '../../franchise/contracts';
-import { DEFAULT_STAY_CONFIG, STAY_REASONS, type Range, type StayAnswer, type StayConfig, type StayFacts, type StayPoints, type StayReason } from './stay';
+import { DEFAULT_STAY_CONFIG, ALL_REASONS, type Range, type StayAnswer, type StayConfig, type StayFacts, type StayPoints, type StayReason } from './stay';
 import type { StayPreview } from './stay_before';
 
 const whole = (x: number): number => Math.round(Math.abs(x));
@@ -29,6 +29,9 @@ export function reasonFact(r: StayReason, f: StayFacts): string | null {
   if (r === 'record') return f.won + f.lost + f.tied ? `Your record is ${record(f)}` : null;
   if (r === 'late') return f.lost > f.won ? `He will be ${f.age}, with few seasons left to win` : `He will be ${f.age}, and wins here`;
   if (r === 'job') return f.wouldStart === f.starts ? null : f.starts ? 'Starts here, and would not on most teams' : 'Sits here, and would start on most teams';
+  if (r === 'promise') return 'What you promised him';
+  if (r === 'word') return f.word!.him > 0 ? 'You broke your word to him' : 'You kept your word to him';
+  if (r === 'name') return f.word!.name > 0 ? 'What your team is known for' : 'Your team is known for doing right by its men';
   if (r === 'money') return 'How much money matters to him';
   return 'One of the best at his position, so others want him';
 }
@@ -41,6 +44,9 @@ export const REASON_LABELS: Record<StayReason, readonly [less: string, more: str
   job: ['Starts here, would not on most teams', 'Sat here, would start on most teams'],
   money: ['Easygoing about money', 'Ambitious about money'],
   star: ['', 'Among the best at his position'],
+  promise: ['What you promised him', ''],
+  word: ['You kept your word to him', 'You broke your word to him'],
+  name: ['Your team is known for doing right by its men', 'What your team is known for'],
 };
 
 /** Known to lean one way or the other, his feeling about money is said outright. */
@@ -55,7 +61,7 @@ export const BLIND_NOTE = 'Your coaches have no film to judge players by yet, so
 export interface StayLine { reason: StayReason; text: string }
 
 /** Largest first. */
-const bySize = (size: (r: StayReason) => number): StayReason[] => [...STAY_REASONS].sort((a, b) => size(b) - size(a) || STAY_REASONS.indexOf(a) - STAY_REASONS.indexOf(b));
+const bySize = (size: (r: StayReason) => number): StayReason[] => [...ALL_REASONS].sort((a, b) => size(b) - size(a) || ALL_REASONS.indexOf(a) - ALL_REASONS.indexOf(b));
 
 /** `likely`: he is probably wanted back (which list he goes in). */
 export interface StayWords { headline: string; likely: boolean; staff: string; lines: StayLine[]; act: string | null }
@@ -82,12 +88,13 @@ export function beforeWords(p: StayPreview, contracts: ContractConfig = DEFAULT_
     practice: 'On the practice squad: those deals always end.',
   }[p.staff];
   const likely = wanted >= 0.5, weighs = wanted > 1 - B.likely;
-  const lines = weighs ? bySize((r) => Math.max(Math.abs(p.range.points[r].lo), Math.abs(p.range.points[r].hi))).flatMap((reason) => {
-    const s = shareWords(p.range.points[reason]), fact = s && moneyFact(reason, p.range.points[reason], reasonFact(reason, p.facts));
+  const at = (r: StayReason): Range => p.range.points[r] ?? { lo: 0, hi: 0 };
+  const lines = weighs ? bySize((r) => Math.max(Math.abs(at(r).lo), Math.abs(at(r).hi))).flatMap((reason) => {
+    const s = shareWords(at(reason)), fact = s && moneyFact(reason, at(reason), reasonFact(reason, p.facts));
     return s && fact ? [{ reason, text: `${fact}: ${s}` }] : [];
   }) : [];
-  // Only what a person can still change, and only when it would.
-  const job = p.range.points.job.hi, act = !weighs || !p.open ? null
+  // Only what a person can still change, and only when it would. Promised a job, he already counts it: starting him now adds little.
+  const job = p.facts.word?.start ? 0 : p.range.points.job.hi, act = !weighs || !p.open ? null
     : job >= 0.5 ? `If he is your starter when the season ends, ${shareWords(p.range.points.job)!.replace(' more', '')} comes off what he asks.`
     : o.leaves < B.might ? null : p.gamesLeft > 0 && p.range.points.record.hi >= 0.5 ? 'Every win brings his price down.' : 'You can still trade him before the season ends.';
   return { headline, likely, staff, lines, act };
@@ -95,7 +102,7 @@ export function beforeWords(p: StayPreview, contracts: ContractConfig = DEFAULT_
 
 /** After: what he did and what it came to. */
 export function afterWords(a: StayAnswer, cfg: StayConfig = DEFAULT_STAY_CONFIG): { headline: string; lines: StayLine[] } {
-  const total = STAY_REASONS.reduce((s, r) => s + a.points[r], 0), share = shareWords({ lo: (100 * a.asked) / a.market - 100, hi: (100 * a.asked) / a.market - 100 });
+  const total = ALL_REASONS.reduce((s, r) => s + (a.points[r] ?? 0), 0), share = shareWords({ lo: (100 * a.asked) / a.market - 100, hi: (100 * a.asked) / a.market - 100 });
   const headline = a.outcome === 'left' ? `Left. He wanted ${Math.max(cfg.leaveAt + 1, Math.ceil(total))}% over the market to stay, and no team pays more than ${cfg.leaveAt}%`
     : a.outcome === 'noRoom' ? `Let go. He asked ${moneyWords(a.asked)} a season, and there was no room under the cap`
     : a.outcome === 'letGo' ? `You let him go. He asked ${moneyWords(a.asked)} a season`
@@ -103,7 +110,7 @@ export function afterWords(a: StayAnswer, cfg: StayConfig = DEFAULT_STAY_CONFIG)
   return { headline, lines: reasonLines(a.points, a.years) };
 }
 
-const reasonLines = (points: StayPoints, years: number): StayLine[] => bySize((r) => Math.abs(points[r])).flatMap((reason) => {
-  const s = shareWords({ lo: points[reason], hi: points[reason] });
-  return s ? [{ reason, text: `${reason === 'years' && years ? `${seasons(years)} here` : REASON_LABELS[reason][points[reason] > 0 ? 1 : 0]}: ${s}` }] : [];
+const reasonLines = (points: StayPoints, years: number): StayLine[] => bySize((r) => Math.abs(points[r] ?? 0)).flatMap((reason) => {
+  const x = points[reason] ?? 0, s = shareWords({ lo: x, hi: x });
+  return s ? [{ reason, text: `${reason === 'years' && years ? `${seasons(years)} here` : REASON_LABELS[reason][x > 0 ? 1 : 0]}: ${s}` }] : [];
 });

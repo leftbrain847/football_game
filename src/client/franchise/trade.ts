@@ -11,6 +11,8 @@ import {
 import { lastYearOf } from '../../franchise/contracts';
 import { teamName } from '../../teams';
 import { dealContext } from '../../league';
+import { vowsOf, wordRules } from '../../league/mind/word';
+import { breakWords } from '../../league/mind/word_words';
 import { tradeDeadline } from '../../league/trade_rules';
 import { add, chip, openSheet } from '../explore/dom';
 import { toast } from '../kit';
@@ -124,6 +126,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const accept = el('button', { className: 'x-btn tr-accept', text: 'Accept trade' });
   // Past the roster limit you release someone on accept: shown and changeable here, never done silently.
   const room = el('div', { className: 'tr-room' });
+  // A man you gave your word to: said before you break it (docs/decisions/your_word.md).
+  const W = wordRules({}), vows = W ? vowsOf(state).filter((v) => v.team === me && v.state === 'open') : [], word = el('div', {});
   let release: string[] = [];
   const sides = (): TradeSides => ({ teamId: them.id, otherTeamId: me, gives: [...asked.values()], gets: [...offer.values()] });
   const hurt = (id: string): boolean => (ctx.terms!.hurt[id] ?? 0) > 0;
@@ -138,7 +142,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     room.hidden = over <= 0;
     if (over <= 0) { release = []; return; }
     const after = { ...state, rosters: { ...state.rosters, [me]: { ...state.rosters[me]!, active: [...stays, ...coming] } } };
-    release = cutsFor(after, me, coming, release.filter((id) => stays.includes(id)));
+    // A man you promised is never put forward to be released; one you picked yourself stays picked.
+    const kept = release.filter((id) => stays.includes(id));
+    release = cutsFor(after, me, [...coming, ...vows.map((v) => v.player).filter((id) => !kept.includes(id))], kept);
     const cuts = release.map((now, i) => {
       const cut = el('select', { className: 'tr-cut' });
       cut.setAttribute('aria-label', 'Release to make room');
@@ -147,10 +153,14 @@ export function openTradeSheet(o: TradeSheetOptions): void {
         op.value = id; op.selected = id === now;
         return op;
       }));
-      cut.addEventListener('change', () => { release = release.map((id, j) => (j === i ? cut.value : id)); drawRoom(); drawYours(); });
+      cut.addEventListener('change', () => { release = release.map((id, j) => (j === i ? cut.value : id)); drawRoom(); drawWord(); drawYours(); });
       return cut;
     });
     room.replaceChildren(el('span', { text: `That makes ${stays.length + coming.length} players (the most is ${DEFAULT_ROSTER_CONFIG.activeMax}). Pick ${over === 1 ? 'one' : over} to release:` }), ...cuts);
+  };
+  const drawWord = (): void => {
+    const going = new Set([...playersIn(offer.values()), ...release]);
+    word.replaceChildren(...vows.filter((v) => going.has(v.player)).map((v) => el('p', { className: 'tr-word', text: breakWords(fullName(state.players[v.player]!), v, W!) })));
   };
   /** The franchise if the deal goes through as it stands, each man's spot on your depth chart, and what your team becomes. */
   const outcome = () => {
@@ -199,6 +209,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
     accept.disabled = !ready() || !v.accept;
     drawSides();
     drawRoom();
+    drawWord();
     drawYours();
   };
   const teamAbbr = (id: string): string => state.league.teams.find((t) => t.id === id)?.abbreviation ?? id;
@@ -248,7 +259,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   // Past the deadline there is no deal to make.
   add(s.body, ...intro, ...(deadline.open ? [el('p', { className: 'muted tr-deadline', text: deadline.text }), summary] : []), verdict,
     ...(deadline.open ? [
-      yours, room, el('div', { className: 'tr-row' }, [accept]),
+      yours, room, word, el('div', { className: 'tr-row' }, [accept]),
       ...(p ? [] : [more]),
       el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, own.picks),
       el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, own.men),

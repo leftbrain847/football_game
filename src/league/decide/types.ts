@@ -64,4 +64,4 @@ export interface SummerHand {
 export interface SummerAsk { step: SummerStep; year: number; team: TeamId; ideas: SummerMove[]; state: FranchiseState; market?: SummerMarket; /** A new franchise's first draft: a cut leaves nothing on the cap. */ first?: true }
 
 /** Free agents as his team sees them: what each would sign for, and those who left it this summer (they won't sign back). */
-export interface SummerMarket { deal: (id: PlayerId, minimum?: boolean) => Contract | null; left: ReadonlySet<PlayerId> }
+export interface SummerMarket { deal: (id: PlayerId, minimum?: boolean) => Contract | null; left: ReadonlySet<PlayerId>; /** Men who won't sign with his team, for a promise it broke to them (mind/word.ts). */ refuses?: ReadonlySet<PlayerId> }

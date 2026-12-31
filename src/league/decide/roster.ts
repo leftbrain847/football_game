@@ -8,7 +8,7 @@ import type { SummerAsk, SummerMove } from './types';
 /** What his staff would do with `r` to get it within the limits, as moves (`trimBy` makes them, to the same roster). */
 export function cutIdeas(state: FranchiseState, r: Roster, points?: Record<PlayerId, number>): SummerMove[] {
   const after: Roster = { ...r, active: [...r.active], practice: [...r.practice] };
-  cutDown(state, after, DEFAULT_DRAFT_CONFIG, DEFAULT_FRANCHISE_CONFIG, points);
+  cutDown(state, after, DEFAULT_DRAFT_CONFIG, DEFAULT_FRANCHISE_CONFIG, points, new Set(draftOf(state)?.hold));
   const active = new Set(after.active), practice = new Set(after.practice);
   const out: SummerMove[] = [...r.active, ...r.practice].filter((id) => !active.has(id) && !practice.has(id)).map((player) => ({ kind: 'cut', player }));
   // Those who stay on the practice squad, in the order they joined it.

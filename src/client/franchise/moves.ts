@@ -5,7 +5,9 @@
  */
 import { CHART_SLOTS, DEFAULT_ROSTER_CONFIG, fullName, overall, POSITION_SPECS, POSITIONS, ageOf, type ChartSlot, type FranchiseState, type PlayerId, type Position, type TeamId } from '../../franchise';
 import { contracted } from '../../league';
-import { askingOf, checkMove, cutsThatFit, moveYear, type Asking, type MoveCheck, type RosterMove } from '../../league/my_moves';
+import { vowsOf, wordRules } from '../../league/mind/word';
+import { breakWords } from '../../league/mind/word_words';
+import { askingOf, checkMove, wordStands, cutsThatFit, moveYear, type Asking, type MoveCheck, type RosterMove } from '../../league/my_moves';
 import { moneyWords } from '../../league/mind/stay_words';
 import { capHit, capSpace, DEFAULT_CONTRACT_CONFIG, lastYearOf } from '../../franchise/contracts';
 import { sheet, toast } from '../kit';
@@ -40,8 +42,15 @@ export const MOVES_WORDS = {
   // The same words in every place a man is let go: what can't be taken back.
   gone: 'He becomes a free agent, and won’t sign with you again until next summer is over.',
   market: 'The market sets his price. Every team would pay the same.',
+  marketName: 'The market sets his price, moved a little by what your team is known for.',
   minimum: 'He doesn’t fit your cap room, but you are short at his position. A team may then go over the cap for a man worth about the minimum, and he signs for that.',
 };
+
+/** What letting a man go would break: each promise you gave him that is still running (docs/decisions/your_word.md). */
+export function brokenBy(state: FranchiseState, team: TeamId, id: PlayerId): string[] {
+  const W = wordRules({}), p = state.players[id];
+  return W && p ? vowsOf(wordStands(state)).filter((v) => v.team === team && v.player === id && v.state === 'open').map((v) => breakWords(fullName(p), v, W)) : [];
+}
 
 /** Why a move can't be made, in words. */
 export function whyNot(c: MoveCheck, over = false): string {
@@ -54,6 +63,7 @@ export function whyNot(c: MoveCheck, over = false): string {
     case 'left': return 'He chose to leave you this summer. He won’t sign with you again before the next one.';
     case 'letGo': return 'You let him go when his deal ended. He won’t sign with you again before next summer.';
     case 'youCut': return 'You let him go this season. He won’t sign with you again until next summer is over.';
+    case 'broke': return 'You broke a promise to him. He won’t sign with you while he remembers it.';
     case 'rosterFull': return `You have ${R.activeMax} players, the most a team can have. Someone has to go first.`;
     case 'noRoom': return `He costs ${moneyWords(-c.room.after)} more than you have room for.`;
     case 'needHim': return `Every team needs at least ${c.at!.min} at ${at(c.at!.position)}. ${over ? 'Nobody can be signed until after the draft, so he stays for now.' : 'Sign another one first, or sign one in his place.'}`;
@@ -119,9 +129,9 @@ export function openMoveSheet(h: MovesHost, move0: RosterMove, done: () => void 
     const season = c.year === state.clock.year ? '' : ` for ${c.year}`;
     const kids: (HTMLElement | null)[] = [
       line(`${POSITION_SPECS[p.position].label} · ${ageOf(p, state.clock.year)} years old · overall ${overall(p)}`, 'mv-sub'),
-      signing && c.deal ? el('section', {}, [el('h3', { text: 'His price' }), line(dealWords(c)), line(c.deal.minimum ? MOVES_WORDS.minimum : MOVES_WORDS.market, 'mv-dim')]) : null,
+      signing && c.deal ? el('section', {}, [el('h3', { text: 'His price' }), line(dealWords(c)), line(c.deal.minimum ? MOVES_WORDS.minimum : wordRules({}) ? MOVES_WORDS.marketName : MOVES_WORDS.market, 'mv-dim')]) : null,
       signing && could?.length ? room(state, could) : null,
-      c.cut && c.why !== 'dealUp' && !(signing && !c.ok) ? el('section', {}, [signing ? null : el('h3', { text: 'What it costs' }), line(cutWords(state, c)), line(MOVES_WORDS.gone, 'mv-dim')].filter((x): x is HTMLElement => !!x)) : null,
+      c.cut && c.why !== 'dealUp' && !(signing && !c.ok) ? el('section', {}, [signing ? null : el('h3', { text: 'What it costs' }), line(cutWords(state, c)), line(MOVES_WORDS.gone, 'mv-dim'), ...brokenBy(state, h.team, c.cut.player).map((text) => line(text))].filter((x): x is HTMLElement => !!x)) : null,
       c.why ? line(whyNot(c, c.year !== state.clock.year), 'mv-no') : null,
       c.why && !['rosterFull', 'noRoom', 'needHim', 'costsRoom'].includes(c.why) ? null : el('div', { className: 'mv-room' }, [
         el('div', {}, [el('span', { text: `${MOVES_WORDS.now}${season}` }), el('b', { text: roomWords(c.room.before) })]),
@@ -192,7 +202,7 @@ export function openMoves(h: MovesHost, closed: (changed: boolean) => void = () 
     const row = (id: PlayerId): HTMLElement => {
       const p = state.players[id]!, q = prices!.get(id), c = p.contract;
       const cost = tab === 'free' ? (q ? moneyWords(q.apy) : '') : c && lastYearOf(c) >= year ? moneyWords(capHit(c, year)) : 'Deal ending';
-      const note = tab === 'free' ? (q?.refuses ? (q.refuses === 'left' ? 'Chose to leave you' : 'You let him go') : q && !q.fits ? 'Over your room' : `for ${plural(q?.years ?? 1, 'season')}`) : c && lastYearOf(c) >= year ? (r.practice.includes(id) ? 'Practice squad' : `Through ${lastYearOf(c)}`) : '';
+      const note = tab === 'free' ? (q?.refuses ? (q.refuses === 'left' ? 'Chose to leave you' : q.refuses === 'broke' ? 'You broke a promise' : 'You let him go') : q && !q.fits ? 'Over your room' : `for ${plural(q?.years ?? 1, 'season')}`) : c && lastYearOf(c) >= year ? (r.practice.includes(id) ? 'Practice squad' : `Through ${lastYearOf(c)}`) : '';
       return el('li', {}, [el('button', { className: 'mv-row', onClick: () => act({ kind: tab === 'free' ? 'sign' : 'cut', player: id }) }, [
         el('span', { className: 'mv-pos', text: p.position }),
         el('span', { className: 'mv-who' }, [el('b', { text: fullName(p) }), el('span', { text: `Overall ${overall(p)} · age ${ageOf(p, state.clock.year)}` })]),

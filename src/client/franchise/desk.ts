@@ -10,6 +10,7 @@ import { practiceOk, type SummerAsk, type SummerMove, type Who } from '../../lea
 import type { DealsRoom } from '../../league';
 import { teamName } from '../../teams';
 import { moneyWords } from '../../league/mind/stay_words';
+import { heldMen } from '../../league/mind/word';
 import { button, pageHeader } from '../ds/components';
 import { appBar, page } from '../kit';
 import { el, render } from '../ui';
@@ -27,6 +28,7 @@ export const DESK_WORDS = {
   more: 'Show more', every: 'Every position',
   leaves: 'He is leaving, whatever you offer',
   staffRest: 'Let my staff do the rest of this summer',
+  promised: 'You gave him your word: cutting him breaks it.', broke: 'Won’t sign: you broke a promise to him',
   turn: 'Teams sign in turn, the worst record first, so another team may get to a man you pick before you do.',
 };
 
@@ -146,7 +148,7 @@ export function askDeals(h: DeskHost, state: FranchiseState, room: DealsRoom, wh
 export function askCuts(h: DeskHost, ask: SummerAsk, who: Who, done: (moves: SummerMove[]) => void): void {
   const { state, team, year } = ask, r = state.rosters[team]!, cap = ask.step === 'cap', ideas = ask.ideas.flatMap((m) => (m.kind === 'cut' ? [m] : []));
   const down = new Map(ideas.map((m) => [m.player, m.to])), ticked = new Set(ideas.map((m) => m.player)), squadFull = r.practice.length > R.practiceMax;
-  const men = [...r.active, ...(cap || squadFull ? r.practice : [])];
+  const men = [...r.active, ...(cap || squadFull ? r.practice : [])], vowed = heldMen(state);
   /** What a tick means for each man, in order: the practice squad while it has room for one who may go there, else he is cut. */
   const moves = (): SummerMove[] => {
     const out: SummerMove[] = [];
@@ -165,7 +167,7 @@ export function askCuts(h: DeskHost, ask: SummerAsk, who: Who, done: (moves: Sum
     const says = cap ? `Cutting him frees ${money(Math.max(0, cutSavings(p.contract, year)))}${dead ? `. ${moneyWords(dead)} stays on your cap` : ''}`
       : ticked.has(id) && moves().some((m) => m.kind === 'cut' && m.player === id && m.to) ? 'Goes to the practice squad'
         : rookie ? 'Drafted this summer' : dead && !ask.first ? `Cut, ${moneyWords(dead)} stays on your cap` : 'Cut, nothing stays on your cap';
-    return { id, can: true, sub: line(state, id, year), cost: hit ? moneyWords(hit) : '', note: says };
+    return { id, can: true, sub: line(state, id, year), cost: hit ? moneyWords(hit) : '', note: vowed.has(id) ? `${says}. ${DESK_WORDS.promised}` : says };
   };
   const over = (): number => r.active.filter((id) => !ticked.has(id)).length - R.activeMax;
   const squadOver = (): number => { const m = moves(); return r.practice.filter((id) => !ticked.has(id)).length + m.filter((x) => x.kind === 'cut' && x.to).length - R.practiceMax; };
@@ -201,8 +203,8 @@ export function askSigns(h: DeskHost, ask: SummerAsk, who: Who, done: (moves: Su
   };
   const cost = (id: PlayerId): number => (idea.get(id)?.list === 'practice' ? 0 : capHit(market?.deal(id, minimum(id)) ?? null, year));
   const pick = (id: PlayerId): Pick => {
-    const m = idea.get(id), c = market?.deal(id, minimum(id)) ?? null, left = market?.left.has(id) ?? false;
-    return { id, can: !left, sub: line(state, id, year), cost: m?.list === 'practice' ? '' : moneyWords(cost(id)), note: left ? 'Chose to leave you this summer' : m?.list === 'practice' ? 'For the practice squad' : `${c ? price(c) : ''}${m?.cut ? `. ${fullName(state.players[m.cut]!)} is cut to make room` : ''}` };
+    const m = idea.get(id), c = market?.deal(id, minimum(id)) ?? null, left = market?.left.has(id) ?? false, broke = market?.refuses?.has(id) ?? false;
+    return { id, can: !left && !broke, sub: line(state, id, year), cost: m?.list === 'practice' ? '' : moneyWords(cost(id)), note: left ? 'Chose to leave you this summer' : broke ? DESK_WORDS.broke : m?.list === 'practice' ? 'For the practice squad' : `${c ? price(c) : ''}${m?.cut ? `. ${fullName(state.players[m.cut]!)} is cut to make room` : ''}` };
   };
   const signs = ideas.filter((m) => m.list === 'active').map((m) => m.player), squad = ideas.filter((m) => m.list === 'practice').map((m) => m.player);
   const free = who === 'staff' ? [] : Object.keys(state.players).filter((id) => !on.has(id) && !idea.has(id)).sort(byOverall(state));

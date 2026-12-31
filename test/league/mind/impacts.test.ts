@@ -9,8 +9,8 @@ import { testPlayer } from '../../franchise/helpers';
 const YEAR = 2030;
 const young = (over: Partial<Player> = {}): Player => ({ id: 'p1', ...testPlayer('WR', { birthYear: YEAR - 22, potential: 99, devCurve: 'standard', traits: [], ...over }) });
 const char = (workEthic: number, sd = 0.001): Character => Object.fromEntries(['workEthic', 'composure', 'leadership', 'loyalty', 'ambition'].map((k) => [k, { mean: k === 'workEthic' ? workEthic : 53, sd }])) as Character;
-// What loyalty and ambition change (a man's say when his deal ends) and leadership (teaching) has its own tests: stay_impacts.test.ts, passing.test.ts.
-const say = (p: Player, c: Character, known: Parameters<typeof impactsOf>[0]['known'] = null): string[] => impactsOf({ player: p, year: YEAR, character: c, known }).filter((x) => x.impact !== 'stay' && x.from !== 'leadership').map((x) => x.text);
+// What loyalty and ambition change (a man's say when his deal ends, your word to him) and leadership (teaching) has its own tests: stay_impacts.test.ts, word_impacts.test.ts, passing.test.ts.
+const say = (p: Player, c: Character, known: Parameters<typeof impactsOf>[0]['known'] = null): string[] => impactsOf({ player: p, year: YEAR, character: c, known }).filter((x) => x.impact !== 'stay' && x.impact !== 'word' && x.from !== 'leadership').map((x) => x.text);
 
 describe('work ethic', () => {
   it.each(['WR', 'QB', 'OT'] as const)('has the size the offseason really gives it (%s)', (position) => {

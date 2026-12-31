@@ -101,6 +101,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [He has a say when his deal ends](he_has_a_say.md): each man weighs his years here, winning, his job, money; asks less, more, or leaves; the same for every team; built off (`LeagueSimConfig.stay`).
 - [Who decides](who_decides.md): deals, free agents, cuts, trades, the draft and the depth chart each on Me, Ask me or Staff; new franchises ask about deals, cuts and trades; the summer stops for your answers, and a run of several seasons stops each summer or lets the staff answer.
 - [You run the roster](you_run_the_roster.md): J, 2026-12-30: sign, cut, bring back or let go by hand, under the rules every team has; each sheet says the cap before and after and what it does to your team.
+- [Your word, and what teams are known for](your_word.md): promise a man a job or that he's safe; settled by facts, remembered three summers; every team's name is counted the same way (`LeagueSimConfig.word`).
 - [Transactions and weekly depth](transactions_and_weekly_depth.md): `src/league/transactions.ts` (pure).
 - [NFL Data](nfl_data.md): J's NFL Data app (leftbrain847/nfl_roster_grader's `src/package`) runs in the game on the league's own record only.
 - [Sandbox](sandbox.md): `src/league/sandbox/` (pure) and `src/client/sandbox/` (`mountSandbox(root, ctx)` / `openSandbox`;
