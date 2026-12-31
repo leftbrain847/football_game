@@ -49,7 +49,7 @@ import { agedLiveFilm, liveFilmsOf, staffsWithLiveFilm } from './livefilm';
 import { DEFAULT_ADJUSTED_CONFIG, type AdjustedConfig } from './adjusted/config';
 import { measureRun, rulesKey } from './adjusted/measure';
 import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
-import { deskWeek, deskYear } from './writer/desk';
+import { deskWeek, deskYear, orWithout } from './writer/desk';
 import { WRITER_PARTS } from './writer/parts';
 import { writerOn } from './writer/store';
 
@@ -272,7 +272,7 @@ export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_C
 export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth' | 'writer'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
   const charts = depthStep(w, cfg, base0);
   // The writer's week goes last: he reads the charts the staffs have just changed, and nothing reads him.
-  return writerOn(cfg) ? (s, before) => deskWeek(w, before, charts ? charts(s, before) : s, WRITER_PARTS) : charts;
+  return writerOn(cfg) ? (s, before) => { const played = charts ? charts(s, before) : s; return orWithout(played, () => deskWeek(w, before, played, WRITER_PARTS)); } : charts;
 }
 
 function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'>, base0: UsageConfig): WeekStep | undefined {
@@ -454,7 +454,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
   // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.
   const booted = withEpStart(next, ruled.game), done = mcfg ? measured(booted, cfg, mcfg) : booted;
-  return writerOn(cfg) ? deskYear(w, season, done, WRITER_PARTS) : done;
+  return writerOn(cfg) ? orWithout(done, () => deskYear(w, season, done, WRITER_PARTS)) : done;
 }
 
 /** The league's sim settings with its rulebook merged in: what its next games are played with. */

@@ -28,14 +28,16 @@ describe('the writer in the league sim', () => {
 
   it('turned on in the middle of a season he starts with the next week, and no played game is played again', async () => {
     let saved: FranchiseState | null = null;
-    const stop = simSeasons(mine(), 1, () => {}, async () => {}, { workers: 0, config: TINY, onWeek: async (s) => { if (checkpointIn(s)?.week === 2) { saved = s; stop.stop(); } } });
+    const OFF = { ...TINY, writer: { enabled: false } };
+    const stop = simSeasons(mine(), 1, () => {}, async () => {}, { workers: 0, config: OFF, onWeek: async (s) => { if (checkpointIn(s)?.week === 2) { saved = s; stop.stop(); } } });
     await stop.done;
     const from = saved! as FranchiseState, weeks: number[] = [];
     expect(checkpointIn(from)!.season.writer).toBeUndefined();
     const end = await run(from, 1, { workers: 0, config: ON, onWeek: async (s) => { weeks.push(checkpointIn(s)!.week); } });
     expect(weeks).toEqual([3, 4]);
     expect(bookOf(end)!.years[0]!.short).toBeUndefined();
-    const plain = await run(from, 1, { workers: 0, config: TINY });
+    const plain = await run(from, 1, { workers: 0, config: OFF });
+    expect(bookOf(plain)).toBeNull();
     expect(end.extra?.['league']).toEqual(plain.extra?.['league']);
   }, 120_000);
 
