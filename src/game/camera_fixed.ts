@@ -29,6 +29,8 @@ export interface FixedCameraConfig {
   landscapeAspect: number;
   /** Near a goal line the camera stands in front of the stands, and the lens opens to keep the players the same size: to at most this (degrees, top to bottom). */
   maxFovDeg: number;
+  /** A camera lowered below its own height never stands nearer the grass than this, metres. */
+  minEyeM: number;
   /** The stands are looked for every this many metres along the way to the camera. */
   standsStepM: number;
   /**
@@ -44,6 +46,7 @@ export const FIXED_CAMERA: FixedCameraConfig = {
   portrait: { distM: 119.4, elevDeg: 41.64, acrossTan: 0.2342 },
   landscapeAspect: 1,
   maxFovDeg: 80,
+  minEyeM: 3,
   standsStepM: 0.05,
   glide: { inS: 0.25, outS: 0.6, cutM: 3 },
 };
@@ -84,9 +87,10 @@ export function fixedCamera(i: FixedCameraInput, cam: CameraConfig, c: FixedCame
     share = h.share + (share - h.share) * (1 - Math.exp(-Math.max(0, i.from.dtS) / t));
   }
   const dist = want * share;
-  const up = clampTo(i.adjust.heightM, CAM_ADJUST.height.min, CAM_ADJUST.height.max);
+  // A lowered camera brought in by the stands (near a goal line) would go under the grass: it stops this far over it.
+  const stands = look.y + dist * Math.sin(e), up = Math.max(clampTo(i.adjust.heightM, CAM_ADJUST.height.min, CAM_ADJUST.height.max), Math.min(0, c.minEyeM - stands));
   return {
-    pos: { x: look.x + away.x * dist * Math.cos(e), y: look.y + dist * Math.sin(e) + up, z: look.z + away.z * dist * Math.cos(e) },
+    pos: { x: look.x + away.x * dist * Math.cos(e), y: stands + up, z: look.z + away.z * dist * Math.cos(e) },
     fovDeg: (Math.atan(tan / share) * 360) / Math.PI,
     held: { share, look: { ...look } },
   };
