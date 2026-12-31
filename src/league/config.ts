@@ -16,6 +16,7 @@ import type { UsageConfig } from './usage/config';
 import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
 import type { LandingConfig } from './adapt/landing';
+import type { DefenseEvoConfig } from './adapt/defense_evo_config';
 import type { DefenseIdeasConfig } from './adapt/defense_ideas';
 import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
@@ -27,18 +28,27 @@ export interface LoopFeatureConfig { enabled: boolean }
 export const DEFAULT_CONDITIONS_CONFIG: LoopFeatureConfig = { enabled: true };
 /** Kicking (`next.ki`): kickoff and punt returns played as snaps, and the late onside kick. On since 2026-12-29 (docs/decisions/kick_returns.md). */
 export const DEFAULT_KICKING_CONFIG: LoopFeatureConfig = { enabled: true };
+/**
+ * Kicks go on the box score of the man who kicked them (`tallyKick`), so seasons, careers, leaders and the hall count them.
+ * It only writes down what happened: no score, play or roster moves with it (docs/decisions/kicking_stats.md). Off until its re-pin.
+ */
+export const DEFAULT_KICK_STATS: LoopFeatureConfig = { enabled: false };
 
 export interface GameSimConfig {
   /** Conditions in every league game (match.ts). Absent: `DEFAULT_CONDITIONS_CONFIG` (on as shipped since 2026-12-27). Also needs the engine's `next.wx.enabled`. */
   conditions?: LoopFeatureConfig;
   /** Returns as snaps and the onside kick in every league game (match.ts). Absent: `DEFAULT_KICKING_CONFIG` (on since 2026-12-29). Also needs `next.ki.enabled`. */
   kicking?: LoopFeatureConfig;
+  /** Kicking stats in the box score (match.ts). Absent: `DEFAULT_KICK_STATS`. */
+  kickStats?: LoopFeatureConfig;
   /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
   ingame?: InGameConfig;
   /** Where each throw comes down goes on film (./adapt/landing.ts, docs/decisions/defenses_learn.md). Absent: `DEFAULT_LANDING_CONFIG` (off). */
   landing?: LandingConfig;
   /** Staffs draw up their own defenses where their film says they're hit, practice them and keep what gives up fewer points (./adapt/defense_learn.ts). On, throws are filmed too. Absent: `DEFAULT_DEFENSE_IDEAS` (off). */
   defenseIdeas?: DefenseIdeasConfig;
+  /** Defenses evolve the way offenses do: a book of whole defenses a staff, with ideas, practice, film, copying and a trim (./adapt/defense_evo.ts, docs/decisions/defenses_evolve.md). On, it stands in for `defenseIdeas`. Absent: `DEFAULT_DEFENSE_EVO` (off). */
+  defenseEvo?: DefenseEvoConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (on as shipped since 2026-12-27). */
   lineCheck?: LineCheckConfig;
   /** The end of a half (./adapt/late.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LATE_CONFIG` (on as shipped since 2026-12-27). */
@@ -259,7 +269,7 @@ export interface LeagueSimConfig {
   oneWorth?: UsageConfig['oneWorth'];
   /**
    * Older men teach the young ones at their position in the offseason, and may stay on as coaches (./mind/mentor.ts,
-   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (off as shipped). A season snapshot
+   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (on). A season snapshot
    * states it when it is on; one that does not is played again with it off (store/season_log.ts).
    */
   mentor?: MentorConfig;
@@ -270,7 +280,7 @@ export interface LeagueSimConfig {
   stay?: StayConfig;
   /**
    * Rare bodies in every draft class (src/franchise/outliers.ts, docs/decisions/rare_bodies.md). Absent:
-   * `DEFAULT_FREAK_CLASS_CONFIG` (off as shipped). A season snapshot states it when it is on, as `stay`.
+   * `DEFAULT_FREAK_CLASS_CONFIG` (on as shipped). A season snapshot states it when it is on, as `stay`.
    */
   freaks?: FreakClassConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
@@ -281,7 +291,7 @@ export interface LeagueSimConfig {
    * world.ts), with `DEFAULT_ADJUSTED_CONFIG`.
    */
   adjusted?: AdjustedConfig;
-  /** The writer who covers the person's team (./writer): absent, as shipped (`DEFAULT_WRITER_CONFIG`). He only reports: no game or move reads this. */
+  /** The writer who covers the person's team (./writer): absent, `DEFAULT_WRITER_CONFIG` holds (on). He only reports: no game or move reads this. */
   writer?: WriterConfig;
 }
 

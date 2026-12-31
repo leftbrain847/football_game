@@ -11,7 +11,6 @@ import type { FranchiseState } from '../../franchise';
 import { hero } from '../kit';
 import { returnTo, stayPut } from '../nav/keep';
 import { el } from '../ui';
-import { trialSection } from './rule_trial';
 
 export interface RulesOptions {
   state: () => FranchiseState;
@@ -23,6 +22,8 @@ export interface RulesOptions {
   redraw: () => void;
   /** Open the review page (a full page with a way back). */
   review: (body: Node[], back: () => void) => void;
+  /** "Try it first" on these picks, with everything else picked on the other tabs (./rule_trial.ts); null: nothing to play it with. */
+  trial?: (picks: Readonly<Record<string, RuleValue>>, listed: number) => HTMLElement | null;
 }
 
 const A = DEFAULT_ADAPT_CONFIG, pct = (v: number): string => `${Math.round(v * 100)}%`;
@@ -30,6 +31,8 @@ const A = DEFAULT_ADAPT_CONFIG, pct = (v: number): string => `${Math.round(v * 1
 /** Picks not yet confirmed (rule id → value), kept while the section is open. */
 let draft: Record<string, RuleValue> = {};
 let said = '';
+/** The rulebook picks not confirmed yet, for a trial opened from another tab. */
+export const pendingRules = (): Readonly<Record<string, RuleValue>> => draft;
 
 export function rulesTab(o: RulesOptions): HTMLElement {
   const s = o.state(), league = leagueFor(s), rules = league.rules, year = s.clock.year, last = league.history.at(-1)?.year;
@@ -76,7 +79,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
   const review = (): void => { const back = returnTo(o.redraw); o.review([
     hero('New rules', 'From the next game on.', 'Commissioner'),
     el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: 'Changes' }), el('ul', { className: 'lg-notes' }, changes.map((c) => el('li', { text: c.text })))]),
-    ...((t) => (t ? [t] : []))(o.busy() ? null : trialSection(s, rules, pending)),
+    ...((t) => (t ? [t] : []))(o.busy() ? null : o.trial?.(draft, changes.length)),
     el('p', { className: 'ui-note', text: `${sameFootball(league.adapt?.rulesKey ?? JSON.stringify(rules), JSON.stringify(pending)) ? 'Only the clock changes, so staffs carry on as in any other offseason.' : `${paced.length ? 'Staffs notice. At Normal speed, in the offseason they' : 'Every staff notices. In the offseason they'} keep ${pct(A.keepOnRuleChange)} of what they knew instead of ${pct(A.keep)}, and try ${A.invent.ruleChangeBoost === 2 ? 'twice' : `${A.invent.ruleChangeBoost} times`} as many new plays.${paced.length ? ` In this league: ${paced.join('; ')}.` : ''}`} Games already played keep the rules they were played under.` }),
     o.busy() ? el('p', { className: 'ui-error', text: 'Wait for the sim to finish before changing the rules.' }) : el('div', { className: 'ui-actionbar' }, [
       el('button', { className: 'ghost', text: 'Not yet', onClick: back }),

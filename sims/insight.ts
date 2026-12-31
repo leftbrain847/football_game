@@ -32,7 +32,7 @@ const RULE_CHANGES: Record<number, Record<string, string | number>> = {
 const small = teams < 32;
 const cfg: LeagueSimConfig = small ? {
   ...DEFAULT_LEAGUE_SIM_CONFIG,
-  game: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { clock: { quarterSeconds: 300 } } },
+  game: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { ...DEFAULT_LEAGUE_SIM_CONFIG.game.engine, clock: { quarterSeconds: 300 } } },
   calendar: { ...DEFAULT_LEAGUE_SIM_CONFIG.calendar, regularSeasonWeeks: 11 },
   schedule: { ...DEFAULT_LEAGUE_SIM_CONFIG.schedule, gamesPerSeason: 10, byeWindow: { first: 3, last: 9 } },
   playoffs: { ...DEFAULT_LEAGUE_SIM_CONFIG.playoffs, perConference: 4, byes: 0 },

@@ -1,6 +1,6 @@
 /**
  * Where the Team page gets what the writer has written: the franchise's own record of it (`readWriter`,
- * src/league/writer/read.ts), as printed. Null with the writer off (as shipped), and then nothing is read or drawn,
+ * src/league/writer/read.ts), as printed. Null with the writer off, and then nothing is read or drawn,
  * whatever the file holds.
  */
 import type { FranchiseState } from '../../franchise';

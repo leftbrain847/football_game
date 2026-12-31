@@ -6,6 +6,7 @@
  * section's `InsightSource`; seasons that can't answer (rows cleared, never graded) get a Rebuild link to the host's
  * Make again. DOM only. Text goes in as text.
  */
+import { countOf } from '../../franchise/words';
 import { PLAYOFF_WEEK } from '../../league/season';
 import { findSnaps, type FilmHit, type FilmQuery, type FilmResult, type Rebuild } from '../../league/filmroom';
 import { LIST_SORTS, listRows, type ListSort, type ResultKind } from '../../league/warehouse';
@@ -160,7 +161,7 @@ export function filmRoom(nav: Nav, filter?: FilmFilter): HTMLElement {
 
   void run(nav, st, out);
   return keepState(el('div', { className: 'ins-page ins-film-room' }, [
-    head(`${src.label} · ${seasons.length} seasons`, 'Film Room', 'Every snap the league has played. Filter, sort, tap one to watch it.'),
+    head(`${src.label} · ${countOf(seasons.length, 'season')}`, 'Film Room', 'Every snap the league has played. Filter, sort, tap one to watch it.'),
     ...(nav.ctx.reels && !nav.ctx.noTabs ? [el('div', { className: 'ins-reel-bar' }, [link('Your reels ›', () => nav.go({ k: 'reels' }))])] : []),
     modeSwitch(nav, 'watch'),
     section('Find', [

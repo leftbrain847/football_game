@@ -18,18 +18,20 @@ import type { FranchiseState } from '../../franchise/types';
 import { RULEBOOK, ruleValue, ruleWords, type RuleValue } from '../../league/rulebook';
 import { franchiseOf, leagueOf, worldOf } from '../../league/saved';
 import {
-  AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applySandbox, coachLimits, coachValue,
+  AI_LATERAL_MAX, COACH_PARAMS, MEASURES, MEASURE_LABELS, PHYSICS, SANDBOX_PRESETS, applyPicks, coachLimits, coachValue,
   houseRuleNotes, houseRuleProblems, limitsOf, pendingConfig, reshapeBook, reshapeEffect, shapeArrivals, shapeIsEmpty, measureText, physicsLimits, physicsWords, practiceSnapsOf, sandboxOf, standardCoachDist, standardDist,
   tidySandbox, withPreset, type CoachParam, type Measure, type PhysicsId, type SandboxSettings,
 } from '../../league/sandbox';
 import { sampleClass } from '../../league/sandbox/samples';
 import '../league/league.css';
 import { overallOf } from '../../franchise';
-import { rulesTab } from '../league/rules';
+import { pendingRules, rulesTab } from '../league/rules';
+import { canTry, trialSection, TRIAL_WORDS } from '../league/rule_trial';
+import { teamsFoundSection } from '../league/teams_found';
 import { button, pageHeader, section, segmented } from '../ds/components';
 import { appBar, page, tabs, toast } from '../kit';
 import { el } from '../ui';
-import { stayPut } from '../nav/keep';
+import { returnTo, stayPut } from '../nav/keep';
 import { distEditor } from './boxplot';
 import { loadExhibition, loadExhibitionBook, loadFormat, saveExhibition, saveExhibitionBook, saveFormat } from './store';
 import { arrivalWords, reshapeWords, stayWords } from './shapes';
@@ -63,6 +65,8 @@ export interface SandboxContext {
     apply: (settings: SandboxSettings, rulebook: Record<string, RuleValue>, reshapeNow: boolean) => Promise<void>;
     before?: FranchiseState;
     reshaped?: () => boolean;
+    /** The rulebook picks applied so far: every apply puts them in again. */
+    book?: () => Readonly<Record<string, RuleValue>>;
     rulebook: { state: () => FranchiseState; onConfirm: (next: FranchiseState) => Promise<void> };
   };
 }
@@ -114,7 +118,22 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const apply = button(ctx.setup ? 'Apply from season 1' : league ? 'Apply from the next game' : 'Save for quick games', () => void applyNow(), 'primary');
     apply.disabled = !dirty();
     bar.classList.toggle('idle', tab === 'rules' && !!format.quietBar && !dirty() && !n);
-    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: applyBarWords(dirty(), n, bentRulebook()) }), apply);
+    // Tried on a throwaway copy before it is applied: rules, physics and bodies together (league/rule_trial.ts).
+    const tryFirst = league && dirty() && !ctx.busy?.() && canTry(ctx.state!()) ? [button(TRIAL_WORDS.go, tryPage, 'secondary')] : [];
+    bar.classList.toggle('two', tryFirst.length > 0);
+    bar.replaceChildren(el('span', { className: 'sb-applybar-txt', text: applyBarWords(dirty(), n, bentRulebook()) }), ...tryFirst, apply);
+  }
+  /** Everything picked on every tab, tried: `picks` are the rulebook's own, not confirmed yet (one back at what the league plays is no pick). */
+  const trial = (picks: Readonly<Record<string, RuleValue>>, listed = 0): HTMLElement | null => {
+    const st = ctx.state!(), rules = leagueOf(st)?.rules ?? {}, rulebook = Object.fromEntries(Object.entries(picks).filter(([id, v]) => { const r = RULEBOOK.find((x) => x.id === id); return !!r && ruleValue(rules, r) !== v; }));
+    const bodies = reshapeNow ? 'everyone' : ctx.setup?.reshaped?.() ? 'undo' : 'changed';
+    return trialSection({ state: st, picks: { sandbox: tidySandbox(draft), book: { ...ctx.setup?.book?.(), ...book }, rulebook, bodies, setup: !!ctx.setup }, listed });
+  };
+  /** The trial as its own page; Back lands where the changes were left. */
+  function tryPage(): void {
+    const back = returnTo(draw), body = trial(pendingRules());
+    root.replaceChildren(shown = page(appBar({ kicker: ctx.setup ? 'League setup' : 'League rules', title: TRIAL_WORDS.title, back: { label: 'Back to the rules', onClick: back } }), [body ?? el('p', { className: 'ui-note', text: 'Nothing has changed, so there is nothing to try.' })], 'sb'));
+    window.scrollTo(0, 0);
   }
   /** Rulebook rules the league already plays that aren't the standard ones: the Rulebook tab changes those, not this draft. */
   function bentRulebook(): number {
@@ -135,12 +154,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       toast(arrives ? `Applied. ${arrives}` : 'Applied: the league plays season 1 this way.');
     } else if (league) {
       const st = ctx.state!();
-      let w = worldOf(st);
-      if (Object.keys(book).length) {
-        const { rules } = withPreset({ rules: w.rules, sandbox: {} }, { id: 'x', label: '', blurb: '', rulebook: book, settings: {} });
-        w = { ...w, rules };
-      }
-      w = applySandbox(w, draft, { reshapeNow });
+      const w = applyPicks(worldOf(st), draft, book, { reshapeNow });
       await ctx.save?.(franchiseOf(w, st.userTeamId));
       toast(arrives ? `Applied. ${arrives}` : !reshapeNow ? 'Applied from the next game.' : shapeIsEmpty(draft.players) ? 'Applied from the next game. Everyone is back in his own body.' : 'Applied from the next game. Every player has the new shapes now.');
     } else {
@@ -188,6 +202,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       state: ctx.setup?.rulebook.state ?? ctx.state!, busy: ctx.busy ?? (() => false),
       onConfirm: async (next) => { await (ctx.setup ? ctx.setup.rulebook.onConfirm(next) : ctx.save?.(next)); },
       redraw: () => { tab = 'rulebook'; draw(); },
+      trial,
       review: (kids, back) => {
         root.replaceChildren(shown = page(appBar({ kicker: 'Commissioner', title: 'Review', back: { label: 'Back to the rules', onClick: back } }), kids, 'sb'));
         window.scrollTo(0, 0);
@@ -333,7 +348,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
       format = FORMATS.find((f) => f.id === id)!; ruleFormat = null; saveFormat(storage(), id);
       stay();
     };
+    const found = league ? teamsFoundSection(ctx.state!(), 'rules') : null;
     return el('div', {}, [
+      ...(found ? [found] : []),
       ...(FORMATS.length > 1 ? [el('section', { className: 'sb-formats' }, [
         el('p', { className: 'sb-note', text: FORMAT_WORDS }),
         segmented(FORMATS.map((f) => ({ id: f.id, label: f.label })), format.id, pickFormat, 'House rules format'),
@@ -347,7 +364,9 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   // ---------- Physics ----------
   function physics(): HTMLElement {
     const groups = [...new Set(PHYSICS.map((p) => p.group))];
+    const found = league ? teamsFoundSection(ctx.state!(), 'physics') : null;
     return el('div', { className: 'sb-physics' }, [
+      ...(found ? [found] : []),
       el('p', { className: 'sb-lede', text: 'The physical constants the engine uses. Gravity, air and spiral shape every pass and kick; wind pushes passes in the air and carries kicks; height already counts a little on contested catches, and more when you turn it up. Every dial at its standard is the standard game, exactly.' }),
       ...groups.map((g) => section({ title: g }, PHYSICS.filter((p) => p.group === g).map((p) => dial(p.id)))),
     ]);

@@ -1,6 +1,6 @@
 # They adjust: defenses learn from the games you play
 
-J, 2026-12-30, on a new play surprising at every difficulty (#737): "innovative plays targeting real gaps very well should have huge outcomes Until a defense sees what's being targeted and adjusts, so there shouldn't be a limit there, yeah?" So the surprise keeps its size, and the defense sees it. Held for J with the numbers below.
+J, 2026-12-30, on a new play surprising at every difficulty (#737): "innovative plays targeting real gaps very well should have huge outcomes Until a defense sees what's being targeted and adjusts, so there shouldn't be a limit there, yeah?" So the surprise keeps its size, and the defense sees it. On: J, 2026-12-31, "OK to merge #737."
 
 - **Before:** a season game a person played or watched put nothing on any defense's film, so a play kept for those games stayed new for good.
 - **Those games are film now.** Each keeps its play lines (`PlayedGame.film`) and goes on the season's tape as any league game does (`resultOf`).

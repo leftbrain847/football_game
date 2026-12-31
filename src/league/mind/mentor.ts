@@ -9,7 +9,7 @@
  * When he retires after teaching enough he may stay with his last team as its coach at the position, and goes on
  * teaching for a few years at part of his pace.
  *
- * Pure. Nothing here touches a snap. Off (as shipped) nothing calls it: every offseason is as it was.
+ * Pure. Nothing here touches a snap. Off nothing calls it: every offseason is as it was. On by default (docs/decisions/passing_it_down.md).
  */
 import type { PersonalityKey, TraitId } from '../../franchise/config';
 import { ageOf, careerAges, fullName, overall } from '../../franchise/player';
@@ -36,7 +36,7 @@ export interface MentorConfig {
 }
 
 export const DEFAULT_MENTOR_CONFIG: MentorConfig = {
-  enabled: false,
+  enabled: true,
   leadership: 0.24, from: 50, label: 0.12, minSeasons: 5,
   earn: { points: 4, pupils: 3 },
   coach: { points: 3, pace: 0.75, years: 4 },
@@ -90,22 +90,27 @@ export function lessonsOf(state: FranchiseState, year: number, coaches: Coaches 
 
 // ---- what he has given ----
 
-/** One pupil: his id and name, offseasons taught, overall points it made (tenths), and the last season he entered on it. */
-export type TaughtRow = [id: PlayerId, name: string, times: number, tenths: number, last: number];
+/** One pupil: his id and name, offseasons taught, overall points it made (tenths), the last season he entered on it, and
+ * the same points in thousandths, each summer's rounded down: what a page may claim (`sureGiven`), since rounded tenths of many summers add up to too much. */
+export type TaughtRow = [id: PlayerId, name: string, times: number, tenths: number, last: number, sure?: number];
 /** By teacher: men in the league, coaches, and the retired the league remembers. */
 export type Taught = Readonly<Record<PlayerId, readonly TaughtRow[]>>;
 
 export const pointsGiven = (rows: readonly TaughtRow[] | undefined): number => (rows ?? []).reduce((a, r) => a + r[3], 0) / 10;
+/** What a row may claim, in thousandths of a point; one kept before the finer count (teaching was off as shipped then) has only its tenths. */
+export const sureOf = (r: TaughtRow): number => r[5] ?? r[3] * 100;
+/** At least this much, in overall points, was given: each summer rounded down, so many together never claim too much. */
+export const sureGiven = (rows: readonly TaughtRow[]): number => rows.reduce((a, r) => a + sureOf(r), 0) / 1000;
 
 /** The book with an offseason's lessons in it. `gains`: overall points each pupil has because he was taught. */
 export function withLessons(taught: Taught, players: FranchiseState['players'], lessons: ReadonlyMap<PlayerId, Lesson>, gains: ReadonlyMap<PlayerId, number>, year: number): Taught {
   const out: Record<PlayerId, readonly TaughtRow[]> = { ...taught };
   for (const [id, l] of lessons) {
-    const tenths = Math.round((gains.get(id) ?? 0) * 10), p = players[id];
+    const gain = gains.get(id) ?? 0, tenths = Math.round(gain * 10), p = players[id];
     // His year's luck, or his ceiling, left nothing of the lesson to see: nothing is claimed.
     if (tenths <= 0 || !p) continue;
     const rows = out[l.teacher] ?? [], had = rows.find((r) => r[0] === id);
-    const row: TaughtRow = [id, fullName(p), (had?.[2] ?? 0) + 1, (had?.[3] ?? 0) + tenths, year];
+    const row: TaughtRow = [id, fullName(p), (had?.[2] ?? 0) + 1, (had?.[3] ?? 0) + tenths, year, (had ? had[5] ?? had[3] * 100 : 0) + Math.floor(gain * 1000 + 1e-6)];
     out[l.teacher] = had ? rows.map((r) => (r === had ? row : r)) : [...rows, row];
   }
   return out;

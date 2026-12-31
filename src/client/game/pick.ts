@@ -13,6 +13,7 @@ import { setFaceSource } from '../faces';
 import { preloadRealPlayers, runGame } from './screen';
 import { exhibitionLayer } from '../sandbox/store';
 import { askRules } from '../design/ask';
+import { loadLibrary } from '../design/library';
 import { quickDesigns } from '../design/quick_rules';
 
 const storage = (): KeyValue | null => {
@@ -97,7 +98,7 @@ export function startGameFlow(onExit: () => void): void {
         setFaceSource(null);
         const bent = rules === 'adjusted' ? { layer: exhibitionLayer(storage()) } : {};
         // Your library's plays that are legal under the rules picked go in your play picker.
-        runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), ...bent, designs: quickDesigns(storage(), bent.layer), clocked: true, leaveWarning: () => LEAVE_QUICK });
+        runGame(home, away, onExit, { lineups: matchLineups(leagueRosters(), home.id, away.id), ...bent, designs: quickDesigns(storage(), bent.layer), defenses: loadLibrary(storage()).defenses, clocked: true, leaveWarning: () => LEAVE_QUICK });
       });
     }, () => startGameFlow(onExit));
     // The league's players are made while you look for an opponent, not on the tap that starts the game.

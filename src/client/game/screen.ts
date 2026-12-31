@@ -74,6 +74,11 @@ import {
   DEFAULT_SOUND,
   playSeed,
   yourDefenseCall,
+  yourDefenseLayers,
+  yourDefenses,
+  type DefensivePlay,
+  type YourCall,
+  type YourDefense,
   type CoverageLine,
   type DefenseCallsConfig,
   ballOn,
@@ -264,18 +269,18 @@ import { applyLosShift } from './los_shift';
 import { freeCamHands } from './free_cam';
 import { overrideCamera, type CamAdjust } from '../../game/camera_adjust';
 import { BL_GO, BL_WORDS } from '../../game/next/bl';
-import { drawCameraDial, drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
+import { drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
 import { DEFAULT_PAD_SWIPE, padGesture, padWay, PAD_WAYS } from '../../game/pad_swipe';
 import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { attackSign } from '../../game/frame';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
-import { DEFAULT_CAMERA_DIAL, dialedPos, dialTurnRad, screenSampleToField, screenToField, stickHeading, turnYaw } from '../../game/camera_dial';
+import { DEFAULT_CAMERA_DIAL, dialedPos, screenSampleToField, screenToField, stickHeading, swipeYaw, turnYaw } from '../../game/camera_dial';
 import { DEFENSE_CAMERA, followStep, nextDefenseView, shotOn, sideLine, turnedRadar, type Follow } from '../../game/defense_camera';
 import { defenseCameraRow, loadDefenseCamera, saveDefenseCamera } from './defense_camera';
 import { flickArmOf, DEFAULT_FLICK_THROW, DEFAULT_FLICK_TUNING, flickLabel, flickMarkWords, flickMph, flickRelease as releaseRule, flickSpeed, dpadHike, presnapPress, reachYds, trimTrail, within } from '../../game/flick_throw';
-import { controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
+import { CONTROLS_GONE, controlAt, DEFAULT_CONTROL_PLACES, dropControl, picksUpOnLongPress, resolvePlaces, shownPlaces, withHudTop, type ControlId, type LayoutKind } from '../../game/control_places';
 import { loadRunRealism, runRealismPanel, saveRunRealism } from '../run_realism';
 import { KickPlay, type KickAsk } from './next/kick';
 import type { KickCall } from '../../game/next/ki_scene';
@@ -352,6 +357,7 @@ import { bookPrograms, staffBookPlays } from '../../game/staff_book';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
 import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
+import type { DefenseDesign } from '../../league/adapt/defense_design';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
 import { addSnap, endedQuarter, quarterReport, type QuarterSnap, type QuarterTally } from '../../game/quarter_report';
@@ -515,6 +521,8 @@ export function runGame(
     finalCard?: (game: GameState, again: () => void, menu: () => void) => HTMLElement;
     /** Your team's designed plays (the play designer), each with how cleanly your staff runs it: extra cards in your play picker. */
     designs?: readonly { program: PlayProgram; mastery: number }[];
+    /** Your designed defenses, where no staff's book has them (quick games): extra cards when you call the defense. */
+    defenses?: readonly DefenseDesign[];
     /** Engine settings on top of the tries setting when `base` isn't given: quick play passes the sandbox's exhibition
      *  settings (`exhibitionLayer`), a franchise game its league's sandbox. None: the standard game (the tutorial). */
     layer?: DeepPartial<GameConfig>;
@@ -1294,7 +1302,7 @@ export function runGame(
   let controlsSide = loadControlsSide(diffStore);
   // A run's layout and a pass's, each its own (src/game/control_places.ts `LayoutKind`).
   let layouts = loadLayouts(diffStore);
-  // The camera dial (src/game/camera_dial.ts): how far round the camera is (kept from snap to snap), and the thumb on it.
+  // The camera's turn (src/game/camera_dial.ts): how far round it is, and the finger swiping the open field.
   const DIAL = DEFAULT_CAMERA_DIAL;
   let camYaw = 0;
   // `on`: it has swiped, so it turns the camera; until then it may be a tap, which goes through to the field.
@@ -1644,6 +1652,10 @@ export function runGame(
   // Every program card: with a book, its plays the engine doesn't have (designs, the staff's own and copied plays).
   const designs = bookOn ? bookPrograms(yourBook!, base, engineIdSet()) : opts.designs ?? [];
   function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
+  // Your defense cards: the standard calls, then the defenses in your book (quick games: your library's). Reps and lessons have the standard calls.
+  const defenseCards: readonly (DefensivePlay | YourDefense)[] = opts.tutorial || opts.rep ? C.defense.plays
+    : [...C.defense.plays, ...yourDefenses(yourBook ? yourBook.defenseBook ?? [] : (opts.defenses ?? []).map((design) => ({ design })), base, C.defense)];
+  const defenseCard = (id: string | null): DefensivePlay | YourDefense | undefined => defenseCards.find((x) => x.id === id);
   const designLayer = (id: string): DeepPartial<LayeredConfig>[] => {
     const d = designOf(id);
     return d ? [compileProgram(d.program, d.mastery, playSeed(game) ^ 0x2545f491)] : [];
@@ -1776,7 +1788,7 @@ export function runGame(
       if (t && t.moved < PL.longPressMovePx && stage.kind === 'presnap' && !placing) startPlacing({ id, pointerId, at: { x: t.x, y: t.y } });
     }, PL.slowLongPressMs?.[id] ?? PL.longPressMs));
   };
-  /** The camera dial is up and takes a thumb: lined up and live (yours or theirs), not while watching or after the whistle. */
+  /** A swipe on open field turns the camera: lined up and live (yours or theirs), not while watching or after the whistle. */
   const dialOn = () => !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || (stage.kind === 'theirs' && (stage.step === 'presnap' || stage.step === 'live')));
   let snapThrow: { spot: Vec; style: ThrowStyle } | null = null;
   // Tap to throw: the finger down on the field (its landing point and time), and whether its hold already threw the bullet.
@@ -1938,7 +1950,7 @@ export function runGame(
   /** Which layout the controls take: a pass's on your pass (lined up or live), a run's otherwise (defense too). */
   const layoutKind = (): LayoutKind => (yours() && curr.call.type === 'pass' ? 'pass' : 'run');
   /** The four controls now (src/game/control_places.ts): placed, or at this kind of play's defaults. */
-  const PL0 = { ...DEFAULT_CONTROL_PLACES, layout: C.layout, off: controlsOff() };
+  const PL0 = { ...DEFAULT_CONTROL_PLACES, layout: C.layout, off: [...controlsOff(), ...CONTROLS_GONE] };
   /** The places' config now: `PL0`, its safe bottom raised while the Carrier row lies over the field (`clearOfCard`). */
   let PL: typeof PL0 = PL0;
   // Upright a chips card lies over the bottom of the field: the Carrier row (it stays up) lifts the controls, the
@@ -2034,16 +2046,14 @@ export function runGame(
     hint(lesson()?.hike ?? lessonHikeWords(lessonIx, missed, tut.config.words, throwControl));
   }
   const throwCentre = (): Vec => placesNow().throw;
-  /** The camera dial: over the d-pad, or where the player put it. */
-  const cameraCentre = (): Vec => placesNow().camera;
   /** Your ball, lined up, the snap not asked for: the run stick turns the camera. */
   const canTurn = () => !watching && !placing && !hud.thumbsOpen && yours() && stage.kind === 'presnap' && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** The camera's own turn under this view: a picked Custom view's saved one, else square. */
   const centerYaw = () => (onPlayer() ? 0 : pickedView(customViews)?.yawDeg ?? 0);
   const holdCentre = (): Vec => holdDialCentre(dialCentre(), PL.radiusPx.run, plNow().safe[landscape() ? 'landscape' : 'portrait'].top, PRE, {
     screen: viewport(),
-    // The d-pad with its words, and the camera dial.
-    others: [{ at: padCentre(), r: SWIPE.labelPx + SWIPE.labelTallPx / 2 }, { at: cameraCentre(), r: PL.radiusPx.camera }],
+    // The d-pad with its words.
+    others: [{ at: padCentre(), r: SWIPE.labelPx + SWIPE.labelTallPx / 2 }],
   });
   /** Each frame: the thumb on the stick turns the camera before the snap; after it, the turn holds and then eases back. */
   function presnapCamStep(dtS: number, now: number): void {
@@ -2980,9 +2990,9 @@ export function runGame(
   /** Your call against their ball: each card drawn on the formation it will line up in. */
   function showDefensePicker(easeMs = 0): void {
     const d = game.series.drive;
-    const cards = C.defense.plays.map((p) => {
+    const cards = defenseCards.map((p) => {
       const call = yourDefenseCall(p, np.setup, base, defSeed());
-      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call) : nextPlay(game, base, call, null, [], false, aiPlay ? { offense: aiPlay } : {});
+      const n = repRun ? repSnap(base, repSpec(call), repN) : lg ? leagueCard(call) : nextPlay(game, base, call, null, yourDefenseLayers(p), false, aiPlay ? { offense: aiPlay } : {});
       return { id: p.id, label: p.label, blurb: p.blurb, diagram: defenseDiagram(createPlay(n.config, n.setup), n.config, undefined, C.defense.marks) };
     });
     if (repRun) {
@@ -2996,7 +3006,7 @@ export function runGame(
   }
 
   /** A defense card in a league game: their snap as the stepper would line it up against this call. */
-  function leagueCard(call: DefenseCall): NextPlay {
+  function leagueCard(call: YourCall): NextPlay {
     const l = lg!.lineUp({ defense: call, card: true });
     return l && !isRefused(l) && 'ov' in l ? l.next : np;
   }
@@ -3004,7 +3014,7 @@ export function runGame(
   /** Line up in your call; they call theirs and snap after a moment to read it. */
   function callDefense(id: string): void {
     if (stage.kind !== 'theirs' || stage.step !== 'call') return;
-    const p = C.defense.plays.find((x) => x.id === id);
+    const p = defenseCard(id);
     if (!p) return;
     theySwitched = false;
     if (lg) {
@@ -3026,7 +3036,7 @@ export function runGame(
     if (repRun) repDefId = id;
     // Their call sets which difficulty applies (the setting for their kind of play, from your side: defending).
     playId = repRun ? repPlayId(repRun.play) : (aiPlay ?? (aiPlay = forcedPlay ? { playId: forcedPlay } : theirPlay())).playId;
-    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
+    newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...yourDefenseLayers(p), ...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
     callNow(playId);
     // Smarter offense: a run called into a loaded box may be checked at the line, once they see how you line up.
     const look = repRun || tut || forcedPlay || !aiPlay ? null : theirCheckOf(nextGame, game, base, opts.staff && !opts.rep ? opts.staff : null, liveLog?.wh ?? null, lineups, aiPlay, curr, looksNow());
@@ -3035,7 +3045,7 @@ export function runGame(
     if (check) {
       aiPlay = check;
       playId = check.playId;
-      newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
+      newSnap(yourDefenseCall(p, np.setup, base, defSeed()), [...yourDefenseLayers(p), ...difficultyFor(playId, 'defense'), ...theirBite(playId)]);
       callNow(playId);
     }
     coverage = coverageLines(curr, cfg(), C.defense.marks);
@@ -3050,7 +3060,7 @@ export function runGame(
   const theirCadenceMs = (): number => C.theirPresnapMs + (cfg().next.du.enabled ? (nextFloat(defSeed()).value * 2 - 1) * DU.snapVaryMs : 0);
 
   function theirPresnapControls(): void {
-    const label = C.defense.plays.find((x) => x.id === defCallId)?.label ?? 'Defense';
+    const label = defenseCard(defCallId)?.label ?? 'Defense';
     // Change defense and Sim ▸▸ are in the pause menu.
     hud.controls(el('div', { className: 'their-row' }, [el('span', { className: 'their-label', text: label })]));
     if (!newHere(false) && !tut && !watching) hud.setHint(tipLine());
@@ -4736,7 +4746,6 @@ export function runGame(
     // Under the controls drawn from here on.
     drawStars(w, h);
     if (throwControl === 'sling') drawSlingRingNow(w, h, performance.now());
-    if (dialOn() && !placing && !hidden) drawCameraDial(hud.overlay, cameraCentre(), PL.radiusPx.camera, camYaw, !!camTouch?.on, curr.phase === 'live');
     if (placing) drawPlacing(hud.overlay, shownPlaces(placesNow(), PL) as Record<ControlId, Vec>, PL.radiusPx, PL.labels, placing.drag?.id ?? null);
     const catching = controlsOn && !hidden ? catchNow() : null;
     if (controlsOn && !defending() && !hidden) {
@@ -4774,13 +4783,12 @@ export function runGame(
     drawGhost(w, h, dtS);
   }
 
-  /** What a tired man's bar keeps off (`FieldPlay.drawEnergy`): the catch dots, the stick, the pad, the throw stick and the camera dial, while they show. */
+  /** What a tired man's bar keeps off (`FieldPlay.drawEnergy`): the catch dots, the stick, the pad and the throw stick, while they show. */
   function tapSpots(w: number, h: number): KeepClear[] {
     if (watching) return [];
     const places = placesNow(), on: ControlId[] = [
       ...(!hud.thumbsOpen && stage.kind !== 'call' && !(stage.kind === 'theirs' && stage.step === 'call') && !underRoutes() ? ['run', 'moves'] as const : []),
       ...(throwControl === 'flick' && canThrow() ? ['throw'] as const : []),
-      ...(dialOn() && !underRoutes() ? ['camera'] as const : []),
     ];
     return [
       ...on.map((id) => ({ ...places[id], r: PL.radiusPx[id] })),
@@ -5195,6 +5203,23 @@ export function runGame(
     e.stopPropagation();
     e.preventDefault();
   };
+  /**
+   * Nothing at `p` but the field, so a finger there may swipe the camera round: off every control, and off whatever takes
+   * a press of its own (a man before the snap: his routes, a flick on him, the defender to play; the dot of a receiver
+   * whose ball a drag places; the seconds dial; the flick and slingshot throws). A mouse steers by the field after the snap.
+   */
+  function openField(p: Vec, e: PointerEvent): boolean {
+    if (e.pointerType === 'mouse' && (e.button !== 0 || (curr.phase !== 'presnap' && !canThrow()))) return false;
+    if (controlAt(p, placesNow(), PL) || within(p, dialCentre(), T.dial.grabRadiusPx)) return false;
+    if (curr.phase === 'presnap') {
+      if (defending()) return !defenderAt(p) && !(lineCallsOn() && lineManAt(p));
+      return !receiverAt(p) && !(lineCallsOn() && lineManAt(p)) && !(canTurn() && turned && within(p, holdCentre(), PRE.dialR + T.dial.deadZonePx)) && !(throwControl === 'sling' && canAim());
+    }
+    if (defending()) return !(duOn() && duOnWord(p, padCentre(), duChoices(yourMan(), cfg(), DU)));
+    if (throwControl === 'flick' && canThrow()) return !within(p, throwCentre(), flickTuning.startPx);
+    if (throwControl === 'sling' && canAim()) return false;
+    return !canThrow() || !placeStart(p, e.pointerId).place;
+  }
   function down(e: PointerEvent): void {
     feel.release();
     // A second finger landing meanwhile doesn't change what the first one's click is.
@@ -5218,14 +5243,16 @@ export function runGame(
       return;
     }
     const p = local(e);
+    // Under a picked receiver's card nothing can be seen, so nothing there is pressed: no control, and no man either.
+    if (underRoutes() && p.y >= viewport().h - cardCover()) return;
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
     // Upright, a picked receiver's card lies over the controls, which are not drawn: they take no press either.
     const covered = underRoutes();
-    // The camera dial: a swipe on it turns the camera (a tap goes through to the field: `up`), before and after the snap, either side of the ball. A long press
-    // never picks it up (a slow turn would): it moves from ⚙ › Place controls.
-    if (!placing && !covered && camTouch === null && dialOn() && within(p, cameraCentre(), PL.radiusPx.camera)) {
+    // Open field: a swipe turns the camera (J, 2026-12-31), before and after the snap, either side of the ball, carrying too (the moves are the d-pad's).
+    // A tap stays the field's (`up`).
+    if (!placing && !covered && camTouch === null && dialOn() && openField(p, e)) {
       camTouch = { id: e.pointerId, last: p, on: false };
       // With the ball to throw it is a tap on the field too, until it swipes: the lift throws, or the hold a bullet.
       if (!(throwControl === 'tap' && canThrow())) return;
@@ -5355,8 +5382,8 @@ export function runGame(
       attempted = true;
       return;
     }
-    // Tap to throw: a finger on open field (not on a control; the camera dial counts as field until it swipes) throws at once on a quick tap, or as a bullet once held.
-    if (throwControl === 'tap' && (tapDown === null || (tapDown.id === camTouch?.id && !tapDown.fired)) && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && (camTouch?.id === e.pointerId || !controlAt(p, placesNow(), PL)) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
+    // Tap to throw: a finger on open field (not on a control; until it swipes, and turns the camera) throws at once on a quick tap, or as a bullet once held.
+    if (throwControl === 'tap' && tapDown === null && (e.pointerType !== 'mouse' || e.button === 0) && canThrow() && (camTouch?.id === e.pointerId || !controlAt(p, placesNow(), PL)) && !within(p, dialCentre(), T.dial.grabRadiusPx)) {
       const id = e.pointerId;
       tapDown = { id, start: { ...p, at: now }, fired: false, ...placeStart(p, id) };
       attempted = true;
@@ -5367,7 +5394,7 @@ export function runGame(
         const verdict = tapHold(performance.now() - d.start.at, moved, TAP);
         if (verdict === 'cancel' && d.place) return holdPlaced(d);
         if (verdict !== 'bullet') return;
-        // On the dial, a thumb already creeping is a slow turn, not a hold.
+        // A finger already creeping is a slow turn, not a hold.
         if (camTouch?.id === id && moved > DIAL.stillPx) {
           const last = touches.get(id)?.samples.at(-1);
           camTouch.on = true;
@@ -5382,7 +5409,7 @@ export function runGame(
       }, TAP.holdMs));
       return;
     }
-    // A press on the dial is the field's tap or the camera's turn, and no other control's.
+    // A press on open field is its tap or the camera's turn, and no other control's.
     if (camTouch?.id === e.pointerId) return;
     // Holding the ball on a pass: the run stick moves him in the pocket (past its rim and held, or across the line, he runs).
     if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null && flick === null) {
@@ -5426,7 +5453,7 @@ export function runGame(
     }
   }
   /**
-   * The camera's turn set (the dial, or a view picked from the sheet, the HUD button or C): a thumb on the run,
+   * The camera's turn set (a swipe, or a view picked from the sheet, the HUD button or C): a thumb on the run,
    * defense or pocket stick steers by the new turn at once.
    */
   function setCamYaw(y: number, now = performance.now()): void {
@@ -5476,7 +5503,7 @@ export function runGame(
         if (tapDown?.id === e.pointerId) tapDown = null;
         clearPress(e.pointerId);
       }
-      const yaw = turnYaw(camYaw, dialTurnRad(camTouch.last, p, cameraCentre(), DIAL), DIAL);
+      const yaw = swipeYaw(camYaw, p.x - camTouch.last.x, DIAL);
       camTouch.last = p;
       if (canTurn() && yaw !== camYaw) turned = true;
       setCamYaw(yaw, now);
@@ -5761,7 +5788,7 @@ export function runGame(
     return !!input;
   }
 
-  /** Ball placement (src/game/next/placement_drag.ts): a finger landing on a receiver's dot may drag the ball off him. Never on the camera dial. */
+  /** Ball placement (src/game/next/placement_drag.ts): a finger landing on a receiver's dot may drag the ball off him. Never while it may turn the camera. */
   /** By this snap's own config: a switch flipped since the line-up counts from the next one. */
   function placementOn(): boolean {
     return !tut && cfg().next.qb.enabled && cfg().next.qb.placement.enabled;
@@ -5990,7 +6017,7 @@ export function runGame(
       if (tut) return;
       if (key === 's' && stage.kind === 'theirs') skipDrive();
       else if (stage.kind === 'theirs' && stage.step === 'call' && digit !== null) {
-        const p = C.defense.plays[digit - 1];
+        const p = defenseCards[digit - 1];
         if (p) callDefense(p.id);
       } else if (stage.kind === 'theirs' && stage.step === 'presnap' && K.back.includes(key)) recall();
       return;

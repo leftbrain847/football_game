@@ -182,7 +182,7 @@ const POINTS: Readonly<Record<string, string>> = {
 };
 /** Dry the first time, a tic by the third: about two seasons apart, and more. */
 const RESTS = new Set([
-  'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/best/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top/1', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/paid_little/0', 
+  'big_game/headline/lost/0', 'big_game/headline/huge/0', 'big_game/headline/best/0', 'big_game/headline/huge/1', 'big_game/headline/far/0', 'big_game/item/top/0', 'big_game/item/top_many/0', 'big_game/item/top_said/0', 'big_game/item/top_said/1', 'game/headline/met/0', 'game/item/win/3', 'game/headline/loss/1', 'champion/headline/any/2', 'player_season/item/paid_little/0', 
   'kept/item/stat/1', 'streak/also/loss/2', 'season/item/odd/0', 'injury/item/twice/0', 'drafted/item/late/1',
 ]);
 /** Owning up to an opinion never goes unsaid because its words are worn; the least lately used go first all the same. */
@@ -434,7 +434,8 @@ const MEN: Phrase[] = [
   ...say('big_game', 'item', 'game', ['{name} {day} {at}, {result}.', '{at}, {name} {day}. It was {result}.', '{name}, the {pos}, {day} {at}, {result}.', '{name} {day}. The game was {result} {at}.']),
   ...say('big_game', 'item', 'plain', ['{name} {day} {at}.', '{name}, the {pos}, {day} {at}.', '{at}, {name} {day}.']),
   ...say('big_game', 'item', 'top_said', ['{name} {day}. Nobody in the league had more this week.', '{name} {day}, more than anyone in the league this week.'], is('rank', 1)),
-  ...say('big_game', 'item', 'top', ['{name} {day} {at}, {result}. Nobody in the league had more this week.', 'Nobody in the league had more {units} this week than {name}, with {n} in {result}.'], is('rank', 1)),
+  ...say('big_game', 'item', 'top', ['{name} {day} {at}, {result}. Nobody in the league had more this week.'], is('rank', 1)),
+  ...say('big_game', 'item', 'top_many', ['Nobody in the league had more {units} this week than {name}, with {n} in {result}.'], all(is('rank', 1), from('n', 2))),
   ...say('big_game', 'item', 'next', ['{name} {day} {at}, {result}. Nobody else in the league had more than {next} this week.', '{name} {day} {at}. The next best in the league this week was {next}.'], all(is('rank', 1), (r) => n(r, 'next') < n(r, 'n'), is('st', 'py', 'ry', 'cy'))),
   ...say('big_game', 'item', 'best', ['{name} {day} {at}, the most of his career. It was {result}.', '{name} {day} {at}, {result}. He has never had more.'], yes('best')),
   ...say('big_game', 'item', 'year_high', ['{name} {day} {at}, {result}. His best this year had been {yearHigh}.', '{name} {day} {at}. He had not had more than {yearHigh} in a game this year.'], has('yearHigh')),
@@ -505,7 +506,8 @@ const MEN: Phrase[] = [
   ...say('player_season', 'item', 'rookie', ['{name}, picked in the {round} round this year, finished with {n} {units}.'], all(counts, is('since', 0), has('round'))),
   ...say('player_season', 'item', 'up', ['{name} had {n} {units}. The year before it was {prev}.', 'From {prev} {prevUnits} to {n}: that was the year for {name}.'], all(counts, (r) => n(r, 'prev') > 0 && Math.abs(n(r, 'n') - n(r, 'prev')) * 4 >= n(r, 'prev'))),
   ...say('player_season', 'item', 'rank', ['{name} finished with {n} {units}, {rank} in the league.', '{name} was {rank} in the league, with {n} {units}.'], all(counts, from('rank', 2), upTo('rank', 10))),
-  ...say('player_season', 'item', 'first', ['{name} led the league with {n} {units}.', 'Nobody in the league had more {units} than {name}, with {n}.'], is('rank', 1)),
+  ...say('player_season', 'item', 'first', ['{name} led the league with {n} {units}.'], is('rank', 1)),
+  ...say('player_season', 'item', 'first_many', ['Nobody in the league had more {units} than {name}, with {n}.'], all(is('rank', 1), from('n', 2))),
   ...say('player_season', 'item', 'stat', ['{name} finished with {n} {units} in {starts#start}.'], counts),
   ...say('player_season', 'item', 'line', ['{name} started {starts} of {of} games at {pos}.'], all(lineman, (r) => n(r, 'starts') < n(r, 'of'))),
   ...say('player_season', 'item', 'whole', ['All {of} games began with {name} at {pos}.'], all(lineman, (r) => n(r, 'starts') === n(r, 'of'))),

@@ -6,12 +6,12 @@
  * Injuries (injury.ts) are the season's ledger: a week heals everyone a week, and its games add the new ones.
  */
 import { DEFAULT_SHARED_FILM, withLeagueFilm } from './shared_film';
-import { addLines, type StatLine } from '../franchise/career/stats';
+import { addLines, KICK_KEYS, type StatKey, type StatLine } from '../franchise/career/stats';
 import { generateSchedule, teamPlaces, weekGames, type Schedule, type ScheduledGame, type TeamPlace } from '../franchise/season';
 import { deriveSeed } from '../franchise/seeds';
 import { whereIs } from '../franchise/roster';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
-import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
+import { DEFAULT_KICK_STATS, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { mergeTendencies, type DeepPartial, type GameConfig, type Tendencies } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, startGame, type GameResult, type GameRun, type GameStaff, type Tape } from './match';
 import { DEFAULT_WATCHED, withWatched, type TeamStaff } from './adapt/staff';
@@ -190,8 +190,8 @@ export interface TeamRecord {
   run: number; pass: number;
 }
 
-/** A player's season: games he had a line in, the team he played for, his totals. */
-export interface PlayerSeason { team: TeamId; gp: number; line: StatLine }
+/** A player's season: games he had a line in, the team he played for, his totals. `kicked`: of those games, the ones he only kicked in (no snap, no other stat). */
+export interface PlayerSeason { team: TeamId; gp: number; line: StatLine; kicked?: number }
 
 export interface PlayoffGame { round: number; home: TeamId; away: TeamId; score: [number, number]; ot: boolean; winner: TeamId }
 
@@ -221,11 +221,15 @@ export interface LeagueSeason {
   charts?: Record<TeamId, DepthChart>;
   /** Each in-season depth chart change, in order. */
   depth?: DepthChange[];
+  /** What the person's staff would change on his chart this week, waiting for his yes (src/league/decide). No game reads it. */
+  asked?: DepthChange[];
   /**
    * One expected-points source (./ep_bootstrap.ts): the season's start, worked out once before its first game and kept
    * here (so in its checkpoint). Every game of the season is played on the table it gives. Absent: the switch is off.
    */
   ep?: SeasonBoot;
+  /** Every game of it counts kicks (`GameSimConfig.kickStats` from its first game on). Absent: none, or only the later ones. */
+  kicks?: true;
   /** The speeds the league adapted at (./adapt/speed.ts), each from its week on. Absent: Normal throughout. */
   speeds?: SpeedStamp[];
   /** The writer's year in progress (./writer/desk.ts), when one covers the person's team. No game reads it. */
@@ -242,7 +246,7 @@ export function newSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_
   const schedule = generateSchedule({ league: state.league, year, seed: deriveSeed(state.seed, 'schedule', year), config: cfg.schedule, calendar: cfg.calendar });
   const records: Record<TeamId, TeamRecord> = {};
   for (const t of state.league.teams) records[t.id] = emptyRecord();
-  return stampSpeed<LeagueSeason>({ year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape(), injuries: carriedInjuries(state), rounds: playoffRounds(state, cfg) }, state);
+  return stampSpeed<LeagueSeason>({ year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape(), injuries: carriedInjuries(state), rounds: playoffRounds(state, cfg), ...((cfg.game.kickStats ?? DEFAULT_KICK_STATS).enabled ? { kicks: true as const } : {}) }, state);
 }
 
 /** The franchise as the next games see it: who is hurt right now. */
@@ -262,12 +266,14 @@ export const regularSeasonOver = (s: LeagueSeason): boolean => s.week >= s.sched
 /** The games of the next week to play (empty once the regular season is over). */
 export const nextWeekGames = (s: LeagueSeason): ScheduledGame[] => (regularSeasonOver(s) ? [] : weekGames(s.schedule, s.week + 1));
 
-/** Add one game's box to the season's player lines (the team is where he is on the roster). A game played = a snap or a stat. */
+const KICKS: ReadonlySet<string> = new Set<StatKey>(KICK_KEYS);
+/** Add one game's box to the season's player lines (the team is where he is on the roster). A game played = a snap or a stat, a kick included. */
 function addBox(state: FranchiseState, players: Record<PlayerId, PlayerSeason>, r: GameResult): void {
   const ids = [...new Set([...Object.keys(r.snaps ?? {}), ...Object.keys(r.box.lines)])].sort();
   for (const id of ids) {
     const cur = players[id] ?? { team: whereIs(state, id)?.teamId ?? r.home, gp: 0, line: {} }, line = r.box.lines[id];
-    players[id] = { ...cur, gp: cur.gp + 1, line: line ? addLines(cur.line, line) : cur.line };
+    const onlyKicked = !!line && r.snaps?.[id] === undefined && Object.keys(line).every((k) => KICKS.has(k));
+    players[id] = { ...cur, gp: cur.gp + 1, line: line ? addLines(cur.line, line) : cur.line, ...(onlyKicked ? { kicked: (cur.kicked ?? 0) + 1 } : {}) };
   }
 }
 

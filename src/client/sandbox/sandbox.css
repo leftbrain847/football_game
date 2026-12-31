@@ -1,5 +1,7 @@
 /* The Sandbox (src/client/sandbox): tokens only (ds/tokens.css), classes only. */
 .sb .ui-tabs { margin-bottom: var(--sp-4); }
+/* Six tabs don't fit a phone's row, and nothing showed there were more off its edge: two rows of three. */
+@media (max-width: 560px) { .sb .ui-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: var(--r-xl); overflow: visible; } }
 .sb-lede { color: var(--c-ink-2); font-size: var(--fs-sm); margin: 0 0 var(--sp-4); }
 .sb-note { color: var(--c-ink-3); font-size: var(--fs-xs); margin: var(--sp-2) 0 0; }
 .sb-editors, .sb-presets { display: grid; gap: var(--sp-3); grid-template-columns: 1fr; margin-bottom: var(--sp-4); }
@@ -76,6 +78,8 @@
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 .sb-applybar.idle { display: none; }
+/* Two buttons on a phone: the count goes on its own line above them. */
+@media (max-width: 519px) { .sb-applybar.two { flex-wrap: wrap; } .sb-applybar.two .sb-applybar-txt { flex: 1 0 100%; } .sb-applybar.two button { flex: 1 1 auto; padding: 0 var(--sp-3); font-size: var(--fs-sm); white-space: nowrap; } }
 .sb-applybar-txt { color: var(--c-ink-2); font-size: var(--fs-sm); }
 
 /* The house-rule formats' picker sheet (picker.ts); each format's own look is formats/<name>/<name>.css */

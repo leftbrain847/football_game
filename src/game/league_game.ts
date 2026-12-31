@@ -21,6 +21,7 @@ import { type GameConfig, applyPlay, SERIES_OUTCOMES, type ClockPlayKind, type D
 import type { GameSky } from './next/wx_weather';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
+import type { YourCall } from './defense';
 import type { FourthAdvice, GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
 import { COL, isKickRow, returnIdOf, KICK_FLAGS, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { recomputeKick, replayPlay, snapOf } from '../league/replay';
@@ -193,7 +194,7 @@ export const isRefused = (x: unknown): x is Refused => !!x && typeof x === 'obje
  * src/game/flip.ts, your ball only), your call on theirs. On your ball `against` is the call the defense makes once it
  * has read you, and `last` the layers it plays it with, after every other (src/game/next/ad_plan.ts; absent: its own).
  */
-export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; defense?: DefenseCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
+export interface YourSnap { play?: string; /** A kneel or a spike on your ball, in place of a play (docs/decisions/kneel_and_spike.md). */ clockPlay?: ClockPlayKind; flip?: boolean; /** With the design you picked, if your card has one. */ defense?: YourCall; against?: DefenseCall; last?: readonly DeepPartial<LayeredConfig>[]; /** Only to draw a card, not lined up to play: they never check at the line against it (`theirChecker`). */ card?: boolean }
 
 /**
  * A screen's layer that sets the defense's reaction times (the difficulty's, worked out from the engine's own) sets them
@@ -462,7 +463,11 @@ export class LeagueGame {
       }
       const theirs = this.theirCaller?.(first, this.seen.n === first.n ? this.seen.times : 0) ?? null;
       if (theirs !== null) ov.theirPlay = theirs;
-      if (you.defense) ov.defense = you.defense;
+      if (you.defense) {
+        const { design, ...call } = you.defense;
+        ov.defense = call;
+        if (design) ov.design = design;
+      }
     }
     let called = this.tryPeek(ov), checked = false;
     if (!called || isRefused(called) || called.kind !== 'snap') return called;

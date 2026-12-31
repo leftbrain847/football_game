@@ -5,7 +5,8 @@
  */
 import { deepMerge, type DeepPartial, type GameConfig } from '../../engine/src';
 import { DEFAULT_FRANCHISE_CONFIG, type FranchiseConfig } from '../franchise/config';
-import type { FranchiseState, Player, PlayerId } from '../franchise/types';
+import { ageOf, fullName, overall } from '../franchise/player';
+import type { Contract, FranchiseState, Player, PlayerId } from '../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { calledSchemes } from './called_scheme';
 import { physicsKey, standardPhysics } from './physics_change';
@@ -22,17 +23,17 @@ import { inSeasonDepth, withCharts } from './usage/inseason';
 import { depthMoments, depthMoves } from './usage/notes';
 import type { Tendencies } from '../../engine/src';
 import { leaguePrefs, withFieldPrefs } from './adapt/prefs';
-import { addMoments, careerFollowSet } from '../franchise/career/record';
+import { addMoments, careerFollowSet, letGoIn } from '../franchise/career/record';
 import { whereIs } from '../franchise/roster';
 import { trimFilm } from './film';
 import { learnMoved } from './moved_snaps';
 import { healOffseason, healedMoments, injuryMoments, withInjuries } from './injury';
 import { evolveSchemes, schemeCounts, type SchemeMove } from './adapt/scheme';
-import { DEFAULT_CONTRACT_CONFIG, withContracts } from '../franchise/contracts';
-import { capCuts, expireContracts, settle, tradeFits, type Step } from './cap';
+import { capHit, capSpace, DEFAULT_CONTRACT_CONFIG, lastYearOf, marketOf, minSalary, percentileOf, veteranContract, withContracts, type WorthFn } from '../franchise/contracts';
+import { capCuts, expireContracts, settle, tradeFits, type DealCall, type Step, type SummerCalls } from './cap';
+import { answerFor, DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayAnswer, type StayRules } from './mind/stay';
 import { taughtGain } from './develop';
 import { DEFAULT_MENTOR_CONFIG, earnedLabel, lessonsOf, withCoaches, withLessons, type Coaches, type Taught } from './mind/mentor';
-import { DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayRules } from './mind/stay';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
 import { isNormal, rateAt, ratesOf, type AdaptRates } from './adapt/speed';
@@ -40,7 +41,7 @@ import type { TeamId } from '../franchise/types';
 import { POSITIONS, type Position } from '../franchise/positions';
 import type { DraftPick } from '../franchise/draft';
 import { DEFAULT_TRADE_CONFIG, DEFAULT_TRADE_MODELS, type TradeModels } from '../franchise/trade';
-import type { DraftFeed, HeightPrefs, UsageAdvice } from './offseason';
+import type { DealsAt, HeightPrefs, SummerFeed, UsageAdvice } from './offseason';
 import { DEFAULT_USAGE_CONFIG, physicsPractice, type UsageConfig } from './usage/config';
 import { heightKeyAt, learnUsage, pruneUsage, withUsageLog, type UsageMove, type UsageState } from './usage/learn';
 import { usageLine, usageModel, type UsageModel } from './usage/model';
@@ -49,9 +50,12 @@ import { agedLiveFilm, liveFilmsOf, staffsWithLiveFilm } from './livefilm';
 import { DEFAULT_ADJUSTED_CONFIG, type AdjustedConfig } from './adjusted/config';
 import { measureRun, rulesKey } from './adjusted/measure';
 import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
-import { deskWeek, deskYear } from './writer/desk';
+import { deskWeek, deskYear, lostYear, orWithout } from './writer/desk';
 import { WRITER_PARTS } from './writer/parts';
-import { writerOn } from './writer/store';
+import { bookOf, writerOn } from './writer/store';
+import { summerStep } from './decide/steps';
+import { hisChart, keepChart } from './decide/chart';
+import type { SummerAsk } from './decide/types';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -272,7 +276,8 @@ export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_C
 export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth' | 'writer'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
   const charts = depthStep(w, cfg, base0);
   // The writer's week goes last: he reads the charts the staffs have just changed, and nothing reads him.
-  return writerOn(cfg) ? (s, before) => deskWeek(w, before, charts ? charts(s, before) : s, WRITER_PARTS) : charts;
+  // No book, no writer: a league nobody's team is covered in has no step of his.
+  return writerOn(cfg) && bookOf(w.franchise) ? (s, before) => { const played = charts ? charts(s, before) : s; return orWithout(played, () => deskWeek(w, before, played, WRITER_PARTS)); } : charts;
 }
 
 function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'>, base0: UsageConfig): WeekStep | undefined {
@@ -280,7 +285,7 @@ function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneW
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
   const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), physicsTraits: physicsTraitsOf(w), trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
-  return (s) => inSeasonDepth(input, s, ucfg);
+  return (s) => inSeasonDepth({ ...input, his: hisChart(w.franchise) }, s, ucfg);
 }
 
 /**
@@ -315,7 +320,7 @@ export function draftPoints(model: UsageModel, s: FranchiseState, pool: readonly
 }
 
 /** The offseason after `season`, from the season's final state to the next season's opening day. */
-export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel, draft: DraftFeed = {}): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
+export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel, draft: SummerFeed = {}): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
   // With the usage film (src/league/usage), every position's bodies too, not only the carriers'.
   const carried = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs, ratesOf(w.franchise).offense) : undefined;
@@ -392,10 +397,14 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const stay: StayRules | undefined = S.enabled ? { cfg: S, facts: stayFacts({ franchise: withCharts(w.franchise, season.charts), careers: w.careers, ledger: w.ledger, season: season.year, records: season.records, starters: cfg.trades.starters }, year) } : undefined;
   let leftTeam: ReadonlyMap<PlayerId, TeamId> | undefined;
   if (C) {
-    const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo, stay);
+    draft.deals?.({ state: f, year, contracts: C, ...(advice ? { worth: advice.worth } : {}), ...(advice?.worthTo ? { worthTo: advice.worthTo } : {}), ...(stay ? { stay } : {}), retired: r.retired });
+    const e = expireContracts(f, year, C, advice?.worth, advice?.worthTo, stay, undefined, draft.summer);
     f = e.state; moves.push(...e.moves);
-    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left').map((a) => [a.player, a.team])); }
+    if (e.answers) { f = withStayBook(f, year, e.answers); leftTeam = new Map(e.answers.filter((a) => a.outcome === 'left' || a.outcome === 'letGo').map((a) => [a.player, a.team])); }
   }
+  // Nor does a man the person cut this past season come back to that team by his staff's hand (my_moves.ts `youCut`).
+  const cutByHim = [...letGoIn(f, season.year)].flatMap(([id, teams]) => [...teams].map((t) => [id, t] as const));
+  if (cutByHim.length) leftTeam = new Map([...cutByHim, ...(leftTeam ?? [])]);
   // What each team's style is, as it called this season (off: the trade model's own seeded one).
   const called = cfg.trades.calledSchemes ? calledSchemes(season.records, w.history.at(-1) ?? null) : undefined;
   // Worst record first (ties by the season's tiebreakers, reversed); the champion picks last.
@@ -406,21 +415,26 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
   const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled && !one ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
   const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, cfg.freaks, called), 'draft');
+  // The person's team, when he decides for it (./decide): each step is asked about, or made with what he said.
+  const his = summerStep({ calls: draft.summer, open: draft.ask }, year, C ?? DEFAULT_CONTRACT_CONFIG);
+  f = step(f, his('roster', f, (h, s) => runDraft(s, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, cfg.freaks, called, h)), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam), 'freeAgency');
-  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice, called);
-  f = step(f, t.state, 'trade');
+  f = step(f, his('sign', f, (h, s) => freeAgency(s, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam, h)), 'freeAgency');
+  let trades = 0;
+  f = step(f, his('trade', f, (h, s) => { const t = aiTrades(s, order, cfg, fcfg, C ? (x, sides) => tradeFits(x, sides, year, C) : undefined, advice, called, h); trades = t.trades.length; return t.state; }), 'trade');
   // Still over the cap: cut down to it.
-  if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo), 'cuts');
+  if (C) f = step(f, his('cap', f, (h, s) => capCuts(s, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo, h)), 'cuts');
   let usageMoves: UsageMove[] | undefined;
   if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; }
   else f = rebuildDepthCharts(f);
+  // The person's chart, when he sets it himself: as it stood, with the men who left out and the new ones behind.
+  const own = hisChart(w.franchise);
+  if (own) f = keepChart(withCharts(w.franchise, season.charts), f, own.team);
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
@@ -433,7 +447,7 @@ export function simYear(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_S
 
 /** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
 export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, x: AfterSeasonOptions = {}): LeagueWorld {
-  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg, x.draft ? { picks: x.draft } : {});
+  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(x.draft ? { picks: x.draft } : {}), ...(x.summer ? { summer: x.summer } : {}) });
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
@@ -454,7 +468,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
   // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.
   const booted = withEpStart(next, ruled.game), done = mcfg ? measured(booted, cfg, mcfg) : booted;
-  return writerOn(cfg) ? deskYear(w, season, done, WRITER_PARTS) : done;
+  return writerOn(cfg) ? orWithout(lostYear(done), () => deskYear(w, season, done, WRITER_PARTS)) : done;
 }
 
 /** The league's sim settings with its rulebook merged in: what its next games are played with. */
@@ -489,10 +503,12 @@ export interface AfterSeasonOptions {
   practice?: readonly (readonly [string, number])[];
   /** The draft room's picks (src/league/myseason): made as the person made them, the AI the rest. None: the AI's draft. */
   draft?: readonly DraftPick[];
+  /** The person's word on the summer (src/league/myseason/summer.ts). None: his staff decides. */
+  summer?: SummerCalls;
 }
 
 /** The offseason up to the staffs' own (the history, careers, the ledger, usage, the franchise's offseason). */
-function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, fcfg: FranchiseConfig, acfg: AdaptConfig, draft: DraftFeed = {}) {
+function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, fcfg: FranchiseConfig, acfg: AdaptConfig, draft: SummerFeed = {}) {
   const summary = summarize(w.franchise, season, ruled, w.rules);
   // Who is still hurt goes onto the players (the save keeps it); the season's injuries go into their careers.
   // So do the in-season depth chart changes (promoted, benched, moved: src/league/usage/inseason.ts).
@@ -518,9 +534,9 @@ function beforeStaffs(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConf
  * Each thread works its teams as if no other team had named a new play this offseason; where that guess is off (a name
  * taken, so the next idea differs), `afterSeason` misses the entry and practices that idea itself: the same world.
  */
-export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: LeagueSimConfig, teams: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, draft?: readonly DraftPick[]): [string, number][] {
+export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: LeagueSimConfig, teams: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, draft?: readonly DraftPick[], summer?: SummerCalls): [string, number][] {
   if (!w.adapt || !teams.length) return [];
-  const { o } = beforeStaffs(w, season, ruledCfg, cfg, fcfg, acfg, draft ? { picks: draft } : {});
+  const { o } = beforeStaffs(w, season, ruledCfg, cfg, fcfg, acfg, { ...(draft ? { picks: draft } : {}), ...(summer ? { summer } : {}) });
   const memo: PracticeMemo = new Map();
   adaptOffseason(o.world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruledCfg.game, acfg, { practice: memo, teams });
   return [...memo];
@@ -534,14 +550,92 @@ class DraftOpened { constructor(readonly state: FranchiseState) {} }
  * retirements and expired deals done, the rookie class in the pool, the draft in `extra.draft`, the AI boards' order),
  * with no pick made. What the draft room shows; `afterSeason(..., { draft: picks })` then plays the rest.
  */
-export function draftOpening(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): FranchiseState {
+export function draftOpening(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, summer?: SummerCalls): FranchiseState {
   try {
-    beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { open: (s) => { throw new DraftOpened(s); } });
+    beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(summer ? { summer } : {}), open: (s) => { throw new DraftOpened(s); } });
   } catch (e) {
     if (e instanceof DraftOpened) return e.state;
     throw e;
   }
   throw new Error('the offseason had no draft');
+}
+
+/** Thrown to stop the offseason where a step waits for the person (`summerAsk`). */
+class SummerAsked { constructor(readonly ask: SummerAsk) {} }
+
+/**
+ * The first step after the draft that waits for the person's word (the same arguments as `afterSeason`; `draft`: the
+ * draft room's picks), with what his staff would do and the league as it stands then; null: nothing left to ask.
+ */
+export function summerAsk(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, summer: SummerCalls, draft?: readonly DraftPick[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): SummerAsk | null {
+  try {
+    beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(draft ? { picks: draft } : {}), summer, ask: (x) => { throw new SummerAsked(x); } });
+  } catch (e) {
+    if (e instanceof SummerAsked) return e.ask;
+    throw e;
+  }
+  return null;
+}
+
+/** A man of the person's whose deal ends, once the season is over: what he answers, and what becomes of it as things stand. */
+export interface DealsRow {
+  player: PlayerId;
+  /** What his staff would do with him, and why not. */
+  staff: 'wants' | 'tooOld' | 'notGoodEnough';
+  /** What he says: the price he asks (a season, thousands), or that he leaves. Its `outcome` is as if there were room. */
+  answer: StayAnswer | null;
+  /** The deal on the table (null: he leaves whatever is offered), and what it costs next season. */
+  contract: Contract | null;
+  hit: number;
+  /** The person's own word (null: his staff's), and how it ends with every word as it stands. */
+  call: DealCall | null;
+  ends: 'signed' | 'left' | 'noRoom' | 'letGo';
+}
+
+export interface DealsRoom {
+  /** The season the new deals start. */
+  year: number;
+  rows: DealsRow[];
+  /** Men of his who retired this summer. */
+  retired: string[];
+  /** Next season's room, in thousands: with none of these men signed, and with everyone signed who ends up so. `kept`: what every team must leave free here (its draft class, free agents). */
+  room: { before: number; after: number; kept: number };
+}
+
+/** Thrown to stop the offseason where its deals are settled (`dealsOpening`). */
+class DealsOpened { constructor(readonly at: DealsAt) {} }
+
+/**
+ * The men of `team` whose deals end, as the offseason after `season` finds them (the same arguments as `afterSeason`):
+ * everyone a year older, the retired gone, the market as it will be. Worked out once (the slow part); the function it
+ * gives back says how it all ends under any word of the person's.
+ */
+export function dealsOpening(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig, team: TeamId, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): (summer: Pick<SummerCalls, 'deals' | 'rest'>) => DealsRoom {
+  let at: DealsAt | null = null;
+  try {
+    beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { deals: (x) => { throw new DealsOpened(x); } });
+  } catch (e) {
+    if (!(e instanceof DealsOpened)) throw e;
+    at = e.at;
+  }
+  if (!at) throw new Error('the offseason settled no deals');
+  const { state, year, contracts: C, worth, worthTo, stay, retired } = at, r = state.rosters[team]!, mine = new Set([...w.franchise.rosters[team]!.active, ...w.franchise.rosters[team]!.practice, ...w.franchise.rosters[team]!.reserve]);
+  const market = marketOf(state, worth), eye = worthTo ? Object.assign({ ...market }, { worth: (p: Parameters<WorthFn>[0]) => worthTo(team, p as Player) }) : market, value = (p: Player): number => (worthTo ? worthTo(team, p) : worth ? worth(p) : overall(p));
+  const ending = [...r.active, ...r.reserve].filter((id) => { const c = state.players[id]!.contract; return !c || lastYearOf(c) < year; });
+  return (summer) => {
+    // The step itself, as it will run: who ends up signed, and at what.
+    const done = expireContracts(state, year, C, worth, worthTo, stay, team, { ...summer, team }), after = done.state, still = new Set([...after.rosters[team]!.active, ...after.rosters[team]!.reserve]);
+    const rows = ending.map((id): DealsRow => {
+      const p = state.players[id]!, say = stay ? answerFor(p, team, year, market, stay, C, minSalary(p, C)) : null;
+      const staff = ageOf(p, year) > C.resignMaxAge ? 'tooOld' : percentileOf(eye, p) < C.resignPct ? 'notGoodEnough' : 'wants';
+      const contract = say?.ask.leaves ? null : say ? veteranContract(p, year, market, state.seed, C, say.asked) : veteranContract(p, year, market, state.seed, C);
+      const call = summer.deals[id] ?? null, told = call ?? summer.rest ?? null, wanted = told ? told === 'keep' : staff === 'wants';
+      const answer: StayAnswer | null = say && { player: id, team, outcome: say.ask.leaves ? 'left' : 'signed', market: say.market, asked: say.asked, years: say.years, points: say.ask.points };
+      return { player: id, staff, answer, contract, hit: capHit(contract, year), call, ends: still.has(id) ? 'signed' : !wanted ? 'letGo' : contract ? 'noRoom' : 'left' };
+    }).sort((a, b) => value(state.players[b.player]!) - value(state.players[a.player]!) || (a.player < b.player ? -1 : 1));
+    const over = capSpace(after, team, year, C), signed = rows.reduce((a, x) => a + (x.ends === 'signed' ? x.hit : 0), 0);
+    return { year, rows, retired: retired.filter((p) => mine.has(p.id)).map((p) => fullName(p)), room: { before: over + signed, after: over, kept: Math.round(C.cap * C.resignRoom) } };
+  };
 }
 
 /** Decision records after a season: the season's games added, players no longer in the franchise dropped. */

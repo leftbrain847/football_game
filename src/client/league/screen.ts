@@ -8,7 +8,9 @@
 import { leagueOf, seasonRows, seasonPage, loreRow, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
-import { statWords } from '../franchise/career';
+import { careerWords } from '../franchise/career';
+import { kicksNote } from '../franchise/kicking';
+import { segmented } from '../ds/components';
 import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs, teamBandEl } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -19,8 +21,10 @@ import { playViews } from './playview';
 import { playName, playRowOf, type OpenPlay } from './play_link';
 import { stackGo, stackOf } from '../nav/view_state';
 import { loadPlayRecord } from './play_record';
-import { playStanding, playStandingEl } from './play_standing';
 import { spreadFilmView, spreadStory, type SpreadNames } from './spread';
+import { playStanding, playStandingEl } from './play_standing';
+import { formationBody, formationList, readFormations, FORMATIONS_UI } from './formations';
+import { fillWeather } from './weather';
 import { startPlayRep } from './play_rep';
 import { playsStore } from '../plays/store';
 import { reelShelf } from '../plays/reels';
@@ -33,7 +37,7 @@ import { branchOf, playSpread, spreadFilm, type ChangeTarget } from '../../leagu
 import { designsOf } from '../../league/designs';
 import { DEFAULT_SPREAD_CONFIG } from '../../league/spread_config';
 import { indexesFor } from '../insight/data';
-import type { InsightSource } from '../../league/insight';
+import type { Formation, Formations, InsightSource } from '../../league/insight';
 import { franchiseLook } from '../game/watch3d';
 import { followedLines } from '../tips/followed';
 import './league.css';
@@ -76,6 +80,10 @@ export const LEAGUE_UI = {
 };
 
 let tab: Tab = LEAGUE_UI.first;
+/** What the Plays tab lists: the plays, or the formations they line up in. */
+let playsOf: 'plays' | 'formations' = 'plays';
+/** The formations of the league on screen, kept while its insight source is the same (reading them can take a few logs). */
+let formations: { src: InsightSource; found: Promise<Formations> } | null = null;
 /** The insight source for the league on screen, kept while its history is the same length. */
 let insight: { key: string; src: Promise<InsightSource> } | null = null;
 /** Where the insight section was when a player's franchise page opened from it (the way back lands there). */
@@ -314,7 +322,15 @@ export function openLeague(o: LeagueScreenOptions): void {
           stat('Runs called', `${a.runShare}%`), stat('Sacks a game', a.sacks), stat('Broken tackles', a.brokenTackles),
         ]),
         el('p', { className: 'ui-note', text: 'Points, sacks and broken tackles are per team per game.' })),
+      weather(src, year),
     );
+  }
+
+  /** What the season was like under each sky: filled in once its games are read (nothing when it had no weather). */
+  function weather(src: AlmanacSource, year: number): HTMLElement {
+    const host = el('div'), h = src.history.find((x) => x.year === year);
+    if (h) void fillWeather(host, h, insightSource(src));
+    return host;
   }
 
   // --- plays --------------------------------------------------------------------------------------------------------
@@ -339,8 +355,11 @@ export function openLeague(o: LeagueScreenOptions): void {
 
   function plays(src: AlmanacSource): HTMLElement {
     if (!src.adapt) return empty('▤', 'The standard book only', 'In this league no team learns or invents, so every play has the same story.');
+    const which = segmented([{ id: 'plays', label: FORMATIONS_UI.words.plays }, { id: 'formations', label: FORMATIONS_UI.words.formations }] as const, playsOf, (id) => { playsOf = id; home(); }, 'What to list');
+    if (playsOf === 'formations') return el('div', {}, [which, formationsTab(src)]);
     const poy = playsOfTheYear(src), cc = copycats(src), lore = loreRows(src);
     return el('div', {}, [
+      which,
       el('p', { className: 'ui-note lg-intro', text: 'Every play has a history: who drew it up, how far it spread and when the last team dropped it. Points added per play is how much a snap raised the offense\'s expected points, on average. Above zero helps.' }),
       section('Play of the year', el('ol', { className: 'cr-memory' }, poy.map((p) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(p.year) }),
@@ -361,6 +380,22 @@ export function openLeague(o: LeagueScreenOptions): void {
         chev(),
       ])))),
     ]);
+  }
+
+  /** Every formation the league has played from: a row each, opening its page. */
+  function formationsTab(src: AlmanacSource): HTMLElement {
+    const host = el('div', { className: 'lg-body' }, [el('p', { className: 'ui-note', text: FORMATIONS_UI.words.reading })]);
+    void insightSource(src).then((source) => {
+      if (formations?.src !== source) formations = { src: source, found: readFormations(src, source) };
+      return formations.found.then((f) => host.replaceChildren(formationList(f, (id) => source.vocabulary.team(id).name, (x) => formation(x, f.unread.length, source, returnTo(toHome('plays'))))));
+    }).catch((e: unknown) => { formations = null; host.replaceChildren(empty('!', 'Couldn\'t read the plays', e instanceof Error ? e.message : String(e))); });
+    return host;
+  }
+
+  function formation(x: Formation, unread: number, source: InsightSource, out: () => void): void {
+    const back = (): void => formation(x, unread, source, out);
+    page(out, 'Back to the formations', 'Formation', x.name, hero(x.name, '', 'Formation'),
+      ...formationBody(x, { unread, team: (id) => source.vocabulary.team(id).name, source, section, play: (p) => named(p, back) }));
   }
 
   /**
@@ -394,8 +429,8 @@ export function openLeague(o: LeagueScreenOptions): void {
       el('div', { className: 'ui-stats lg-head-stats' }, [
         stat('Snaps', num(r.snaps)), stat('Per play', r.epa !== null ? pts(r.epa) : '–'), stat('Teams now', r.died !== null ? '0' : num(r.teams)),
       ]),
-      ...(standing ? [section('Where it stands', playStandingEl(standing, (t) => teamOf({ id: t } as TeamTag)?.abbreviation ?? t))] : []),
       ...(DEFAULT_SPREAD_CONFIG.enabled && r.user ? [whereItWent(r.id, returnTo(here))] : []),
+      ...(standing ? [section('Where it stands', playStandingEl(standing, (t) => teamOf({ id: t } as TeamTag)?.abbreviation ?? t))] : []),
       ...(views ? [
         section('The play', views.still, el('p', { className: 'ui-note', text: r.kind === 'run' ? 'The back\'s path from the formation it lines up in.' : 'Every route from the formation it lines up in.' })),
         section('One snap of it', views.film),
@@ -437,7 +472,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   // --- hall of fame (a retired player's page; the list is in Roster) -------------------------------------------------
   function hallPage(r: HallRow, back: () => void): void {
     const lastTeam = teamOf(r.teams[r.teams.length - 1]);
-    const words = statWords(r.entry.line);
+    const words = careerWords(r.entry.line), note = kicksNote(o.state(), r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
     const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
     page(back, 'Back', 'Hall of fame', r.entry.name,
       el('div', { className: 'cr-head' }, [
@@ -450,7 +485,7 @@ export function openLeague(o: LeagueScreenOptions): void {
           el('p', { text: r.teams.map((t) => t.name).join(', then ') }),
         ]),
       ]),
-      sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
+      sec('Career', ...(words.length ? [...words.map((x) => el('p', { text: x })), ...kicks] : kicks.length ? kicks : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
       ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
       // What the league remembers of him, newest first (kept when he went into the hall).
       ...(r.moments.length ? [sec('Memory', el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })]))))] : []),

@@ -12,7 +12,7 @@ import { measure, measureGames, replayEpa, rulesKey, weightOf, weightsOfSums, ty
 import { tapeEpa } from '../../src/league/match';
 import { gameFranchise, newSeason, startJob, withFilm } from '../../src/league/season';
 import { adjustedOverall, overallWeights, positionMeans, seasonOfSums, weightHistory, weightsOf, withSeason, WEIGHT_UNIT, type AdjustedSeason, type AdjustedState, type Weights } from '../../src/league/adjusted/model';
-import { ADJUSTED_COLUMN, correlation, paysView, withAdjustedColumn } from '../../src/league/adjusted/view';
+import { ADJUSTED_COLUMN, correlation, payHistory, paysView, paysWeights, withAdjustedColumn } from '../../src/league/adjusted/view';
 import { buildTable, sourceFromFranchise } from '../../src/franchise/explore';
 import { ATTRIBUTE_KEYS, type AttributeKey } from '../../src/league/usage/attributes';
 import { coachingOf, measured, newWorld, ruledOf, setRules, simYear, usageModelOf, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
@@ -147,6 +147,33 @@ describe('adjusted overall: kept by season and by rules', () => {
     expect(h[0]!.clear).toBe(0);
     expect(h[1]!.z).toBeCloseTo(4, 9);
     expect(h[1]!.clear).toBeCloseTo(1 - (DEFAULT_ADJUSTED_CONFIG.minZ / 4) ** 2, 9);
+  });
+
+  it('what a skill is worth season by season: read as the page read it then, the last one what the page shows now', () => {
+    const s = stateOf(
+      season(2026, 'a', { 'RB:speed': [0.009, 0.001] }),
+      season(2027, 'b', { 'RB:speed': [0.002, 0.001] }),
+      season(2028, 'b', { 'RB:speed': [0.004, 0.002] }),
+    );
+    const h = payHistory(s, 'RB', 'speed'), k = DEFAULT_ADJUSTED_CONFIG.pointsPerEpa;
+    expect(h.map((x) => [x.year, x.fresh, x.clear])).toEqual([[2026, false, true], [2027, true, false], [2028, false, true]]);
+    // 2028 reads 2027 and 2028 together (the same rules), never 2026 (other rules).
+    [0.009, 0.002, 0.0024].forEach((w, i) => expect(h[i]!.points).toBeCloseTo(k * w, 9));
+    const now = paysWeights('RB', weightsOf(s)!);
+    expect(h[2]!.points).toBe(now.weights.find((w) => w.key === 'speed')!.points);
+    expect(h[2]!.error).toBe(now.weights.find((w) => w.key === 'speed')!.error);
+    // A season with no reading of it doesn't swallow the change: the next reading carries the mark.
+    const gap = stateOf(season(2026, 'a', { 'RB:speed': [0.009, 0.001] }), { ...season(2027, 'b', {}), w: {}, se: {} }, season(2028, 'b', { 'RB:speed': [0.004, 0.002] }));
+    expect(payHistory(gap, 'RB', 'speed').map((x) => [x.year, x.fresh])).toEqual([[2026, false], [2028, true]]);
+    expect(payHistory(undefined, 'RB', 'speed')).toEqual([]);
+    expect(payHistory(s, 'K', 'speed')).toEqual([]);
+  });
+
+  it('a skill within noise is counted and listed apart, never dropped', () => {
+    const w = paysWeights('RB', weightsOf(stateOf(season(2026, 'a', { 'RB:speed': [0.009, 0.001], 'RB:jumping': [0.002, 0.001] })))!);
+    expect(w.weights.map((x) => x.key)).toEqual(['speed']);
+    expect(w.hidden).toBe(w.noise.length);
+    expect(w.noise.map((x) => x.key)).toEqual(ATTRIBUTE_KEYS.filter((k) => k !== 'speed'));
   });
 
   it('a season measured again under the same rules is added to itself, under other rules replaced; only the newest are kept', () => {
