@@ -172,6 +172,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Live ball (`next.bl`, game screen only): `ffBy` comes from the `looseBall` event's tackler; the later `fumble` (once somebody has it) doesn't move it (`nfldata/tracking.ts`).
 
 ## Gotchas
+- What changed says when a rule change's "before" is an average of several seasons, and gives the last of them (`what_changed.ts`, 2026-12-30): the bare average read as last season.
 - The League tab opens at its top (`openLeague`, 2026-12-30): it kept Team's scroll.
 - A practice game is `playBootstrapGame` (`playGame` on the franchise as it is), never a `playJob`: `playJob` sets every player's injury from the job's list, which for a bootstrap would clear the injuries it plays with.
 - Conditions: `plan()` only reads the stamina pool (`tiredLayer`); the body writes it (`settleStamina`, `whistles`, `driveCount`) after the snap. Keep it that way or a peek and its step stop agreeing. The pool's game is the run's own (`staminaGame`: its whistle count and drives, not `series.plays`, which a kickoff return takes one off).
