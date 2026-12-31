@@ -73,7 +73,7 @@ Two leagues of 8 teams (seeds 11 and 12), full 15-minute quarters, five seasons 
 | Points a game, both teams | 55, 49 | 55, 64 | 48, 42 | 45, 47 |
 
 - **Off is still, exactly:** nothing on that side moved in any season of either league, and the other side went on as it does.
-- **The order holds** on every row that measures a side's own change, in both leagues.
-- **Fast does not break a league, but it scores more.** With both sides at Fast the two leagues reached 59 and 71 points a game (48 and 42 at Normal): offenses learn by drawing up plays, and defenses as shipped only by leaning on the calls they have. Books grow apart rather than alike (62 and 36 different plays in use, against 32 and 28). Points move a lot from league to league, so two leagues say which way, not how much.
-- **Offseason time**, the 8 teams on one core: 1.4 s at Off, 5 at Slow, 7 at Normal, 11 to 13 at Fast. All of it is practicing new plays, so a 32-team league at Fast waits a little under twice as long as at Normal. The defense's speed costs nothing today.
+- **The order holds** on every row that measures a side's own change, in both leagues (nothing is dropped at Slow in five seasons, as at Off: a book has to fill first).
+- **Fast does not break a league, but it scores more.** With both sides at Fast the two leagues reached 59 and 71 points a game (48 and 42 at Normal): offenses learn by drawing up plays, and defenses as shipped only by leaning on the calls they have. Teams don't all end up with one book: 62 and 36 different plays were in use against 32 and 28, and two books shared 37% and 59% of their plays against 69% and 76%. Defenses at Off or Slow gave up more, too, as they should. Points move a lot from league to league, so two leagues say which way, not how much.
+- **Offseason time**, the 8 teams on one core: 1.4 s at Off, 5 at Slow, 7 at Normal, 11 to 13 at Fast. All of it is practicing new plays, so by the same sums (not timed) a 32-team league at Fast waits a little under twice as long as at Normal. The defense's speed costs nothing today.
 - Not measured: more than five seasons, 32 teams, speeds under changed rules.

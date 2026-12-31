@@ -88,7 +88,8 @@ export function stampSpeed<T extends { week: number; speeds?: SpeedStamp[]; cham
   const now = speedOf(state), last = season.speeds?.at(-1) ?? [0, 'normal', 'normal'], week = season.schedule && season.week > 0 && season.week >= season.schedule.weeks ? PLAYOFFS : season.week + 1;
   if (season.champion || (last[1] === now.offense && last[2] === now.defense)) return season;
   // Set again before a game was played at the last one: only what it was played at is kept.
-  const before = (season.speeds ?? []).filter((s) => s[0] < week), was = before.at(-1) ?? [0, 'normal', 'normal'];
+  // (In the playoffs a round may have been played since: the season doesn't say, so both stand.)
+  const before = (season.speeds ?? []).filter((s) => s[0] < week || week === PLAYOFFS), was = before.at(-1) ?? [0, 'normal', 'normal'];
   const { speeds: _s, ...rest } = season, all = was[1] === now.offense && was[2] === now.defense ? before : [...before, [week, now.offense, now.defense] as SpeedStamp];
   return (all.length ? { ...season, speeds: all } : rest) as T;
 }

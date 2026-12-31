@@ -73,7 +73,7 @@ export function eraPage(nav: Nav, r: Extract<Route, { k: 'era' }>): HTMLElement 
     e.family && r.cube === 'call' ? el('p', { className: 'ins-foot' }, [link(`${e.label}: every season ›`, () => nav.go({ k: 'call', key: e.family! }))]) : null,
     spanStream(nav, sub, r.cube, r.cube === 'family' ? 'Concepts in the era' : 'Calls in the era', e.family ?? undefined),
     e.champions.length ? section('Champions', [champs(nav, e.champions)]) : null,
-    e.rules.length ? section('Rule changes', e.rules.map((c) => ruleLine(nav, c))) : null,
+    e.rules.length ? section('Changes to the rules and their speed', e.rules.map((c) => ruleLine(nav, c))) : null,
     facts.filter((f) => f.influence !== 'rules').length ? section('What changed', facts.filter((f) => f.influence !== 'rules').slice(0, 10).map((f) => factRow(nav, f))) : null,
     prev ? el('p', { className: 'ins-foot' }, [link(`Compare with ${span(prev.from, prev.to)} ›`, () => nav.go({ k: 'compare', a: [prev.from, prev.to], b: [e.from, e.to] }))]) : null,
   ]);
@@ -100,7 +100,7 @@ export function decadePage(nav: Nav, r: Extract<Route, { k: 'decade' }>): HTMLEl
     ], 'ins-two')]),
     movesSpanSection(nav, d.from, d.to),
     d.champions.length ? section('Champions', [champs(nav, d.champions)]) : null,
-    d.rules.length ? section('Rule changes', d.rules.map((c) => ruleLine(nav, c))) : null,
+    d.rules.length ? section('Changes to the rules and their speed', d.rules.map((c) => ruleLine(nav, c))) : null,
     d.facts.filter((f) => f.influence !== 'rules').length ? section('What changed', d.facts.filter((f) => f.influence !== 'rules').slice(0, 10).map((f) => factRow(nav, f))) : null,
     prev ? el('p', { className: 'ins-foot' }, [link(`Compare with ${span(prev.from, prev.to)} ›`, () => nav.go({ k: 'compare', a: [prev.from, prev.to], b: [d.from, d.to] }))]) : null,
   ]);
@@ -159,7 +159,7 @@ function seasonRules(nav: Nav, season: number): HTMLElement | null {
   return section('Rules', [
     ...(change ? [el('button', { className: 'ins-snapline', onClick: () => nav.go({ k: 'rule', season }) }, [el('b', { text: `Changed this season: ${ruleChangeWords(change)}` }), el('span', { text: 'Before and after' }), el('span', { className: 'ins-chev', text: '›' })])] : []),
     ...(inForce.length ? [el('div', { className: 'ins-chiprow' }, inForce.map((e) => el('span', { className: 'ins-pill static', text: `${e.label}: ${e.after}` })))] : []),
-  ], { note: inForce.length ? 'House rules in force (the standard game\'s other rules stand).' : undefined });
+  ], { note: inForce.length ? 'What is bent (the standard game\'s other rules stand).' : undefined });
 }
 
 /** A snap worth seeing: what it was, and its film when the rows are kept. */

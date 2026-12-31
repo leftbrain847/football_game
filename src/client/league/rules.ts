@@ -97,7 +97,7 @@ export function rulesTab(o: RulesOptions): HTMLElement {
       el('h3', { text: 'Rule changes' }),
       log.length ? el('ol', { className: 'cr-memory' }, log.map((e) => el('li', {}, [
         el('span', { className: 'cr-year', text: String(e.year) }),
-        el('span', { text: `${e.week ? `From ${weekFrom(e.week)}: ` : ''}${e.changes.map((c) => c.text).join('; ')}` }),
+        el('span', { text: `${e.week ? `${weekFrom(e.week).replace(/^./, (c) => c.toUpperCase())}: ` : ''}${e.changes.map((c) => c.text).join('; ')}` }),
       ]))) : el('p', { className: 'ui-note', text: 'None yet: the league plays the standard rules.' }),
     ]),
     // The review bar shows once something is picked, in thumb reach at the bottom.

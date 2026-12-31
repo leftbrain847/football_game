@@ -14,7 +14,7 @@ export const SPEED_SAYS: Record<AdaptSide, Record<AdaptSpeed, string>> = {
     off: 'No new plays, and no change in what they call, whatever works.',
     slow: 'Half the new plays and copying, and half as quick to follow what works.',
     normal: 'New plays every offseason, copying what works, and calling more of it.',
-    fast: 'Twice the new plays, up to twice the copying, and twice as quick to follow what works.',
+    fast: 'Twice the new plays, far more copying, and twice as quick to follow what works.',
   },
   defense: {
     off: 'Same schemes and calls, whatever beats them. New plays keep fooling them.',
@@ -60,7 +60,7 @@ export function speedEdits(speeds: readonly SpeedStamp[] | undefined, before: re
   }
   return out;
 }
-/** When in a season: "week 5", "the playoffs". */
-export const weekFrom = (week: number): string => (week >= PLAYOFFS ? 'the playoffs' : `week ${week}`);
+/** When in a season a change was made: "from week 5", "in the playoffs". */
+export const weekFrom = (week: number): string => (week >= PLAYOFFS ? 'in the playoffs' : `from week ${week}`);
 /** "Slow", or "Slow from week 5". */
-export const speedEditAfter = (e: SpeedEdit): string => (e.week > 1 ? `${e.after} from ${weekFrom(e.week)}` : e.after);
+export const speedEditAfter = (e: SpeedEdit): string => (e.week > 1 ? `${e.after} ${weekFrom(e.week)}` : e.after);
