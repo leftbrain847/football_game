@@ -5,6 +5,7 @@
  * - `moveTo`: list a player at another position (his card's Move to…; the owner saves it and redraws).
  * - `tradeFor`: open the trade screen for a player (trades).
  * - `signOrCut`: sign a free agent or cut your own man (the franchise's; ../franchise/moves.ts).
+ * - `shopHim`: ask every team what it would give for one of your own (trades).
  * - `follow`: follow a player's career (careers); any player in the league.
  * - `production`: the Roster Grader's read of his production (src/client/nfldata/grade.ts).
  * `null` from a hook means "not available for this player" (e.g. trading for your own player).
@@ -23,11 +24,13 @@ export interface ExploreHooks {
   moveTo?: (p: Player, pos: Position) => void;
   /** Open the trade sheet over `host` (the explorer). */
   tradeFor?: (p: Player, host: HTMLElement) => void;
+  /** Ask the other teams about one of the user's own men, over `host`. */
+  shopHim?: (p: Player, host: HTMLElement) => void;
   /** True while the league sim owns the franchise: Trade for him is greyed with the reason. */
   tradeBusy?: () => boolean;
   /** Calls `f` when the sim starts or stops; returns the unsubscribe. */
   onTradeBusy?: (f: () => void) => () => void;
-  /** Sign him (a free agent) or cut him (yours): the button's words and what it opens; null: neither. In place of Trade for him. */
+  /** Sign him (a free agent) or cut him (yours): the button's words and what it opens; null: neither. For a free agent, in place of Trade for him. */
   signOrCut?: (p: Player) => { label: string; open: () => void } | null;
   follow?: FollowHook;
   /** How far he is at a position he was moved to ("240 of 600 snaps at RB"); null: at his own, or learned. */

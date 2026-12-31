@@ -167,14 +167,14 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   ])));
   const fact = (k: string, label: string): HTMLElement => el('div', { className: 'xc-fact' }, [el('span', { className: 'muted', text: label }), el('b', { text: display(t, k, row) })]);
   const mine = t.text.get('team')![row] === t.userTeamId;
-  const trade = hooks.tradeFor;
+  const trade = hooks.tradeFor, shop = hooks.shopHim;
   const compare = chip(c.inCompare(row) ? 'In compare ✓' : 'Compare', c.inCompare(row), () => { c.toggleCompare(row); compare.textContent = c.inCompare(row) ? 'In compare ✓' : 'Compare'; compare.classList.toggle('on', c.inCompare(row)); });
-  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p, c.host); } });
+  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); (mine ? shop : trade)?.(p, c.host); } });
   // Greyed with the reason while the sim runs; repainted when it stops (the listener drops itself once the card is gone).
-  // A free agent is signed and your own man cut, not traded for: that button stands in its place.
+  // A free agent is signed, not traded for: that button stands in its place. Your own man can be shopped or cut.
   const own = hooks.signOrCut?.(p) ?? null;
   const ownBtn = own && el('button', { className: 'x-chip', text: own.label, onClick: () => { s.close(); own.open(); } });
-  const paintTrade = (): void => { paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.() }); if (ownBtn) { ownBtn.disabled = !!hooks.tradeBusy?.(); ownBtn.title = ownBtn.disabled ? 'The league is simming: stop it on Team first.' : ''; } };
+  const paintTrade = (): void => { paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.(), canShop: !!shop }); if (ownBtn) { ownBtn.disabled = !!hooks.tradeBusy?.(); ownBtn.title = ownBtn.disabled ? 'The league is simming: stop it on Team first.' : ''; } };
   paintTrade();
   const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if ((ownBtn ?? tradeBtn).isConnected) paintTrade(); else stopWatching?.(); });
   const movePanel = el('div', { className: 'xc-movebox' });
@@ -193,7 +193,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
     ])]),
     ...((): Node[] => { const n = schoolLine(hooks.franchise(), p); return n ? [el('p', { className: 'muted xc-school', text: n })] : []; })(),
     ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),
-    el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, ownBtn ?? tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
+    el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, ...(ownBtn && !(mine && shop) ? [] : [tradeBtn]), ...(ownBtn ? [ownBtn] : []), ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
     ...one(starButton(hooks.franchise(), p, c.host)),
     allRatings(t, row),
