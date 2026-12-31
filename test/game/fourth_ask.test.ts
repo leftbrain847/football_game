@@ -50,25 +50,28 @@ const plain = (g: ParityGame, seat: 0 | 1): string => {
 };
 
 describe('the staff\'s say', () => {
-  it.each([['adaptive', adaptive], ['standard', standard]] as const)('%s: it is what the staff does when you watch, and asking moves nothing', (_n, g) => {
+  it.each([['adaptive', adaptive, [1, 2, 3, 4, 6, 7, 8]], ['standard', standard, [1]]] as const)('%s: it is what the staff does when you watch, and asking moves nothing', (_n, g, more) => {
+    // Eight short games a seat, or two full-length ones, so the spots a watched step can be compared on are never down to one.
     for (const seat of [0, 1] as const) {
-      const run = startJob(g.ctx, g.job);
       let same = 0;
-      while (!run.view().done) {
-        const f = run.fourthDown({ team: seat }), p = run.peek({ team: seat }), watched = run.peek({ team: seat, staff: true });
-        if (f && f.team === seat) {
-          expect(f.allowed).toContain(f.call);
-          expect(f.n).toBe(p!.n);
-          // A watched gap may use the clock differently; where it doesn't, the call is the one shown.
-          if (JSON.stringify([p!.clock, p!.series]) === JSON.stringify([watched!.clock, watched!.series])) {
-            same++;
-            expect(watched!.kind === 'kick' ? watched!.call : 'go').toBe(f.call);
-          }
-        } else if (p && p.kind !== 'over' && p.series.drive.offense === seat) expect(p.series.drive.down).toBeLessThan(4);
-        run.step({ team: seat });
+      for (const seed of [g.job.seed, ...more]) {
+        const at: ParityGame = { ...g, job: { ...g.job, seed } }, run = startJob(at.ctx, at.job);
+        while (!run.view().done) {
+          const f = run.fourthDown({ team: seat }), p = run.peek({ team: seat }), watched = run.peek({ team: seat, staff: true });
+          if (f && f.team === seat) {
+            expect(f.allowed).toContain(f.call);
+            expect(f.n).toBe(p!.n);
+            // A watched gap may use the clock differently; where it doesn't, the call is the one shown.
+            if (JSON.stringify([p!.clock, p!.series]) === JSON.stringify([watched!.clock, watched!.series])) {
+              same++;
+              expect(watched!.kind === 'kick' ? watched!.call : 'go').toBe(f.call);
+            }
+          } else if (p && p.kind !== 'over' && p.series.drive.offense === seat) expect(p.series.drive.down).toBeLessThan(4);
+          run.step({ team: seat });
+        }
+        expect(JSON.stringify(run.finish().log!.plays)).toBe(plain(at, seat));
       }
-      expect(same).toBeGreaterThan(0);
-      expect(JSON.stringify(run.finish().log!.plays)).toBe(plain(g, seat));
+      expect(same).toBeGreaterThan(5);
     }
   });
 
@@ -102,20 +105,23 @@ describe('the staff\'s say', () => {
   it('the odds are the ones the staff weighs on that spot, clock and timeouts', () => {
     // A clear day and the league's plain expected points, so the test can weigh the same spot itself.
     const game = { ...adaptive.ctx.game!, conditions: { enabled: false }, oneEp: { ...DEFAULT_ONE_EP, enabled: false } }, coaching = adaptive.ctx.coaching!;
-    const run = startJob({ ...adaptive.ctx, game } as GameContext, adaptive.job);
+    // Eight games: one alone gave six spots, then five when the end-of-game rules went on.
     let seen = 0;
-    while (!run.view().done) {
-      const team = run.view().series.drive.offense, f = run.fourthDown({ team }), at = run.peek({ team });
-      if (f?.odds && at) {
-        const cfg = run.view().config, t = at.clock.timeouts;
-        const want = fourthDownView(at.series, cfg, callContext(at.clock, cfg).secondsLeft!, { model: coaching.wp!, ep: coaching.ep, timeouts: [t[f.team], t[f.team === 0 ? 1 : 0]] });
-        for (const o of want.options) expect(f.odds.wp[o.option]).toBeCloseTo(o.wp, 12);
-        expect(f.odds.tossUp).toBe(want.tossUp);
-        seen++;
+    for (let seed = 1; seed <= 8; seed++) {
+      const run = startJob({ ...adaptive.ctx, game } as GameContext, { ...adaptive.job, seed });
+      while (!run.view().done) {
+        const team = run.view().series.drive.offense, f = run.fourthDown({ team }), at = run.peek({ team });
+        if (f?.odds && at) {
+          const cfg = run.view().config, t = at.clock.timeouts;
+          const want = fourthDownView(at.series, cfg, callContext(at.clock, cfg).secondsLeft!, { model: coaching.wp!, ep: coaching.ep, timeouts: [t[f.team], t[f.team === 0 ? 1 : 0]] });
+          for (const o of want.options) expect(f.odds.wp[o.option]).toBeCloseTo(o.wp, 12);
+          expect(f.odds.tossUp).toBe(want.tossUp);
+          seen++;
+        }
+        run.step();
       }
-      run.step();
     }
-    expect(seen).toBeGreaterThan(5);
+    expect(seen).toBeGreaterThan(20);
   });
 
   it('the odds are a chance for every call; none without the film, or without staffs', () => {
