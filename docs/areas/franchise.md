@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Kicking stats (2026-12-30, [decision](../decisions/kicking_stats.md)): `tallyKick` and `KICK_KEYS` in `career/stats.ts`; `LONGEST_KEYS` are kept, not summed, so never subtract or add stat lines by hand (`addLines`). `src/client/franchise/kicking.ts` has the words, the card's Kicking section and the note for leagues from before.
 - Kick units (2026-12-28, [decision](../decisions/moves_one_rule.md)): a played return is manned by `returnPersonnel` (`src/franchise/bridge.ts`), by position, second string first, the returner from KR or PR on the chart, the kicker himself. Only with `run.bodies` on (`kickUnitsOn`); off, the scrimmage lineup as before.
 - `src/franchise/`
 - `src/client/franchise/`

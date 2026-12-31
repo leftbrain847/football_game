@@ -36,6 +36,7 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
+import { kickingSection, kicksNote } from './kicking';
 import { openBook } from './book';
 import { columnSection, storyPage } from './column';
 import { WRITER_NAME, writerBook, writerPage } from './writer_page';
@@ -266,7 +267,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     },
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
-    production: (p) => (leagueOf(state) ? graderSection(state, p.id, { className: 'xc-sec' }) : null),
+    production: (p) => {
+      const kicks = kickingSection(state, p.id, 'xc-sec'), out = document.createDocumentFragment();
+      out.append(...(leagueOf(state) ? [graderSection(state, p.id, { className: 'xc-sec' })] : []), ...(kicks ? [kicks] : []));
+      return out;
+    },
     // Move to… on his card lists him at another position (src/franchise/chart/relist.ts; no depth chart screen) and
     // saves at once; the screen under the card is drawn again as it was, with his card open on the new listing.
     moveTo: (p, pos) => {
@@ -475,7 +480,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** A retired man you followed: his page, coming back to Team. */
   const retired = (r: HallRow): void => {
     const back = returnTo(home);
-    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), kicks: kicksNote(state, r.entry.pos, r.entry.first, r.entry.line), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
     window.scrollTo(0, 0);
   };
 

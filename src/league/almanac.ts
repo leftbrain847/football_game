@@ -26,7 +26,7 @@ export interface AlmanacSource {
 
 export interface AlmanacConfig {
   /** Leader boards on a season's page, in order: stat, label, unit. */
-  leaders: { key: StatKey; label: string; unit: string }[];
+  leaders: { key: StatKey; label: string; unit: string; /** The honour in words, where "Led the league in" and the label don't read. */ led?: string }[];
   /** The leaders shown on a season's row in the list. */
   headline: StatKey[];
   /** Names on each leader board. */
@@ -62,6 +62,10 @@ export const DEFAULT_ALMANAC_CONFIG: AlmanacConfig = {
     { key: 'ik', label: 'Interceptions', unit: 'INT' },
     { key: 'tk', label: 'Tackles', unit: 'tackles' },
     { key: 'bt', label: 'Broken tackles', unit: 'broken' },
+    { key: 'fgm', label: 'Field goals', unit: 'FG' },
+    { key: 'fgl', label: 'Longest field goal', unit: 'yds', led: 'Kicked the longest field goal in the league' },
+    { key: 'xpm', label: 'Extra points', unit: 'XP' },
+    { key: 'pny', label: 'Punting', unit: 'yds' },
     { key: 'jkw', label: 'Broken by a juke', unit: 'broken' },
     { key: 'snw', label: 'Broken by a spin', unit: 'broken' },
     { key: 'saw', label: 'Broken by a stiff-arm', unit: 'broken' },
@@ -461,7 +465,7 @@ export function honoursOf(history: readonly SeasonSummary[], id: PlayerId, cfg: 
   return cfg.leaders.flatMap((s) => {
     const years = history.filter((h) => h.leaders[s.key]?.[0]?.id === id).map((h) => h.year);
     if (!years.length) return [];
-    return [`Led the league in ${s.label.toLowerCase()} ${years.length === 1 ? `in ${years[0]}` : `${years.length} times (${years.join(', ')})`}`];
+    return [`${s.led ?? `Led the league in ${s.label.toLowerCase()}`} ${years.length === 1 ? `in ${years[0]}` : `${years.length} times (${years.join(', ')})`}`];
   });
 }
 

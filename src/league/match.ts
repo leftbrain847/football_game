@@ -77,11 +77,11 @@ import {
   kickUnitsOn,
 } from '../../engine/src';
 import { NO_TRACK, Tracker, endOf, trackCols } from './nfldata/tracking';
-import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { CHART_SLOTS, emptyBox, kickersOf, lineupFor, matchLineups, tallyKick, tallyPlay, withoutPlayers, withPersonnel, withSubstitutes, withTendencies, type ChartSlot, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import { ageOf } from '../franchise/player';
 import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
-import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
+import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICK_STATS, DEFAULT_KICKING_CONFIG, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type RotationConfig } from './config';
 import { CLEAR_SKY, skyFor, skyLayers, type GameSky } from '../game/next/wx_weather';
 import { addWork, settle as settleStamina, staminaPool, tiredLayer, type StaminaGame, type WorkTally } from '../game/next/wx_stamina';
 import { contactsOf, injuryChance, injurySeverity, type Contact, type GameInjury } from './injury';
@@ -962,6 +962,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   let series: SeriesState = startSeries(cfg);
   let clock: GameClock = startClock(series, cfg);
   let box = emptyBox(), plays = 0;
+  /** A kick goes on its kicker's line (`GameSimConfig.kickStats`). */
+  const kickStats = (cfgSim.kickStats ?? DEFAULT_KICK_STATS).enabled;
+  const boxKick = (who: LineupPlayer | undefined, k: KickResult): void => { if (kickStats) box = tallyKick(box, who?.id, k); };
   const over = (): boolean => clock.phase === 'final';
   // Win probability (staffs only): each scrimmage snap's sample waits for the result; fourth-down calls are filmed in ΔWP.
   const gameSeconds = cfg.clock.quarters * cfg.clock.quarterSeconds;
@@ -1516,12 +1519,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
           const fielded: DeepPartial<LayeredConfig>[] = [...own, { next: { ki: { returns: { fielded: true } } } }];
           logKick(n, 'punt', series, s * 17, kickMen[offense]!.punter, punt(series, resolved(...fielded), s * 17, kick[offense].punter), fielded);
           // The return's own seed is a whole number; a punt struck by hand comes down where it was aimed, seen from the other end.
+          boxKick(kickMen[offense]!.punter, f.kick);
           const width = kcfg.sport.field.widthYds, struck = press.length ? punt(series, kcfg, s * 17, kick[offense].punter).struck : undefined;
           const spec: ReturnSpec = { ...f.spec, seed: (s * 17) >>> 0, ...(struck ? { catchX: width - Math.max(1, Math.min(width - 1, struck.landX)) } : {}) };
           k = playReturn(series, { ...f.kick, returnYds: 0, returnTd: false, points: 0, scoredBy: null }, spec, own);
         } else {
           k = call === 'punt' ? punt(series, kcfg, s * 17, kick[offense].punter) : fieldGoal(series, kcfg, s * 17, kick[offense].kicker);
           logKick(n, call, series, s * 17, call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k, own);
+          boxKick(call === 'punt' ? kickMen[offense]!.punter : kickMen[offense]!.kicker, k.kick);
         }
         if (fourthKey) {
           const d = series.drive, e = kickEpa(ep, d, offense, k, ecfg);
@@ -1697,6 +1702,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const x = extraPoint(series, press.length ? resolved(...own) : kickCfg[scorer], s * 19, kick[scorer].kicker);
         if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
         logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
+        boxKick(kickMen[scorer]!.kicker, x.kick);
         step(x.series, clockEventOfKick(x.kick, cfg));
       }
     }

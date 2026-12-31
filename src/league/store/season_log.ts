@@ -95,7 +95,7 @@ export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeam
   return {
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
-    // Every league switch is always written out (never left to the default), and the engine default a config does not carry: see `configOfSnapshot`.
+    // Every league switch that plays a part in the football is always written out (never left to the default; `kickStats` isn't one, docs/decisions/kicking_stats.md), and the engine default a config does not carry: see `configOfSnapshot`.
     config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}), ...((config.mentor ?? DEFAULT_MENTOR_CONFIG).enabled ? { mentor: { ...(config.mentor ?? DEFAULT_MENTOR_CONFIG) } } : {}), ...((config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG).enabled ? { freaks: { ...(config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG) } } : {}) },
     engineDefaults: engineDefaultsNow(),
   };

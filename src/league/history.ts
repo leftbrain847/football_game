@@ -5,7 +5,7 @@
  */
 import type { SpeedStamp } from './adapt/speed';
 import type { SchemeMove } from './adapt/scheme';
-import { addLines, type StatKey, type StatLine } from '../franchise/career/stats';
+import { addLines, KICK_KEYS, type StatKey, type StatLine } from '../franchise/career/stats';
 import { fullName, overall } from '../franchise/player';
 import { POSITIONS, type Position } from '../franchise/positions';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../franchise/types';
@@ -91,8 +91,12 @@ export function depthNotes(state: FranchiseState, s: LeagueSeason): DepthNote[] 
   return (s.depth ?? []).map((c) => ({ wk: c.week, t: c.team, id: c.id, name: name(c.id), k: c.kind, slot: c.slot, from: c.from, ...(c.benched ? { out: name(c.benched) } : {}), ...(c.trial ? { trial: 1 as const } : {}) }));
 }
 
-/** A player's league career so far: games, seasons, totals, teams in order. */
-export interface CareerTotals { gp: number; seasons: number; first: number; last: number; line: StatLine; teams: TeamId[] }
+/**
+ * A player's league career so far: games, seasons, totals, teams in order. `field`: with a season he only kicked in, the
+ * same without those seasons (./mind/stay.ts reads that one, so counting kicks moves no man's say and no roster).
+ * `kicked`: of his games, the ones he only kicked in (./deals.ts leaves them out, so no trade price moves).
+ */
+export interface CareerTotals { gp: number; seasons: number; first: number; last: number; line: StatLine; teams: TeamId[]; kicked?: number; field?: { seasons: number; last: number; teams: TeamId[] } }
 
 /** A notable retired player. `born` and `jersey` keep his face (entries written before them have none). `coach`: the team that kept him on its staff (mind/mentor.ts, only with its switch on). */
 export interface HallEntry { id: PlayerId; name: string; pos: Position; born?: number; jersey?: number; first: number; last: number; gp: number; line: StatLine; teams: TeamId[]; coach?: TeamId }
@@ -103,8 +107,17 @@ export const retiredEntry = (p: Player, c: CareerTotals): HallEntry =>
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
-/** Season leaders kept in the history; the last five: tackles broken by a juke, spin, stiff-arm, truck, hurdle. */
-export const LEADER_KEYS: readonly StatKey[] = ['py', 'pt', 'ry', 'rt', 'cy', 'rc', 'ct', 'tk', 'sk', 'ik', 'bt', 'jkw', 'snw', 'saw', 'trw', 'hdw'];
+/** Season leaders kept in the history: `jkw` to `hdw` are tackles broken by a juke, spin, stiff-arm, truck, hurdle; the last four are kicking. */
+export const LEADER_KEYS: readonly StatKey[] = ['py', 'pt', 'ry', 'rt', 'cy', 'rc', 'ct', 'tk', 'sk', 'ik', 'bt', 'jkw', 'snw', 'saw', 'trw', 'hdw', 'fgm', 'fgl', 'xpm', 'pny'];
+
+/**
+ * The first season whose every kick is on record, when the league has seasons from before that (they carry no kicking
+ * boards at all, not empty ones); null when every season has them. `now`: the season being played, the answer when no finished one has them.
+ */
+export function kicksSince(history: readonly Pick<SeasonSummary, 'year' | 'leaders'>[], now: number): number | null {
+  if (!history.length || history[0]!.leaders.fgm) return null;
+  return history.find((h) => h.leaders.fgm)?.year ?? now;
+}
 
 export function averagesOf(s: LeagueSeason): LeagueAverages {
   const tg = Math.max(1, s.games.length * 2), t: StatLine = Object.values(s.players).reduce<StatLine>((a, p) => addLines(a, p.line), {});
@@ -146,6 +159,8 @@ export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSim
   const runnerUp = final ? (final.winner === final.home ? final.away : final.home) : null;
   const leaders: SeasonSummary['leaders'] = {};
   for (const k of LEADER_KEYS) {
+    // No board at all for a season whose kicks weren't all counted (`kicksSince`), rather than an empty or a short one.
+    if (!s.kicks && KICK_KEYS.includes(k)) continue;
     leaders[k] = Object.entries(s.players).filter(([, p]) => (p.line[k] ?? 0) > 0)
       .sort((a, b) => (b[1].line[k] ?? 0) - (a[1].line[k] ?? 0) || (a[0] < b[0] ? -1 : 1)).slice(0, cfg.history.leadersPerStat)
       .map(([id, p]) => { const pl = state.players[id]; return { id, name: pl ? fullName(pl) : id, pos: pl?.position ?? 'QB', team: p.team, value: p.line[k] ?? 0, gp: p.gp }; });
@@ -173,8 +188,11 @@ export function keyMatchups(t: Tape, share: number): Tape['matchups'] {
 export function addCareers(careers: Record<PlayerId, CareerTotals>, s: LeagueSeason): Record<PlayerId, CareerTotals> {
   const out = { ...careers };
   for (const [id, p] of Object.entries(s.players)) {
-    const c = out[id] ?? { gp: 0, seasons: 0, first: s.year, last: s.year, line: {}, teams: [] };
-    out[id] = { gp: c.gp + p.gp, seasons: c.seasons + 1, first: c.first, last: s.year, line: addLines(c.line, p.line), teams: c.teams[c.teams.length - 1] === p.team ? c.teams : [...c.teams, p.team] };
+    const c: CareerTotals = out[id] ?? { gp: 0, seasons: 0, first: s.year, last: s.year, line: {}, teams: [] }, onlyKicked = !!p.kicked && p.kicked === p.gp;
+    const withTeam = (teams: TeamId[]): TeamId[] => (teams[teams.length - 1] === p.team ? teams : [...teams, p.team]);
+    const was = c.field ?? { seasons: c.seasons, last: c.last, teams: c.teams };
+    const field = onlyKicked ? was : c.field ? { seasons: was.seasons + 1, last: s.year, teams: withTeam(was.teams) } : null;
+    out[id] = { gp: c.gp + p.gp, seasons: c.seasons + 1, first: c.first, last: s.year, line: addLines(c.line, p.line), teams: withTeam(c.teams), ...(c.kicked || p.kicked ? { kicked: (c.kicked ?? 0) + (p.kicked ?? 0) } : {}), ...(field ? { field } : {}) };
   }
   return out;
 }

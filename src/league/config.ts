@@ -28,12 +28,19 @@ export interface LoopFeatureConfig { enabled: boolean }
 export const DEFAULT_CONDITIONS_CONFIG: LoopFeatureConfig = { enabled: true };
 /** Kicking (`next.ki`): kickoff and punt returns played as snaps, and the late onside kick. On since 2026-12-29 (docs/decisions/kick_returns.md). */
 export const DEFAULT_KICKING_CONFIG: LoopFeatureConfig = { enabled: true };
+/**
+ * Kicks go on the box score of the man who kicked them (`tallyKick`), so seasons, careers, leaders and the hall count them.
+ * It only writes down what happened: no score, play or roster moves with it (docs/decisions/kicking_stats.md). Off until its re-pin.
+ */
+export const DEFAULT_KICK_STATS: LoopFeatureConfig = { enabled: false };
 
 export interface GameSimConfig {
   /** Conditions in every league game (match.ts). Absent: `DEFAULT_CONDITIONS_CONFIG` (on as shipped since 2026-12-27). Also needs the engine's `next.wx.enabled`. */
   conditions?: LoopFeatureConfig;
   /** Returns as snaps and the onside kick in every league game (match.ts). Absent: `DEFAULT_KICKING_CONFIG` (on since 2026-12-29). Also needs `next.ki.enabled`. */
   kicking?: LoopFeatureConfig;
+  /** Kicking stats in the box score (match.ts). Absent: `DEFAULT_KICK_STATS`. */
+  kickStats?: LoopFeatureConfig;
   /** Reading the game in front of you (./adapt/ingame.ts, docs/decisions/in_game_reads.md). Absent: `DEFAULT_INGAME_CONFIG` (on as shipped since 2026-12-27; a season snapshot always writes it, store/season_log.ts `configOfSnapshot`). */
   ingame?: InGameConfig;
   /** Where each throw comes down goes on film (./adapt/landing.ts, docs/decisions/defenses_learn.md). Absent: `DEFAULT_LANDING_CONFIG` (off). */
