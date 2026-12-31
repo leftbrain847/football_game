@@ -28,14 +28,23 @@ export interface DefenseBookEntry {
   design: DefenseDesign;
   /** Season it joined the book. */
   since: number;
-  /** `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea (./defense_learn.ts). */
-  origin: 'user' | 'copied' | 'invented';
+  /**
+   * `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea
+   * (./defense_learn.ts, ./defense_evo.ts); `base`: one of the defenses every staff starts with (./defense_base.ts).
+   */
+  origin: 'user' | 'copied' | 'invented' | 'base';
   /** What practice said of it: snaps, and the points it gave up on them beside the same snaps without it (sum, sum of squares). */
   practiced?: [snaps: number, diff: number, sq: number];
   /** Drawn for an offense strong to the right, and turned over for one strong to the left (a user's design stands as drawn). */
   turns?: true;
   /** Copied from this team. */
   from?: TeamId;
+  /** Lineage: the defense it grew from (./defense_evo.ts); a copy carries its source's. */
+  parent?: string;
+  /** What it was thought to add to its own call when it joined the book (EPA a snap saved), before film of its own: what its parent added to its. */
+  start?: number;
+  /** The situation it was drawn for, and what practice there said it saves beyond its parent (EPA a snap). */
+  drawn?: { sit: string; gain: number };
 }
 
 /** A design's life in the league (the offense's `PlayLore`). */
@@ -53,6 +62,14 @@ export interface DefenseLore {
   snaps: number;
   /** As its entries' (`DefenseBookEntry.turns`). */
   turns?: true;
+  /** The defense it grew from, and in a cross the one whose coverage it has. */
+  parent?: string;
+  crossed?: string;
+  /** The situation and the kind of play it was drawn for (./defense_evo.ts `Aim`). */
+  aim?: { sit: string; playKind: string };
+  /** As its first entry's (`DefenseBookEntry.start`, `drawn`). */
+  start?: number;
+  drawn?: { sit: string; gain: number };
 }
 
 /** `AdaptState.defenses`. */
@@ -87,6 +104,9 @@ export const defenseBookOf = (a: AdaptState): DefenseBook => (a.defenses && a.de
 /** A team's designs, in book order. */
 export const defenseEntriesOf = (staff: Pick<TeamStaff, 'defenseBook'>): readonly DefenseBookEntry[] => staff.defenseBook ?? [];
 
+/** The designs that count against `max`: everything but the whole defenses the staff itself keeps (./defense_evo.ts has its own limit). */
+const givenIn = (book: readonly DefenseBookEntry[]): number => book.filter((e) => e.origin === 'user' || !e.design.call).length;
+
 /** A fresh id (`def.<n>`) and the league with its counter moved on. */
 export function newDefenseId(a: AdaptState): { id: string; adapt: AdaptState } {
   const b = defenseBookOf(a);
@@ -107,7 +127,7 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
   for (const t of valid) {
     const st = staffs[t]!, book = defenseEntriesOf(st);
     const at = book.findIndex((e) => e.design.id === design.id);
-    if (at < 0 && book.length >= cfg.max) continue;
+    if (at < 0 && givenIn(book) >= cfg.max) continue;
     const entry: DefenseBookEntry = { design, since: year, origin: 'user' };
     staffs[t] = { ...st, defenseBook: at < 0 ? [...book, entry] : book.map((e, i) => (i === at ? entry : e)) };
     given.push(t);
@@ -153,12 +173,14 @@ function withTeamCounts(a: AdaptState, year?: number): DefenseBook {
 
 /**
  * Which design a staff plays on a snap, for the defense call it made: the first book entry that names the call's
- * package, else the first with no package, else none. No learning: a later PR chooses by film.
+ * package, else the first with no package, else none. No learning: a later PR chooses by film. (A staff's own whole
+ * defenses, ./defense_evo.ts, are only ever weighed: in a league with that off they aren't played.)
  */
 export function defenseDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { packageId: string }): DefenseDesign | null {
   const book = staff.defenseBook;
   if (!book?.length) return null;
-  return (book.find((e) => e.design.packageId === call.packageId) ?? book.find((e) => e.design.packageId === undefined))?.design ?? null;
+  const plays = (e: DefenseBookEntry): boolean => e.origin === 'user' || !e.design.call;
+  return (book.find((e) => plays(e) && e.design.packageId === call.packageId) ?? book.find((e) => plays(e) && e.design.packageId === undefined))?.design ?? null;
 }
 
 /** The packages each design in a book is played on (`defenseDesignFor` asked for every one): empty, and it never plays. */
@@ -204,7 +226,8 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
   const out = { ...staffs };
   let copied = 0;
   // Designs on film, the most played first (ties by id), each with the team that played it most.
-  const onFilm = Object.keys(lore).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
+  // (A whole defense, one with its own call, spreads by what it's worth on film instead: ./defense_evo.ts.)
+  const onFilm = Object.keys(lore).filter((id) => !lore[id]!.design.call).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
     .sort((x, y) => y.snaps - x.snaps || (x.id < y.id ? -1 : 1));
   for (const t of rate > 0 ? teams : []) {
     const st = out[t];
@@ -213,7 +236,7 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
     const copycat = st.style.copycat * rate, eager = Math.max(1, copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
     let n = 0;
     for (const f of onFilm) {
-      if (n >= cap || book.length >= bcfg.max) break;
+      if (n >= cap || givenIn(book) >= bcfg.max) break;
       if (have.has(f.id) || f.snaps < needs) continue;
       const design = lore[f.id]!.design;
       if (defenseLegalityOf(design, base).length) continue;

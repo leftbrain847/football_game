@@ -16,6 +16,7 @@ import type { UsageConfig } from './usage/config';
 import type { AudibleConfig } from './adapt/audible';
 import type { InGameConfig } from './adapt/ingame';
 import type { LandingConfig } from './adapt/landing';
+import type { DefenseEvoConfig } from './adapt/defense_evo_config';
 import type { DefenseIdeasConfig } from './adapt/defense_ideas';
 import type { LineCheckConfig } from './adapt/line';
 import type { LateConfig } from './adapt/late';
@@ -46,6 +47,8 @@ export interface GameSimConfig {
   landing?: LandingConfig;
   /** Staffs draw up their own defenses where their film says they're hit, practice them and keep what gives up fewer points (./adapt/defense_learn.ts). On, throws are filmed too. Absent: `DEFAULT_DEFENSE_IDEAS` (off). */
   defenseIdeas?: DefenseIdeasConfig;
+  /** Defenses evolve the way offenses do: a book of whole defenses a staff, with ideas, practice, film, copying and a trim (./adapt/defense_evo.ts, docs/decisions/defenses_evolve.md). On, it stands in for `defenseIdeas`. Absent: `DEFAULT_DEFENSE_EVO` (off). */
+  defenseEvo?: DefenseEvoConfig;
   /** The check at the line (./adapt/line.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LINE_CHECK_CONFIG` (on as shipped since 2026-12-27). */
   lineCheck?: LineCheckConfig;
   /** The end of a half (./adapt/late.ts, docs/decisions/league_checks.md). Absent: `DEFAULT_LATE_CONFIG` (on as shipped since 2026-12-27). */
@@ -266,7 +269,7 @@ export interface LeagueSimConfig {
   oneWorth?: UsageConfig['oneWorth'];
   /**
    * Older men teach the young ones at their position in the offseason, and may stay on as coaches (./mind/mentor.ts,
-   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (off as shipped). A season snapshot
+   * docs/decisions/passing_it_down.md). Absent: `DEFAULT_MENTOR_CONFIG` (on). A season snapshot
    * states it when it is on; one that does not is played again with it off (store/season_log.ts).
    */
   mentor?: MentorConfig;

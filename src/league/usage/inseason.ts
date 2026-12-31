@@ -56,6 +56,8 @@ export interface InSeasonInput {
   traits?: TraitState | undefined;
   /** And the physics the league changed. */
   physicsTraits?: TraitState | undefined;
+  /** The team whose chart is the person's to set (src/league/decide): its staff changes nothing; `ask`: what it would do is kept for him (`asked`). */
+  his?: { team: TeamId; ask: boolean } | undefined;
 }
 
 /** The parts of a season the step reads and writes (a `LeagueSeason`; kept structural so season.ts needn't be imported). */
@@ -67,6 +69,7 @@ export interface DepthSeasonPart {
   tape: { usage?: UsageTape };
   charts?: Record<TeamId, DepthChart>;
   depth?: DepthChange[];
+  asked?: DepthChange[];
 }
 
 const SCRIMMAGE = (s: DepthSlot): boolean => DEPTH_SLOT_SPECS[s].side !== 'special';
@@ -213,8 +216,9 @@ export function inSeasonDepth<S extends DepthSeasonPart>(input: InSeasonInput, s
   if (model.seasons === 0) return s;
   const now = withInjuries(withCharts(input.franchise, s.charts), s.injuries);
   const charts = { ...(s.charts ?? {}) }, depth = [...(s.depth ?? [])];
-  let any = false;
+  let any = false, asked: DepthChange[] | undefined;
   for (const t of input.franchise.league.teams) {
+    if (input.his?.team === t.id && !input.his.ask) continue;
     const held = new Set<string>(), lost = new Set<string>();
     for (const c of depth) {
       if (c.team !== t.id) continue;
@@ -223,11 +227,16 @@ export function inSeasonDepth<S extends DepthSeasonPart>(input: InSeasonInput, s
     }
     const r = teamWeek(now, t.id, model, s.year, s.week + 1, cfg, held, lost);
     if (!r.changes.length) continue;
+    if (input.his?.team === t.id) { asked = r.changes; continue; }
     charts[t.id] = r.chart;
     depth.push(...r.changes);
     any = true;
   }
-  return any ? { ...s, charts, depth } : s;
+  // Last week's idea goes when this week's staff no longer has it.
+  const out = any ? { ...s, charts, depth } : s;
+  if (!asked && !s.asked) return out;
+  const { asked: _was, ...rest } = out;
+  return { ...rest, ...(asked ? { asked } : {}) } as S;
 }
 
 /** The position a change put a man at, in words the moments use. */

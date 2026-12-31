@@ -1,4 +1,5 @@
 /** Roster's Teams section: the table of every team, and one team's page (grader sheet, staff style, its players). */
+import { ratesOf } from '../../league/adapt/speed';
 import type { ModelOutput } from '../../../vendor/nfl_data/index.ts';
 import { mountNflData } from '../../../vendor/nfl_data/index.ts';
 import { unitRatings, type FranchiseState } from '../../franchise';
@@ -37,7 +38,7 @@ function staffCard(f: FranchiseState, teamId: string): HTMLElement | null {
   const facts = [r.runShare !== null ? `${r.runShare}% runs last season` : '', `${r.book} play${r.book === 1 ? '' : 's'} in the book`, r.signature ? `Ran most: ${r.signature}` : ''];
   return el('section', { className: 'ui-card rh-staff' }, [
     el('h3', { text: 'The staff' }),
-    traitLines(coachTraits(l.adapt.staffs[teamId]!.style, true)),
+    traitLines(coachTraits(l.adapt.staffs[teamId]!.style, true, ratesOf(f))),
     ...facts.filter(Boolean).map((x) => el('p', { className: 'muted', text: x })),
   ]);
 }
