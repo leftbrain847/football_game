@@ -33,6 +33,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- League rules' Apply bar has "Try it first" while something is picked (`tryPage`, `src/client/sandbox/index.ts`, 2026-12-30): one trial of every tab's picks, the rulebook's unconfirmed ones too (`pendingRules`).
 - Player card (2026-12-30, [decision](../decisions/player_card_parts.md)): `explore/star.ts` (his star style and the page of all seven), `explore/growth.ts` (peak and fade with an age bar), and in `who.ts` his school and background, a rare body, and the labels page. A prospect shows none of the hidden ones. The Roster table's Traits column leaves out labels that do nothing (`idleTraits`).
 - `facePortrait(id, size, { rookie: true })` (2026-12-30): a man as he was in his first season, in his drafting team's colours.
 - The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.

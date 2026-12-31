@@ -224,8 +224,11 @@ export function menInShape(state: FranchiseState, shape: PlayerShape): Partial<R
 export interface ReshapeRow { position: Position; players: number; moves: { measure: 'heightIn' | 'weightLb' | 'overall'; before: number; after: number }[] }
 
 /** `reshapePlayers` tried on the men there are now, position by position (none for a position where nobody would change). */
-export function reshapeEffect(state: FranchiseState, shape: PlayerShape): ReshapeRow[] {
-  const next = reshapePlayers(state, shape), out: ReshapeRow[] = [];
+export const reshapeEffect = (state: FranchiseState, shape: PlayerShape): ReshapeRow[] => bodyRows(state, reshapePlayers(state, shape));
+
+/** The men whose bodies differ between the league and `next`, the same league reshaped, on average by position. */
+export function bodyRows(state: FranchiseState, next: FranchiseState): ReshapeRow[] {
+  const out: ReshapeRow[] = [];
   // Men on a roster, or (rosters empty before a full draft) everyone.
   const signed = Object.values(state.rosters).flatMap((r) => [...r.active, ...r.practice, ...r.reserve]), ids = signed.length ? signed : Object.keys(state.players);
   const mean = (ps: readonly Player[], f: (p: Player) => number): number => ps.reduce((a, p) => a + f(p), 0) / ps.length;
