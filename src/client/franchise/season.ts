@@ -21,7 +21,7 @@ import { teamName, type TeamSpec } from '../../teams';
 import {
   draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, teamHurt, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
-import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
+import { PLAYOFF_WEEK, rankTeams, readyFor, type GameJob } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
@@ -129,7 +129,7 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
   const r = ratesOf(state);
-  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense) };
+  return { staff: readyFor(withSeasonFilm(base.staff, season.tape, undefined, r), season.tape, me, r.defense), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */
@@ -188,7 +188,7 @@ export function openSeason(o: SeasonScreenOptions): void {
       const now = o.state();
       const recorded = recordGame(now, { home: job.home, away: job.away, score: g.score, box: g.box, key: g.key, start: miles.start });
       // Your snaps as your staff's film (src/league/livefilm.ts), as an exhibition's are (your team in the log: `seat`).
-      const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, seat, gameBase)) : recorded;
+      const filmed = log ? addLiveFilm(recorded, me, liveFilmOf(log, seat, gameBase), undefined, !!g.film) : recorded;
       void o.save(withPlayed(withScouted(filmed, { year: g.year, week: g.week, snaps: scouted }), g)).catch((e: Error) => toast(e.message, 'bad'));
     };
     runGame(teamOf(me), teamOf(opp), () => {

@@ -42,7 +42,7 @@ import { learnDefenses } from './defense_learn';
 import { DEFAULT_LANDING_CONFIG, hitSpots } from './landing';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { NORMAL_RATES, keepAt, ratesOf, sideOfDecision, type AdaptRates } from './speed';
-import { DEFAULT_CALLER_CONFIG, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
+import { DEFAULT_CALLER_CONFIG, DEFAULT_WATCHED, withWatched, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
 
 export interface AdaptConfig {
   /** Share of last year's beliefs kept before this season's film is added (old film fades). */
@@ -223,6 +223,21 @@ const snapsKnown = (staff: Pick<TeamStaff, 'beliefs' | 'known'>): Record<string,
  * at the offense's, what its calls allowed, its packages and how well it knows a play (`TeamStaff.known`) at the defense's.
  */
 export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, rates: AdaptRates = NORMAL_RATES): TeamStaff {
+  return watchedAfter(studiedFilm(seed, year, staff, tape, keepAll, cfg, rates), tape, keepAll, cfg, rates);
+}
+
+/** What a defense faced in games a person played, after a season: last year's faded like the rest of its film, this year's added. */
+function watchedAfter(staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig, rates: AdaptRates): TeamStaff {
+  if (!rates.defense || (!staff.watched && !tape.live)) return staff;
+  const { watched: was, ...rest } = staff, k = keepAt(keepAll, rates.defense), kept: Record<string, number> = {}, f = Math.pow(10, cfg.round.snaps);
+  for (const [pid, n] of Object.entries(was ?? {})) if (n * k >= 1) kept[pid] = n * k;
+  let out: TeamStaff = Object.keys(kept).length ? { ...rest, watched: kept } : rest;
+  for (const by of Object.values(tape.live ?? {})) out = withWatched(out, by[staff.teamId], DEFAULT_WATCHED.faced * rates.defense);
+  if (out.watched) out = { ...out, watched: Object.fromEntries(Object.entries(out.watched).map(([p, n]) => [p, Math.round(n * f) / f])) };
+  return out;
+}
+
+function studiedFilm(seed: number, year: number, staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig, rates: AdaptRates): TeamStaff {
   const both = studied(seed, year, staff, tape, keepAll, cfg, rates);
   // Apart, the offense keeps its own film of what each call allows (one that isn't learning reads nothing, but learns on from there once it does again).
   const apart = rates.offense !== rates.defense, tidied = (m: Record<string, Belief>): Record<string, Belief> => tidy(m, cfg);
@@ -304,6 +319,7 @@ export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlyS
   for (const st of Object.values(staffs)) {
     for (const k of Object.keys(st.beliefs)) { const p = programOfKey(k, false); if (p !== null && !live.has(p)) delete st.beliefs[k]; }
     for (const k of Object.keys(st.known ?? {})) if (!live.has(k)) delete st.known![k];
+    if (st.watched) st.watched = Object.fromEntries(Object.entries(st.watched).filter(([k]) => live.has(k)));
     if (rates.offense) for (const k of Object.keys(st.callFilm ?? {})) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.callFilm![k]; }
     if (rates.defense) for (const k of Object.keys(st.defense)) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.defense[k]; }
   }

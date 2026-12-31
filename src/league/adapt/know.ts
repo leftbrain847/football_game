@@ -4,10 +4,12 @@
  * staffs' own numbers with the functions a snap uses; nothing here changes one. Pure.
  */
 import type { FranchiseState, TeamId } from '../../franchise/types';
-import type { Tape } from '../match';
+import { emptyTape, type Tape } from '../match';
 import { leagueOf } from '../saved';
+import { readyFor } from '../season';
 import { withSeasonFilm } from './learn';
-import { DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, type BookEntry } from './staff';
+import { ratesOf } from './speed';
+import { DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, familiarity, type BookEntry, type TeamStaff } from './staff';
 
 export const KNOWN = {
   /** Below `surprise` a play is a surprise, above `solved` it is solved (familiarity, 0 to 1): either way reactions move by more than 17%. */
@@ -75,10 +77,11 @@ export interface PlayStanding {
 export function standingOf(state: FranchiseState, pid: string, tape?: Tape): PlayStanding | null {
   const a = leagueOf(state)?.adapt, n = state.league.teams.length;
   if (!a) return null;
-  // Only its own line of the film is needed.
-  const film = tape && { ...tape, plays: tape.plays[pid] ? { [pid]: tape.plays[pid]! } : {}, sits: {}, matchups: {}, defSits: {}, decisions: {} };
-  const defenses = Object.values(a.staffs).filter((s) => s.teamId !== state.userTeamId)
-    .map((s) => ({ team: s.teamId, known: familiarity(film && film.plays[pid] ? withSeasonFilm({ ...s, beliefs: s.beliefs[pid] ? { [pid]: s.beliefs[pid]! } : {}, defense: {} }, film as Tape) : s, pid, n) }))
+  // Only this play's line of the film is needed. Each team as if you were next: it has watched what you've shown.
+  const l = tape?.plays[pid], live = tape?.live, r = ratesOf(state), n1 = (m: Readonly<Record<string, number>>): Record<string, number> => (m[pid] ? { [pid]: m[pid]! } : {});
+  const film: Tape = { ...emptyTape(), plays: l ? { [pid]: l } : {}, ...(live ? { live: Object.fromEntries(Object.entries(live).map(([o, by]) => [o, Object.fromEntries(Object.entries(by).map(([d, m]) => [d, n1(m)]))])) } : {}) };
+  const seen = (s: TeamStaff): TeamStaff => readyFor(withSeasonFilm({ ...s, beliefs: s.beliefs[pid] ? { [pid]: s.beliefs[pid]! } : {}, defense: {} }, film, undefined, r), film, state.userTeamId ?? '', r.defense);
+  const defenses = Object.values(a.staffs).filter((s) => s.teamId !== state.userTeamId).map((s) => ({ team: s.teamId, known: familiarity(seen(s), pid, n) }))
     .sort((x, y) => y.known - x.known || (x.team < y.team ? -1 : 1));
   if (!defenses.length) return null;
   const e = state.userTeamId ? a.staffs[state.userTeamId]?.book.find((b) => b.program.id === pid) : undefined;
