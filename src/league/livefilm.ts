@@ -7,6 +7,7 @@
  * what didn't. A year's film counts `LIVE_FILM.keep` less each season after it, and only the newest `maxYears` stay.
  * Without any (a league whose user never played a game), the league is exactly as before. Pure.
  */
+import { isNormal, ratesOf } from './adapt/speed';
 import type { GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import type { Belief, TeamStaff } from './adapt/staff';
@@ -34,6 +35,8 @@ export interface LiveFilm {
   plays: Record<string, Belief>;
   /** As `TeamStaff.defense`: `<coverage>+<rushers>|<program>` and `<coverage>+<rushers>@<situation>`. */
   defense: Record<string, Belief>;
+  /** Years it has not aged, offense's and defense's, in a league that learned at another speed than Normal (`agedLiveFilm`). Absent: none. */
+  held?: [number, number];
 }
 
 /** Team → year → film. */
@@ -90,27 +93,42 @@ const merge = (a: Record<string, Belief>, b: Readonly<Record<string, Belief>>, w
   return out;
 };
 
-/** The franchise with a game's film added to `team`'s year (the newest `maxYears` years kept). */
+/** The franchise with a game's film added to `team`'s year (the newest `maxYears` years kept), each side's counted at the speed the league learns at now (./adapt/speed.ts). */
 export function addLiveFilm(state: FranchiseState, team: TeamId, film: LiveFilm, cfg: LiveFilmConfig = LIVE_FILM): FranchiseState {
   const all: LiveFilms = { ...(liveFilmsOf(state, cfg) ?? {}) };
   const year = String(state.clock.year), mine = { ...(all[team] ?? {}) }, was = mine[year];
-  mine[year] = was ? { games: was.games + film.games, plays: merge(was.plays, film.plays), defense: merge(was.defense, film.defense) } : film;
+  const r = ratesOf(state);
+  if (!isNormal(r)) film = { ...film, plays: r.offense ? merge({}, film.plays, r.offense) : {}, defense: r.defense ? merge({}, film.defense, r.defense) : {} };
+  mine[year] = was ? { ...was, games: was.games + film.games, plays: merge(was.plays, film.plays), defense: merge(was.defense, film.defense) } : film;
   const years = Object.keys(mine).map(Number).sort((x, y) => y - x);
-  for (const y of years.slice(cfg.maxYears)) delete mine[String(y)];
+  // A year that hasn't aged on a side (`held`) isn't old yet.
+  years.forEach((y, i) => { if (i - Math.max(0, ...(mine[String(y)]!.held ?? [])) >= cfg.maxYears) delete mine[String(y)]; });
   all[team] = mine;
   return { ...state, extra: { ...state.extra, [cfg.key]: all } };
+}
+
+/**
+ * The films a year on, in a league set to anything but Normal (./adapt/speed.ts): a year ages a side's film by its rate
+ * (at 0 it doesn't fade, at 2 it fades two years' worth), kept as the years it has not aged (`LiveFilm.held`).
+ */
+export function agedLiveFilm(state: FranchiseState, cfg: LiveFilmConfig = LIVE_FILM): FranchiseState {
+  const r = ratesOf(state), all = liveFilmsOf(state, cfg);
+  if (isNormal(r) || !all) return state;
+  const older = (f: LiveFilm): LiveFilm => ({ ...f, held: [(f.held?.[0] ?? 0) + 1 - r.offense, (f.held?.[1] ?? 0) + 1 - r.defense] });
+  return { ...state, extra: { ...state.extra, [cfg.key]: Object.fromEntries(Object.entries(all).map(([t, years]) => [t, Object.fromEntries(Object.entries(years).map(([y, f]) => [y, older(f)]))])) } };
 }
 
 /** A staff with its team's live film added, each year's faded by how long ago it was played (`year`: the season now). */
 export function withLiveFilm(staff: TeamStaff, films: Readonly<Record<string, LiveFilm>> | undefined, year: number, cfg: LiveFilmConfig = LIVE_FILM): TeamStaff {
   if (!films || !Object.keys(films).length) return staff;
-  let beliefs = staff.beliefs, defense = staff.defense;
+  let beliefs = staff.beliefs, defense = staff.defense, callFilm = staff.callFilm;
   for (const [y, f] of Object.entries(films)) {
-    const w = cfg.weight * Math.pow(cfg.keep, Math.max(0, year - Number(y)));
+    const at = (held = 0): number => cfg.weight * Math.pow(cfg.keep, Math.max(0, year - Number(y) - held)), w = at(f.held?.[0]), wd = at(f.held?.[1]);
     beliefs = merge(beliefs, f.plays, w);
-    defense = merge(defense, f.defense, w);
+    defense = merge(defense, f.defense, wd);
+    if (callFilm) callFilm = merge(callFilm, f.defense, w);
   }
-  return { ...staff, beliefs, defense };
+  return { ...staff, beliefs, defense, ...(callFilm ? { callFilm } : {}) };
 }
 
 /** Every staff with its team's live film (`coachingOf`): the same object when no team has any. */

@@ -13,6 +13,7 @@ import type { FranchiseState } from '../../franchise/types';
 import { CUSTOM_PRESET, RULEBOOK, copyRule, ruleValue, withRule, withRules, type RuleValue } from '../rulebook';
 import type { LeagueWorld } from '../world';
 import { SANDBOX_LIMITS } from './config';
+import { trimSpeed, type LeagueSpeed } from '../adapt/speed';
 import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
 import { physicsLayer, trimPhysics, type PhysicsValues } from './physics';
 import { PRACTICE, practiceSnapsOf } from './practice';
@@ -31,6 +32,8 @@ export * from './practice';
 export interface SandboxSettings {
   players?: PlayerShape;
   coaches?: CoachShape;
+  /** How fast each side of the league adapts (../adapt/speed.ts); a side left out is Normal. */
+  speed?: LeagueSpeed;
   physics?: PhysicsValues;
   houseRules?: CustomRule[];
   /** Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire. */
@@ -53,6 +56,8 @@ export function tidySandbox(s: SandboxSettings): SandboxSettings {
   if (Object.keys(players).length) out.players = players;
   const coaches = s.coaches ? trimCoachShape(s.coaches) : {};
   if (Object.keys(coaches).length) out.coaches = coaches;
+  const speed = trimSpeed(s.speed);
+  if (Object.keys(speed).length) out.speed = speed;
   const physics = s.physics ? trimPhysics(s.physics) : {};
   if (Object.keys(physics).length) out.physics = physics;
   if (s.houseRules?.length) out.houseRules = s.houseRules.map((r) => ({ ...r, when: r.when.map((c) => ({ ...c })), then: { ...r.then } }));

@@ -15,6 +15,7 @@
  * - how many men each position really used a team-season.
  * Everything is counted from real snaps; nothing is told what should work.
  */
+import { keepAt, rateAt, ratesOf } from '../adapt/speed';
 import { RATING_KEYS, type RatingKey } from '../../../engine/src';
 import { CHART_SLOTS, type ChartSlot } from '../../franchise/chart/config';
 import type { Position } from '../../franchise/positions';
@@ -109,7 +110,8 @@ export const USAGE_KEEP_LOG = 12;
 export const newUsageState = (): UsageState => ({ version: 1, seasons: 0, players: {}, bodies: {}, pos: {}, touch: {}, rot: {}, used: {}, log: [] });
 
 const r2 = (x: number): number => Math.round(x * 100) / 100;
-const scale = <T extends number[]>(l: Readonly<T>, k: number): T => l.map((x) => r2(x * k)) as T;
+/** A line of film faded to `k` of itself (1: as it is, to the last decimal: a side that isn't learning). */
+const scale = <T extends number[]>(l: Readonly<T>, k: number): T => (k === 1 ? [...l] : l.map((x) => r2(x * k))) as T;
 const posOfSlot = (slot: string): Position | null => (slot in CHART_SLOTS ? CHART_SLOTS[slot as ChartSlot].position : null);
 export const bodyKeyAt = (pos: Position, weightLb: number, binLb: number): string => `${pos}:${Math.floor(weightLb / binLb) * binLb}`;
 /** A height's key: the role position and the height rounded down to `binIn` inches. */
@@ -328,9 +330,15 @@ const heightMean = (out: UsageState, cfg: UsageConfig, pos: Position, heightIn: 
  * Fold a season's usage film into the state. `played`: the franchise the season was played with (its ratings say
  * what each man was expected to do). Players no longer in `now` are dropped from the per-player evidence; their rows
  * (`men`) stay while their weight counts.
+ *
+ * What each side comes to want (a position's worth, its bodies, ratings and touches, its rotation, how many men it uses)
+ * moves at the speed that side of `played`'s league learns (../adapt/speed.ts): a side that doesn't learn keeps what it
+ * has. What a man himself showed (`players`) is about him, so it is always filmed: the best man still plays.
  */
 export function learnUsage(prev: UsageState | undefined, film: UsageTape | undefined, played: FranchiseState, now: FranchiseState, cfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageState {
-  const base = prev ?? newUsageState(), d = cfg.decay;
+  const base = prev ?? newUsageState(), d = cfg.decay, rates = ratesOf(played);
+  /** How fast a position's side learns, and the share of its old film a season keeps. */
+  const rate = (pos: Position): number => rateAt(rates, pos), keeps = (pos: Position, k = d): number => keepAt(k, rate(pos));
   const out: UsageState = { ...newUsageState(), seasons: base.seasons, log: base.log };
   for (const [id, slots] of Object.entries(base.players)) {
     if (!now.players[id]) continue;
@@ -340,7 +348,7 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
   }
   const byPlayers = cfg.bodies.byPlayers.enabled, viaMen = barred(cfg);
   // Kept by snaps, every snap line (two numbers) stays as it is; kept by players, the lines are rebuilt from the men (`foldMen`).
-  if (!byPlayers) for (const [k, b] of Object.entries(base.bodies)) if (b.length === 2) out.bodies[k] = scale(b, d);
+  if (!byPlayers) for (const [k, b] of Object.entries(base.bodies)) if (b.length === 2) out.bodies[k] = scale(b, keeps(k.slice(0, k.indexOf(':')) as Position));
   if (cfg.heights.enabled) out.heights = {};
   if (keepsMen(cfg)) {
     // The men's rows, older seasons decayed; a row under the floor is dropped, one of another length starts over.
@@ -348,20 +356,20 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
     const len = manRowLength(cfg);
     for (const [id, at] of Object.entries(base.men ?? {})) {
       const o: Partial<Record<Position, ManRow>> = {};
-      for (const [pos, r] of Object.entries(at) as [Position, ManRow][]) { if (r.length !== len) continue; const x = r.map((v) => r4(v * cfg.men.decay)); if (x[0]! >= cfg.men.minWeight) o[pos] = x; }
+      for (const [pos, r] of Object.entries(at) as [Position, ManRow][]) { if (r.length !== len) continue; const x = r.map((v) => r4(v * keeps(pos, cfg.men.decay))); if (!rate(pos) || x[0]! >= cfg.men.minWeight) o[pos] = x; }
       if (Object.keys(o).length) out.men[id] = o;
     }
   }
-  for (const [p, s] of Object.entries(base.pos) as [Position, PosStats][]) out.pos[p] = scale(s as number[], d) as PosStats;
-  for (const [p, s] of Object.entries(base.touch) as [Position, [number, number, number]][]) out.touch[p] = scale(s, d);
-  for (const [t, slots] of Object.entries(base.rot)) { const o: Partial<Record<ChartSlot, RotLine>> = {}; for (const [s, l] of Object.entries(slots) as [ChartSlot, RotLine][]) o[s] = scale(l, d); out.rot[t] = o; }
-  for (const [p, u] of Object.entries(base.used) as [Position, [number, number]][]) out.used[p] = scale(u, d);
+  for (const [p, s] of Object.entries(base.pos) as [Position, PosStats][]) out.pos[p] = scale(s as number[], keeps(p)) as PosStats;
+  for (const [p, s] of Object.entries(base.touch) as [Position, [number, number, number]][]) out.touch[p] = scale(s, keeps(p));
+  for (const [t, slots] of Object.entries(base.rot)) { const o: Partial<Record<ChartSlot, RotLine>> = {}; for (const [s, l] of Object.entries(slots) as [ChartSlot, RotLine][]) o[s] = scale(l, keeps(CHART_SLOTS[s].position)); out.rot[t] = o; }
+  for (const [p, u] of Object.entries(base.used) as [Position, [number, number]][]) out.used[p] = scale(u, keeps(p));
   const keys = evaluatedKeys(cfg.ratings), K = keys.length, RL = ratingStatsLength(K, cfg.ratings);
   if (cfg.ratings.enabled) {
     out.ratings = {};
     const sameUnits = !cfg.ratings.measures.enabled || base.ownUnits === true;
     // Held to the bar, the sums are rebuilt from the men (`foldMen`); else they are kept and decayed as they were.
-    if (sameUnits && !viaMen) for (const [p, s] of Object.entries(base.ratings ?? {}) as [Position, RatingStats][]) if (s.length === RL) out.ratings[p] = s.map((x) => Math.round(x * d * 1e4) / 1e4);
+    if (sameUnits && !viaMen) for (const [p, s] of Object.entries(base.ratings ?? {}) as [Position, RatingStats][]) if (s.length === RL) out.ratings[p] = s.map((x) => Math.round(x * keeps(p) * 1e4) / 1e4);
     if (cfg.ratings.measures.enabled) out.ownUnits = true;
   }
   if (!film) { foldMen(out, cfg); return out; }
@@ -380,19 +388,26 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
   const touchNow: Partial<Record<Position, [number, number, number]>> = {};
   for (const [k, l] of Object.entries(film.p)) { const pos = posOfSlot(useKeyOf(k).slot); if (pos) { const t = (touchNow[pos] ??= [0, 0, 0]); t[2] += l[0]; } }
   for (const [k, l] of Object.entries(film.t ?? {})) { const pos = posOfSlot(useKeyOf(k).slot); if (pos) { const t = (touchNow[pos] ??= [0, 0, 0]); t[0] += l[0]; t[1] += l[1]; } }
-  for (const [p, t] of Object.entries(touchNow) as [Position, [number, number, number]][]) { const o = out.touch[p] ?? [0, 0, 0]; out.touch[p] = [r2(o[0] + t[0]), r2(o[1] + t[1]), r2(o[2] + t[2])]; }
+  // `touchSeen`: the touches there as they really are, old ones faded as ever: what a man's own touches are read against.
+  const touchSeen: Partial<Record<Position, [number, number, number]>> = {};
+  for (const [p, s] of Object.entries(base.touch) as [Position, [number, number, number]][]) touchSeen[p] = scale(s, d);
+  for (const [p, t] of Object.entries(touchNow) as [Position, [number, number, number]][]) {
+    const plus = (o: [number, number, number] = [0, 0, 0], r = 1): [number, number, number] => [r2(o[0] + r * t[0]), r2(o[1] + r * t[1]), r2(o[2] + r * t[2])];
+    if (rate(p)) out.touch[p] = plus(out.touch[p], rate(p));
+    touchSeen[p] = plus(touchSeen[p]);
+  }
 
   // Position regressions: x = his overall at the role position, y = his side's EPA a snap with him on, centred on the league's.
   const lines = Object.entries(film.p).map(([k, l]) => ({ ...useKeyOf(k), l })).sort((a, b) => (a.team + a.id + a.slot < b.team + b.id + b.slot ? -1 : 1));
   const ovrAt = (id: PlayerId, pos: Position): number | null => { const p = played.players[id]; return p ? overallOf(pos, p.ratings) : null; };
   for (const { id, slot, l } of lines) {
     const pos = posOfSlot(slot), x = pos ? ovrAt(id, pos) : null;
-    if (!pos || x === null || l[0] < cfg.value.minSnaps) continue;
+    if (!pos || x === null || l[0] < cfg.value.minSnaps || !rate(pos)) continue;
     const sideName = CHART_SLOTS[slot as ChartSlot].side === 'defense' ? 'defense' : 'offense';
-    const y = (l[1] / l[0] - leagueMean[sideName]) / 100, w = l[0];
+    const y = (l[1] / l[0] - leagueMean[sideName]) / 100, w = rate(pos) * l[0];
     // A line without Σyy and Σw² (an older state) starts over, so its standard error is never half-counted.
     const o = out.pos[pos], s = o && o.length === 8 ? o : [0, 0, 0, 0, 0, 0, 0, 0];
-    out.pos[pos] = [s[0] + w, s[1] + w * x, s[2] + w * y, s[3] + w * x * x, s[4] + w * x * y, s[5] + 1, (s[6] ?? 0) + w * y * y, (s[7] ?? 0) + w * w].map((v) => Math.round(v * 1e4) / 1e4) as PosStats;
+    out.pos[pos] = [s[0] + w, s[1] + w * x, s[2] + w * y, s[3] + w * x * x, s[4] + w * x * y, s[5] + rate(pos), (s[6] ?? 0) + w * y * y, (s[7] ?? 0) + w * w].map((v) => Math.round(v * 1e4) / 1e4) as PosStats;
   }
 
   // Each player's evidence, his body's residual, and the men each position used.
@@ -408,7 +423,7 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
     const off: [number, number] = [all[0] - l[0], all[1] - l[1]];
     const nEff = l[0] > 0 && off[0] > 0 ? (l[0] * off[0]) / (l[0] + off[0]) : 0;
     const e1 = nEff ? l[1] / l[0] - off[1] / off[0] : 0;
-    const t = film.t?.[`${team}|${id}|${slot}`], tl = out.touch[pos];
+    const t = film.t?.[`${team}|${id}|${slot}`], tl = touchSeen[pos];
     const tMean = tl && tl[0] ? tl[1] / tl[0] : 0, tRate = tl && tl[2] ? tl[0] / tl[2] : 0;
     const tn = t ? t[0] : 0, e2 = t && t[0] ? (t[1] / t[0] - tMean) * tRate : 0;
     const ev = (out.players[id] ??= {})[slot as ChartSlot] ?? [0, 0, 0, 0, 0];
@@ -417,11 +432,11 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
     snapsByRole.set(k, (snapsByRole.get(k) ?? 0) + l[0]);
     // His residual: what he did past what his ratings expect at the role (the slope so far, this season in).
     const wRes = nEff + tn, p = played.players[id];
-    if (wRes > 0 && p) {
+    if (wRes > 0 && p && rate(pos)) {
       const { slope, meanX } = slopeOf(out.pos[pos], cfg.value.priorPlayers);
       const obs = (nEff * e1 + tn * e2) / wRes / 100, exp = slope * (overallOf(pos, p.ratings) - meanX);
-      if (!byPlayers) { const bk = bodyKeyAt(pos, p.weightLb, cfg.bodies.binLb), b = out.bodies[bk] ?? [0, 0]; out.bodies[bk] = [r2(b[0] + wRes), r2(b[1] + wRes * (obs - exp) * 100)]; }
-      if (out.men || out.ratings) residuals.push({ id, pos, p, w: wRes, res: obs - exp });
+      if (!byPlayers) { const bk = bodyKeyAt(pos, p.weightLb, cfg.bodies.binLb), b = out.bodies[bk] ?? [0, 0]; out.bodies[bk] = [r2(b[0] + rate(pos) * wRes), r2(b[1] + rate(pos) * wRes * (obs - exp) * 100)]; }
+      if (out.men || out.ratings) residuals.push({ id, pos, p, w: rate(pos) * wRes, res: obs - exp });
     }
   }
   // The season into each man's row at the role position: a man at two slots of a position, or on two teams, is one man.
@@ -457,13 +472,13 @@ export function learnUsage(prev: UsageState | undefined, film: UsageTape | undef
   const teams = Object.keys(usedNow).sort(), positions = new Set<Position>();
   for (const t of teams) for (const p of Object.keys(usedNow[t]!) as Position[]) positions.add(p);
   for (const p of positions) {
-    const o = out.used[p] ?? [0, 0];
-    out.used[p] = [r2(o[0] + teams.length), r2(o[1] + teams.reduce((a, t) => a + (usedNow[t]![p] ?? 0), 0))];
+    const o = out.used[p] ?? [0, 0], r = rate(p);
+    if (r) out.used[p] = [r2(o[0] + r * teams.length), r2(o[1] + r * teams.reduce((a, t) => a + (usedNow[t]![p] ?? 0), 0))];
   }
   for (const [k, l] of Object.entries(film.rot)) {
     const [team = '', slot = ''] = k.split('|');
-    const r = (out.rot[team] ??= {}), o = r[slot as ChartSlot] ?? [0, 0, 0, 0];
-    r[slot as ChartSlot] = [r2(o[0] + l[0]), r2(o[1] + l[1]), r2(o[2] + l[2]), r2(o[3] + l[3])];
+    const at = rate(posOfSlot(slot) ?? 'QB'), r = (out.rot[team] ??= {}), o = r[slot as ChartSlot] ?? [0, 0, 0, 0];
+    if (at) r[slot as ChartSlot] = [r2(o[0] + at * l[0]), r2(o[1] + at * l[1]), r2(o[2] + at * l[2]), r2(o[3] + at * l[3])];
   }
   return out;
 }
