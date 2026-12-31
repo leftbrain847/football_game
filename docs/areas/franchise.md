@@ -86,6 +86,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - The hub passes `tradeBusy` and `onTradeBusy` (sim `start`/`done`) to the explorer, so a card's Trade for him is greyed with "Simming: stop it to trade" while the league sims and re-enables after (A5; `src/client/explore/trade_button.ts`, `test/client/trade_button.test.ts`).
 
 ## Gotchas
+- The draft room's table calls a man nobody has taken "In the draft" (`noTeam` in `sourceFromFranchise`), and `labelTaken` writes "Drafted by" and the team once he is taken, after every rebuild of the table (2026-12-30). Not the bare team: the card would then offer Move to… for a man drafted in the room, which nobody has checked saves.
 - A followed player's page and a retired man's open at their top (`hub.ts`, 2026-12-30): a page opened over `#app` keeps the window's scroll unless it says so.
 - A played game's `PlayedGame.overtime` is optional (absent = no, old saves); `resultOf` reads it so a played game matches the simmed one (see league.md).
 - A screen redrawn in place with its scroll kept (Move to…, a trade accepted) uses client_shell's `restoreScreen(captureView())`, not bare `restoreView`, so leaving the screen cancels the restore (nav/keep.ts).
