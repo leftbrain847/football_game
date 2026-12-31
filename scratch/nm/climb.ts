@@ -57,7 +57,7 @@ for (let y = done + 1; y <= seasons; y++) {
   const t0 = Date.now();
   let j = startYear(w, cfg, { log: true });
   const s = { games: 0, pts: 0, snaps: 0, runs: 0, drives: 0, yards: 0, epa: 0, td: 0, turnovers: 0, big: 0, throws: 0, yac: 0, fam: 0, mastery: 0 };
-  const byOrigin: Record<string, [number, number, number, number]> = {}, plays: Record<string, [number, number, number]> = {}, families: Record<string, [number, number, number]> = {}, packs: Record<string, number> = {}, famBins: Record<string, [number, number]> = {};
+  const byOrigin: Record<string, [number, number, number, number]> = {}, plays: Record<string, [number, number, number]> = {}, families: Record<string, [number, number, number]> = {}, packs: Record<string, number> = {}, famBins: Record<string, [number, number]> = {}, playPacks: Record<string, Record<string, [number, number, number]>> = {};
   while (pendingJobs(j).length) {
     const rs = pendingJobs(j).map((x) => playJob(j.context, x));
     for (const r of rs) {
@@ -79,6 +79,7 @@ for (let y = done + 1; y <= seasons; y++) {
         const pl = (plays[id] ??= [0, 0, 0]); pl[0]++; pl[1] += yd; pl[2] += e;
         const fa = (families[L.families[p[COL.family]!]!] ??= [0, 0, 0]); fa[0]++; fa[1] += yd; fa[2] += e;
         const pk = callOfKey(L.calls[p[COL.call]!]!).packageId; packs[pk] = (packs[pk] ?? 0) + 1;
+        const pp = ((playPacks[id] ??= {})[pk] ??= [0, 0, 0]); pp[0]++; pp[1] += yd; pp[2] += e;
       }
       delete r.log; // Counted; the year doesn't need to hold it.
     }
@@ -87,11 +88,11 @@ for (let y = done + 1; y <= seasons; y++) {
   const t1 = Date.now(), before = w.adapt;
   w = finishYear(j).world!;
   const h = w.history.at(-1)!, top = Object.entries(plays).sort((a, b) => b[1][0] - a[1][0]).slice(0, 8), tidy = (m: Record<string, number[]>): Record<string, number[]> => Object.fromEntries(Object.entries(m).sort((a, b) => b[1][0]! - a[1][0]!).map(([k, l]) => [k, l.map((v) => round(v, 1))]));
-  const newer = Object.entries(plays).filter(([id]) => !id.startsWith('base.')).reduce((a, [, l]) => a + l[0], 0);
+  const newer = (byOrigin['invented']?.[0] ?? 0) + (byOrigin['copied']?.[0] ?? 0);
   const line = {
     arm: armId, seed, y, games: s.games, ppg: round(s.pts / s.games, 2), ppd: round(s.pts / s.drives, 3), drives: round(s.drives / s.games, 2), snaps: round(s.snaps / s.games, 1), yps: round(s.yards / s.snaps, 3), epa: round(s.epa / s.snaps),
-    big: round(s.big / s.snaps), td: round(s.td / s.games, 2), turnovers: round(s.turnovers / s.games, 2), run: round(s.runs / s.snaps), throws: round(s.throws / s.snaps), newShare: arm.adaptive === false ? 0 : round(newer / s.snaps), topShare: round(top[0]![1][0] / s.snaps), known: round(s.fam / s.snaps), mastery: round(s.mastery / s.snaps),
-    byOrigin: tidy(byOrigin), families: tidy(families), packs, famBins: tidy(famBins), top: top.map(([id, l]) => ({ id, n: l[0], yds: round(l[1] / l[0], 2), epa: round(l[2] / l[0], 3), parent: before?.lore[id]?.parent })),
+    big: round(s.big / s.snaps), td: round(s.td / s.games, 2), turnovers: round(s.turnovers / s.games, 2), run: round(s.runs / s.snaps), throws: round(s.throws / s.snaps), newShare: round(newer / s.snaps), topShare: round(top[0]![1][0] / s.snaps), known: round(s.fam / s.snaps), mastery: round(s.mastery / s.snaps),
+    byOrigin: tidy(byOrigin), families: tidy(families), packs, famBins: tidy(famBins), top: top.map(([id, l]) => ({ id, n: l[0], yds: round(l[1] / l[0], 2), epa: round(l[2] / l[0], 3), parent: before?.lore[id]?.parent, program: id.startsWith('base.') ? undefined : before?.lore[id]?.program, teams: before?.lore[id]?.teams, packs: tidy(playPacks[id] ?? {}) })),
     adapt: h.adapt ? { tried: h.adapt.tried, invented: h.adapt.invented, copied: h.adapt.copied, dropped: h.adapt.dropped, books: h.adapt.books } : null, archetypes: h.archetypes, gamesS: round((t1 - t0) / 1000, 0), summerS: round((Date.now() - t1) / 1000, 1),
   };
   appendFileSync(linesFile, `${JSON.stringify(line)}\n`);
