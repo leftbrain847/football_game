@@ -16,7 +16,7 @@ const ROUTE_WORDS: Record<string, string> = {
 };
 const RUN_WORDS: Record<string, string> = {
   insideZone: 'Inside zone', outsideZone: 'Outside zone', power: 'Power', sweep: 'Sweep', toss: 'Toss', counter: 'Counter',
-  draw: 'Draw', iso: 'Iso', trap: 'Trap', zone: 'Zone', gap: 'Gap', perimeter: 'Perimeter', qb: 'QB run', option: 'Option',
+  draw: 'Draw', iso: 'Iso', trap: 'Trap', zone: 'Zone', gap: 'Gap', perimeter: 'Perimeter', qb: 'QB', qb_run: 'QB', option: 'Option',
 };
 /** The engine's new plays (`PlayProgram.concept`; families `run:jet_sweep`, `pass:screen_back` …, adapt/family.ts). */
 const NEW_PLAY_WORDS: Record<string, string> = {

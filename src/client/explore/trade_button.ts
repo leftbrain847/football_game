@@ -1,5 +1,5 @@
 /**
- * The explorer card's "Trade for him" button (A5). While the league sims, the button is disabled and greyed, and its
+ * The explorer card's "Trade for him" button (A5), "Shop him" on one of your own. While the league sims, the button is disabled and greyed, and its
  * label is the reason; when the sim stops it is enabled again. Pure: the card paints the button with it.
  */
 
@@ -12,6 +12,8 @@ export interface TradeButtonInput {
   mine: boolean;
   /** The league sim owns the franchise right now. */
   busy: boolean;
+  /** He can be shopped (the hub's shopHim hook): on your own man the button calls the other teams about him. */
+  canShop?: boolean;
 }
 
 export interface TradeButtonState {
@@ -22,6 +24,7 @@ export interface TradeButtonState {
 
 export function tradeButtonState(i: TradeButtonInput): TradeButtonState {
   if (i.busy) return { disabled: true, label: SIMMING_TRADE_LABEL, title: 'The league is simming: stop it on Team to trade.' };
+  if (i.mine && i.canShop) return { disabled: false, label: 'Shop him', title: 'Who wants him, and what they’d give.' };
   if (i.mine) return { disabled: true, label: 'Trade for him', title: 'He is already yours.' };
   if (!i.hasTrade) return { disabled: true, label: 'Trade for him', title: 'Trades arrive with the trade screen.' };
   return { disabled: false, label: 'Trade for him', title: '' };
