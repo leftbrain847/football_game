@@ -8,10 +8,10 @@
  */
 import { it } from 'vitest';
 import { generateFranchise, overall } from '../../src/franchise';
-import { hashUnit } from '../../src/franchise/trade/noise';
 import { DEFAULT_CONTRACT_CONFIG as C, lastYearOf, payroll } from '../../src/franchise/contracts';
-import { DEFAULT_LEAGUE_SIM_CONFIG, afterSeason, newSeason, newWorld, ruledOf, simYear, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, newWorld, simYear, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { DEFAULT_STAY_CONFIG, STAY_REASONS, stayBookOf, unpackAnswer } from '../../src/league/mind/stay';
+import { best, drawnYear } from './stay_drawn';
 import { transactionsOf } from '../../src/league/transactions';
 
 const num = (k: string, d: number): number => Number(process.env[k] ?? d);
@@ -19,21 +19,6 @@ const SEEDS = num('SEEDS', 2), YEARS = num('YEARS', 8), FROM = num('FROM', 500),
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const sd = (xs: number[]): number => { const m = mean(xs); return Math.sqrt(mean(xs.map((x) => (x - m) ** 2))); };
 const corr = (a: number[], b: number[]): number => { const ma = mean(a), mb = mean(b); return mean(a.map((x, i) => (x - ma) * (b[i]! - mb))) / (sd(a) * sd(b) || 1); };
-
-const best = (w: LeagueWorld, t: string): number => mean(w.franchise.rosters[t]!.active.map((id) => overall(w.franchise.players[id]!)).sort((a, b) => b - a).slice(0, 24));
-
-/** A year whose results are drawn, not played: everyone active played, the better team won more often. */
-function drawnYear(w: LeagueWorld, cfg: LeagueSimConfig, seed: number): LeagueWorld {
-  const s = newSeason(w.franchise, cfg), str = Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, best(w, t.id)]));
-  for (const g of s.schedule.games) {
-    const home = hashUnit(seed, 'drawn', s.year, g.week, g.home) < 1 / (1 + Math.exp(-SLOPE * (str[g.home]! - str[g.away]!)));
-    s.records[home ? g.home : g.away]!.w++; s.records[home ? g.away : g.home]!.l++;
-  }
-  for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of r.active) s.players[id] = { team: t, gp: 17, line: {} };
-  s.week = cfg.calendar.regularSeasonWeeks;
-  s.champion = Object.entries(s.records).sort((a, b) => b[1].w - a[1].w || str[b[0]]! - str[a[0]]!)[0]![0];
-  return afterSeason(w, s, ruledOf(w, cfg), cfg);
-}
 
 function run(seed: number, on: boolean): Record<string, number[]> {
   const cfg: LeagueSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG, game: { ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: { ...DEFAULT_LEAGUE_SIM_CONFIG.game.engine, clock: { quarterSeconds: QUARTER } } }, stay: { ...DEFAULT_STAY_CONFIG, enabled: on, leaveAt: LEAVE } };
@@ -43,7 +28,7 @@ function run(seed: number, on: boolean): Record<string, number[]> {
   for (let y = 0; y < YEARS; y++) {
     const before = w.franchise, ending = new Set(Object.values(before.rosters).flatMap((r) => r.active).filter((id) => lastYearOf(before.players[id]!.contract!) === before.clock.year));
     const str = Object.fromEntries(before.league.teams.map((t) => [t.id, best(w, t.id)]));
-    w = PLAYED ? simYear(w, cfg) : drawnYear(w, cfg, seed);
+    w = PLAYED ? simYear(w, cfg) : drawnYear(w, cfg, seed, SLOPE);
     const f = w.franchise, year = f.clock.year, teams = f.league.teams.map((t) => t.id), rec = w.history[w.history.length - 1]!.records;
     const pct = Object.fromEntries(teams.map((t) => { const [a, b, c] = rec[t]!; return [t, (a + c / 2) / Math.max(1, a + b + c)]; }));
     add('spread of win share', sd(Object.values(pct)));
@@ -58,6 +43,7 @@ function run(seed: number, on: boolean): Record<string, number[]> {
     const top = teams.map((t) => best(w, t));
     add('best 24 men, overall', mean(top)); add('spread between teams', sd(top));
     const tx = transactionsOf(w.ledger!, year), re = tx.filter((t) => t.kind === 'resign');
+    add('active men a team', mean(teams.map((t) => f.rosters[t]!.active.length)));
     add('deals ending', ending.size); add('re-signed', re.length); add('price of a re-signing ($M)', mean(re.map((t) => t.apy! / 1000)));
     add('let go or left', tx.filter((t) => t.kind === 'expire').length); add('cut', tx.filter((t) => t.kind === 'release').length); add('signed from free agency', tx.filter((t) => t.kind === 'sign').length);
     const said = (stayBookOf(f)?.rows ?? []).map(unpackAnswer);

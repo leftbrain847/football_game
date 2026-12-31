@@ -81,14 +81,16 @@ export function yourDefenseCall(play: DefensivePlay | YourDefense, situation: Si
 /** A design of yours as a card: the call it goes on, and the design that goes on it. */
 export interface YourDefense extends DefensivePlay { entry: Pick<DefenseBookEntry, 'design' | 'turns'> }
 
-/** Your designs as cards beside the standard calls: each legal one, on the call that fills in the men it gives no job. */
+/** Your designs as cards beside the standard calls: each legal one, on its own call or, without one, the standard call that fills in the men it gives no job. */
 export function yourDefenses(entries: readonly (Pick<DefenseBookEntry, 'design' | 'turns'> & { origin?: DefenseBookEntry['origin'] })[], base: GameConfig, cfg: DefenseCallsConfig = DEFAULT_DEFENSE_CALLS): YourDefense[] {
-  const under = cfg.plays.find((p) => p.id === cfg.yours.under) ?? cfg.plays[0]!;
+  const plain = cfg.plays.find((p) => p.id === cfg.yours.under) ?? cfg.plays[0]!;
   return entries.filter((e) => isDefenseLegal(e.design, base)).map((e) => {
-    const d = e.design, pkg = base.formation.defensePackages.find((p) => p.id === d.packageId)?.label, rest = d.men.some((m) => !m.duty);
+    const d = e.design, call = d.call ?? plain, pkg = base.formation.defensePackages.find((p) => p.id === d.packageId)?.label;
+    // A coverage of its own that no standard card names is only drawn, not said.
+    const named = d.call ? cfg.plays.find((p) => p.coverage === d.call!.coverage && p.blitzers === d.call!.blitzers) : plain, rest = d.men.some((m) => !m.duty) && named;
     return {
-      id: `design:${d.id}`, label: `${cfg.yours.mark}${defenseTitle(e, entries)}`, blurb: [...(pkg ? [pkg] : []), ...(rest ? [cfg.yours.rest.replace('{x}', under.label)] : [])].join(', ') || cfg.yours.own,
-      coverage: under.coverage, blitzers: under.blitzers, packageId: d.packageId ?? null, entry: e,
+      id: `design:${d.id}`, label: `${cfg.yours.mark}${defenseTitle(e, entries)}`, blurb: [...(pkg ? [pkg] : []), ...(rest ? [cfg.yours.rest.replace('{x}', named.label)] : [])].join(', ') || cfg.yours.own,
+      coverage: call.coverage, blitzers: call.blitzers, packageId: d.packageId ?? null, entry: e,
     };
   });
 }

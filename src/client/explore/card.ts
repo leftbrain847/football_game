@@ -1,5 +1,5 @@
 /**
- * The player card: face slot, the facts, every rating (ranges where only estimated, blank where unknown), who he is
+ * The player card: face slot, the facts, his star style (star.ts), every rating (ranges where only estimated, blank where unknown), who he is
  * and what that changes (who.ts), a ratings radar, fit at every position (tap one for the reasons), players like him, and the Move to… (list him at another
  * position) / Trade for him seams.
  * Everything shown is what the user knows (estimates as ranges).
@@ -18,6 +18,7 @@ import { chip, openSheet, type Sheet } from './dom';
 import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
+import { starButton } from './star';
 import type { Standing } from './standing';
 import { teachingSection } from './teaching';
 import { paintTradeButton } from './trade_button';
@@ -166,11 +167,11 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   ])));
   const fact = (k: string, label: string): HTMLElement => el('div', { className: 'xc-fact' }, [el('span', { className: 'muted', text: label }), el('b', { text: display(t, k, row) })]);
   const mine = t.text.get('team')![row] === t.userTeamId;
-  const trade = hooks.tradeFor;
+  const trade = hooks.tradeFor, shop = hooks.shopHim;
   const compare = chip(c.inCompare(row) ? 'In compare ✓' : 'Compare', c.inCompare(row), () => { c.toggleCompare(row); compare.textContent = c.inCompare(row) ? 'In compare ✓' : 'Compare'; compare.classList.toggle('on', c.inCompare(row)); });
-  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p, c.host); } });
+  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); (mine ? shop : trade)?.(p, c.host); } });
   // Greyed with the reason while the sim runs; repainted when it stops (the listener drops itself once the card is gone).
-  const paintTrade = (): void => paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.() });
+  const paintTrade = (): void => paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.(), canShop: !!shop });
   paintTrade();
   const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if (tradeBtn.isConnected) paintTrade(); else stopWatching?.(); });
   const movePanel = el('div', { className: 'xc-movebox' });
@@ -179,7 +180,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   moveBtn.disabled = !mine;
   if (!mine) moveBtn.title = 'Only your own players.';
   movePanel.appendChild(moveTo(knownPlayer(t, row), () => s.close()));
-  const known = knownRatings(t, row);
+  const known = knownRatings(t, row), who = whoSection(hooks.franchise(), p, c.host), one = (n: Node | null): Node[] => (n ? [n] : []);
   return [
     el('div', { className: 'xc-head' }, [face, el('div', { className: 'xc-id' }, [
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label}${p.trainedAt ? ` (learned at ${p.trainedAt})` : ''} · ${display(t, 'team', row)} · #${p.jersey}` }),
@@ -191,14 +192,16 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
     ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),
     el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
+    ...one(starButton(hooks.franchise(), p, c.host)),
     allRatings(t, row),
-    ...((): Node[] => { const n = whoSection(hooks.franchise(), p); return n ? [n] : []; })(),
+    ...one(who),
     ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),
     ...((): Node[] => { const n = teachingSection(hooks.franchise(), p.id, 'xc-teach'); return n ? [n] : []; })(),
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
-    el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') }),
+    // "Who he is" has his school and growth; without it (a man not in the franchise) they are here.
+    ...(who ? [] : [el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') })]),
   ];
 }
 

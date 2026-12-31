@@ -26,6 +26,7 @@ export class FakeNode {
   fire(t: string, e: object = {}): void { for (const f of [...(this.on.get(t) ?? [])]) f({ target: this, stopPropagation: () => {}, preventDefault: () => {}, ...e }); }
   click(): void { this.fire('click'); }
   focus(): void { focused = this; }
+  scrollIntoView(): void {}
   classList = {
     add: (...cs: string[]): void => { for (const c of cs) if (!this.has(c)) this.className = `${this.className} ${c}`.trim(); },
     remove: (c: string): void => { this.className = this.className.split(' ').filter((x) => x !== c).join(' '); },

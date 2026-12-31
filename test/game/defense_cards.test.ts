@@ -23,6 +23,9 @@ describe('your defenses as cards', () => {
     expect(cards.map((c) => [c.id, c.blurb, c.packageId])).toEqual([['design:def.1', 'Nickel, Cover 2 for the rest', 'nickel'], ['design:def.2', 'Cover 2 for the rest', null]]);
     expect(yourDefenseLayers(cards[0]!)[0]!.formation!.defenseSpots![4]).toEqual({ x: -3, y: 4 });
     expect(yourDefenseLayers(DEFAULT_DEFENSE_CALLS.plays[0]!)).toEqual([]);
+    // One that carries its own coverage is called as that, and says so when a standard card has the name.
+    const own = yourDefenses([{ coverage: 'cover3', blitzers: 1 }, { coverage: 'tampa', blitzers: 0 }].map((call, i) => ({ design: { ...drawn(`def.${i}`), call } as DefenseDesign })), DEFAULT_GAME_CONFIG);
+    expect(own.map((c) => [c.coverage, c.blitzers, c.blurb])).toEqual([['cover3', 1, 'Fire zone for the rest'], ['tampa', 0, 'Your own']]);
   });
 
   it('in a league game the card, the snap lined up and the row played are the same defense', () => {
