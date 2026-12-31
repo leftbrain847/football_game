@@ -7,48 +7,20 @@
  * `coaching_played.tune.ts`.
  */
 import { it } from 'vitest';
-import { generateFranchise, overall } from '../../src/franchise';
-import { hashNormal } from '../../src/franchise/trade/noise';
-import { DEFAULT_LEAGUE_SIM_CONFIG, afterSeason, newSeason, newWorld, ruledOf, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
-import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from '../../src/league/adapt/learn';
-import type { Style } from '../../src/league/adapt/staff';
-import { DEFAULT_COACHING_CONFIG, habitsOf, jobNow, markOf, sideOf, type CoachingConfig } from '../../src/league/mind/coaching';
+import { generateFranchise } from '../../src/franchise';
+import { DEFAULT_LEAGUE_SIM_CONFIG, newWorld, type LeagueSimConfig } from '../../src/league';
+import { DEFAULT_COACHING_CONFIG, jobNow, markOf, sideOf, type CoachingConfig } from '../../src/league/mind/coaching';
 import { DEFAULT_MENTOR_CONFIG } from '../../src/league/mind/mentor';
+import { best, drawnYear, mean, sd, spreads } from './coaching_drawn';
 
 const num = (k: string, d: number): number => Number(process.env[k] ?? d);
 const SEEDS = num('SEEDS', 2), YEARS = num('YEARS', 30), FROM = num('FROM', 500);
 /** Coaching settings to try in place of the shipped ones, as JSON (`TRY='{"bar":{"side":0.6,"head":0.6}}'`), and `ONLY=on` to leave the league without it out. */
 const TRY = JSON.parse(process.env['TRY'] ?? '{}') as Partial<CoachingConfig>, KINDS = process.env['ONLY'] === 'on' ? ['on'] as const : ['off', 'on'] as const;
-const ACFG: AdaptConfig = { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, maxIdeas: 0 } };
-const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-const sd = (xs: number[]): number => { const m = mean(xs); return Math.sqrt(mean(xs.map((x) => (x - m) ** 2))); };
-const DEF = new Set(['DE', 'DT', 'LB', 'CB', 'S']);
-const best = (w: LeagueWorld, t: string, def: boolean): number => mean(w.franchise.rosters[t]!.active.map((id) => w.franchise.players[id]!).filter((p) => DEF.has(p.position) === def && p.position !== 'K' && p.position !== 'P').map(overall).sort((a, b) => b - a).slice(0, 12));
-
-/** A year whose scores are drawn: a point and a half for each point of overall between the two units, and a game's luck. */
-function drawnYear(w: LeagueWorld, cfg: LeagueSimConfig, seed: number): LeagueWorld {
-  const s = newSeason(w.franchise, cfg), str = Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, [best(w, t.id, false), best(w, t.id, true)] as const]));
-  for (const g of s.schedule.games) {
-    const pts = (o: string, d: string, k: string): number => Math.max(0, Math.round(23 + 1.5 * (str[o]![0] - str[d]![1]) + 9.5 * hashNormal(seed, 'pts', s.year, g.week, g.home, k)));
-    const h = pts(g.home, g.away, 'h'), a = pts(g.away, g.home, 'a'), H = s.records[g.home]!, A = s.records[g.away]!;
-    H.pf += h; H.pa += a; A.pf += a; A.pa += h;
-    if (h === a) { H.t++; A.t++; } else { (h > a ? H : A).w++; (h > a ? A : H).l++; }
-  }
-  for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of r.active) s.players[id] = { team: t, gp: 17, line: {} };
-  s.week = cfg.calendar.regularSeasonWeeks;
-  s.champion = Object.entries(s.records).sort((a, b) => b[1].w - a[1].w || b[1].pf - b[1].pa - a[1].pf + a[1].pa)[0]![0];
-  return afterSeason(w, s, ruledOf(w, cfg), cfg, undefined, ACFG);
-}
-
-/** How far apart the staffs are: each leaning's spread between teams. */
-function spreads(styles: Style[]): Record<string, number> {
-  const mix = styles.map((s) => habitsOf(s, 'defense').slice(4));
-  return { 'spread of runs in 100 calls': 100 * sd(styles.map((s) => s.runLean)), 'spread of trust in film': sd(styles.map((s) => s.trust)), 'spread of new plays': sd(styles.map((s) => s.curiosity)), 'spread of copying': sd(styles.map((s) => s.copycat)), 'spread of defensive calls': mean(mix[0]!.map((_, i) => sd(mix.map((m) => m[i]!)))), 'defenses in the league': new Set(styles.map((s) => s.scheme)).size };
-}
-
 function run(seed: number, on: boolean, add: (k: string, v: number) => void): void {
   const cfg: LeagueSimConfig = { ...DEFAULT_LEAGUE_SIM_CONFIG, mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: true }, coaching: { ...DEFAULT_COACHING_CONFIG, ...TRY, enabled: on } };
   let w = newWorld(generateFranchise(seed), { adaptive: true });
+  for (const [k, v] of Object.entries(spreads(Object.values(w.adapt!.staffs).map((s) => s.style)))) add(`${k}, year 0`, v);
   for (let y = 1; y <= YEARS; y++) {
     w = drawnYear(w, cfg, seed);
     const life = w.coaching, now = w.franchise.clock.year, teams = w.franchise.league.teams.map((t) => t.id);
