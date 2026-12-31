@@ -15,6 +15,8 @@ import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lin
 import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { stampSpeed } from './adapt/speed';
+import { stampLearning } from './learning/stamp';
+import { adaptInUse } from './learning/state';
 import { afterSeason, coachingOf, epStartOf, weekStep, withEpStart, withSeasonStart, type LeagueWorld } from './world';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import type { SeasonBoot } from './ep_bootstrap';
@@ -93,8 +95,8 @@ export function resumeYear(w: LeagueWorld, cfg: LeagueSimConfig, season: LeagueS
   else if (!j.season.ep && season.ep) { const { ep: _e, ...rest } = season; season = rest; }
   if (season.year !== j.season.year) throw new Error(`a ${season.year} checkpoint can't resume the ${j.season.year} season`);
   if (season.week === 0) return j;
-  // Set to another speed since (./adapt/speed.ts): the season says from which week.
-  season = stampSpeed(season, w.franchise);
+  // Set to another speed (./adapt/speed.ts), or another way of learning (./learning), since: the season says from which week.
+  season = stampLearning(stampSpeed(season, w.franchise), w.franchise);
   // A finished season (its champion crowned): the offseason is next.
   if (season.champion !== null) return { ...j, season, context: withFilm(j.context, season), stage: 'offseason', ...(o.log ? { logs: [...(o.logs ?? [])] } : {}) };
   return afterWeek({ ...j, season, context: withFilm(j.context, season), ...(o.log ? { logs: [...(o.logs ?? [])] } : {}) });
@@ -289,7 +291,7 @@ export function yearProgress(j: YearJob, extra = 0): { share: number; week: numb
  * share with the least so far. Empty shares are dropped; none when the league isn't adaptive.
  */
 export function practiceShares(j: Pick<YearJob, 'start'>, n: number, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamId[][] {
-  const a = j.start.adapt;
+  const a = adaptInUse(j.start);
   if (!a || n < 1) return [];
   const work = j.start.franchise.league.teams.map((t, i) => ({ id: t.id, i, w: 1 + acfg.invent.maxIdeas * (a.staffs[t.id]?.style.curiosity ?? 1) }));
   work.sort((x, y) => y.w - x.w || x.i - y.i);

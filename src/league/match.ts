@@ -90,6 +90,7 @@ import { NORMAL_RATES, type AdaptRates } from './adapt/speed';
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
 import { callCounter, callOptions, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, DEFAULT_WATCHED, familiarity, familiarityLayer, callKey, offenseView, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey, pickIndex } from './adapt/choose';
+import { PACKAGE_MEN_DECISION } from './learning/personnel';
 import { DEFAULT_INGAME_CONFIG, type InGameConfig, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
 import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, kneelsToEnd, lateKneel, lateMode, lateNoPunt, latePlaysFirst, lateSetUpKick, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
@@ -516,6 +517,12 @@ export interface SnapOverride {
    * given the step is the sim's own, bit for bit. Absent: a team an override speaks for decides for itself.
    */
   staff?: true;
+  /**
+   * A person plays this step's snap: his inputs come at the end, so a peek before them is told here, and lines up the
+   * very snap the step runs (what this game taught the defense, no audible, no check at the line). Not reported in
+   * `StepResult.override`; a step given only this and its team is a person's snap with the sim's calls.
+   */
+  person?: true;
 }
 
 /** The slow snap's play clock: the AI tempo's slow end (`clock.ai.milkSeconds`), never more than is on the play clock. */
@@ -795,10 +802,10 @@ function checkInputs(g: readonly TimedInput[] | undefined, playId: string | unde
 }
 
 /** Does a person play this snap (his call, his inputs or the screen's layers on it), or is it the sim's own? */
-const personOn = (ov: SnapOverride | undefined): boolean => !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || ov.against !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
+const personOn = (ov: SnapOverride | undefined): boolean => !!ov && (ov.person === true || ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || ov.against !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
 
-/** The fields of an override besides its team and whose step it is (`StepResult.override`). */
-export type OverrideField = Exclude<keyof SnapOverride, 'team' | 'staff'>;
+/** The fields of an override besides its team, whose step it is and that a person plays it (`StepResult.override`). */
+export type OverrideField = Exclude<keyof SnapOverride, 'team' | 'staff' | 'person'>;
 
 /** A staff's book entry by program id, called as `callProgram` would have called it with this seed. */
 function programCall(staff: TeamStaff, id: string, seed: number): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
@@ -1124,7 +1131,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       finished = true;
       const refused = refusedNow.length ? { refused: refusedNow } : {};
       if (!ov) return refusedNow.length ? { ...r, override: { applied: [], ignored: [], ...refused } } : r;
-      const given = (Object.keys(ov) as (keyof SnapOverride)[]).filter((k): k is OverrideField => k !== 'team' && k !== 'staff' && ov[k] !== undefined);
+      const given = (Object.keys(ov) as (keyof SnapOverride)[]).filter((k): k is OverrideField => k !== 'team' && k !== 'staff' && k !== 'person' && ov[k] !== undefined);
       return { ...r, override: { applied: given.filter((k) => used.has(k)), ignored: given.filter((k) => !used.has(k)), ...refused } };
     } catch (e) {
       broken ??= e instanceof Error ? e : new Error(String(e));
@@ -1256,7 +1263,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
-    const pkgNote: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
+    const pkgNote: { packageSituation?: string; packageMen?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
@@ -1462,7 +1469,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
     // A snap a person plays (his play, defense, inputs or layers, on either side) has no audibles: the screen draws that snap itself, from his calls.
-    const personPlays = !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
+    const personPlays = !!ov && (ov.person === true || ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
     if (entry && acfg.enabled && !personPlays) {
       const prog = entry.program, sim = simInputs(playId, carrierIdOf(prog), motionsOf(prog));
       let eng: ReturnType<typeof presnapView> | undefined;
@@ -1629,6 +1636,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const dec = (tape.decisions ??= {});
         if (fourthKey) addTapeLine(dec, fourthKey, line);
         if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
+        if (pkgNote.packageMen !== undefined) addTapeLine(dec, decisionKey(PACKAGE_MEN_DECISION, pkgNote.packageMen, dcall.packageId), line);
         if (latKey) addTapeLine(dec, latKey, line);
         if (flipK) addTapeLine(dec, flipK, line);
         if (P.designO) addTapeLine(dec, decisionKey(DESIGN_DECISION, playId, P.designO), line);

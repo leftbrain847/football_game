@@ -14,6 +14,9 @@ import './lab.css';
 /** Which downs the lab plays its kinds on (`DEFAULT_LAB_CONFIG`: 15 plays against 6 situations in step; held by a test). */
 export const LAB_DOWNS = 'Screens are played only on third down, deep passes on first and play action on second, so a rule about downs shows most in those.';
 
+/** What the report's main number means, said once under the first of them. */
+export const EPA_WORDS = 'EPA is expected points added: how much a snap raised the points the offense can expect from here, going by down, distance and field position. At +0.10 a snap, ten snaps are worth about a point; a minus helps the defense.';
+
 /** Here and standard as pairs of bars (here in the first palette slot, standard in the second). */
 function paired(rows: readonly LabRow[], label: string): HTMLElement {
   const items: BarItem[] = rows.flatMap((r) => [
@@ -42,6 +45,7 @@ export function labReport(rec: Pick<LabRecord, 'here' | 'standard'>, bent: boole
       statTile({ label: 'Success', value: Math.round(100 * here.success), unit: '%', ...(bent ? { delta: { value: 100 * (here.success - standard.success), digits: 0, against: 'pts vs standard' } } : {}) }),
       statTile({ label: 'Snaps', value: here.snaps, note: `played ${parts} times (each group strong and weak): ${parts * here.snaps} snaps` }),
     ]),
+    el('p', { className: 'lab-note', text: EPA_WORDS }),
     heads.length ? section({ title: 'What the lab found' }, [el('ul', { className: 'lab-heads' }, heads.map((h) => el('li', { text: h })))])
       : el('p', { className: 'lab-note', text: bent ? 'Nothing moved far from the standard game.' : 'The rulebook, house rules and physics are the standard ones: the lab shows how the standard game plays.' }),
     section({ title: 'What each position group is worth', sub: 'EPA a snap the group adds going from weak to strong, everyone else average. Defense: the offense’s EPA it takes away.' }, [legend(), paired(groups, 'Position group worth, these rules against standard')]),

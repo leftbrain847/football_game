@@ -4,7 +4,7 @@ J, 2026-12-31: "Build and iterate on slider values. This new rules engine is a b
 
 ## Three ways back
 
-1. **Switch a league back.** `LearningConfig.system` is `classic` (today's learning, the default) or `new`. Classic keeps recording its own film and memory even while `new` is making the calls, so a league switched back carries on with everything classic would have known. `new` keeps its state under its own key and never writes classic's.
+1. **Switch a league back.** `LearningConfig.system` is `classic` (today's learning, the default) or `new`. Classic keeps recording its own film and memory even while `new` is making the calls, so a league switched back carries on with its film whole (what it doesn't do meanwhile: "How it is built"). `new` keeps its state under its own key and never writes classic's.
 2. **Switch it off for everyone.** The default stays `classic` until J says otherwise by pull request number. With it, every game and pinned result is the one it was, bit for bit.
 3. **Go back in the code.** Branch `before_new_learning` is main at `3954327785897722bc3391de9ce21e1fa1b0d59b`, the last commit before any of this, all checks green. Never push to it or delete it. The live page then was build `b33ebf25`.
 
@@ -34,3 +34,25 @@ How much a man learns from **other people's** experience. His own always counts 
 - At adaptation speed Off, a rule change fades nothing.
 - Defenses that evolve (#801) stay off until the matrix can test them.
 - The older plan for one slider for everyone is replaced by the two above.
+
+## How it is built (2026-12-31)
+
+- **The setting:** `extra.sandbox.learning`, beside the speeds, only what differs from `DEFAULT_LEARNING` (`src/league/learning/config.ts`). Each season's record says what it was learned by, from which week (`stamp.ts`).
+- **Two memories:** `LeagueWorld.adapt` is classic's, `LeagueWorld.adaptNew` the new system's (`state.ts`). `new` starts from what classic knew. `adaptInUse(world)` is the one making the calls.
+- **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes, and copies among the plays it knows. It draws up nothing, since that would cost every summer's practice twice for plays nobody runs. So a league back on classic has its film whole, but not the plays it might have invented meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
+- **How it travels:** `learningNow(world)` once a season, on `Coaching.learning`, then on each staff (`TeamStaff.learning`), so games, workers and the summer have it without another argument. It is never saved. Classic: absent.
+- **The hooks**, one file a part, each giving back classic's answer until its lane fills it in:
+
+| File | Asked | By |
+|---|---|---|
+| `personnel.ts` `packageMen` | the situation a package is learned by | `callCounter` |
+| `matchup.ts`: `matrix.ts` `matrixValue`, then `borrow.ts` `borrowed` | the value a thin matchup starts from | `callCounter` |
+| `matrix.ts` `matrixSummer` | a summer's tries, before the staffs' own; kept in `LearningState.matrix`, read from `LearningNow.matrix` | `afterSeason` |
+| `fade.ts` `fadedMix` | what a defense expects in season | `mixInSeason` |
+| `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop | `adaptOffseason` |
+| `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
+| `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
+| `film` (lane NF, next) | whose snaps a coach studies: until it lands the Coaches slider does nothing | |
+
+- **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
+- **The test that holds it together** (`test/league/learning_switch.test.ts`): `new` with every part off plays classic's games and summers exactly. A part that leaks fails it.
