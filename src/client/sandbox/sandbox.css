@@ -1,5 +1,7 @@
 /* The Sandbox (src/client/sandbox): tokens only (ds/tokens.css), classes only. */
 .sb .ui-tabs { margin-bottom: var(--sp-4); }
+/* Six tabs don't fit a phone's row, and nothing showed there were more off its edge: two rows of three. */
+@media (max-width: 560px) { .sb .ui-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: var(--r-xl); overflow: visible; } }
 .sb-lede { color: var(--c-ink-2); font-size: var(--fs-sm); margin: 0 0 var(--sp-4); }
 .sb-note { color: var(--c-ink-3); font-size: var(--fs-xs); margin: var(--sp-2) 0 0; }
 .sb-editors, .sb-presets { display: grid; gap: var(--sp-3); grid-template-columns: 1fr; margin-bottom: var(--sp-4); }
