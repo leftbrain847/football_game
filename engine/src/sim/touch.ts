@@ -23,8 +23,13 @@ const from = (c: Stone, t: Stone, axis: Vec): { right: number; ahead: number } =
   return { right: dx * axis.y - dy * axis.x, ahead: dx * axis.x + dy * axis.y };
 };
 
-/** Which way a spin that beat `t` goes round him: the way asked for, else away from him. */
-export const wayRound = (c: Stone, t: Stone, axis: Vec, asked: -1 | 0 | 1): -1 | 1 => (asked !== 0 ? asked : from(c, t, axis).right > 0 ? -1 : 1);
+/** Which way a spin that beat `t` goes round him: the way asked for, else away from him, but not out of bounds. */
+export function wayRound(c: Stone, t: Stone, axis: Vec, asked: -1 | 0 | 1, T: TouchConfig, config: ResolvedConfig): -1 | 1 {
+  if (asked !== 0) return asked;
+  const away = from(c, t, axis).right > 0 ? -1 : 1, W = config.sport.field.widthYds;
+  const room = (side: -1 | 1): boolean => { const x = c.pos.x + axis.y * side * T.roundMaxYds; return x > 0 && x < W; };
+  return room(away) || !room(away === 1 ? -1 : 1) ? away : away === 1 ? -1 : 1;
+}
 
 /**
  * This tick's step across, yards, for a spin going round `t`: as much as gets him `roundYds` to the side of where the man

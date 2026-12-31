@@ -138,7 +138,7 @@ export const DEFAULT_CONTACT: ContactConfig = { enabled: true };
  * `moves.touch`: a move that beats its man lands when the two men touch, and moves him as fast as a hit would (`sim/touch.ts`).
  * Left out (every game and every league), a shove lands at the end of the tackler's arms, about 5 feet away, and all in
  * one tick; a spin has no room of its own, so the carrier runs through the edge of the man he spun off. It changes no
- * odds. Only the lessons and drills set it (`src/game/drill_moves.ts`).
+ * odds. Only the lessons and drills set it (`DRILL_TOUCH`, src/game/tutorial.ts).
  */
 export interface TouchConfig {
   /** Two men touch when their bodies are this close, yards (`contactYds` is bodies overlapping shoulder to shoulder). */

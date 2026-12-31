@@ -306,7 +306,7 @@ export function startMove(state: PlayState, kind: MoveKind, dir: -1 | 1 | undefi
     }
     // `moves.touch`: a spin that beat him goes round him.
     if (outcome === 'beat' && tackler && kind === 'spin' && config.moves.touch) {
-      side = wayRound(carrier, tackler, axis, side);
+      side = wayRound(carrier, tackler, axis, side, config.moves.touch, config);
       round = { side, done: 0 };
     }
     if (outcome === 'held') exposed = { untilMs: now + spec.durationMs + spec.exposedMs, tackleFactor: spec.failTackleFactor, fumbleFactor: spec.fumbleFactor, ...(config.moves.contact.enabled && tackler ? { byId: tackler.id } : {}) };

@@ -104,6 +104,9 @@ export const pickedIt = (events: readonly SimEvent[]): boolean => {
 const TIMED = { base: 0, perPower: 0, perRating: 0, timing: 3, counter: 0, vsAnchor: 0 };
 
 
+/** The second move of two, sent "at once": the first has slowed him, so the next man may still be most of a second away. */
+const SURE_NEXT = { ...SURE_MOVE, window: { ...SURE_MOVE.window, toMs: 900 } };
+
 export const NEXT_DRILLS: readonly NextDrill[] = [
   {
     group: 'run',
@@ -245,7 +248,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 2, defenseBands: [{ depthYds: 10, weight: 1 }, { depthYds: 13, weight: 1 }] },
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 12000 },
-        moves: { touch: DRILL_TOUCH, moves: { juke: SURE_MOVE, spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE, hurdle: SURE_MOVE } },
+        moves: { touch: DRILL_TOUCH, moves: { juke: SURE_MOVE, spin: SURE_NEXT, truck: SURE_NEXT, stiffArm: SURE_NEXT, hurdle: SURE_NEXT } },
         next: { bc: { enabled: true, chain: { chance: 1 }, stumble: NO_STUMBLE } },
       },
       onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,

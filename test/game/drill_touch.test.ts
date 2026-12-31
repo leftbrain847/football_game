@@ -3,8 +3,9 @@
  * moves him at a hit's speed, a won spin goes round him, and no game's config has any of it.
  */
 import { describe, expect, it } from 'vitest';
-import { createPlay, DEFAULT_GAME_CONFIG, step, threatOf, type MoveKind, type PlayState, type SimEvent, type Threat } from '../../engine/src';
+import { createPlay, DEFAULT_GAME_CONFIG, step, threatOf, type MoveKind, type PlayState, type SimEvent, type Stone, type Threat } from '../../engine/src';
 import { contactYds } from '../../engine/src/sim/collide';
+import { wayRound } from '../../engine/src/sim/touch';
 import { DEFAULT_TUTORIAL as T, DRILL_TOUCH, lessonBase, lessonPlay, NEXT_DRILLS } from '../../src/game';
 import { DEFAULT_DIFFICULTY, difficultyLayer } from '../../src/game/difficulty';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../src/game/next';
@@ -91,5 +92,48 @@ describe('timing in the lesson', () => {
       expect([level, move, jog(move, 0, 480, level)]).toEqual([level, move, 'beat']);
       expect([level, move, jog(move, 520, 2000, level)]).toEqual([level, move, 'whiff']);
     }
+  });
+});
+
+describe('one move after another', () => {
+  it('a second move flicked straight after a won truck or stiff-arm does not cancel its hit', () => {
+    for (const first of ['truck', 'stiffArm'] as const) for (const second of ['juke', 'spin'] as const) for (const gap of [50, 100, 150, 200, 250]) {
+      const { config, setup, lesson } = lessonPlay(T, RUN, [...nextLayers(DEFAULT_NEXT_SETTINGS), BC_NO_DOWNS]);
+      let s = step(createPlay(config, setup), [{ type: 'callPlay', playId: lesson.playId }, { type: 'snap' }], config), at = -1, done = 0;
+      for (let k = 0; k < 400 && s.phase !== 'resolved' && (at < 0 || s.timeMs < at + 1200); k++) {
+        const t: Threat | null = threatOf(s, config), go = at < 0 && !!s.yac && !!t && t.contactMs < 250;
+        if (go) at = s.timeMs;
+        s = step(s, go ? [{ type: 'move', move: first, dir: 1 }] : at >= 0 && s.timeMs === at + gap ? [{ type: 'move', move: second, dir: 1 }] : [], config);
+        done = Math.max(done, s.moves?.active?.push?.done ?? 0);
+      }
+      const yds = config.moves.moves[first].shoveYds;
+      expect([first, second, gap, done > yds * 0.9]).toEqual([first, second, gap, true]);
+    }
+  });
+
+  // Not on Rookie, and not from every distance: slower men are never near enough unless you keep running at them, as before.
+  it('two in a row still works with the stick left alone', () => {
+    const t = { ...T, lessons: NEXT_DRILLS.filter((d) => d.lesson.id === 'chain').map((d) => d.lesson) }, L = t.lessons[0]!;
+    for (const level of LEVELS.filter((l) => l !== 'rookie')) for (const ms of [100, 300]) for (const gap of [100, 200, 300]) {
+      const { config, setup } = lessonPlay(t, 0, [difficultyLayer(lessonBase(t, 0), { run: level, pass: level }, 'run', 'offense'), ...nextLayers(DEFAULT_NEXT_SETTINGS)]);
+      let s = step(createPlay(config, setup), [{ type: 'callPlay', playId: L.playId }, { type: 'snap' }], config), at = -1;
+      const tape: SimEvent[] = [];
+      for (let k = 0; k < 400 && s.phase !== 'resolved'; k++) {
+        const th: Threat | null = threatOf(s, config), go = at < 0 && !!s.yac && !!th && th.contactMs < ms;
+        if (go) at = s.timeMs;
+        s = step(s, go ? [{ type: 'move', move: 'juke', dir: 1 }] : at >= 0 && s.timeMs === at + gap ? [{ type: 'move', move: 'spin', dir: 1 }] : [], config);
+        tape.push(...s.events);
+      }
+      expect([level, ms, gap, L.passWhen!(tape, null, s)]).toEqual([level, ms, gap, true]);
+    }
+  });
+
+  it('a spin with no way asked for never goes round him out of bounds', () => {
+    const { config } = lessonPlay(T, RUN), c = { pos: { x: 52, y: 40 }, vel: { x: 0, y: 8 } } as Stone, up = { x: 0, y: 1 };
+    const way = (x: number, him: number, asked: -1 | 0 | 1 = 0) => wayRound({ ...c, pos: { x, y: 40 } }, { ...c, pos: { x: x + him, y: 43 } }, up, asked, DRILL_TOUCH, config);
+    expect([way(26, -0.2), way(26, 0.2)]).toEqual([1, -1]);
+    expect([way(52, -0.2), way(1.5, 0.2)]).toEqual([-1, 1]);
+    // The way you flicked is yours.
+    expect(way(52, -0.2, 1)).toBe(1);
   });
 });
