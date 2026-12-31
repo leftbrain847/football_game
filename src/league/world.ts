@@ -51,7 +51,7 @@ import { measureRun, rulesKey } from './adjusted/measure';
 import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
 import { deskWeek, deskYear, orWithout } from './writer/desk';
 import { WRITER_PARTS } from './writer/parts';
-import { writerOn } from './writer/store';
+import { bookOf, writerOn } from './writer/store';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -272,7 +272,8 @@ export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_C
 export function weekStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth' | 'writer'> = DEFAULT_LEAGUE_SIM_CONFIG, base0: UsageConfig = DEFAULT_USAGE_CONFIG): WeekStep | undefined {
   const charts = depthStep(w, cfg, base0);
   // The writer's week goes last: he reads the charts the staffs have just changed, and nothing reads him.
-  return writerOn(cfg) ? (s, before) => { const played = charts ? charts(s, before) : s; return orWithout(played, () => deskWeek(w, before, played, WRITER_PARTS)); } : charts;
+  // No book, no writer: a league nobody's team is covered in has no step of his.
+  return writerOn(cfg) && bookOf(w.franchise) ? (s, before) => { const played = charts ? charts(s, before) : s; return orWithout(played, () => deskWeek(w, before, played, WRITER_PARTS)); } : charts;
 }
 
 function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneWorth'>, base0: UsageConfig): WeekStep | undefined {
