@@ -4,7 +4,7 @@
  * game screen itself. The side swipe is in camera_swipe.test.ts.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { camera, dotsNow, hooks, lineUp, live, places, press, rec, screenAt, settle, thrown, wait } from './tap_screen_harness';
+import { camera, dotsNow, hooks, key, lineUp, live, places, press, rec, screenAt, settle, thrown, wait } from './tap_screen_harness';
 import { between, CAMERA_HANDS as H, grounded, pairKind, parseCustomView, describeCustomView, CUSTOM_VIEWS, pulled, raised, saveCustomView, emptyCustomViews, slid, swipeAxis } from '../../src/game';
 import { CAM_ADJUST_DEFAULT as REST, type CamAdjust } from '../../src/game/camera_adjust';
 import { DEFAULT_PRESNAP_CAMERA as P, HOLD_LOCK } from '../../src/game/presnap_camera';
@@ -163,5 +163,8 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('on the 
     h().camView(0, false);
     expect(shows().zoom).toBeCloseTo(set.zoom, 1);
     expect(h().presnapCam().holdS).toBe(HOLD_LOCK);
+    // Back to Tight (C steps on from Custom 1): the lock was the view's.
+    key('c');
+    expect(h().presnapCam().holdS).toBe(P.holdS);
   });
 });

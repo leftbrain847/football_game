@@ -1558,6 +1558,8 @@ export function runGame(
       customViews = left.views;
       saveCustomViews(diffStore, customViews);
       setCamYaw(left.yawDeg);
+      // The lock was the view's.
+      if (holdS === HOLD_LOCK) holdS = PRE.holdS;
     }
     camPreset = m;
     camMode = presetFraming(m, CAM.style).mode;
@@ -5313,8 +5315,9 @@ export function runGame(
     // Upright, a picked receiver's card lies over the controls, which are not drawn: they take no press either.
     const covered = underRoutes();
     // A second finger beside one on open field: the two zoom or slide (a tap of it is still a tap: `up`).
-    // The first may also be on a man before the snap, or on a receiver's dot: a pull often lands near one.
-    const firstId = camTouch ? (camTouch.spent ? null : camTouch.id) : tapDown?.place && !tapDown.fired ? tapDown.id : lineTouch?.id ?? null;
+    // The first may also rest on a man before the snap, or on a receiver's dot: a pull often lands near one. One already dragging has a job (a flick on him, placing the ball).
+    const still = (id: number | undefined): number | null => { const s = id === undefined ? undefined : touches.get(id)?.samples; return s && Math.hypot(s.at(-1)!.x - s[0]!.x, s.at(-1)!.y - s[0]!.y) <= DEFAULT_CAMERA_DIAL.swipePx ? id! : null; };
+    const firstId = camTouch ? (camTouch.spent ? null : camTouch.id) : still(tapDown?.place && !tapDown.fired ? tapDown.id : lineTouch?.id);
     if (!placing && !covered && firstId !== null && firstId !== e.pointerId && !pair && dialOn() && e.pointerType !== 'mouse' && offControls(p)) {
       const t = touches.get(firstId)?.samples.at(-1);
       if (t) {
