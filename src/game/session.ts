@@ -53,7 +53,7 @@ import {
   type Team,
   kickUnitsOn,
 } from '../../engine/src';
-import { emptyBox, kickersOf, lineupFor, shortName, tallyPlay, withLongs, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
+import { emptyBox, kickersOf, lineupFor, shortName, tallyKick, tallyPlay, withLongs, withPersonnel, type GameBox, type LineupPlayer, type TeamLineup } from '../franchise';
 import type { BookEntry } from '../league/adapt/staff';
 import type { FlowConfig } from './config';
 import { weatherBlurb } from './next/wx_weather';
@@ -409,7 +409,8 @@ export function kickDown(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 
   const men = lineups ? kickersOf(lineups[offense]) : { kicker: {}, punter: {} };
   const punted = call === 'punt' ? punt(g.series, cfg, seed, men.punter) : null;
   const k = punted ?? fieldGoal(g.series, cfg, seed, men.kicker);
-  log?.kick(g, call, seed, lineups ? (call === 'punt' ? (lineups[offense].slots.P[0] ?? lineups[offense].slots.K[0]) : lineups[offense].slots.K[0]) : undefined, k, layers);
+  const who = lineups ? (call === 'punt' ? (lineups[offense].slots.P[0] ?? lineups[offense].slots.K[0]) : lineups[offense].slots.K[0]) : undefined;
+  log?.kick(g, call, seed, who, k, layers);
   let series = k.series;
   let clock = g.clock ? afterPlay(g.series, series, g.clock, clockEventOfKick(k.kick, cfg), cfg) : g.clock;
   if (call === 'fieldGoal' && k.kick.good && !(clock && clock.phase === 'final')) {
@@ -423,7 +424,7 @@ export function kickDown(g: GameState, base: GameConfig, flow: Pick<FlowConfig, 
     : call === 'punt' ? { headline: 'Punt', detail: `${yds} yards${k.kick.touchback ? ', touchback' : k.kick.returnTd ? ', returned for a touchdown' : k.kick.returnYds ? `, returned ${Math.round(k.kick.returnYds)}` : ''}` }
     : { headline: k.kick.good ? 'Field goal good' : 'Field goal no good', detail: `${yds} yards` };
   const record: PlayRecord = { offense, playId: call, outcome: 'continue', yards: 0, ...words };
-  const g2: GameState = { ...g, log: [...g.log, record], ...(clock ? { clock, clockNote: null } : {}) };
+  const g2: GameState = { ...g, log: [...g.log, record], box: tallyKick(g.box, who?.id, k.kick), ...(clock ? { clock, clockNote: null } : {}) };
   return { game: possession(g2, offense, series, flow, cfg), record, call, kick: k.kick, seed, from: g.series, ...(punted?.struck ? { struck: punted.struck } : {}) };
 }
 
@@ -438,10 +439,11 @@ export function kickTry(g: GameState, base: GameConfig, flow: Pick<FlowConfig, '
   const cfg = resolveConfig(base, ...layers), seed = Math.imul(playSeed(g), 19) >>> 0;
   const men = lineups ? kickersOf(lineups[t.team]) : { kicker: {}, punter: {} };
   const k = extraPoint(t.after, cfg, seed, men.kicker);
-  log?.kick({ ...g, series: t.after }, 'extraPoint', seed, lineups ? lineups[t.team].slots.K[0] : undefined, k, layers);
+  const who = lineups ? lineups[t.team].slots.K[0] : undefined;
+  log?.kick({ ...g, series: t.after }, 'extraPoint', seed, who, k, layers);
   const record: PlayRecord = { offense: t.team, playId: 'extraPoint', outcome: 'continue', yards: 0, headline: k.kick.blocked ? 'Extra point blocked' : k.kick.good ? 'Extra point good' : 'Extra point no good', detail: '' };
   const clock = g.clock ? afterPlay(t.after, k.series, g.clock, { playSeconds: 0, stop: 'untimed' }, cfg) : g.clock;
-  return { game: possession({ ...g, try: null, log: [...g.log, record], ...(clock ? { clock } : {}) }, t.team, k.series, flow, cfg), record, call: 'extraPoint', kick: k.kick, seed, from: t.after };
+  return { game: possession({ ...g, try: null, log: [...g.log, record], box: tallyKick(g.box, who?.id, k.kick), ...(clock ? { clock } : {}) }, t.team, k.series, flow, cfg), record, call: 'extraPoint', kick: k.kick, seed, from: t.after };
 }
 
 /** Who to name in a play's words: the players on the field (franchise rosters; empty in quick play) and the defender you play. */

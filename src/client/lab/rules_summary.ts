@@ -2,6 +2,7 @@
  * League setup's Rules card: what's bent from the standard game, as one line (src/client/lab/setup.ts). Pure: reads
  * the franchise's pending rules (src/league/lab/setup.ts) and the sandbox settings, no DOM.
  */
+import { speedLines } from '../../league/adapt/speed_words';
 import type { FranchiseState } from '../../franchise';
 import { ruleChanges } from '../../league/rulebook';
 import { setupRules } from '../../league/lab/setup';
@@ -14,6 +15,7 @@ export function setupChanges(state: FranchiseState, sandbox: SandboxSettings): s
   const bodies = Object.keys(t.players ?? {}), coaches = Object.keys(t.coaches ?? {});
   if (bodies.length) changes.push(`Bodies reshaped: ${bodies.join(', ')}`);
   if (coaches.length) changes.push(`Coaches reshaped: ${coaches.length} setting${coaches.length === 1 ? '' : 's'}`);
+  changes.push(...speedLines(t.speed));
   const lateral = lateralWords(t.aiLaterals);
   if (lateral) changes.push(lateral);
   if (t.practiceSnaps) changes.push(`Teams practice house rules for ${t.practiceSnaps} snaps`);

@@ -137,6 +137,9 @@ Branch prefix `wj-`. When the W lanes have landed or stalled: join facts, storie
 - **SG** (`sg-`): the screens to sign, re-sign and cut by hand. Shares data shapes with WD.
 - **DC** (`dc-`): your defenses are cards you call; for the staff, when and how often each is used.
 - **LT** (`lt-`): loading screens with tips, and a line about a followed player in that game.
+- **DE** (`de-`): defense evolves the way offense does: ideas, testing, keeping, copying. Its switch-on waits for J, with numbers.
+- **DB** (`db-`): the starting book of real defenses, each checked against what it says it answers.
+- **AS** (`as-`): adaptation speed for offense and for defense, four steps each, under the league's rules.
 - **QA** (`qa-`): play all of it on a phone-sized screen; fix what is broken, picture what is new.
 
 ## 2026-12-30: from the hidden parts list (`docs/hidden_parts.json`, by id)

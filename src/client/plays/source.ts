@@ -30,6 +30,8 @@ export interface StoreParts {
   playerSeasonsAll(season: number): Promise<InsightPlayerSeason[] | null>;
   /** Full rows, while the device still has them (null once evicted: a re-sim from the snapshot makes them again). */
   rows(season: number): Promise<Warehouse | null>;
+  /** The rows' games and plays alone, not kept (src/league/insight/source.ts `SeasonNames`). */
+  names(season: number): Promise<Pick<Warehouse, 'games' | 'programs'> | null>;
   /** Every team's playbook that season (the `books` chunk: kept for every season, snapshot or not). */
   books(season: number): Promise<Record<string, BookEntry[]> | null>;
 }
@@ -109,6 +111,10 @@ export async function storeParts(store: PlaysStore, lineage: PlaysLineage): Prom
     playerSeasonsAll: seasons,
     playerSeasons: async (season) => (await seasons(season))?.filter((r) => r.season_type === 'REG') ?? null,
     books: (season) => once(`books/${season}`, () => getBooks(store, lineage, season)),
+    names: async (season) => {
+      const p = await store.get<PackedWarehouse>({ world: at(season), kind: 'rows', season });
+      return p ? { games: p.dims.games, programs: p.dims.programs } : null;
+    },
     rows: (season) => once(`rows/${season}`, async () => {
       const p = await store.get<PackedWarehouse>({ world: at(season), kind: 'rows', season });
       return p ? unpackWarehouse(p) : null;

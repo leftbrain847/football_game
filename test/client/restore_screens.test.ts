@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { showHub } from '../../src/client/franchise/hub';
 import { openLeague } from '../../src/client/league/screen';
 import { render } from '../../src/client/ui';
+import { toggleFollow } from '../../src/franchise';
 import { mine } from './sim_fixtures';
 
 const VIEW_H = 844;
@@ -164,5 +165,32 @@ describe('leaving a screen mid-restore cancels the restore', () => {
     expect(screenTitle()).toBe('Hub');
     expect(listeners.size).toBe(0);
     expect(r.afterLeave).toBe(0);
+  });
+});
+
+describe('a screen opened from far down another starts at its top', () => {
+  /** The scrolls to the top asked for while `go` runs (the stand-in page tops itself on a redraw; a browser doesn't). */
+  const tops = (go: () => void): number => {
+    const w = g['window'] as { scrollTo: (x: number, y: number) => void }, real = w.scrollTo;
+    let n = 0;
+    w.scrollTo = (x, y) => { if (y === 0) n++; real(x, y); };
+    try { go(); } finally { w.scrollTo = real; }
+    return n;
+  };
+
+  it('a followed player, from the bottom of Team', () => {
+    const s = mine(), id = s.rosters[s.userTeamId!]!.active[0]!, p = s.players[id]!;
+    showHub(toggleFollow(s, id), null, { onBack: () => {}, onExport: () => {} });
+    const row = app.querySelectorAll('button').find((n) => n.textContent.includes(p.lastName))!;
+    expect(tops(() => row.click())).toBe(1);
+    expect(screenTitle()).toContain(p.lastName);
+  });
+
+  it('the League tab', () => {
+    const s = mine();
+    expect(tops(() => openLeague({
+      state: () => s, onChange: async () => {}, backLabel: 'the hub', openPlayer: () => {}, onBack: () => {},
+      sim: { world: 'test', state: () => s, save: async () => {}, open: () => {} } as never,
+    }))).toBe(1);
   });
 });

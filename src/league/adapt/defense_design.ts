@@ -16,10 +16,12 @@
  */
 import {
   DEFAULT_GAME_CONFIG,
+  COVERAGE_TYPES,
   coverageDefenders,
   createPlay,
   dutiesOf,
   resolveConfig,
+  type CoverageType,
   type DeepPartial,
   type DefenseArea,
   type Duty,
@@ -45,6 +47,9 @@ export interface DefenseMan {
   duty: DefenseDuty | null;
 }
 
+/** The call a whole defense is: one of the engine's coverages and its blitzers. */
+export interface DefenseDesignCall { coverage: CoverageType; blitzers: number }
+
 export interface DefenseDesign {
   /** The schema version (`DEFENSE_DESIGN_VERSION`). */
   v: typeof DEFENSE_DESIGN_VERSION;
@@ -55,6 +60,11 @@ export interface DefenseDesign {
   rev: number;
   /** The package to line up in (an id in `formation.defensePackages`); absent: the call's own package. */
   packageId?: string;
+  /**
+   * The coverage it is played with and how many linebackers the call itself sends (a man with a `pressure` job comes on
+   * top of them). With this a design is a whole defense: front, rush and coverage. Absent: whatever was called.
+   */
+  call?: DefenseDesignCall;
   /** The eleven seats, by the engine's defender order (`d0`…`d10`). */
   men: DefenseMan[];
   /** Areas this design adds to the engine's `defense.areas` for its `cover` duties (a same-named one replaces the engine's). */
@@ -62,7 +72,7 @@ export interface DefenseDesign {
 }
 
 export interface DefenseDesignLimits {
-  /** Seats in a defense (every sport's package has this many defenders). */
+  /** Seats in a defense whose package the game doesn't know (a known one has its own count: `defenseSeats`). */
   seats: number;
   /** Most yards past the line a defender may line up. */
   maxDepthYds: number;
@@ -72,9 +82,11 @@ export interface DefenseDesignLimits {
   maxName: number;
   /** Most areas a design may add. */
   maxAreas: number;
+  /** Most linebackers a design's own call may send. */
+  maxBlitzers: number;
 }
 
-export const DEFENSE_DESIGN_LIMITS: DefenseDesignLimits = { seats: 11, maxDepthYds: 30, minGapYds: 1, maxName: 40, maxAreas: 12 };
+export const DEFENSE_DESIGN_LIMITS: DefenseDesignLimits = { seats: 11, maxDepthYds: 30, minGapYds: 1, maxName: 40, maxAreas: 12, maxBlitzers: 3 };
 
 /** The league's formation rules that speak of a defense (`legality/rules.ts` ids): how many men, and nobody past the ball. */
 export const DEFENSE_RULES: readonly string[] = ['maxMen', 'offside'];
@@ -86,6 +98,7 @@ export const DEFENSE_TEXT = {
   depth: '{x} is more than {n} yards past the line.',
   field: '{x} is off the field: keep him within {n} yards of the ball.',
   spacing: '{x} and {n} are standing on each other.',
+  call: 'Its coverage isn\'t one this game knows, or it sends more than {n} linebackers.',
   dropped: '{x}\'s job is one the game can\'t play: the area or the player it names isn\'t there.',
   kind: '{x}\'s job isn\'t one the game knows.',
   name: 'The name is longer than {n} characters.',
@@ -95,6 +108,12 @@ const say = (t: string, n: string | number, x: string | number): string => t.rep
 const r1 = (v: number): number => Math.round(v * 10) / 10 + 0;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** How many men this game puts on defense: the package's own count, or with none named the count every package shares (`seats` when they differ). */
+export function defenseSeats(base: GameConfig, packageId: string | undefined, seats: number = DEFENSE_DESIGN_LIMITS.seats): number {
+  const men = base.formation.defensePackages.filter((p) => packageId === undefined || p.id === packageId).map((p) => p.counts.DL + p.counts.LB + p.counts.CB + p.counts.S);
+  return men.length && men.every((n) => n === men[0]) ? men[0]! : seats;
+}
 
 /** A seat's name in messages ("defender 3"; seats are 1-based to the coach). */
 export const seatLabel = (i: number): string => `defender ${i + 1}`;
@@ -148,6 +167,11 @@ export function readDefenseDesign(raw: unknown): ReadDefense {
   });
   const d: DefenseDesign = { v: DEFENSE_DESIGN_VERSION, id: raw['id'], name: typeof raw['name'] === 'string' ? raw['name'] : '', rev: num(raw['rev']) && raw['rev'] >= 0 ? Math.floor(raw['rev']) : 0, men };
   if (typeof raw['packageId'] === 'string') d.packageId = raw['packageId'];
+  if (raw['call'] !== undefined) {
+    const c = raw['call'];
+    if (isObj(c) && (COVERAGE_TYPES as readonly unknown[]).includes(c['coverage']) && num(c['blitzers']) && Number.isInteger(c['blitzers']) && c['blitzers'] >= 0 && c['blitzers'] <= DEFENSE_DESIGN_LIMITS.maxBlitzers) d.call = { coverage: c['coverage'] as CoverageType, blitzers: c['blitzers'] };
+    else problems.push(say(DEFENSE_TEXT.call, DEFENSE_DESIGN_LIMITS.maxBlitzers, ''));
+  }
   if (isObj(raw['areas'])) {
     const areas: Record<string, DefenseArea> = {};
     for (const [k, a] of Object.entries(raw['areas'])) {
@@ -175,6 +199,8 @@ export interface DefenseProgram {
   rev: number;
   /** The package to line up in; absent: the call's. */
   packageId?: string;
+  /** The coverage and blitzers it is played with; absent: the call's. */
+  call?: DefenseDesignCall;
   /** Each seat's spot (`formation.defenseSpots`; null: the package's). Empty when no seat has one. */
   spots: ({ x: number; y: number } | null)[];
   /** Jobs by defender id (`defense.duties`). */
@@ -190,12 +216,12 @@ export function defenseProgramOf(d: DefenseDesign): DefenseProgram {
   d.men.forEach((m, i) => { if (m.duty) duties[seatId(i)] = { ...m.duty }; });
   const areas: Record<string, DefenseArea> = {};
   for (const [k, a] of Object.entries(d.areas ?? {})) areas[k] = { ...a };
-  return { id: d.id, rev: d.rev, ...(d.packageId !== undefined ? { packageId: d.packageId } : {}), spots: spots.some((s) => s) ? spots : [], duties, areas };
+  return { id: d.id, rev: d.rev, ...(d.packageId !== undefined ? { packageId: d.packageId } : {}), ...(d.call ? { call: { ...d.call } } : {}), spots: spots.some((s) => s) ? spots : [], duties, areas };
 }
 
 /**
  * The config layer a defense design is on its snap: `formation.defenseSpots`, `formation.defensePackageId`,
- * `defense.duties` and `defense.areas`, only the parts it names; `null` when it names nothing (so no layer, and
+ * `defense.duties` and `defense.areas` (and `defense.coverage` and `defense.rush.blitzers` for a design with its own `call`), only the parts it names; `null` when it names nothing (so no layer, and
  * nothing is logged). Plain JSON (spots are finite), so it goes in the play log's layer text and replays.
  */
 export function defenseDesignLayer(p: DefenseProgram): DeepPartial<LayeredConfig> | null {
@@ -203,6 +229,7 @@ export function defenseDesignLayer(p: DefenseProgram): DeepPartial<LayeredConfig
   if (p.spots.length) formation['defenseSpots'] = p.spots.map((s) => (s ? { x: s.x, y: s.y } : null));
   if (p.packageId !== undefined) formation['defensePackageId'] = p.packageId;
   const defense: Record<string, unknown> = {};
+  if (p.call) { defense['coverage'] = p.call.coverage; defense['rush'] = { blitzers: p.call.blitzers }; }
   if (Object.keys(p.duties).length) defense['duties'] = Object.fromEntries(Object.entries(p.duties).map(([k, v]) => [k, { ...v }]));
   if (Object.keys(p.areas).length) defense['areas'] = Object.fromEntries(Object.entries(p.areas).map(([k, v]) => [k, { ...v }]));
   const out: Record<string, unknown> = {};
@@ -252,9 +279,11 @@ const FRESH = { seed: 1, down: 1, distance: 10, yardsToGoal: 60 } as const;
 export function defenseViolationsOf(d: DefenseDesign, base: GameConfig = DEFAULT_GAME_CONFIG, lim: DefenseDesignLimits = DEFENSE_DESIGN_LIMITS): Violation[] {
   const out: Violation[] = [];
   const eng = (rule: string, text: string, players: string[] = []): void => { out.push({ rule, text, players, engine: true }); };
-  if (d.men.length !== lim.seats) return [{ rule: 'engine.seats', text: say(DEFENSE_TEXT.seats, lim.seats, d.men.length), players: [], engine: true }];
+  const seats = defenseSeats(base, d.packageId, lim.seats);
+  if (d.men.length !== seats) return [{ rule: 'engine.seats', text: say(DEFENSE_TEXT.seats, seats, d.men.length), players: [], engine: true }];
   if (d.name.length > lim.maxName) eng('engine.name', say(DEFENSE_TEXT.name, lim.maxName, ''));
   if (d.packageId !== undefined && !base.formation.defensePackages.some((p) => p.id === d.packageId)) eng('engine.package', say(DEFENSE_TEXT.package, d.packageId, d.packageId));
+  if (d.call && !((COVERAGE_TYPES as readonly unknown[]).includes(d.call.coverage) && Number.isInteger(d.call.blitzers) && d.call.blitzers >= 0 && d.call.blitzers <= lim.maxBlitzers)) eng('engine.call', say(DEFENSE_TEXT.call, lim.maxBlitzers, ''));
   const room = roomOf(base);
   d.men.forEach((m, i) => {
     if (!m.at) return;

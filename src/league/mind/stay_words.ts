@@ -48,36 +48,49 @@ const moneyFact = (r: StayReason, x: Range, fact: string | null): string | null 
   (r !== 'money' ? fact : x.lo >= 0.5 ? REASON_LABELS.money[1] : x.hi <= -0.5 ? REASON_LABELS.money[0] : fact);
 
 /** Said once above the list: what the prices are, and what they are not. */
-export const BEFORE_NOTE = 'As things stand today. A range is the likely one, from what you know of him so far. The price is what he is worth now: it moves with his age, his growth and the rest of the league over the summer.';
+export const BEFORE_NOTE = 'A look ahead: the rest of your season and the summer, run many times over from what you know today. A price range is where four in five of them land.';
+/** Added in a league whose staffs learn, before they have any film to learn from. */
+export const BLIND_NOTE = 'Your coaches have no film to judge players by yet, so more prices than that may land outside.';
 
 export interface StayLine { reason: StayReason; text: string }
 
 /** Largest first. */
 const bySize = (size: (r: StayReason) => number): StayReason[] => [...STAY_REASONS].sort((a, b) => size(b) - size(a) || STAY_REASONS.indexOf(a) - STAY_REASONS.indexOf(b));
 
-export interface StayWords { headline: string; staff: string; lines: StayLine[]; act: string | null }
+/** `likely`: he is probably wanted back (which list he goes in). */
+export interface StayWords { headline: string; likely: boolean; staff: string; lines: StayLine[]; act: string | null }
 
-/** Before: what he is weighing today, and what would change it. */
+/** Shares of the summers run ahead that a word needs: "likely", "might". */
+export const BEFORE_ODDS = { likely: 0.8, might: 0.15 };
+
+const priceWords = (r: Range): string => { const lo = moneyWords(r.lo), hi = moneyWords(r.hi); return `${lo === hi ? lo : `${lo} to ${hi}`} a season`; };
+
+/** Before: how it will likely go, what he is weighing today, and what would change it. */
 export function beforeWords(p: StayPreview, contracts: ContractConfig = DEFAULT_CONTRACT_CONFIG): StayWords {
-  const wanted = p.staff === 'wants' || p.staff === 'noRoom', share = shareWords(p.range.total), lo = moneyWords(p.asked.lo), hi = moneyWords(p.asked.hi);
-  const price = `${lo === hi ? lo : `${lo} to ${hi}`} a season`;
-  const headline = !wanted ? 'Will be let go' : p.range.leaves === 'yes' ? 'Will likely leave' : p.range.leaves === 'maybe' ? `Might leave. If not, would ask ${price}` : share ? `Would ask ${price}, ${share} than the market` : `Would ask ${price}, the market price`;
+  const o = p.odds, B = BEFORE_ODDS, wanted = 1 - o.letGo - o.retires, price = o.asked && priceWords(o.asked);
+  const headline = o.retires >= B.likely ? 'Will likely retire'
+    : wanted <= 1 - B.likely ? (o.retires >= B.might ? 'Will likely be let go or retire' : 'Will likely be let go')
+    : o.leaves >= B.likely ? 'Will likely leave'
+    : [
+      ...[...(o.retires >= B.might ? ['retire'] : []), ...(o.letGo >= B.might ? ['be let go'] : []), ...(o.leaves >= B.might ? ['leave'] : [])].reduce<string[]>((a, x, i, all) => (i ? a : [`Might ${all.length > 1 ? `${all.slice(0, -1).join(', ')} or ${all[all.length - 1]}` : x}`]), []),
+      price ? `Would ask ${price}` : 'What he would ask is anyone’s guess',
+    ].join('. ');
   const staff = {
-    wants: 'Your staff wants him back and has the room today, at the market price.',
-    noRoom: `Your staff wants him back but is out of room under the cap today.`,
+    wants: o.noRoom >= B.might ? 'Your staff wants him back today, but may not have the room for his price.' : 'Your staff wants him back today.',
     tooOld: `Your staff lets men go once they are past ${contracts.resignMaxAge}.`,
-    notGoodEnough: `Your staff would let him go: it keeps men better than ${Math.round(contracts.resignPct * 100)}% of the league at their position.`,
+    notGoodEnough: `Your staff would let him go today: it keeps men better than ${Math.round(contracts.resignPct * 100)}% of the league at their position.`,
     practice: 'On the practice squad: those deals always end.',
   }[p.staff];
-  const lines = bySize((r) => Math.max(Math.abs(p.range.points[r].lo), Math.abs(p.range.points[r].hi))).flatMap((reason) => {
+  const likely = wanted >= 0.5, weighs = wanted > 1 - B.likely;
+  const lines = weighs ? bySize((r) => Math.max(Math.abs(p.range.points[r].lo), Math.abs(p.range.points[r].hi))).flatMap((reason) => {
     const s = shareWords(p.range.points[reason]), fact = s && moneyFact(reason, p.range.points[reason], reasonFact(reason, p.facts));
     return s && fact ? [{ reason, text: `${fact}: ${s}` }] : [];
-  });
+  }) : [];
   // Only what a person can still change, and only when it would.
-  const job = p.range.points.job.hi, act = !wanted || !p.open ? null
+  const job = p.range.points.job.hi, act = !weighs || !p.open ? null
     : job >= 0.5 ? `If he is your starter when the season ends, ${shareWords(p.range.points.job)!.replace(' more', '')} comes off what he asks.`
-    : p.range.leaves === 'no' ? null : p.gamesLeft > 0 && p.range.points.record.hi >= 0.5 ? 'Every win brings his price down.' : 'You can still trade him before the season ends.';
-  return { headline, staff, lines: wanted ? lines : [], act };
+    : o.leaves < B.might ? null : p.gamesLeft > 0 && p.range.points.record.hi >= 0.5 ? 'Every win brings his price down.' : 'You can still trade him before the season ends.';
+  return { headline, likely, staff, lines, act };
 }
 
 /** After: what he did and what it came to. */
@@ -85,6 +98,7 @@ export function afterWords(a: StayAnswer, cfg: StayConfig = DEFAULT_STAY_CONFIG)
   const total = STAY_REASONS.reduce((s, r) => s + a.points[r], 0), share = shareWords({ lo: (100 * a.asked) / a.market - 100, hi: (100 * a.asked) / a.market - 100 });
   const headline = a.outcome === 'left' ? `Left. He wanted ${Math.max(cfg.leaveAt + 1, Math.ceil(total))}% over the market to stay, and no team pays more than ${cfg.leaveAt}%`
     : a.outcome === 'noRoom' ? `Let go. He asked ${moneyWords(a.asked)} a season, and there was no room under the cap`
+    : a.outcome === 'letGo' ? `You let him go. He asked ${moneyWords(a.asked)} a season`
     : `Stayed for ${moneyWords(a.asked)} a season, ${share ? `${share} than the market` : 'the market price'}`;
   return { headline, lines: reasonLines(a.points, a.years) };
 }

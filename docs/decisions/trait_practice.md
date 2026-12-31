@@ -18,6 +18,9 @@ Game film shows an 8-team league 20 to 25 backs, each different in everything at
 
 A point of EPA a snap is worth 185 overall points at QB, 127 at RB, 300 elsewhere (the film's ceiling): 1 over what a point of overall is worth in the standard game, measured on 17,280 pairs in two 32-team leagues.
 
+## What you are told (2026-12-30)
+From the hidden parts list ("You see a progress bar, never the answer"). After practice Team shows a card, "What teams found", until dismissed; it comes back only when they find something else. The whole list stays under Design › Rules, on House rules and on Physics. Each line is a trait practice trusts and what 10 rating points, 2 inches or 20 lb of it moves a man's overall by, at your own staff's trust in film (`src/league/usage/found.ts`). When practice trusts nothing it says so.
+
 ## Measured (8-team leagues, 2-minute quarters)
 - Why 1,000 and not 500 the first season: over five leagues at 500 twice, a hurdle rule put jumping at 5.0, 3.2, 3.0, 5.3 and 2.9 together. Over twelve such practices (3,300 position-traits) nothing without a football reason passed 3.8. One has since, at 1,000 twice (a quarterback's run blocking, hurdle rule): a fluke now and then gets through.
 - **How soon a hurdle rule is learned** (2026-12-29; 3 points for a hurdle that caused a broken tackle; twelve 8-team leagues, seeds 1 to 12, each simmed season by season). Leagues whose practice trusted jumping at RB that season:

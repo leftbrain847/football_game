@@ -4,15 +4,15 @@
  *
  * Elsewhere a rule change takes effect next season: the season in progress keeps its rules. A league that hasn't
  * played has no season in progress, so here everything applies now: the rules go into the league's rulebook (read
- * when season 1 starts), and player shapes reshape every player already in the league, this draft's pool included.
- * Pure.
+ * when season 1 starts), and a rookie draft's class takes the player shapes. Everyone already in the league keeps his own
+ * body unless asked (`reshapeNow`; J, 2026-12-30: "only draft classes catch changes by default"). Pure.
  */
 import { deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { draftOf, withPosPrefs } from '../../franchise/draft';
 import { autoDepthChart } from '../../franchise/generate';
 import type { FranchiseState } from '../../franchise/types';
 import { withRules, type RuleValue } from '../rulebook';
-import { applySandbox, rulebookPart, sandboxEngine, sandboxOf, type SandboxSettings } from '../sandbox';
+import { applySandbox, reshapePlayers, rulebookPart, sandboxEngine, sandboxOf, type SandboxSettings } from '../sandbox';
 import { leagueFor, leagueOf, withLeague } from '../saved';
 import { DEFAULT_LAB_PREFS, type LabPrefsConfig } from './config';
 import { labOf, labPrefs, rulesKey, withLab, type LabRecord, type LabResult } from './index';
@@ -34,20 +34,22 @@ export function rulesOf(state: FranchiseState, sandbox: SandboxSettings, ruleboo
 
 /**
  * Apply a setup from season 1: the rulebook picks and the sandbox into the league's rules, the sandbox saved in the
- * franchise, every staff's coaching drawn, and (player shapes) every player reshaped now. The franchise is otherwise
- * untouched (rosters, the draft in progress). Throws once the league has played. Reshaping moves players from where
- * they stand, so a screen applies every edit to the franchise as it was before setup, never on top of an earlier apply.
+ * franchise, every staff's coaching drawn, and (player shapes) this draft's class reshaped; `reshapeNow`: every player.
+ * A full draft's pool is the league itself, not a class, so it waits for `reshapeNow` too. The franchise is otherwise
+ * untouched (rosters, the draft in progress). Throws once the league has played. A screen applies every edit to the
+ * franchise as it was before setup, so unticking the box is the same as never having ticked it.
  */
-export function applySetup(state: FranchiseState, sandbox: SandboxSettings, rulebook: Record<string, RuleValue> = {}): FranchiseState {
+export function applySetup(state: FranchiseState, sandbox: SandboxSettings, rulebook: Record<string, RuleValue> = {}, opts: { reshapeNow?: boolean } = {}): FranchiseState {
   if (!beforeFirstSeason(state)) throw new Error('setup applies before the first season only');
   // A new league's staffs date from the season it plays (the clock sits in the year before while the draft is on).
   const d = draftOf(state);
   const league = leagueOf(state) ?? leagueFor(d ? { ...state, clock: { year: d.seasonYear, phase: 'preseason', week: 0 } } : state);
   let w = { ...league, franchise: state, rules: withRules(rulebookPart(league.rules, sandboxEngine(sandboxOf(state))), rulebook) };
-  w = applySandbox(w, sandbox, { reshapeNow: true });
+  w = applySandbox(w, sandbox, opts);
+  if (d?.kind === 'rookie' && sandbox.players) w = { ...w, franchise: reshapePlayers(w.franchise, sandbox.players, d.pool) };
   const { franchise, ...rest } = w;
   // A preseason start has no draft to set the charts after: reshaped rosters line up by who they are now.
-  return withLeague(!d && sandbox.players ? withFreshCharts(franchise) : franchise, rest);
+  return withLeague(!d && opts.reshapeNow && sandbox.players ? withFreshCharts(franchise) : franchise, rest);
 }
 
 /** Every team's depth chart made again from its roster as it is. */

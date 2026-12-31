@@ -123,3 +123,61 @@ export function judgeLeague(seasons: readonly SeasonFamilies[], cfg: VerdictConf
     settledAt, settleJudged: decades.filter((d) => d.complete).length >= cfg.settledDecades, verdict, reasons,
   };
 }
+
+/**
+ * What else counts as one idea taking over, for the league's own people. Dominance asks a family to beat the league's
+ * average by `overLeague`, and a family run on most snaps nearly is the league's average, so it can hardly ever pass:
+ * in a 22-season league one concept was 82% of snaps and never dominant. `share`: of all snaps, at least, in each of
+ * the last `failStreak` seasons. Not part of the long-run test's verdict.
+ */
+export const DEFAULT_GRIP = { share: 0.5 };
+
+/** Where a league stands now, for its own people (the League section's Story): the verdict's two tests read up to its last season. */
+export interface SettledNow {
+  seasons: number;
+  /** `takenOver`: one family dominant, or run on most snaps (`DEFAULT_GRIP`), in each of the last `failStreak` seasons or more; `settled`: `settledDecades` decades of seasons with no new #1 and no family new to the top `topN`; else `open`. */
+  answer: 'takenOver' | 'settled' | 'open';
+  /** The dominant family's run up to the last season, or null when the last season had none. */
+  streak: { family: string; from: number; length: number } | null;
+  /** The family run on most snaps, its run of such seasons up to the last one, and its share of the last; or null. */
+  grip: { family: string; from: number; length: number; share: number } | null;
+  /** The #1 family now, and the season it last took over (null: #1 since the first season), and from whom. */
+  number1: string | null;
+  since: number | null;
+  from: string | null;
+  /** The last season a family was new to the top `topN`, and which (null: none after the first season). */
+  lastNew: { season: number; families: string[] } | null;
+  /** Seasons after the later of the two (after the first season when neither happened). */
+  quiet: number;
+}
+
+/** Null before `settledDecades` decades of seasons: too short a run to say. */
+export function settledNow(seasons: readonly SeasonFamilies[], cfg: VerdictConfig = DEFAULT_VERDICT_CONFIG, grip = DEFAULT_GRIP): SettledNow | null {
+  const ss = [...seasons].sort((a, b) => a.season - b.season), needed = cfg.decade * cfg.settledDecades, n = ss.length;
+  if (n < needed) return null;
+  const ones = ss.map(numberOne), last = n - 1, seen = new Set<string>();
+  let change = 0, fresh = 0, news: string[] = [];
+  ss.forEach((s, i) => {
+    if (i > 0 && ones[i] !== ones[i - 1]) change = i;
+    const add = topFamilies(s, cfg.topN).filter((f) => !seen.has(f));
+    for (const f of add) seen.add(f);
+    if (i > 0 && add.length) { fresh = i; news = add; }
+  });
+  /** The run of neighbouring seasons up to the last that `of` names the same family for. */
+  const runOf = (of: (s: SeasonFamilies) => string | null): { family: string; from: number; length: number } | null => {
+    const family = of(ss[last]!);
+    if (family === null) return null;
+    let at = last;
+    while (at > 0 && ss[at - 1]!.season === ss[at]!.season - 1 && of(ss[at - 1]!) === family) at--;
+    return { family, from: ss[at]!.season, length: last - at + 1 };
+  };
+  const shareIn = (s: SeasonFamilies, f: string | null): number => (f === null ? 0 : shareOf(s.families[f] ?? [0, 0], s.snaps));
+  const streak = runOf((s) => dominantOf(s, cfg)), most = runOf((s) => { const f = numberOne(s); return shareIn(s, f) >= grip.share ? f : null; });
+  const quiet = last - Math.max(change, fresh), long = (r: { length: number } | null): boolean => !!r && r.length >= cfg.failStreak;
+  return {
+    seasons: n, answer: long(streak) || long(most) ? 'takenOver' : quiet >= needed ? 'settled' : 'open', streak,
+    grip: most && { ...most, share: shareIn(ss[last]!, most.family) },
+    number1: ones[last]!, since: change ? ss[change]!.season : null, from: change ? ones[change - 1]! : null,
+    lastNew: fresh ? { season: ss[fresh]!.season, families: news } : null, quiet,
+  };
+}

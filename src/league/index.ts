@@ -26,3 +26,5 @@ export * from './playview';
 export * from './playrecord';
 export * from './playweek';
 export * from './writer';
+export * from './decide';
+export * from './deals';

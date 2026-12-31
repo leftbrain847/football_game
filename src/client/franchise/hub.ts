@@ -7,10 +7,12 @@
  * once). Careers: a finished game is recorded (box score, snaps, moments), and leaving the depth chart or accepting a
  * trade writes the moments those changes made. Followed players' latest moments show on Team.
  */
+import { ratesOf } from '../../league/adapt/speed';
 import {
-  careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
-  toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
+  answerCall, careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, playerAsset, recordGame,
+  toggleFollow, whereIs, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId, type TradeCall, type TradeSides,
 } from '../../franchise';
+import { teamIds } from '../../franchise/contracts';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
 import { teamName, type TeamSpec } from '../../teams';
 import { openDepthChart } from '../depth/screen';
@@ -34,8 +36,13 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
+import { kickingSection, kicksNote } from './kicking';
+import { openBook } from './book';
+import { columnSection, storyPage } from './column';
+import { WRITER_NAME, writerBook, writerPage } from './writer_page';
 import { coachWords, numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
+import { callCard, openShopSheet } from './shop';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
 import { leagueSource, type Route as InsightRoute } from '../insight';
@@ -45,6 +52,7 @@ import { simPanel } from '../league/sim_panel';
 import { dataTab } from '../plays/panel';
 import { reelShelf } from '../plays/reels';
 import { reelWorld } from '../../league/store/reels';
+import { teamsFoundCard } from '../league/teams_found';
 import { whatChangedBox } from '../league/what_changed';
 import { playsStore } from '../plays/store';
 import { lineageOf, worldKey } from '../../league/store/chunks';
@@ -55,7 +63,7 @@ import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { taughtBy } from '../../league/mind/passing';
-import { retiredFollows, usableCheckpoint, type HallRow } from '../../league';
+import { callNow, retiredFollows, usableCheckpoint, type HallRow } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
@@ -67,6 +75,11 @@ import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
+import { DECIDES_WORDS, openDecides } from './decides';
+import { decidesOf, withDecides } from '../../league/decide';
+import { DEALS_WORDS, openDeals } from './deals';
+import { MOVES_WORDS, openMoves, openMoveSheet, type MovesHost } from './moves';
+import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
 import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
@@ -152,6 +165,23 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
+  /** Signing and cutting (./moves.ts): from the chart your team plays now, kept at once, with the moments it makes. */
+  const moves: MovesHost = {
+    team: team.id,
+    state: () => withChartInForce(state, team.id),
+    keep: (next) => {
+      if (waitForSim()) return false;
+      change(noteRoleChanges(withChartInForce(state, team.id), next, [team.id]), true);
+      if (chartFrom) chartFrom = state;
+      return true;
+    },
+  };
+  /** Roster drawn again as it was, after a move changed who is on it. */
+  const rosterAgain = (id: PlayerId | null): void => { const at = captureView(); if (id) (cardScreen ?? ((x: PlayerId) => roster({ openPlayerId: x })))(id); else rosterRedraw?.(); restoreScreen(at); };
+  let rosterRedraw: (() => void) | null = null;
+  const movesTool = (): HTMLElement[] => [el('button', { className: 'xp-tool', text: MOVES_WORDS.tool, onClick: () => { if (!waitForSim()) openMoves(moves, (changed) => { if (changed) rosterAgain(null); }); } })];
+  /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
+  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id, { state: () => state, keep: (next) => { if (waitForSim()) return false; change(next, true); return true; } }) })] : []);
   /** Roster's way back to what the last offseason did to your team (./summer.ts); none yet: no button. */
   const summerAction = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'rh-action', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
@@ -160,8 +190,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const back = o2.back ?? home;
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
+    rosterRedraw = () => { const { openPlayerId: _card, ...rest } = o2; roster(rest); };
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, actions: summerAction,
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, teamTools: () => [...movesTool(), ...dealsTool()], actions: summerAction,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),
@@ -178,6 +209,22 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const back = returnTo(backTo);
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
+    window.scrollTo(0, 0);
+  };
+  /** What the writer has written of one man so far (./column.ts): from a name in the week's column. */
+  const story = (id: PlayerId, backTo: () => void): void => {
+    const desk = writerPage(state);
+    if (!desk) return;
+    // The way back is made once, on leaving where he was tapped; coming back here from another page draws this one again.
+    const back = returnTo(backTo);
+    const draw = (): void => render(storyPage(state, desk, id, { back, backLabel: 'Back', open: (x) => story(x, draw), player: state.players[id] ? () => player(id, draw, 'Back') : null }));
+    draw();
+    window.scrollTo(0, 0);
+  };
+  /** Everything the writer has printed, bound as a book (./book.ts). */
+  const writersBook = (): void => {
+    const book = writerBook(state);
+    if (book) openBook({ book, writer: WRITER_NAME, back: returnTo(home) });
   };
   const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => void (!waitForSim() && openDepthChart({
     // The chart your team plays now, your coach's in-season changes included, so an edit starts from it and counts.
@@ -192,14 +239,40 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     face,
     follow,
   }));
+  /** The franchise moved on under an open trade sheet (the league's practice was saved): agreeing would undo that. */
+  const movedOn = (base: FranchiseState): boolean => {
+    if (waitForSim()) return true;
+    if (state === base) return false;
+    toast('Your franchise changed while you looked. Open the trade again.', 'bad', 3600);
+    return true;
+  };
+  /** A trade agreed on Roster (`base`: the franchise as its sheet opened): kept, and the screen drawn again with his card open. */
+  const traded = (base: FranchiseState, before: FranchiseState, next: FranchiseState, sides: TradeSides, id: PlayerId): boolean => {
+    if (movedOn(base)) return false;
+    change(noteTrade(before, next, sides), true);
+    if (chartFrom) chartFrom = state;
+    const at = captureView();
+    roster({ openPlayerId: id });
+    restoreScreen(at);
+    return true;
+  };
   registerExploreHooks({
     follow,
     learning: (id) => learningLine(state, id),
     hurt: (id) => hurtLine(state, id),
     franchise: () => state,
+    signOrCut: (p) => {
+      const mine = teamIds(state, team.id).includes(p.id), free = !mine && !whereIs(state, p.id);
+      if (!mine && !free) return null;
+      return { label: mine ? `${MOVES_WORDS.cut}…` : `${MOVES_WORDS.sign}…`, open: () => { if (!waitForSim()) openMoveSheet(moves, { kind: mine ? 'cut' : 'sign', player: p.id }, () => rosterAgain(p.id)); } };
+    },
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
-    production: (p) => (leagueOf(state) ? graderSection(state, p.id, { className: 'xc-sec' }) : null),
+    production: (p) => {
+      const kicks = kickingSection(state, p.id, 'xc-sec'), out = document.createDocumentFragment();
+      out.append(...(leagueOf(state) ? [graderSection(state, p.id, { className: 'xc-sec' })] : []), ...(kicks ? [kicks] : []));
+      return out;
+    },
     // Move to… on his card lists him at another position (src/franchise/chart/relist.ts; no depth chart screen) and
     // saves at once; the screen under the card is drawn again as it was, with his card open on the new listing.
     moveTo: (p, pos) => {
@@ -216,8 +289,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
     tradeFor: (p, host) => {
       if (waitForSim()) return;
-      const now = withChartInForce(state, team.id);
-      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(now, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } });
+      const base = state, now = withChartInForce(base, team.id);
+      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
+    },
+    shopHim: (p, host) => {
+      if (waitForSim()) return;
+      const base = state, now = withChartInForce(base, team.id);
+      openShopSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
     },
   });
 
@@ -403,7 +481,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** A retired man you followed: his page, coming back to Team. */
   const retired = (r: HallRow): void => {
     const back = returnTo(home);
-    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), kicks: kicksNote(state, r.entry.pos, r.entry.first, r.entry.line), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+    window.scrollTo(0, 0);
   };
 
   /** Followed players with their latest moment, newest follow first, then those who have retired; each opens his page. */
@@ -421,6 +500,32 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
       }))
       : emptyState('☆', 'Find your player', 'Follow anyone in the league (☆ on his card, the depth chart or the roster) and his story shows up here.');
     return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body, ...past]);
+  }
+
+  /**
+   * The week's call, if a team rings (src/franchise/trade/calls.ts): worked out once the page is up, so Team never
+   * waits for it, and gone while the league sims.
+   */
+  function phone(): HTMLElement {
+    const slot = el('div', { className: 'fr-phone' }), asked = state;
+    slot.hidden = true;
+    const answer = (call: TradeCall, next: FranchiseState): void => change(answerCall(next, call.key), true);
+    setTimeout(() => {
+      if (!slot.isConnected || simming() || state !== asked) return;
+      const now = withChartInForce(state, team.id), call = callNow(now, team.id);
+      if (!call) return;
+      slot.replaceChildren(callCard(now, call, {
+        answer: () => { if (waitForSim()) return; answer(call, state); slot.hidden = true; },
+        look: () => {
+          if (waitForSim()) return;
+          const base = state, own = withChartInForce(base, team.id);
+          openTradeSheet({ state: own, host: document.body, deal: { teamId: call.offer.teamId, gets: call.offer.gives, sends: [playerAsset(call.playerId)] },
+            onAccept: (next, sides) => { if (movedOn(base)) return false; answer(call, noteTrade(own, next, sides)); const at = captureView(); home(); restoreScreen(at); return true; } });
+        },
+      }));
+      slot.hidden = false;
+    }, 0);
+    return slot;
   }
 
   /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
@@ -442,11 +547,17 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     ]);
   }
 
+  /** Who decides: you, your staff once you say yes, or your staff (./decides.ts). */
+  function decides(): void {
+    markRoute('team');
+    openDecides({ state: () => state, kicker: teamName(team), onBack: returnTo(home), save: (next) => { if (waitForSim()) return false; change(next, true); return true; } });
+  }
   /** Your coach's film as you last read what it taught him: a game you play adds to it, and Team says what that changed. */
   let filmRead = yourFilm(state, team.id);
   const learnedCard = (): HTMLElement | null => {
     const year = state.clock.year;
-    if (simming() || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
+    // Offenses that don't adapt learn nothing from what you play.
+    if (simming() || !ratesOf(state).offense || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
     return coachLearnedCard(coachLearned(state, team.id, filmRead), () => { filmRead = yourFilm(state, team.id); });
   };
 
@@ -460,11 +571,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
-        middle: () => [...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
+        column: () => columnSection(writerPage(state), (id) => story(id, home), writersBook),
+        middle: () => [phone(), ...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),
+          tile(DECIDES_WORDS.tile[0]!, DECIDES_WORDS.tile[1]!, decides),
         ])],
-        sim: () => simPanel({ state: () => state, host: simHost, changed: whatChanged }),
+        sim: () => simPanel({ state: () => state, host: simHost, changed: () => { const news = [teamsFoundCard(world, state), whatChanged()].filter((n): n is HTMLElement => !!n); return news.length ? el('div', {}, news) : null; }, decide: (simming) => edit(withDecides(state, { ...decidesOf(state), simming }), true) }),
         bottom: () => [followed()],
         drawn: () => { if (note) toast(note); note = ''; },
       },

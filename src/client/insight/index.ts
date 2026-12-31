@@ -36,7 +36,7 @@ export function drawPage(nav: Nav, r: Route): HTMLElement {
         b.setAttribute('aria-pressed', String(t.k === r.k));
         return b;
       }));
-      const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view) : r.k === 'people' ? peopleTab(nav, r) : r.k === 'film' ? filmRoom(nav, r.filter) : explore(nav);
+      const body = r.k === 'story' ? story(nav) : r.k === 'trends' ? trends(nav, r.view, r.pos) : r.k === 'people' ? peopleTab(nav, r) : r.k === 'film' ? filmRoom(nav, r.filter) : explore(nav);
       return el('div', {}, nav.ctx.noTabs ? [body] : [top, body]);
     }
     case 'era': return eraPage(nav, r);

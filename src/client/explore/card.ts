@@ -1,5 +1,5 @@
 /**
- * The player card: face slot, the facts, every rating (ranges where only estimated, blank where unknown), who he is
+ * The player card: face slot, the facts, his star style (star.ts), every rating (ranges where only estimated, blank where unknown), who he is
  * and what that changes (who.ts), a ratings radar, fit at every position (tap one for the reasons), players like him, and the Move to… (list him at another
  * position) / Trade for him seams.
  * Everything shown is what the user knows (estimates as ranges).
@@ -18,6 +18,7 @@ import { chip, openSheet, type Sheet } from './dom';
 import { exploreHooks, type FollowHook } from './hooks';
 import { EXPLORE_UI } from './layout';
 import { radarSvg } from './radar';
+import { starButton } from './star';
 import type { Standing } from './standing';
 import { teachingSection } from './teaching';
 import { paintTradeButton } from './trade_button';
@@ -113,7 +114,7 @@ export function moveNote(p: Pick<Player, 'id' | 'position'>): string | null {
  * a tap lists him there through the hook (no depth chart screen). Each other chip carries the bet (now → learned),
  * best once learned first, and the line under them says what the move does to the depth chart.
  */
-function moveTo(p: Player, done: () => void): HTMLElement {
+export function moveTo(p: Player, done: () => void): HTMLElement {
   const move = exploreHooks().moveTo;
   if (!move) return el('p', { className: 'muted', text: 'Open a franchise to move players.' });
   const reps = repsKnown(p);
@@ -126,12 +127,14 @@ function moveTo(p: Player, done: () => void): HTMLElement {
   const best = outs.find((x) => x.o && x.o.repsLeft > 0)?.o;
   return el('div', {}, [
     el('div', { className: 'xc-move' }, [here, ...outs.map(({ pos, o, now }) => {
-      const b = chip(o && o.repsLeft > 0 ? `${pos} ${o.now}→${o.learned}` : `${pos} ${now}`, false, () => { move(p, pos); done(); });
+      const b = chip(o && o.repsLeft > 0 && o.learned > o.now ? `${pos} ${o.now}→${o.learned}` : `${pos} ${now}`, false, () => { move(p, pos); done(); });
       b.setAttribute('aria-label', `List him at ${POSITION_SPECS[pos].label}`);
       return b;
     })]),
-    el('p', { className: 'xc-why muted', text: 'Changes the position he’s listed at. The depth chart stays as it is.' }),
-    ...((): Node[] => { const n = moveNote(p); return n ? [el('p', { className: 'xc-why xc-movenote', text: n })] : []; })(),
+    ...((n) => [
+      el('p', { className: 'xc-why muted', text: `Changes the position he’s listed at.${n ? '' : ' The depth chart stays as it is.'}` }),
+      ...(n ? [el('p', { className: 'xc-why xc-movenote', text: n })] : []),
+    ])(moveNote(p)),
     ...(best ? [el('p', { className: 'xc-why muted', text: `${best.position}: ${outlookLine(best)}${best.gaps.length ? `; ${gapsLine(best)}` : ''}.` })] : []),
   ]);
 }
@@ -166,39 +169,44 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   ])));
   const fact = (k: string, label: string): HTMLElement => el('div', { className: 'xc-fact' }, [el('span', { className: 'muted', text: label }), el('b', { text: display(t, k, row) })]);
   const mine = t.text.get('team')![row] === t.userTeamId;
-  const trade = hooks.tradeFor;
+  const trade = hooks.tradeFor, shop = hooks.shopHim;
   const compare = chip(c.inCompare(row) ? 'In compare ✓' : 'Compare', c.inCompare(row), () => { c.toggleCompare(row); compare.textContent = c.inCompare(row) ? 'In compare ✓' : 'Compare'; compare.classList.toggle('on', c.inCompare(row)); });
-  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p, c.host); } });
+  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); (mine ? shop : trade)?.(p, c.host); } });
   // Greyed with the reason while the sim runs; repainted when it stops (the listener drops itself once the card is gone).
-  const paintTrade = (): void => paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.() });
+  // A free agent is signed, not traded for: that button stands in its place. Your own man can be shopped or cut.
+  const own = hooks.signOrCut?.(p) ?? null;
+  const ownBtn = own && el('button', { className: 'x-chip', text: own.label, onClick: () => { s.close(); own.open(); } });
+  const paintTrade = (): void => { paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.(), canShop: !!shop }); if (ownBtn) { ownBtn.disabled = !!hooks.tradeBusy?.(); ownBtn.title = ownBtn.disabled ? 'The league is simming: stop it on Team first.' : ''; } };
   paintTrade();
-  const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if (tradeBtn.isConnected) paintTrade(); else stopWatching?.(); });
+  const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if ((ownBtn ?? tradeBtn).isConnected) paintTrade(); else stopWatching?.(); });
   const movePanel = el('div', { className: 'xc-movebox' });
   movePanel.hidden = true;
   const moveBtn = el('button', { className: 'x-chip', text: 'Move to…', onClick: () => { movePanel.hidden = !movePanel.hidden; } });
   moveBtn.disabled = !mine;
   if (!mine) moveBtn.title = 'Only your own players.';
   movePanel.appendChild(moveTo(knownPlayer(t, row), () => s.close()));
-  const known = knownRatings(t, row);
+  const known = knownRatings(t, row), who = whoSection(hooks.franchise(), p, c.host), one = (n: Node | null): Node[] => (n ? [n] : []);
   return [
     el('div', { className: 'xc-head' }, [face, el('div', { className: 'xc-id' }, [
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label}${p.trainedAt ? ` (learned at ${p.trainedAt})` : ''} · ${display(t, 'team', row)} · #${p.jersey}` }),
       ...((l) => (l ? [el('div', { className: 'xc-learning', text: `${l}.` })] : []))(hooks.learning?.(p.id)),
       ...((out) => (out ? [el('div', { className: 'xc-hurt', text: out })] : []))(hooks.hurt?.(p.id)),
-      el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), ...(Number.isFinite(t.num.get('adj')?.[row]) ? [fact('adj', 'ADJ')] : []), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
+      el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), ...(Number.isFinite(t.num.get('adj')?.[row]) ? [fact('adj', 'ADJ')] : []), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), ...(Number.isFinite(t.num.get('draftRound')?.[row]) ? [fact('draftRound', 'Rd')] : [])]),
     ])]),
     ...((): Node[] => { const n = schoolLine(hooks.franchise(), p); return n ? [el('p', { className: 'muted xc-school', text: n })] : []; })(),
     ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),
-    el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, tradeBtn, ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
+    el('div', { className: 'xc-actions' }, [...(c.actions?.(row, redraw) ?? []), compare, moveBtn, ...(ownBtn && !(mine && shop) ? [] : [tradeBtn]), ...(ownBtn ? [ownBtn] : []), ...(hooks.follow ? [followChip(p.id, hooks.follow)] : [])]),
     movePanel,
+    ...one(starButton(hooks.franchise(), p, c.host)),
     allRatings(t, row),
-    ...((): Node[] => { const n = whoSection(hooks.franchise(), p); return n ? [n] : []; })(),
+    ...one(who),
     ...((): Node[] => { const n = hooks.production?.(p); return n ? [n] : []; })(),
     ...((): Node[] => { const n = teachingSection(hooks.franchise(), p.id, 'xc-teach'); return n ? [n] : []; })(),
     el('div', { className: 'xc-radar' }, [mount(radarSvg(p.position, (k) => known[k]))]),
     fits(c, row),
     lookalikes(c, row),
-    el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') }),
+    // "Who he is" has his school and growth; without it (a man not in the franchise) they are here.
+    ...(who ? [] : [el('p', { className: 'muted', text: [p.origin, t.text.get('dev')![row]].filter(Boolean).join(' · ') })]),
   ];
 }
 

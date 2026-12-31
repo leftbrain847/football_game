@@ -23,17 +23,17 @@ export const DEFAULT_PREFS_CONFIG: PrefsConfig = { priorSnaps: 80, perEpa: 1.5, 
 
 const posOf = (key: string): string => key.slice(0, key.indexOf(':'));
 
-/** A staff's beliefs about bodies plus this season's film (not yet studied): `[snaps, EPA]` per body. */
-export function bodiesSeen(staff: TeamStaff, tape: Tape | null): Record<string, Belief> {
+/** A staff's beliefs about bodies plus this season's film (not yet studied): `[snaps, EPA]` per body. `rate`: how fast the league's offenses learn (./speed.ts; ball carriers are theirs). */
+export function bodiesSeen(staff: TeamStaff, tape: Tape | null, rate = 1): Record<string, Belief> {
   const out: Record<string, Belief> = {};
   for (const [k, b] of Object.entries(staff.bodies ?? {})) out[k] = [b[0], b[1]];
-  if (tape) for (const [k, l] of Object.entries(tape.carriers)) { const o = out[k] ?? [0, 0]; out[k] = [o[0] + l[0], o[1] + l[5] / 100]; }
+  if (tape && rate > 0) for (const [k, l] of Object.entries(tape.carriers)) { const o = out[k] ?? [0, 0]; out[k] = [o[0] + rate * l[0], o[1] + (rate * l[5]) / 100]; }
   return out;
 }
 
 /** A staff's preferences: per body, the value multiplier on top of 1 (its EPA per carry against its position's). */
-export function prefsOf(staff: TeamStaff, tape: Tape | null, cfg: PrefsConfig = DEFAULT_PREFS_CONFIG): Record<string, number> {
-  const seen = bodiesSeen(staff, tape), byPos: Record<string, Belief> = {};
+export function prefsOf(staff: TeamStaff, tape: Tape | null, cfg: PrefsConfig = DEFAULT_PREFS_CONFIG, rate = 1): Record<string, number> {
+  const seen = bodiesSeen(staff, tape, rate), byPos: Record<string, Belief> = {};
   for (const [k, b] of Object.entries(seen)) { const p = posOf(k), o = byPos[p] ?? [0, 0]; byPos[p] = [o[0] + b[0], o[1] + b[1]]; }
   const out: Record<string, number> = {};
   for (const [k, b] of Object.entries(seen)) {
@@ -60,8 +60,8 @@ export function withFieldPrefs(carriers: Record<TeamId, Record<string, number>>,
 }
 
 /** Every staff's preferences, for the draft and free agency. */
-export function leaguePrefs(staffs: Record<TeamId, TeamStaff>, tape: Tape | null, cfg: PrefsConfig = DEFAULT_PREFS_CONFIG): Record<TeamId, Record<string, number>> {
+export function leaguePrefs(staffs: Record<TeamId, TeamStaff>, tape: Tape | null, cfg: PrefsConfig = DEFAULT_PREFS_CONFIG, rate = 1): Record<TeamId, Record<string, number>> {
   const out: Record<TeamId, Record<string, number>> = {};
-  for (const [t, st] of Object.entries(staffs)) out[t] = prefsOf(st, tape, cfg);
+  for (const [t, st] of Object.entries(staffs)) out[t] = prefsOf(st, tape, cfg, rate);
   return out;
 }

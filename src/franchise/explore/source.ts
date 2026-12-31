@@ -61,9 +61,15 @@ export interface ExploreSource {
   /** How a team is shown in the table (its abbreviation). */
   teamLabel: (id: TeamId) => string;
   userTeamId: TeamId | null;
+  /** What a man on no team is called where he isn't a free agent (the draft room's pool). */
+  noTeam?: string;
+  /** A man never drafted has no round yet: blank, not "UDFA" (a rookie class before its draft). */
+  noRound?: boolean;
   knowledge?: KnowledgeProvider;
   fit?: FitProvider;
   stats?: StatsProvider;
+  /** Labels nothing in the game acts on yet: left out of the Traits column. */
+  idleTraits?: ReadonlySet<TraitId>;
 }
 
 /**
@@ -87,7 +93,7 @@ export const learnedReps = (pos: Position): PositionReps => ({ [pos]: DEFAULT_FI
 export const FIT_POSITIONS: readonly Position[] = POSITIONS;
 
 /** An explorer source over a franchise: every player, with the team each is on (one pass over the rosters). */
-export function sourceFromFranchise(state: FranchiseState, extra: Pick<ExploreSource, 'knowledge' | 'fit' | 'stats'> = {}): ExploreSource {
+export function sourceFromFranchise(state: FranchiseState, extra: Pick<ExploreSource, 'knowledge' | 'fit' | 'stats' | 'idleTraits' | 'noTeam' | 'noRound'> = {}): ExploreSource {
   const team = new Map<PlayerId, TeamId>();
   for (const r of Object.values(state.rosters)) for (const list of [r.active, r.practice, r.reserve]) for (const id of list) team.set(id, r.teamId);
   const abbr = new Map(state.league.teams.map((t) => [t.id, t.abbreviation] as const));
