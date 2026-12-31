@@ -174,14 +174,14 @@ describe('what does not recenter it, and what stops the clock', () => {
     expect(yaw()).toBe(0);
   });
 
-  it('a turn made with the right-hand dial after the snap stays', async () => {
+  it('a turn made by swiping the field after the snap stays', async () => {
     await lineUp(390, 844, 'run');
     await turn();
     await snap();
     await wait(300);
     const d = places().camera;
     const f = press({ x: d.x, y: d.y - 35 });
-    f.move(d.x + 30, d.y - 18);
+    f.move(d.x + 40, d.y - 18);
     f.up();
     const set = yaw();
     await wait(3400);

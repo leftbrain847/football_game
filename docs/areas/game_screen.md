@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- **A swipe on open field turns the camera** (2026-12-31, [decision](../decisions/camera.md)): `openField` in `screen.ts` says what is open field, `swipeYaw` in `src/game/camera_dial.ts` how far it turns. The dial is off every layout (`CONTROLS_GONE`). Carrying, moves are the d-pad's alone: a flick on open field is the camera's.
 - A kick goes on its kicker's line in the box (`kickDown`, `kickTry` in `src/game/session.ts`; league games in the league's loop, 2026-12-30, [decision](../decisions/kicking_stats.md)).
 - `nextPlay` sends the kick units out on a played return, by the league's own rule (`kickUnitsOn`, 2026-12-28).
 - `src/game/`

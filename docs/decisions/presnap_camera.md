@@ -18,3 +18,4 @@ Defaults J did not name (open to change):
 - This ends the dial's turn carrying over from snap to snap (camera.md).
 - A thumb that stays on the stick through the snap steers nothing until it lifts and lands again. On a run nobody is stuck: the back runs on at full speed as if the stick were never touched, to the whistle, and the d-pad's moves still work.
 - The seconds dial sits over the run stick, else under it, else beside it: the first spot on the screen clear of the d-pad (and its words) and the camera dial (`holdDialCentre`).
+- 2026-12-31: the right-hand dial is gone; a swipe on open field does what it did here (camera.md).
