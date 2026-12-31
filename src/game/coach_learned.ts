@@ -3,6 +3,7 @@
  * coached"): your snaps are his film (src/league/livefilm.ts), so he calls more of what worked. This is his own chooser
  * (`playWeights`) before that film and after it, and the calls it moved most. Pure; it changes nothing.
  */
+import { ratesOf } from '../league/adapt/speed';
 import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { usableCheckpoint } from '../league/store/rewind';
@@ -63,6 +64,6 @@ export const simRules = (state: FranchiseState): GameConfig => deepMerge(DEFAULT
 export function coachLearned(state: FranchiseState, me: TeamId, before: Films | undefined): LearnedCall[] {
   const s = liveStaffOf(state, me, me)?.staff, tape = usableCheckpoint(state)?.season.tape;
   if (!s) return [];
-  const known = tape ? withSeasonFilm(s, tape) : s, year = state.clock.year;
+  const known = tape ? withSeasonFilm(s, tape, undefined, ratesOf(state)) : s, year = state.clock.year;
   return callsMoved(withLiveFilm(known, before, year), withLiveFilm(known, yourFilm(state, me), year), simRules(state));
 }

@@ -8,8 +8,8 @@
  * trade writes the moments those changes made. Followed players' latest moments show on Team.
  */
 import {
-  careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
-  toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
+  answerCall, careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, playerAsset, recordGame,
+  toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId, type TradeCall, type TradeSides,
 } from '../../franchise';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
 import { teamName, type TeamSpec } from '../../teams';
@@ -36,6 +36,7 @@ import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
 import { coachWords, numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
+import { callCard, openShopSheet } from './shop';
 import { openLeague } from '../league/screen';
 import { playRowOf } from '../league/play_link';
 import { leagueSource, type Route as InsightRoute } from '../insight';
@@ -55,7 +56,7 @@ import { leagueOf } from '../../league/saved';
 import { epOf, yourCoachOf } from '../../game/staff_calls';
 import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { taughtBy } from '../../league/mind/passing';
-import { retiredFollows, usableCheckpoint, type HallRow } from '../../league';
+import { callNow, retiredFollows, usableCheckpoint, type HallRow } from '../../league';
 import { bookDesigns } from '../../league/designs';
 import { openRewind } from '../plays/rewind_screen';
 import { playOfWeekSection } from './play_of_week';
@@ -67,6 +68,8 @@ import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
+import { DEALS_WORDS, openDeals } from './deals';
+import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
 import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
 import { withChartInForce } from '../../league/store/charts';
@@ -152,6 +155,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
+  /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
+  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id) })] : []);
   /** Roster's way back to what the last offseason did to your team (./summer.ts); none yet: no button. */
   const summerAction = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'rh-action', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
@@ -161,7 +166,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, actions: summerAction,
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, teamTools: dealsTool, actions: summerAction,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),
@@ -193,6 +198,23 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     face,
     follow,
   }));
+  /** The franchise moved on under an open trade sheet (the league's practice was saved): agreeing would undo that. */
+  const movedOn = (base: FranchiseState): boolean => {
+    if (waitForSim()) return true;
+    if (state === base) return false;
+    toast('Your franchise changed while you looked. Open the trade again.', 'bad', 3600);
+    return true;
+  };
+  /** A trade agreed on Roster (`base`: the franchise as its sheet opened): kept, and the screen drawn again with his card open. */
+  const traded = (base: FranchiseState, before: FranchiseState, next: FranchiseState, sides: TradeSides, id: PlayerId): boolean => {
+    if (movedOn(base)) return false;
+    change(noteTrade(before, next, sides), true);
+    if (chartFrom) chartFrom = state;
+    const at = captureView();
+    roster({ openPlayerId: id });
+    restoreScreen(at);
+    return true;
+  };
   registerExploreHooks({
     follow,
     learning: (id) => learningLine(state, id),
@@ -217,8 +239,13 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     onTradeBusy: (f) => sim.on((e) => { if (e.type === 'start' || e.type === 'done') f(); }),
     tradeFor: (p, host) => {
       if (waitForSim()) return;
-      const now = withChartInForce(state, team.id);
-      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => { change(noteTrade(now, next, sides), true); if (chartFrom) chartFrom = state; const at = captureView(); roster({ openPlayerId: p.id }); restoreScreen(at); } });
+      const base = state, now = withChartInForce(base, team.id);
+      openTradeSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
+    },
+    shopHim: (p, host) => {
+      if (waitForSim()) return;
+      const base = state, now = withChartInForce(base, team.id);
+      openShopSheet({ state: now, playerId: p.id, host, onAccept: (next, sides) => traded(base, now, next, sides, p.id) });
     },
   });
 
@@ -425,6 +452,32 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     return el('section', { className: 'fr-followed' }, [el('h2', { text: ids.length ? `Following · ${ids.length}` : 'Following' }), body, ...past]);
   }
 
+  /**
+   * The week's call, if a team rings (src/franchise/trade/calls.ts): worked out once the page is up, so Team never
+   * waits for it, and gone while the league sims.
+   */
+  function phone(): HTMLElement {
+    const slot = el('div', { className: 'fr-phone' }), asked = state;
+    slot.hidden = true;
+    const answer = (call: TradeCall, next: FranchiseState): void => change(answerCall(next, call.key), true);
+    setTimeout(() => {
+      if (!slot.isConnected || simming() || state !== asked) return;
+      const now = withChartInForce(state, team.id), call = callNow(now, team.id);
+      if (!call) return;
+      slot.replaceChildren(callCard(now, call, {
+        answer: () => { if (waitForSim()) return; answer(call, state); slot.hidden = true; },
+        look: () => {
+          if (waitForSim()) return;
+          const base = state, own = withChartInForce(base, team.id);
+          openTradeSheet({ state: own, host: document.body, deal: { teamId: call.offer.teamId, gets: call.offer.gives, sends: [playerAsset(call.playerId)] },
+            onAccept: (next, sides) => { if (movedOn(base)) return false; answer(call, noteTrade(own, next, sides)); const at = captureView(); home(); restoreScreen(at); return true; } });
+        },
+      }));
+      slot.hidden = false;
+    }, 0);
+    return slot;
+  }
+
   /** The season as it stands: a year part played (stopped mid-season, or a file started after week N) says its week. */
   function seasonWords(): string {
     const cp = leagueOf(state) ? usableCheckpoint(state) : null;
@@ -462,7 +515,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
-        middle: () => [...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
+        middle: () => [phone(), ...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),
         ])],
