@@ -1,7 +1,7 @@
 /**
  * Fourth down in a league game is yours to call (J, 2026-12-30): what your staff would do, the league's own win odds for
  * each choice, and Go / Field goal / Punt. The staff's say and the odds come from the run (`GameRun.fourthDown`, the numbers
- * the staff itself weighs); this turns them into words. Off as shipped: your staff decides and nothing says so, as before.
+ * the staff itself weighs); this turns them into words. Switched off, your staff decides and nothing says so, as before.
  * Computer teams, and your side while you watch or sim, are never asked. Pure.
  */
 import type { FourthDownCall } from '../../engine/src';
@@ -33,7 +33,7 @@ export interface FourthAskConfig {
 }
 
 export const DEFAULT_FOURTH_ASK: FourthAskConfig = {
-  enabled: false,
+  enabled: true,
   words: {
     staff: 'Your staff would {call}',
     calls: { go: 'go for it', punt: 'punt', fieldGoal: 'kick the field goal', kneel: 'take a knee' },

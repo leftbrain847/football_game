@@ -10,7 +10,7 @@ import { POSITIONS, POSITION_SPECS, RATING_FLOOR, baselineOf, overallOf, type Po
 import { DEFAULT_SCOUTING_CONFIG, measurablesOf, seeded } from '../../franchise/scouting';
 import type { Prospect } from '../../franchise/scouting/types';
 import { deriveSeed } from '../../franchise/seeds';
-import type { FranchiseState, Player } from '../../franchise/types';
+import type { Player } from '../../franchise/types';
 import { Q75, sameDist, valueAt, widened, type Dist } from './dist';
 import { SANDBOX_LIMITS } from './config';
 
@@ -57,6 +57,9 @@ function keyModel(pos: Position, k: RatingKey): { mean: number; sd: number } {
   const listed = POSITION_SPECS[pos].baseline[k] !== undefined;
   return listed ? { mean: baselineOf(pos, k) + C.talentMean, sd: Math.hypot(C.talentSd, C.keySd) } : { mean: RATING_FLOOR, sd: C.keySd };
 }
+
+/** How unusual a rating is for a position in today's draft class: his standard score (0 the middle, 1 a standard deviation up). */
+export function ratingScore(pos: Position, k: RatingKey, v: number): number { const m = keyModel(pos, k); return (v - m.mean) / m.sd; }
 
 /** The widest range a measure may be set to at a position (today's median, the planned range, widened 3×). */
 export function limitsOf(pos: Position, m: Measure): [number, number] {
@@ -154,33 +157,6 @@ export function reshapeProspect(p: Prospect, shape: PlayerShape): Prospect {
   const after = reshapePlayer(before, shape);
   const measurables = measurablesOf(seeded(deriveSeed(p.year, 'sandbox-testing', p.id)), after.ratings, after.heightIn, after.weightLb);
   return { ...p, truth: { ...t, ratings: after.ratings, potential: after.potential, measurables } };
-}
-
-/** Every player whose id is in `ids` (or all) moved into the shape. */
-export function reshapePlayers(state: FranchiseState, shape: PlayerShape, ids?: readonly string[]): FranchiseState {
-  const t = trimShape(shape);
-  if (!Object.keys(t).length) return state;
-  const players = { ...state.players };
-  for (const id of ids ?? Object.keys(players)) { const p = players[id]; if (p) players[id] = reshapePlayer(p, t); }
-  return { ...state, players };
-}
-
-/** What reshaping everyone does to a position's players today, on average: only the measures its shape moves. */
-export interface ReshapeRow { position: Position; players: number; moves: { measure: 'heightIn' | 'weightLb' | 'overall'; before: number; after: number }[] }
-
-/** `reshapePlayers` tried on the players there are now, position by position (none for a position left at the standard). */
-export function reshapeEffect(state: FranchiseState, shape: PlayerShape): ReshapeRow[] {
-  const t = trimShape(shape), out: ReshapeRow[] = [], on = new Set(Object.values(state.rosters).flatMap((r) => [...r.active, ...r.practice, ...r.reserve]));
-  for (const position of POSITIONS) {
-    if (!t[position]) continue;
-    const was = [...on].flatMap((id) => { const p = state.players[id]; return p && p.position === position ? [p] : []; }), now = was.map((p) => reshapePlayer(p, t));
-    if (!was.length) continue;
-    const mean = (ps: readonly Player[], f: (p: Player) => number): number => ps.reduce((a, p) => a + f(p), 0) / ps.length;
-    const moves = ([['weightLb', (p) => p.weightLb], ['heightIn', (p) => p.heightIn], ['overall', (p) => overallOf(p.position, p.ratings)]] as const satisfies readonly (readonly [string, (p: Player) => number])[])
-      .map(([measure, f]) => ({ measure, before: mean(was, f), after: mean(now, f) })).filter((m) => Math.round(m.before) !== Math.round(m.after));
-    if (moves.length) out.push({ position, players: was.length, moves });
-  }
-  return out;
 }
 
 /** Engine paths' worth of a measure for display: "6'3\"" for height, "214 lb" for weight, the number otherwise. */

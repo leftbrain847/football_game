@@ -10,12 +10,13 @@ import { RULEBOOK, ruleValue, type RuleValue } from '../../league/rulebook';
 import { DEFAULT_LAB_CONFIG, labOf, rulesKey, withLab, type LabRecord } from '../../league/lab';
 import { applySetup, firstSeasonOf, labIsCurrent, setupRules, withStudy } from '../../league/lab/setup';
 import { playTestLineups, playTestTeams } from '../../league/lab/playtest';
-import { sandboxOf, tidySandbox, type SandboxSettings } from '../../league/sandbox';
+import { sandboxOf, shapeArrivals, tidySandbox, type SandboxSettings } from '../../league/sandbox';
 import { draftOf, withPosPrefs } from '../../franchise';
 import { button, card, pageHeader } from '../ds/components';
 import { appBar, page, toast } from '../kit';
 import { el } from '../ui';
 import { mountSandbox } from '../sandbox';
+import { arrivalWords } from '../sandbox/shapes';
 import { setFaceSource } from '../faces';
 import { runGame } from '../game/screen';
 import { labPair } from './run';
@@ -45,14 +46,19 @@ const show = (node: HTMLElement): void => { app()?.replaceChildren(node); window
 
 /** The league setup for `initial`, a franchise fresh from `startFranchise` with its draft not yet begun. */
 export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void {
-  // Every edit is applied to the franchise as it was made (reshaping players is not repeatable on top of itself).
+  // Every edit is applied to the franchise as it was made. Its players stay as they are unless he ticks the box (J, 2026-12-30).
   let sandbox: SandboxSettings = sandboxOf(initial), book: Record<string, RuleValue> = {};
-  let state = initial, busy = false;
+  let state = initial, busy = false, reshaped = false;
   const drafts = !!draftOf(initial), W = drafts ? SETUP_WORDS.draft : SETUP_WORDS.preseason;
   const bent = (): boolean => rulesKey(setupRules(state)) !== rulesKey({}) || Object.keys(tidySandbox(sandbox)).length > 0;
+  /** When the bodies set here show up, for the Rules card ('' with every shape at the standard). */
+  const bodiesWhen = (): string => {
+    const shapes = tidySandbox(sandbox).players ?? {}, first = arrivalWords(shapeArrivals(initial, shapes, true), shapes);
+    return !first ? '' : reshaped ? ' Every player in the league gets the new shapes.' : ` ${first}`;
+  };
   const apply = async (): Promise<void> => {
     const lab = labOf(state);
-    state = applySetup(initial, sandbox, book);
+    state = applySetup(initial, sandbox, book, { reshapeNow: reshaped });
     // A lab run under these very rules still holds (the sandbox reopened and applied unchanged).
     if (lab && labIsCurrent(withLab(state, lab))) state = withStudy(state, lab.here, lab.standard);
     await o.save(state);
@@ -91,7 +97,7 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
       pageHeader({ kicker: `${state.league.name} · ${W.when}`, title: 'League setup', sub: W.sub }),
       el('div', { className: 'setup-steps' }, [
         // One Rules entry (J, 2026-12-11): the rulebook, presets, house rules, physics, bodies and coaches on one screen.
-        step('Rules for season 1', rulesSummary(setupChanges(state, sandbox)), 'Open the rules', rulesPage, 'secondary', 'setup-rules-card'),
+        step('Rules for season 1', rulesSummary(setupChanges(state, sandbox)) + bodiesWhen(), 'Open the rules', rulesPage, 'secondary', 'setup-rules-card'),
         step('What’s working', current ? 'The lab has run under these rules: see what it found.' : `A designed set of ${DEFAULT_LAB_CONFIG.snaps} snaps under these rules, against the same under standard rules: which plays and which position groups pay.`, current ? 'See the report' : 'Run the lab', () => void report(status, bar, waiting)),
         step('Play test', 'Red against Blue, two teams of average players, under these rules. You play; nothing counts.', 'Play test', playTest),
       ]),
@@ -136,7 +142,8 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     mountSandbox(root, {
       state: () => state, busy: () => busy, onBack: home, backLabel: 'Back to league setup',
       setup: {
-        apply: async (s, b) => { sandbox = s; book = { ...book, ...b }; await apply(); },
+        before: initial, reshaped: () => reshaped,
+        apply: async (s, b, everyone) => { sandbox = s; reshaped = everyone; book = { ...book, ...b }; await apply(); },
         rulebook: {
           // The rulebook reads the season it changes from the clock: the season this league plays first.
           state: () => ({ ...state, clock: { ...state.clock, year: firstSeasonOf(state) } }),
