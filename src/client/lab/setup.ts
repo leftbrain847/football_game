@@ -22,6 +22,8 @@ import { runGame } from '../game/screen';
 import { labPair } from './run';
 import { openLabReport } from './report';
 import { rulesSummary, setupChanges } from './rules_summary';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import './lab.css';
 
 export interface SetupOptions {
@@ -71,6 +73,8 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     const status = el('p', { className: 'setup-status', text: '' });
     const bar = el('progress', { className: 'setup-progress' });
     bar.max = 1; bar.value = 0; bar.hidden = true;
+    // A tip while the lab runs, above the buttons that stay at the bottom.
+    const waiting = el('div', { className: 'setup-tips' });
     const toDraft = button(W.go, () => void go(), 'primary');
     const standard = button('Standard rules', () => {
       if (bent() && !confirm(W.skip)) return;
@@ -84,7 +88,7 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
         let next = state;
         if (!bent()) next = withPosPrefs(withLab(initial, null), undefined);
         // The lab informs the staffs' draft boards: with no draft on there is nobody to tell.
-        else if (drafts && !labIsCurrent(state)) next = await study(status, bar);
+        else if (drafts && !labIsCurrent(state)) next = await study(status, bar, waiting);
         await o.save(next);
         o.onDone(next);
       } catch (e) { toast((e as Error).message, 'bad', 5000); busy = false; toDraft.disabled = false; }
@@ -94,21 +98,26 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
       el('div', { className: 'setup-steps' }, [
         // One Rules entry (J, 2026-12-11): the rulebook, presets, house rules, physics, bodies and coaches on one screen.
         step('Rules for season 1', rulesSummary(setupChanges(state, sandbox)) + bodiesWhen(), 'Open the rules', rulesPage, 'secondary', 'setup-rules-card'),
-        step('What’s working', current ? 'The lab has run under these rules: see what it found.' : `A designed set of ${DEFAULT_LAB_CONFIG.snaps} snaps under these rules, against the same under standard rules: which plays and which position groups pay.`, current ? 'See the report' : 'Run the lab', () => void report(status, bar)),
+        step('What’s working', current ? 'The lab has run under these rules: see what it found.' : `A designed set of ${DEFAULT_LAB_CONFIG.snaps} snaps under these rules, against the same under standard rules: which plays and which position groups pay.`, current ? 'See the report' : 'Run the lab', () => void report(status, bar, waiting)),
         step('Play test', 'Red against Blue, two teams of average players, under these rules. You play; nothing counts.', 'Play test', playTest),
       ]),
       bar,
       status,
+      waiting,
       el('div', { className: 'ui-actionbar' }, [standard, toDraft]),
     ], 'lab setup'));
   }
 
   /** Run the lab for the rules as they stand (progress on the page), keep it in the franchise and save. */
-  async function study(status: HTMLElement, bar: HTMLProgressElement): Promise<FranchiseState> {
+  async function study(status: HTMLElement, bar: HTMLProgressElement, waiting: HTMLElement): Promise<FranchiseState> {
     bar.hidden = false;
     status.textContent = 'Every staff is studying the rules: playing the lab’s snaps…';
+    const tips = tipBox(() => followedLines(state));
+    waiting.appendChild(tips);
+    // Its progress and the tip are under the buttons on a phone until the page is scrolled.
+    waiting.scrollIntoView?.({ block: 'center' });
     const known = labOf(state)?.standard ?? null;
-    const { here, standard } = await labPair(setupRules(state), known, (d, of) => { bar.max = of; bar.value = d; });
+    const { here, standard } = await labPair(setupRules(state), known, (d, of) => { bar.max = of; bar.value = d; }).finally(() => tips.remove());
     state = withStudy(state, here, standard);
     await o.save(state);
     status.textContent = '';
@@ -116,11 +125,11 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     return state;
   }
 
-  async function report(status: HTMLElement, bar: HTMLProgressElement): Promise<void> {
+  async function report(status: HTMLElement, bar: HTMLProgressElement, waiting: HTMLElement): Promise<void> {
     if (busy) return;
     busy = true;
     try {
-      if (!labIsCurrent(state)) await study(status, bar);
+      if (!labIsCurrent(state)) await study(status, bar, waiting);
       const rec = labOf(state)!;
       openLabReport(rec, bent(), { back: home, backLabel: 'Back to league setup' });
     } catch (e) { toast((e as Error).message, 'bad', 5000); } finally { busy = false; }
@@ -172,6 +181,7 @@ export async function draftRoomReport(state: FranchiseState, back: (s: Franchise
     show(page(appBar({ kicker: 'Rules lab', title: 'What’s working', back: { label: 'Back to the draft', onClick: () => { left = true; back(state); } } }), [
       pageHeader({ kicker: 'Rules lab', title: 'What’s working', sub: 'Playing the lab’s snaps under this league’s rules…' }),
       bar,
+      tipBox(() => followedLines(s)),
     ], 'lab'));
     try {
       const { here, standard } = await labPair(setupRules(s), rec?.standard ?? null, (d, of) => { bar.max = of; bar.value = d; });
