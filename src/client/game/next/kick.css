@@ -3,3 +3,9 @@
 .game .kick-offers .try-opt { min-height: 52px; padding: 4px 8px; background: rgba(255, 210, 31, 0.14); border: 1px solid rgba(255, 210, 31, 0.55); color: var(--g-ink); }
 .game .kick-offers .try-opt b { font-size: 1rem; }
 .game .kick-offers .try-opt span { font-size: 0.8rem; }
+/* Your fourth down in a league game (src/game/fourth_ask.ts): what your staff would do, outlined; the odds under it. */
+.game .fourth-ask .try-opt { min-height: 78px; padding: 4px 2px; }
+.game .fourth-ask .try-opt span { font-size: 0.75rem; }
+.game .fourth-ask .try-opt.staff { background: rgba(255, 210, 31, 0.3); border: 2px solid rgb(255, 210, 31); }
+.game .fourth-ask .fourth-staff { margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; }
+.game .fourth-ask .fourth-odds { margin: 0 0 8px; font-size: 0.9rem; opacity: 0.85; }

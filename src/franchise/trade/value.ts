@@ -180,8 +180,9 @@ function valueAt(ctx: TradeContext, teamId: TeamId, player: Player, pos: Positio
   if (growthPts >= 3) reasons.push({ code: 'ceiling', text: `Their scouts like his ceiling.`, effect: 'up' });
   else if (perc.potential - perc.current < 2 && age < careerAges(player).peakAge) reasons.push({ code: 'no_ceiling', text: `Their scouts don't see much growth left in him.`, effect: 'down' });
   if (longevity < 1) reasons.push({ code: 'age', text: mode === 'rebuilding' ? `At ${age} he doesn't fit their rebuild.` : `At ${age}, they count on only ${yearsLeft + 1} more good year${yearsLeft === 0 ? '' : 's'}.`, effect: 'down' });
-  if (schemeMult > 1) reasons.push({ code: 'scheme_fit', text: `He fits their ${cfg.schemes[scheme]!.label.toLowerCase()} scheme.`, effect: 'up' });
-  else if (schemeMult < 1) reasons.push({ code: 'scheme_misfit', text: `Their ${cfg.schemes[scheme]!.label.toLowerCase()} scheme has less use for a ${label}.`, effect: 'down' });
+  const schemeSays = schemeMult === 1 ? null : models.fit.schemeWords?.(state, teamId, label, schemeMult > 1) ?? null;
+  if (schemeMult > 1) reasons.push({ code: 'scheme_fit', text: schemeSays ?? `He fits their ${cfg.schemes[scheme]!.label.toLowerCase()} scheme.`, effect: 'up' });
+  else if (schemeMult < 1) reasons.push({ code: 'scheme_misfit', text: schemeSays ?? `Their ${cfg.schemes[scheme]!.label.toLowerCase()} scheme has less use for a ${label}.`, effect: 'down' });
   if (role === 'starter' && mode === 'contender' && mw.starterPremium > 1) reasons.push({ code: 'win_now', text: `They're contending and want starters now.`, effect: 'up' });
   if (contract.reason) reasons.push({ code: 'contract', text: contract.reason, effect: contract.factor >= 1 ? 'up' : 'down' });
   return { kind: 'player', playerId: player.id, teamId, position: pos, value: round1(value), role, perception: perc, age, reasons };

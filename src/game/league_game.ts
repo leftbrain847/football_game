@@ -21,7 +21,7 @@ import { type GameConfig, applyPlay, SERIES_OUTCOMES, type ClockPlayKind, type D
 import type { GameSky } from './next/wx_weather';
 import type { LineupPlayer, TeamLineup } from '../franchise';
 import type { PlayerId } from '../franchise/types';
-import type { GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
+import type { FourthAdvice, GameResult, GameRun, GameView, PeekedStep, PreparedSnap, SnapOverride, StepResult, TimedInput } from '../league/match';
 import { COL, isKickRow, returnIdOf, KICK_FLAGS, PLAY_KINDS, SLOTS, stateCheck, type Warehouse } from '../league/playlog';
 import { recomputeKick, replayPlay, snapOf } from '../league/replay';
 import type { TeamStaff } from '../league/adapt/staff';
@@ -289,6 +289,9 @@ export class LeagueGame {
   theirKicker: ((game: PeekedStep) => boolean) | null = null;
   /** The kick `theirKicker` asked for that `lineUp` last handed back: a step takes it only when it's given it (`step`). */
   private asked: PeekedStep | null = null;
+  /** The step you said you go for it on (`goForIt`), and the kick you called in place of your staff's say (`yourKick`). */
+  private going = 0;
+  private yours: { at: PeekedStep; call: 'punt' | 'fieldGoal' } | null = null;
 
   /**
    * `abbr`: the teams' abbreviations as the screen has them (you, them), for banners. `seat`: your team in the run
@@ -338,9 +341,9 @@ export class LeagueGame {
   step(lined: PeekedStep | null = null): LeagueStep | null {
     if (this.done) return null;
     const before = this.view().series.drive.offense;
-    const kick = lined !== null && lined === this.asked;
-    this.asked = null;
-    const ov = this.clockOv(lined !== null);
+    const kick = lined !== null && lined === this.asked, mine = lined !== null && lined === this.yours?.at ? this.yours.call : null;
+    this.asked = this.yours = null;
+    const ov: SnapOverride = { ...this.clockOv(lined !== null), ...(mine ? { fourth: mine } : {}) };
     return this.took(this.run.step(kick ? { ...ov, theirKick: true } : ov), before);
   }
 
@@ -389,6 +392,27 @@ export class LeagueGame {
   }
   get hurry(): boolean { return this.hurryOn; }
 
+  // --- your fourth down (src/game/fourth_ask.ts) -------------------------------------------------------------------
+
+  /** Your fourth down, with your clock choices: what your staff would do and what it weighed. Null on any other snap. */
+  yourFourth(): FourthAdvice | null {
+    if (this.done) return null;
+    const f = this.run.fourthDown(this.clockOv(true));
+    return f?.team === this.seat ? f : null;
+  }
+  /** You go for it on the step to come: `lineUp` hands back a snap whatever your staff would do. It ends with that step. */
+  goForIt(): void { this.going = this.view().n + 1; }
+  /**
+   * You punt or kick on the step to come, whatever your staff would do: the kick as it will go, for `step`/`next` or (struck
+   * by you) `kickYours`. Null when there is no such kick (another down, the game over in the gap).
+   */
+  yourKick(call: 'punt' | 'fieldGoal'): PeekedStep | null {
+    const p = this.tryPeek({ ...this.clockOv(true), fourth: call });
+    if (!p || isRefused(p) || p.kind !== 'kick' || p.call !== call || this.side(p.team) !== 0) return null;
+    this.yours = { at: p, call };
+    return p;
+  }
+
   /** Your staff in the run (its book is what your picker offers, `staff_book.ts`): none in a league without staffs. */
   yourStaff(): TeamStaff | null { return this.view().staffs?.[this.seat]?.staff ?? null; }
 
@@ -411,12 +435,11 @@ export class LeagueGame {
    * others: the row keeps it, so it replays flipped). Nothing moves: the step is taken by `playYours`.
    * Fourth down is your staff's call, as the sim makes it: the first peek has no `fourth`, so when your staff punts or
    * kicks, that kick comes back (the peek alone, as does the end of the game in the gap) and the screen takes it as a
-   * step; `fourth: 'go'` only goes on a snap your staff was already going for. (A go-for-it choice of your own is J's
-   * to decide.)
+   * step; `fourth: 'go'` only goes on a snap your staff was already going for, or one you said you go for (`goForIt`).
    */
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
-    const ov: SnapOverride = { ...this.clockOv(true) };
-    this.asked = null;
+    const ov: SnapOverride = { ...this.clockOv(true), ...(this.going === this.view().n + 1 ? { fourth: 'go' as const } : {}) };
+    this.asked = this.yours = null;
     const first = this.tryPeek(ov);
     if (!first || isRefused(first) || first.kind !== 'snap') return first;
     const offense = first.snap.offense === this.seat;
@@ -549,10 +572,11 @@ export class LeagueGame {
   /** Your lined-up snap with your press on the extra point it may earn (`SnapOverride.kick`). */
   withKick(l: YourLineup, layers: readonly DeepPartial<LayeredConfig>[]): YourLineup { return { ...l, ov: { ...l.ov, kick: layers } }; }
 
-  /** Take the step of your kick, struck under `layers` (your press). Null: the step wasn't a kick after all. */
+  /** Take the step of your kick, struck under `layers` (your press): the one you called (`yourKick`), else your staff's. Null: the step wasn't a kick after all. */
   kickYours(layers: readonly DeepPartial<LayeredConfig>[]): LeagueKick | null {
-    const before = this.view().series.drive.offense;
-    const r = this.took(this.run.step({ ...this.clockOv(true), kick: layers }), before);
+    const before = this.view().series.drive.offense, call = this.yours?.call;
+    this.yours = null;
+    const r = this.took(this.run.step({ ...this.clockOv(true), kick: layers, ...(call ? { fourth: call } : {}) }), before);
     return this.kickOf(r);
   }
 

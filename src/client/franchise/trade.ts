@@ -9,7 +9,8 @@ import {
 } from '../../franchise';
 import { lastYearOf } from '../../franchise/contracts';
 import { teamName } from '../../teams';
-import { leagueTradeModels, worldOf } from '../../league';
+import { hurtNow } from '../../league/myseason/hurt';
+import { atSeasonClock, sheetTradeModels, tradeDeadline } from '../../league/trade_rules';
 import { add, chip, openSheet } from '../explore/dom';
 import { toast } from '../kit';
 import { el } from '../ui';
@@ -80,8 +81,8 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   const { state } = o, me = state.userTeamId, p = state.players[o.playerId];
   const them = state.league.teams.find((t) => state.rosters[t.id]?.active.includes(o.playerId) || state.rosters[t.id]?.practice.includes(o.playerId));
   if (!me || !p || !them) return;
-  // The other team weighs the offer as its staff weighs its own trades: with its film's points for each man (one worth).
-  const cfg = DEFAULT_TRADE_CONFIG, ctx = tradeContext(state, cfg, leagueTradeModels(worldOf(state))), offer = new Map<string, Asset>();
+  // The other team weighs the offer as its staff weighs its own trades: with its film's points for each man (one worth). Its style is the one it calls.
+  const cfg = DEFAULT_TRADE_CONFIG, ctx = tradeContext(atSeasonClock(state), cfg, sheetTradeModels(state)), offer = new Map<string, Asset>(), deadline = tradeDeadline(state, cfg);
   const s = openSheet(o.host, `Trade for ${fullName(p)}`);
   const worth = playerValueTo(ctx, them.id, p.id);
   const verdict = el('section', { className: 'tr-verdict' });
@@ -90,7 +91,7 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   yours.setAttribute('aria-live', 'polite');
   /** Start him on accept: on when he beats the man there, until you say otherwise. */
   let wantsStart: boolean | null = null;
-  const hurt = (p.injury?.weeksOut ?? 0) > 0;
+  const hurt = hurtNow(state).has(p.id);
   const accept = el('button', { className: 'x-btn tr-accept', text: 'Accept trade' });
   // Past the roster limit you release someone on accept: shown and changeable here, never done silently.
   const room = el('div', { className: 'tr-room' }), cut = el('select', { className: 'tr-cut' });
@@ -138,9 +139,9 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   };
   const judge = (): void => {
     const v = evaluateTrade(ctx, sides());
-    const head = offer.size === 0 ? 'Add picks or players to make an offer.' : `${DECISION[v.decision] ?? v.decision}${v.blockers.length || v.accept ? '' : ` · you’re at ${Math.min(99, Math.round(v.interest * 100))}% of their price`}`;
+    const head = !deadline.open ? deadline.text : offer.size === 0 ? 'Add picks or players to make an offer.' : `${DECISION[v.decision] ?? v.decision}${v.blockers.length || v.accept ? '' : ` · you’re at ${Math.min(99, Math.round(v.interest * 100))}% of their price`}`;
     verdict.className = `tr-verdict ${offer.size === 0 ? '' : v.decision}`;
-    verdict.replaceChildren(el('b', { text: head }), ...(offer.size ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
+    verdict.replaceChildren(el('b', { text: head }), ...(offer.size && deadline.open ? [el('ul', {}, v.reasons.map((r) => el('li', { text: r.text })))] : []));
     accept.disabled = offer.size === 0 || !v.accept;
     drawRoom();
     drawYours();
@@ -178,12 +179,16 @@ export function openTradeSheet(o: TradeSheetOptions): void {
   add(s.body,
     el('p', { className: 'muted', text: `${p.position} · ${teamName(them)} · OVR ${overall(p)}. They see him as ${ROLE[worth.role] ?? worth.role}.` }),
     el('section', { className: 'tr-moves' }, [el('b', { text: 'If you move him' }), el('ul', {}, moves.map(moveRow))]),
+    ...(deadline.open ? [el('p', { className: 'muted tr-deadline', text: deadline.text })] : []),
     verdict,
-    yours,
-    room,
-    el('div', { className: 'tr-row' }, [accept]),
-    el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, picks),
-    el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, mine),
+    // Past the deadline there is no offer to make.
+    ...(deadline.open ? [
+      yours,
+      room,
+      el('div', { className: 'tr-row' }, [accept]),
+      el('h3', { text: 'Your picks' }), el('div', { className: 'x-chips tr-chips' }, picks),
+      el('h3', { text: 'Your players' }), el('div', { className: 'x-chips tr-chips' }, mine),
+    ] : []),
   );
   judge();
 }
