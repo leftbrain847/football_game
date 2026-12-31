@@ -22,13 +22,11 @@ const zero = (): Sum => ({ n: 0, s: 0, q: 0 });
 const add = (a: Sum, v: number): void => { a.n++; a.s += v; a.q += v * v; };
 const spread = (a: Sum): number => (a.n > 1 ? Math.max(0, a.q - (a.s * a.s) / a.n) / (a.n - 1) / a.n : 1);
 
-/** How far apart two sets of results are. */
+/** How far apart two sets are, played snap for snap on the same downs, calls and luck: judged on each pair's difference. */
 export function gapOf(mine: readonly number[], others: readonly number[]): Gap {
-  const a = zero(), b = zero();
-  for (const v of mine) add(a, v);
-  for (const v of others) add(b, v);
-  if (!a.n || !b.n) return { gap: 0, error: 1, tries: a.n };
-  return { gap: a.s / a.n - b.s / b.n, error: Math.sqrt(spread(a) + spread(b)), tries: a.n };
+  const d = zero(), n = Math.min(mine.length, others.length);
+  for (let i = 0; i < n; i++) add(d, mine[i]! - others[i]!);
+  return n ? { gap: d.s / n, error: Math.sqrt(spread(d)), tries: n } : { gap: 0, error: 1, tries: 0 };
 }
 
 /** Does a play with these facts, against a call with those, belong to the pattern? */
@@ -61,8 +59,8 @@ export function searchOf(looks: readonly Look[], cfg: Pick<FindConfig, 'minTries
 
 /**
  * The clearest pattern in the first look that hasn't been tried yet. `done`: the ones that have. One that turned out real
- * has its worth taken off its snaps (`explain`), so what is left to find is what it doesn't explain; a pattern mostly made
- * of the snaps of one that did not is passed over.
+ * has its worth taken off its snaps (`explain`), so what is left to find is what it doesn't explain; one that
+ * is mostly the snaps of a pattern that did not is passed over.
  */
 export function nextFlag(s: Search, done: readonly { id: string; real: boolean }[], cfg: FindConfig): Flag | null {
   const tried = new Set(done.map((d) => d.id)), failed = s.sets.filter((x) => done.some((d) => !d.real && d.id === x.id)).map((x) => new Set(x.at)), totals = new Map<string, Sum>();
@@ -73,10 +71,11 @@ export function nextFlag(s: Search, done: readonly { id: string; real: boolean }
     const mine = zero(), all = totals.get(x.calls)!;
     for (const i of x.at) add(mine, s.rows[i]!.v);
     const rest: Sum = { n: all.n - mine.n, s: all.s - mine.s, q: all.q - mine.q }, gap = mine.s / mine.n - rest.s / rest.n, error = Math.sqrt(spread(mine) + spread(rest));
-    if (gap >= cfg.flagGap && gap >= cfg.flagErrors * error) found.push({ flag: { pattern: x.pattern, gap, error, tries: mine.n, plays: x.plays }, at: x.at, id: x.id, size: x.pattern.play.length + x.pattern.call.length });
+    if (gap >= cfg.flagGap && gap >= (x.pattern.call.length ? cfg.callErrors : cfg.flagErrors) * error) found.push({ flag: { pattern: x.pattern, gap, error, tries: mine.n, plays: x.plays }, at: x.at, id: x.id, size: x.pattern.play.length + x.pattern.call.length });
   }
-  found.sort((a, b) => b.flag.gap / b.flag.error - a.flag.gap / a.flag.error || a.size - b.size || (a.id < b.id ? -1 : 1));
-  return found.find((f) => !failed.some((x) => f.at.filter((i) => x.has(i)).length > cfg.overlap * Math.min(x.size, f.at.length)))?.flag ?? null;
+  // What a play is worth against everything first, then against one sort of call.
+  found.sort((a, b) => Number(a.flag.pattern.call.length > 0) - Number(b.flag.pattern.call.length > 0) || b.flag.gap / b.flag.error - a.flag.gap / a.flag.error || a.size - b.size || (a.id < b.id ? -1 : 1));
+  return found.find((f) => !failed.some((x) => f.at.filter((i) => x.has(i)).length > cfg.overlap * f.at.length))?.flag ?? null;
 }
 
 /** Takes a real pattern's worth off its own snaps. */

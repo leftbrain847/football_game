@@ -3,6 +3,7 @@
  * by. Everything about a play is read from the play itself (who is on the field, what it is), never from its name. Pure.
  */
 import type { CoverageType } from '../../../../engine/src';
+import { familyOf } from '../../adapt/family';
 import { playKindOf } from '../../adapt/play_kinds';
 import type { PlayProgram } from '../../adapt/program';
 import type { Factor } from './config';
@@ -39,14 +40,12 @@ export function cellsOf(looks: readonly Look[]): Cell[] {
 export function levelOf(f: Factor, p: PlayProgram, c: MatrixCall): string {
   switch (f) {
     case 'kind': return playKindOf(p);
+    case 'family': return familyOf(p);
     case 'personnel': return `${p.kind}|${personnelOf(p)}`;
     case 'play': return p.id;
     case 'package': return c.packageId;
     case 'coverage': return c.coverage;
     case 'rushers': return `${c.blitzers}`;
-    case 'call': return `${c.coverage}+${c.blitzers}`;
-    case 'kind_package': return `${playKindOf(p)}|${c.packageId}`;
-    case 'personnel_package': return `${p.kind}|${personnelOf(p)}|${c.packageId}`;
     case 'kind_coverage': return `${playKindOf(p)}|${c.coverage}`;
     case 'kind_rushers': return `${playKindOf(p)}|${c.blitzers}`;
     case 'play_call': return `${p.id}|${matrixCallId(c)}`;

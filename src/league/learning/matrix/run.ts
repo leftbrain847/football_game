@@ -53,12 +53,22 @@ export function firstLook(x: MatrixInput, cfg: MatrixConfig): Snap[] {
 }
 
 /** `n` snaps of these plays in turn against these calls: with the same `stage`, `calls` and `n`, any plays meet the same calls, downs and luck. */
-function turns(plays: readonly PlayProgram[], calls: readonly MatrixCall[], shares: readonly number[], n: number, stage: string, seed: number): Snap[] {
-  return plays.length && calls.length ? Array.from({ length: n }, (_, i): Snap => ({ play: plays[i % plays.length]!, call: callAt(stage, i, calls, shares, seed), stage, i })) : [];
+function turns(plays: readonly PlayProgram[], calls: readonly MatrixCall[], shares: readonly number[], n: number, stage: string, seed: number, from = 0): Snap[] {
+  return plays.length && calls.length ? Array.from({ length: Math.max(0, n - from) }, (_, k) => k + from).map((i): Snap => ({ play: plays[i % plays.length]!, call: callAt(stage, i, calls, shares, seed), stage, i })) : [];
+}
+
+/**
+ * Results with each snap number's own luck taken out: every play's snap `i` has the same down, spot, men and luck, so what
+ * they share says nothing about any of them. A play's average moves by nothing, a snap's swing shrinks a little.
+ */
+function evened(snaps: readonly Snap[], worth: readonly number[]): number[] {
+  const by = new Map<number, [number, number]>(), mean = worth.reduce((a, b) => a + b, 0) / Math.max(1, worth.length);
+  snaps.forEach((s, k) => { const x = by.get(s.i) ?? [0, 0]; x[0]++; x[1] += worth[k]!; by.set(s.i, x); });
+  return worth.map((v, k) => { const [n, sum] = by.get(snaps[k]!.i)!; return v - sum / n + mean; });
 }
 
 export function runMatrix(x: MatrixInput, play: PlaySnaps, cfg: MatrixConfig = DEFAULT_MATRIX_CONFIG): MatrixResult {
-  const snaps = firstLook(x, cfg), worth = play(snaps), looks: Look[] = snaps.map((s, i) => ({ play: s.play, call: s.call, epa: worth[i]! }));
+  const snaps = firstLook(x, cfg), worth = evened(snaps, play(snaps)), looks: Look[] = snaps.map((s, i) => ({ play: s.play, call: s.call, epa: worth[i]! }));
   const pool = fitPool(cellsOf(looks), cfg), F = cfg.find, search = searchOf(looks, F), every = allCalls(x.base, x.maxBlitzers), findings: Finding[] = [];
   let played = snaps.length;
   // Fresh snaps, less what the patterns already found real are worth: a pattern has to add something to them.
@@ -74,7 +84,11 @@ export function runMatrix(x: MatrixInput, play: PlaySnaps, cfg: MatrixConfig = D
     // The calls the pattern's own plays meet, for both sides.
     const total = calls.map(() => 0);
     for (const p of mine) callShares(p, calls, x.base, x.use ?? {}, cfg.evenCalls).forEach((v, i) => { total[i]! += v / mine.length; });
-    const stage = `confirm ${k}`, a = run(turns(mine, calls, total, F.confirm, stage, x.seed)), confirmed = gapOf(a, run(turns(others.length ? others : x.plays, calls, total, F.confirm, stage, x.seed))), real = isReal(confirmed, F);
+    const stage = `confirm ${k}`, rest = others.length ? others : x.plays, a: number[] = [], b: number[] = [];
+    const fresh = (from: number, to: number): Gap => { a.push(...run(turns(mine, calls, total, to, stage, x.seed, from))); b.push(...run(turns(rest, calls, total, to, stage, x.seed, from))); return gapOf(a, b); };
+    let confirmed = fresh(0, F.confirm);
+    if (F.confirmMost > F.confirm && confirmed.gap >= F.goOnErrors * confirmed.error) confirmed = fresh(F.confirm, F.confirmMost);
+    const real = confirmed.tries >= Math.max(F.confirm, F.confirmMost) && isReal(confirmed, F);
     let answer: Finding['answer'] = null;
     if (real && F.answers > 0) {
       // The calls the estimate likes best against these plays, each on fresh snaps beside the calls they meet now.

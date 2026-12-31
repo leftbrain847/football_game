@@ -24,7 +24,7 @@ const twoBack = (p: PlayProgram): PlayProgram => ({ ...p, id: `${p.id}.two`, for
 const plays = [...book, ...book.filter((p) => p.kind === 'pass').map(twoBack)];
 const input = (seed: number) => ({ plays, base, seed, maxBlitzers: 2 });
 /** Snaps that never reach the engine: `true worth + one snap's luck`, the luck its own on every snap. */
-const pretend = (seed: number, worth: (s: Snap) => number): PlaySnaps => { let n = 0; return (snaps) => snaps.map((s) => worth(s) + 0.97 * hashNormal(seed, 'luck', n++)); };
+const pretend = (seed: number, worth: (s: Snap) => number): PlaySnaps => { let n = 0; return (snaps) => snaps.map((s) => worth(s) + 1.4 * hashNormal(seed, 'luck', n++)); };
 const isTwoBackPass = (p: PlayProgram): boolean => p.kind === 'pass' && personnelOf(p) === '2b1t2w';
 
 describe('the calls a play meets', () => {
@@ -90,7 +90,7 @@ describe('the pattern finder', () => {
     expect(f.answer!.gap.gap).toBeGreaterThan(0.3);
     for (const x of r.findings) if (!x.real) expect(x.answer).toBeNull();
   });
-  it('a set of snaps against itself is no gap', () => { expect(gapOf([1, 2, 3], [1, 2, 3]).gap).toBe(0); });
+  it('a set of snaps against itself is no gap', () => { expect(gapOf([1, 2, 3], [1, 2, 3])).toEqual({ gap: 0, error: 0, tries: 3 }); });
 });
 
 describe('the budget', () => {

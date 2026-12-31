@@ -5,7 +5,7 @@
  */
 
 /** What the pooled estimate is a sum of: each says which snaps share it. In the order they are fitted. */
-export const FACTORS = ['kind', 'personnel', 'play', 'package', 'coverage', 'rushers', 'call', 'kind_package', 'personnel_package', 'kind_coverage', 'kind_rushers', 'play_call'] as const;
+export const FACTORS = ['kind', 'family', 'personnel', 'play', 'package', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers', 'play_call'] as const;
 export type Factor = (typeof FACTORS)[number];
 
 export interface MatrixConfig {
@@ -33,15 +33,24 @@ export interface FindConfig {
   /** A pattern needs this many first-look snaps, from this many different plays, to be looked at. */
   minTries: number;
   minPlays: number;
-  /** Flagged when the first look has it this far from the other plays (EPA a snap) and this many standard errors. */
+  /**
+   * Flagged when the first look has it this far from the other plays (EPA a snap) and this many standard errors. A pattern
+   * that also names the call needs `callErrors`: there are about ten times as many of those for luck to work with.
+   */
   flagGap: number;
   flagErrors: number;
+  callErrors: number;
   /** Most patterns tried again. */
   most: number;
-  /** Two patterns sharing more than this of their snaps are one: the clearer is kept. */
+  /** A pattern with more than this of its snaps in one that already failed is passed over. */
   overlap: number;
-  /** Fresh snaps for a flagged pattern, and as many for the other plays against the same calls. */
+  /**
+   * Fresh snaps for a flagged pattern, and as many for the other plays against the same calls: `confirm` at first, and on
+   * to `confirmMost` if it is still `goOnErrors` standard errors ahead. Judged once, on all of them.
+   */
   confirm: number;
+  confirmMost: number;
+  goOnErrors: number;
   /** Real when the fresh snaps alone still have it this far apart, and this many standard errors. */
   confirmGap: number;
   confirmErrors: number;
@@ -51,14 +60,16 @@ export interface FindConfig {
 }
 
 /**
- * `doubt`: one snap swings about 0.97 EPA and real matchups spread about 0.26 (measured, docs/away/learning_plan.md), so
- * a single matchup is believed halfway after about 14 snaps on its own. Parts shared by many matchups vary less.
+ * `doubt` was set on held-out snaps: 25,200 of one six-season league and 21,000 of another, fitted on 20 to 100 snaps a play
+ * and scored on the rest. Halving or doubling all of it did worse at 40; a random forest given the same facts did no better
+ * (a hair better in one league, worse in the other), so there is none. One snap swings about 1.4 EPA here, touchdowns and
+ * interceptions most of it, so 200 snaps place a pattern within 0.14 and 800 within 0.07.
  */
 export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
   enabled: true,
   looks: 40, maxSnaps: 6000, evenCalls: 0.5,
   mastery: 0.6, familiarity: 0.5, lineups: 4,
-  doubt: { kind: 40, personnel: 40, play: 40, package: 60, coverage: 60, rushers: 60, call: 90, kind_package: 90, personnel_package: 90, kind_coverage: 90, kind_rushers: 90, play_call: 60 },
+  doubt: { kind: 120, family: 120, personnel: 120, play: 120, package: 240, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, play_call: 200 },
   sweeps: 12,
-  find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 2.5, most: 6, overlap: 0.5, confirm: 200, confirmGap: 0.05, confirmErrors: 1.64, answers: 3, answerSnaps: 100 },
+  find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 1.8, callErrors: 3, most: 8, overlap: 0.5, confirm: 200, confirmMost: 800, goOnErrors: 1, confirmGap: 0.05, confirmErrors: 2, answers: 3, answerSnaps: 200 },
 };
