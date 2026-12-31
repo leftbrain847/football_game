@@ -4,12 +4,15 @@
  * replays it any time.
  */
 import { BUILD_WORDS } from './build_stamp';
-import { DEFAULT_TUTORIAL, drillsFor, firstScreen, markTutorialDone, type KeyValueStore, type TutorialConfig } from '../game';
+import { DEFAULT_TUTORIAL, DRILL_COPY, drillGroups, drillsFor, firstScreen, markTutorialDone, type KeyValueStore, type TutorialConfig } from '../game';
 import { runGame } from './game/screen';
 import { loadNext } from './game/next/panel';
 import { loadPace } from './pace';
 import { stadiumBackdrop } from './stadium';
+import { appBar, page } from './kit';
+import { card, pageHeader, section } from './ds/components';
 import { el, render } from './ui';
+import './tutorial.css';
 import { leagueRosters, quickLeague } from './game/pick';
 import { lineupOf, ratingMapOf, type FranchiseState } from '../franchise';
 import type { PlayerSource } from './test_setup';
@@ -79,8 +82,20 @@ export function startTutorial(onMenu: () => void, onPlay: () => void, config: Tu
 /** The drills for the Next features switched on (src/game/next_drills.ts); null with none. */
 export const drillsNow = (): TutorialConfig | null => drillsFor(loadNext(storage()), loadPace(storage()).stick);
 
-/** Run the drills: the tutorial's own screen with their lessons. */
-export const startDrills = (onMenu: () => void, drills: TutorialConfig): void => startTutorial(onMenu, onMenu, drills);
+/** The drills by group: a tap on one plays it and the rest of its group (the tutorial's own screen), then comes back here. */
+export function startDrills(onMenu: () => void): void {
+  const again = (): void => startDrills(onMenu);
+  render(page(appBar({ title: '', back: { label: 'Back to the menu', onClick: onMenu } }), [
+    pageHeader({ kicker: DEFAULT_TUTORIAL.words.learn, title: DRILL_COPY.title, sub: DRILL_COPY.pick }),
+    ...drillGroups(loadNext(storage()), loadPace(storage()).stick).map((g) => section({ title: g.title }, [
+      el('div', { className: 'drill-list' }, g.tutorial.lessons.map((l, i) => card([el('b', { text: l.title }), el('span', { text: l.step })], {
+        className: 'drill',
+        onClick: () => startTutorial(again, again, { ...g.tutorial, lessons: g.tutorial.lessons.slice(i) }),
+      }))),
+    ])),
+  ]));
+  window.scrollTo(0, 0);
+}
 
 /** Open the app: the tutorial the first time, otherwise the title screen. */
 export function openApp(showMenu: () => void, play: () => void): void {
