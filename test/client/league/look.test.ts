@@ -9,6 +9,7 @@ import type { TrialPicks } from '../../../src/league/rule_trial';
 import { franchiseOf, leagueFor, leagueOf, worldOf } from '../../../src/league/saved';
 import { applyPicks, limitsOf, sandboxOf } from '../../../src/league/sandbox';
 import { withRules } from '../../../src/league/rulebook';
+import { withNewDecides } from '../../../src/league/decide/settings';
 import { openPool } from '../../../src/client/league/pool';
 import { simSeasons } from '../../../src/client/league/sim';
 import { LOOK_JOB, LOOK_NOTES, newLookJob, OtherTab, readLook, type LookEnv, type LookJob } from '../../../src/client/league/look';
@@ -182,6 +183,22 @@ describe('playing them', () => {
     await b.job.drop();
   }, 600_000);
 
+  it('an offseason that takes minutes without a word is waited for, not started over; workers silent far longer are given up on', async () => {
+    let t = 0, asked = 0, quiet = 200_000, look: LookJob | null = null;
+    const r = await rig({ now: () => t, pool: (n) => { const p = openPool(n, standIn([]))!; return { ...p, offseason: async (j) => { asked++; t += quiet; look!.tick(); return p.offseason(j); } }; } });
+    look = r.job;
+    // His team on Ask me, as a new franchise is: nothing in a copy stops to ask him.
+    await begin(r.job, withNewDecides(mine()), 1);
+    await r.job.settled();
+    expect(asked).toBe(2);
+    expect(r.job.view().record!.state).toBe('done');
+    asked = 0; quiet = LOOK_JOB.stallMs + 1;
+    await begin(r.job, mine(), 1);
+    await r.job.settled();
+    expect(r.job.view().record).toMatchObject({ state: 'paused', note: LOOK_NOTES.workers });
+    expect(asked).toBe(LOOK_JOB.breaks);
+  }, 600_000);
+
   it('no room for a week in the middle: it pauses there, plays nothing on the page’s own thread, and carries on when there is', async () => {
     const r = await rig();
     let puts = 0, full = true, onPage = 0;
@@ -320,7 +337,7 @@ describe('on screen', () => {
   it('waits in words', () => {
     expect(longWait(20 * 60_000)).toBe('about 20 minutes');
     expect(longWait(3.1 * 3_600_000)).toBe('about 3 hours');
-    expect(lookWait(3, null)).toBe('About 52 minutes on a fast phone or computer, about 4 hours on a slow phone.');
+    expect(lookWait(3, null)).toBe('Our estimate: about 52 minutes on a fast phone or computer, about 4 hours on a slow phone.');
     expect(lookWait(3, 60_000)).toBe('About 6 minutes at this device’s pace.');
   });
 });

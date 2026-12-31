@@ -19,7 +19,7 @@ import type { TrialPicks } from '../../league/rule_trial';
 import { playsSink } from '../plays/seasons';
 import { storeParts } from '../plays/source';
 import type { PlaysStore } from '../plays/store';
-import { newSimJob, type JobEnv, type SimHost, type SimJob } from './job';
+import { newSimJob, SIM_JOB, type JobEnv, type SimHost, type SimJob } from './job';
 import type { SimPool } from './pool';
 import type { SimOptions, SimSink } from './sim';
 
@@ -32,6 +32,11 @@ export const LOOK_JOB = {
   copies: 'football-game.look.copies.v1',
   /** Workers failing this often without a finished week between them: it pauses and says so. */
   breaks: 3,
+  /**
+   * Showing, playing, and nothing heard for this long: the workers are gone. An offseason says nothing while it runs,
+   * 46 s here and about 3 minutes at a slow phone's speed, so the league sim's own two minutes would stop it every time.
+   */
+  stallMs: 900_000,
   /** A gap between two games longer than this was the page asleep, and counts as no more, ms. */
   gapMs: 300_000,
 };
@@ -263,7 +268,7 @@ export function newLookJob(env: LookEnv): LookJob {
           inner?.restart('stall');
         }, env.quiet ?? (async () => {})),
       });
-      const job = newSimJob({ now: env.now, sim: env.sim, options, storage: null });
+      const job = newSimJob({ now: env.now, sim: env.sim, options, storage: null }, { ...SIM_JOB, stallMs: LOOK_JOB.stallMs });
       let failed: string | null = null;
       job.on((e) => {
         if (e.type === 'progress') step();

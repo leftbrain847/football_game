@@ -38,7 +38,7 @@ export const LOOK_WORDS = {
   bodies: 'The new bodies are on men in the copy only. Looking ahead gives them to nobody in your league.',
   own: 'In the copy everyone is back in his own body from the first game. Looking ahead changes nobody in your league.',
   arrive: (a: Arrival): string => (typeof a === 'string' ? 'You ticked the box to reshape everyone, so in the copy everyone has them from the first game.' : `In the copy they come in with the drafts, as they would in your league, starting with the ${a.draft} draft.`),
-  staff: 'In both copies your staff answers for your team, wherever you would be asked in your own league.',
+  staff: 'Nothing in the copies stops to ask you: your staff answers for your team. If you keep the depth chart to yourself, it stays as you set it.',
   span: 'How far ahead',
   seasons: (n: number): string => `${n} seasons`,
   ten: 'On a phone that is hours with the app open, so 3 is picked for you.',
@@ -94,7 +94,7 @@ export const longWait = (ms: number): string => { const h = ms / 3_600_000; retu
 /** The wait for `span` seasons on both sides: by this device's pace, or between a fast one and a cheap phone. */
 export function lookWait(span: number, ms: number | null = paceOf(), cfg = LOOK_WAIT): string {
   if (ms !== null) return `${cap(longWait(2 * span * ms))} at this device’s pace.`;
-  return `${cap(longWait(2 * span * cfg.quickMs))} on a fast phone or computer, ${longWait(2 * span * cfg.slowMs)} on a slow phone.`;
+  return `Our estimate: ${longWait(2 * span * cfg.quickMs)} on a fast phone or computer, ${longWait(2 * span * cfg.slowMs)} on a slow phone.`;
 }
 
 /** What is being tried, in words, kept with the look. */
