@@ -1023,6 +1023,7 @@ export class FieldPlay {
           backward: !h && along < -this.m.backwardShare * Math.hypot(p.vel.x, p.vel.y), eye: o.camera, force: h?.force ?? null, ...(h?.fade !== undefined ? { fade: h.fade } : {}),
           catchAt: catchMet(curr.events, p, f.fig.scale ?? 1) ?? catchPlace(curr, p),
           throwDueMs: o.throwDue?.atMs ?? null,
+          ...(this.hasBall(p.id, curr) ? { ball: this.m.ball, nearMan: this.nearMan(p, curr, sim) } : {}),
           ...(mv ? { move3d: { way: mv.way, leanTo: mv.leanTo, acts: acts!, look: this.lookAt(p, prev, curr, alpha) } } : {}),
         },
         moved,
@@ -1191,6 +1192,26 @@ export class FieldPlay {
   private flight: { vx: number; vz: number } | null = null;
   private landedS: number | null = null;
 
+  /** Whether he has the ball in his arms this frame: carrying it, or it is dead with him (down, slid, over the line). */
+  private hasBall(id: string, v: RenderView): boolean {
+    const b = v.ball;
+    if (v.phase === 'presnap' || b.loose) return false;
+    return (b.status === 'held' || b.status === 'dead') && b.carrierId === id || (b.status === 'dead' && this.contacts.downedCarrier() === id);
+  }
+
+  /** The nearest man against the carrier, in the carrier's own frame (m): the ball goes in the arm away from him. */
+  private nearMan(p: RenderView['players'][number], v: RenderView, at: Map<string, Root2>): { left: number; ahead: number } | null {
+    const me = at.get(p.id)!;
+    let best: { left: number; ahead: number } | null = null, near = Infinity;
+    for (const q of v.players) {
+      const r = q.side === p.side ? undefined : at.get(q.id);
+      if (!r) continue;
+      const dx = r.x - me.x, dz = r.z - me.z, d = Math.hypot(dx, dz);
+      if (d < near) { near = d; best = { left: dx * Math.cos(me.heading) - dz * Math.sin(me.heading), ahead: dx * Math.sin(me.heading) + dz * Math.cos(me.heading) }; }
+    }
+    return best;
+  }
+
   private placeBall(prev: RenderView, curr: RenderView, alpha: number, snapMs: number | null, dtS = 0): void {
     const b = curr.ball;
     if (!b.lively) this.bounce = null;
@@ -1208,6 +1229,15 @@ export class FieldPlay {
     const carrier = b.status === 'held' ? curr.players.find((p) => p.id === b.carrierId) : undefined;
     const fig = carrier ? this.figures.get(carrier.id) : undefined;
     this.ballShadow.visible = b.status === 'inFlight';
+    // Dead with him (taken down, slid, over the line): it stays in his arm.
+    const lying = b.status === 'dead' && !b.loose && curr.phase !== 'presnap' ? curr.players.find((p) => this.hasBall(p.id, curr)) : undefined;
+    const kept = lying && this.figures.get(lying.id)?.fig.held?.();
+    if (kept && kept.share >= 1) {
+      this.ballShadow.visible = false;
+      this.ball.position.set(kept.at.x, Math.max(this.m.ball.radiusM, kept.at.y), kept.at.z);
+      this.ball.quaternion.copy(kept.quat);
+      return;
+    }
     // A carrier taken down in a pair: the ball goes down in his hand.
     const downed = this.contacts.downedCarrier();
     const hand = downed && !b.loose && (b.status === 'dead' || b.carrierId === downed) ? this.figures.get(downed)?.fig.hand?.() : null;
@@ -1233,8 +1263,11 @@ export class FieldPlay {
       // A figure that knows which arm has it (+1 his left: a body's +x) carries it on that side.
       const own = this.m.carry, side0 = fig.fig.ballSide ? Math.abs(own.side) * fig.fig.ballSide() : own.side;
       const { fwd, side, k, up } = carrySpot({ ...own, side: side0 }, fig.fig, this.m.ball.radiusM);
-      const hx = root.position.x + (Math.sin(yaw) * fwd + Math.cos(yaw) * side) * k;
-      const hz = root.position.z + (Math.cos(yaw) * fwd - Math.sin(yaw) * side) * k;
+      // Held in his arm where the kit does that; else at the carry's spot.
+      const arm = fig.fig.held?.();
+      const hx = arm ? arm.at.x : root.position.x + (Math.sin(yaw) * fwd + Math.cos(yaw) * side) * k;
+      const hz = arm ? arm.at.z : root.position.z + (Math.cos(yaw) * fwd - Math.sin(yaw) * side) * k;
+      const hy = arm ? Math.max(this.m.ball.radiusM, arm.at.y) : up;
       if (snapT < 0) {
         // Between the last lined-up tick and the snap's the frames blend toward a state that already has it in his hands:
         // it is still on the line (it used to jump to his hip for those frames, then back for the snap's flight).
@@ -1245,7 +1278,7 @@ export class FieldPlay {
       }
       // Out in his hands (just caught, or the passer in the pocket), then into the tuck as his arm takes it there.
       const caught = fig.fig.caught?.();
-      const tx = caught ? lerp(caught.at.x, hx, caught.tucked) : hx, ty = caught ? lerp(caught.at.y, up, caught.tucked) : up, tz = caught ? lerp(caught.at.z, hz, caught.tucked) : hz;
+      const tx = caught ? lerp(caught.at.x, hx, caught.tucked) : hx, ty = caught ? lerp(caught.at.y, hy, caught.tucked) : hy, tz = caught ? lerp(caught.at.z, hz, caught.tucked) : hz;
       if (snapT >= 0 && snapT < this.m.snapFlightMs) {
         const s = this.w({ x: curr.spotX, y: curr.losY });
         const t = snapT / this.m.snapFlightMs;
@@ -1256,6 +1289,7 @@ export class FieldPlay {
       const from = share === null ? null : this.figures.get(this.given!.from)?.fig.hand?.();
       if (from && share !== null) this.ball.position.set(lerp(from.x, tx, share), lerp(from.y, ty, share), lerp(from.z, tz, share));
       this.ball.rotation.set(-0.5, yaw, 0);
+      if (arm) this.ball.quaternion.slerp(arm.quat, arm.share);
       return;
     }
     const pos = { x: lerp(a.pos.x, b.pos.x, alpha), y: lerp(a.pos.y, b.pos.y, alpha) };
