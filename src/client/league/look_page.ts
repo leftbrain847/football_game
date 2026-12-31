@@ -68,7 +68,7 @@ export const LOOK_WORDS = {
   winnersWhy: (y: number): string => `The average starter in ${y}.`,
   noBodies: 'Starters ended up much the same size on both sides.',
   plays: 'Which plays took over',
-  playsWhy: (y: number): string => `Share of all snaps in ${y}, the biggest gaps first. This is what happened in these two histories, not proof: luck alone moved a play by up to ${Math.round(100 * 3 * Math.SQRT2 * LOOK_LUCK.play)} points of share within three seasons.`,
+  playsWhy: (y: number): string => `Share of all snaps in ${y}, the biggest gaps first. This is what happened in these two histories, not proof: luck alone can move a play by about ${Math.round(100 * 3 * Math.SQRT2 * LOOK_LUCK.play)} points of share within three seasons.`,
   noPlays: 'Both sides ran much the same plays.',
   history: 'Season by season',
   underlined: 'Underlined: where the two parted. Champions and best players part by luck too, so read them as two stories, not as proof.',
