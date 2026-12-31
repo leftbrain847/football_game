@@ -102,7 +102,7 @@ import { OWN, callOf, evoCell, evoKey, evoMemo, facedKey, pickDefense, runShareO
 import { DEFAULT_DEFENSE_EVO } from './adapt/defense_evo_config';
 import { playKindOf } from './adapt/play_kinds';
 import { DESIGN_DECISION, OWN_CALL, packageSeats, pickDesign } from './adapt/defense_learn';
-import { defenseDesignFor, type DefenseBookEntry } from './adapt/defense_book';
+import { defenseDesignFor, setDesignFor, type DefenseBookEntry } from './adapt/defense_book';
 import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, withCarrier, type PlayProgram } from './adapt/program';
 import { applyLineChange, lineChangeViolations, presnapView, refuseLineChanges, type RefusedChange } from './adapt/legality/line_change';
@@ -432,8 +432,10 @@ export interface SnapOverride {
   team: Team;
   /** On offense: the play. A standard league: an engine play id; an adaptive league: a program id from the staff's book. */
   play?: string;
-  /** On defense: the call. */
+  /** On defense: the call. Played as called: no design of its staff's goes on it, only `design`. */
   defense?: DefenseCall;
+  /** On defense, with `defense`: the design you picked to go on it (./adapt/defense_book.ts). One the league's rules don't allow is left off. */
+  design?: Pick<DefenseBookEntry, 'design' | 'turns'>;
   /**
    * On offense: the call the other team makes against you, in place of its staff's (the game screen's Next gameplay
    * defense, which has read your calls this game: src/game/next/ad_plan.ts). It is the snap's call like any other: run,
@@ -1307,10 +1309,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[defTeam], undefined, pkgNote, mix);
       if (mix) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);
       // Its own book of whole defenses (./adapt/defense_evo.ts): one of them in place of the coordinator's call, on the
-      // package he sent. Where the user gave the team a design for this package, that is played as ever and nothing is
+      // package he sent. Where the user gave the team a design for this package, or set one for this down, that is played as ever and nothing is
       // weighed; a person's own call is his, and what goes on it is worked out below as it always was.
       let evo: DefenseBookEntry | null = null;
-      if (EVO.enabled && !def.defenseDesign && !mine?.against && !theirs?.defense) {
+      if (EVO.enabled && !def.defenseDesign && !mine?.against && !theirs?.defense && !setDesignFor(def.staff, dcall, sit, s, designAllowed)) {
         const gift = defenseDesignFor({ defenseBook: (def.staff.defenseBook ?? []).filter((e) => e.origin === 'user') }, dcall);
         if (!gift || !designAllowed(gift)) {
           evo = pickDefense(def.staff, dcall, sk, runShareOf(mix ?? def.opponentMix, offS.staff.book), new Map(callOptions(def.staff, sit, base).map((x) => [callKey(x), x.w])), pkgNote.values ?? new Map(), [...(sit.yardsToGoal <= EVO.call.goalLineYds ? ['goalLine'] : []), ...(lv && (mode === 'twoMinute' || mode === 'lastPlay') ? ['twoMinute'] : [])], saltedUnit(s, 11), designAllowed, EVO, DEFAULT_CALLER_CONFIG, evos[defTeam]!).entry;
@@ -1326,11 +1328,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const r = resolved(defenseLayer(dcall));
         leanLayer = sideLeanLayer(r, techniquesOf(r, dcall.coverage).runBlitz, def.opponentSides, side.sit, strong, saltedUnit(s, sideCfg.salt), sideCfg);
       }
-      // A design handed to the game wins; else the staff's own book entry for the call's package (none: no layer).
+      // A person's call has the design he picked, or none. Else a design handed to the game wins; else one in the staff's
+      // book that is set for this down, distance and package takes its share; else the book's own order (none: no layer).
       // With its own ideas on (./adapt/defense_learn.ts) the chooser weighs what the staff drew up against the call as it is.
-      const weighed = DI.enabled && !EVO.enabled && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
-      const dd = def.defenseDesign ?? (evoFilm ? evo?.design ?? null : weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
-      if (dd && designAllowed(dd)) { designLayer = (weighed?.entry ?? evo)?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer || evo) designId = dd.id; }
+      const called = theirs?.defense ? theirs.design ?? null : def.defenseDesign || evoFilm ? null : setDesignFor(def.staff, dcall, sit, s, designAllowed);
+      const weighed = DI.enabled && !EVO.enabled && !theirs?.defense && !called && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
+      const dd = called ? called.design : theirs?.defense ? null : def.defenseDesign ?? (evoFilm ? evo?.design ?? null : weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
+      if (dd && designAllowed(dd)) { designLayer = (called ?? weighed?.entry ?? evo)?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer || evo) designId = dd.id; }
+      if (theirs?.design && designId === theirs.design.design.id) used.push('design');
       // A whole defense (one with its own `call`) is what was played: the film, the log and the notes say so.
       if (designLayer && dd?.call && !evo) { leanLayer = null; dcall = { packageId: dd.packageId ?? dcall.packageId, ...dd.call }; }
       if (weighed?.chose) designO = designId ?? OWN_CALL;

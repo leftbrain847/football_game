@@ -249,18 +249,21 @@ describe('in the league', () => {
     expect(play(false, startingBook(0)).defDesigns).toBeUndefined();
   }, 60_000);
 
-  it('a person\'s own call is his: the package and coverage he names, with his gift for that package on it and nothing of the staff\'s', () => {
+  it('a person\'s own call is his: the package and coverage he names, his gift for that package on it when he picks its card, and nothing of the staff\'s', () => {
     const [h, a] = staffsOf(c, job.home, job.away, season.tape)!, gift: DefenseBookEntry = { design: { ...inPackage('nickel')[0]!, id: 'def.1' }, since: 1, origin: 'user' };
     delete (gift.design as { call?: unknown }).call;
     gift.design.men = gift.design.men.map((m, i) => (i === 9 ? { at: { x: 0, y: 14 }, duty: null } : m));
-    const play = (packageId: string) => {
+    const play = (packageId: string, design?: DefenseBookEntry) => {
       const run = startGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: on }, staffs: [h, { ...a, staff: { ...a.staff, defenseBook: [...startingBook(0), gift] } }], ep: c.ep, log: { season: 1, week: 1 } });
-      while (!run.step({ team: 1, defense: { packageId, coverage: 'quarters', blitzers: 1 } }).done);
+      while (!run.step({ team: 1, defense: { packageId, coverage: 'quarters', blitzers: 1 }, ...(design ? { design } : {}) }).done);
       return run.finish();
     };
-    const dime = play('dime').tape, nickel = play('nickel').tape;
+    const dime = play('dime').tape, plain = play('nickel').tape, nickel = play('nickel', gift).tape;
     expect(dime.defDesigns?.[job.away]).toBeUndefined();
     expect(dime.defense['quarters+1']![0]).toBeGreaterThan(0);
+    // The standard call plays as the standard call: his design waits for its card (J, 2026-12-31).
+    expect(plain.defDesigns?.[job.away]).toBeUndefined();
+    expect(plain.defense['quarters+1']![0]).toBeGreaterThan(0);
     expect(Object.keys(nickel.defDesigns![job.away]!)).toEqual(['def.1']);
     expect(nickel.defDesigns![job.away]!['def.1']![0]).toBeGreaterThan(0);
   }, 60_000);

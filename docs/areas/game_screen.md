@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- **A swipe on open field turns the camera** (2026-12-31, [decision](../decisions/camera.md)): `openField` in `screen.ts` says what is open field, `swipeYaw` in `src/game/camera_dial.ts` how far it turns. The dial is off every layout (`CONTROLS_GONE`). Carrying, moves are the d-pad's alone: a flick on open field is the camera's.
 - A kick goes on its kicker's line in the box (`kickDown`, `kickTry` in `src/game/session.ts`; league games in the league's loop, 2026-12-30, [decision](../decisions/kicking_stats.md)).
 - `nextPlay` sends the kick units out on a played return, by the league's own rule (`kickUnitsOn`, 2026-12-28).
 - `src/game/`
@@ -95,6 +96,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - Quick game (`src/client/game/pick.ts`) asks before using bent rules and offers the library's legal plays in the picker (`src/client/design/`, client_shell).
 - Save to reel from a game (pause menu play-by-play rows, and a button after the whistle): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - `openReplay3d` takes `onSaveVideo` (a button) and `record` (video shape, no controls, a frame and an end callback) for Film's Save video. `record.shot` is the clip factory's own camera (`tools/clip_factory/`, a tool, never in the app): given the rig's shot, the one to draw, with no landing ring; absent, nothing changes.
+- The defense picker's cards are `defenseCards` in `screen.ts`: the standard calls, then your designs (`yourDefenses`, `src/game/defense.ts`): your staff's book in a franchise, the device library in quick games (2026-12-30, [decision](../decisions/your_defenses.md)).
 - Save to reel from a game (pause menu play-by-play rows): `savePlay` in screen.ts loads `src/client/film/save_play.ts` on the tap and holds the game while the sheet is up. Lessons and reps keep no log, so no button.
 - **D-pad after the whistle** (J, 2026-12-21; docs/decisions/after_whistle_pad.md, `src/game/after_whistle.ts`): up twice = hurry-up and your last play lined up, down twice = spike. `rushNow` (the offer), `rushPress`, `rush` in screen.ts; `padTouches` in the `result` stage counts on lift; `callClock('spike')` lines up the engine's spike (`YourSnap.clockPlay`) and snaps it; `callClock('kneel')` is the Kneel card's (`kneelCard`, `src/game/kneel.ts`), last of the runs, never in `pickerPlays()`. Tests: `test/game/after_whistle.test.ts`. Gotcha: held sideways `.next.other-side` keeps Next off the down arm.
 - A tap on the field that goes on after a whistle spends its click (`tapOn`, `spendClick` in screen.ts): the picker comes up at once on a first down, and the click used to land on a play's card. Anything new that goes on from a press must go through `tapOn`. Test: `test/game/tap_after_whistle.test.ts`.

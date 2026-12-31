@@ -4,11 +4,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { COL, DEFAULT_LEAGUE_SIM_CONFIG, coachingOf, franchiseOf, leagueOf, newSeason, newWorld, replayPlay, stateCheck, weekJobs, worldOf } from '../../src/league';
-import { defenseBookEntries, defenseDesignsOf, giveDefenseDesign, newDefenseDesignId, takeBackDefenseDesign, teamsWithDefenseDesign } from '../../src/league/defense_designs';
-import { defenseBookOf, defenseDesignFor, defenseFilmOf, readDefenseBook, type DefenseBookEntry } from '../../src/league/adapt/defense_book';
+import { defenseBookEntries, defenseDesignsOf, giveDefenseDesign, newDefenseDesignId, takeBackDefenseDesign, teamsWithDefenseDesign, useDefenseDesign } from '../../src/league/defense_designs';
+import { DEFAULT_DEFENSE_USE, giveDefense, defenseBookOf, defenseDesignFor, defenseFilmOf, designsUsed, readDefenseBook, setDesignFor, takeBackDefense, type DefenseBookEntry, type DefenseUse } from '../../src/league/adapt/defense_book';
 import { newDefenseDesign, type DefenseDesign } from '../../src/league/adapt/defense_design';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, type AdaptConfig } from '../../src/league/adapt/learn';
-import { emptyTape, mergeTape, playGame, type GameStaff, type Tape, type TapeLine } from '../../src/league/match';
+import { pickDesign } from '../../src/league/adapt/defense_learn';
+import { emptyTape, mergeTape, playGame, startGame, type GameStaff, type Tape, type TapeLine } from '../../src/league/match';
 import { staffsOf } from '../../src/league/season';
 import type { FranchiseState } from '../../src/franchise/types';
 import { smallFranchise } from './fixtures';
@@ -193,5 +194,105 @@ describe('a league without defense designs is untouched', () => {
     const out = adaptOffseason(w.franchise, a, emptyTape(), w.franchise.clock.year + 1, w.rules, GAME, DEFAULT_ADAPT_CONFIG).adapt;
     expect('defenses' in out).toBe(false);
     expect(Object.values(out.staffs).every((s) => !('defenseBook' in s))).toBe(true);
+  });
+});
+
+describe('a design its owner has said when to use', () => {
+  const entry = (d: DefenseDesign, use?: DefenseUse): DefenseBookEntry => ({ design: d, since: 1, origin: 'user', ...(use ? { use } : {}) });
+  const sit = { down: 3, distance: 8 }, call = { packageId: 'nickel' };
+  /** How often each design comes up over many snaps (`-`: the call is left). */
+  const often = (book: DefenseBookEntry[], at = sit, c = call): Record<string, number> => {
+    const n: Record<string, number> = {}, N = 4000;
+    for (let s = 1; s <= N; s++) { const id = setDesignFor({ defenseBook: book }, c, at, s * 7919)?.design.id ?? '-'; n[id] = (n[id] ?? 0) + 1 / N; }
+    return n;
+  };
+
+  it('gets its share of the calls it fits, and none of the others', () => {
+    const book = [entry(sample('def.1', 'nickel'), { downs: [3], toGo: ['long'], often: 0.25 })];
+    expect(often(book)['def.1']).toBeCloseTo(0.25, 1);
+    for (const [at, c] of [[{ down: 2, distance: 8 }, call], [{ down: 3, distance: 6 }, call], [sit, { packageId: 'dime' }]] as const) expect(often(book, at, c)).toEqual({ '-': expect.closeTo(1, 6) });
+    expect(setDesignFor({ defenseBook: book }, call, sit, 1, () => false)).toBeNull();
+    expect(often([entry(sample('def.1'), { often: 0 })])['def.1']).toBeUndefined();
+  });
+
+  it('designs asking for more than every snap share it out, and leave none', () => {
+    const n = often([entry(sample('def.1'), { often: 1 }), entry(sample('def.2', 'nickel'), { often: 1 })]);
+    expect(n['def.1']).toBeCloseTo(0.5, 1);
+    expect(n['def.2']).toBeCloseTo(0.5, 1);
+    expect(n['-']).toBeUndefined();
+  });
+
+  it('one nobody has set is chosen as before, among those nobody has set, on the calls left', () => {
+    const old = sample('def.2'), book = [entry(sample('def.1', 'nickel'), { often: 0.25 }), entry(old)];
+    expect(defenseDesignFor({ defenseBook: book }, call)).toBe(old);
+    const used = designsUsed({ defenseBook: book }, ['nickel', 'dime'], 4);
+    expect(used).toEqual({ 'def.1': { min: 0.25, max: 0.25, on: ['nickel'] }, 'def.2': { min: 0.75, max: 1, on: ['nickel', 'dime'] } });
+  });
+
+  it('what is set stays through an edit, a save and the coach\'s offseason, and it can be taken out whoever put it in', () => {
+    const s0 = franchise(), me = s0.userTeamId!, g = giveDefenseDesign(s0, sample(), [me]);
+    if (!g.ok) throw new Error(g.reasons.join());
+    expect(defenseBookEntries(g.state, me)[0]!.use).toBeUndefined();
+    const use: DefenseUse = { downs: [3], often: 0.5 }, set = useDefenseDesign(g.state, 'def.1', use), again = giveDefenseDesign(set, { ...sample(), rev: 1 }, [me]);
+    if (!again.ok) throw new Error(again.reasons.join());
+    expect(defenseBookEntries(JSON.parse(JSON.stringify(again.state)) as FranchiseState, me)[0]).toMatchObject({ use, design: { rev: 1 } });
+    // One the staff copied off film, then set by its owner: his, so the coach never weighs it, and he can take it out.
+    const copied = { ...entry(sample(), use), origin: 'copied' as const };
+    const st = { ...leagueOf(set)!.adapt!.staffs[me]!, defenseBook: [copied] };
+    expect(pickDesign(st, call, { x: 1 }, 0.99, () => true)).toEqual({ design: null, entry: null, chose: false });
+    const a = leagueOf(set)!.adapt!, held = { ...a, staffs: { ...a.staffs, [me]: st } };
+    expect(takeBackDefense(held, 'def.1', [me]).staffs[me]!.defenseBook).toEqual([copied]);
+    expect(takeBackDefense(held, 'def.1', [me], me).staffs[me]!.defenseBook).toEqual([]);
+  });
+});
+
+describe('a design your staff drew, touched by you', () => {
+  const w = adaptedWorld(), a = w.adapt!, me = Object.keys(a.staffs)[0]!;
+  const own: DefenseBookEntry = { design: sample('def.9', 'nickel'), since: 1, origin: 'invented', practiced: [90, -9, 40], turns: true };
+  const after = (d: DefenseDesign) => { const r = giveDefense({ ...a, staffs: { ...a.staffs, [me]: { ...a.staffs[me]!, defenseBook: [own] } } }, d, [me], 2, undefined, me); if (!r.ok) throw new Error(r.reasons.join()); return r.adapt.staffs[me]!.defenseBook![0]!; };
+  it('renamed it is still the staff\'s; put with another package or redrawn it is yours, at a new one\'s share, never on every call', () => {
+    expect(after({ ...own.design, name: 'Mine now' })).toEqual({ ...own, design: { ...own.design, name: 'Mine now' } });
+    expect(after({ ...own.design, packageId: 'dime' })).toMatchObject({ origin: 'user', use: DEFAULT_DEFENSE_USE.fresh, turns: true });
+    const moved = after({ ...own.design, men: own.design.men.map((m, i) => (i === 5 ? { at: { x: 1, y: 6 }, duty: null } : m)) });
+    expect(moved).toMatchObject({ origin: 'user', use: DEFAULT_DEFENSE_USE.fresh });
+    expect(moved.turns).toBeUndefined();
+  });
+});
+
+describe('a defense you call yourself', () => {
+  const w = adaptedWorld(), c = coachingOf(w)!, season = newSeason(w.franchise, TINY), job = weekJobs(w.franchise, season)[0]!;
+  const run = (book: DefenseBookEntry[]) => {
+    const [h, a] = staffsOf(c, job.home, job.away, season.tape)!;
+    return startGame(w.franchise, job.home, job.away, 11, { config: TINY.game, staffs: [h, { ...a, staff: { ...a.staff, defenseBook: book } }], ep: c.ep, log: { season: 1, week: 1 } });
+  };
+  const mine: DefenseBookEntry = { design: sample(), since: 1, origin: 'user' }, defense = { packageId: 'nickel', coverage: 'cover3', blitzers: 0 } as const;
+  const at = (r: ReturnType<typeof run>, more: object) => { const p = r.peek({ team: 1, ...more }); if (p?.kind !== 'snap') throw new Error('no snap'); return p.snap.config; };
+  const spots = (x: ReturnType<typeof at>) => x.formation.defenseSpots;
+  /** The first snap the away team defends. */
+  const ready = (book: DefenseBookEntry[]) => { const r = run(book); for (let i = 0; i < 60; i++) { const p = r.peek(); if (p?.kind === 'snap' && p.snap.offense === 0) return r; r.step(); } throw new Error('no snap'); };
+
+  it('a standard call plays as the standard call; the design you pick goes on it; the staff\'s own call keeps its book', () => {
+    const r = ready([mine]), none = ready([]);
+    expect(spots(at(r, {}))).not.toBeNull();
+    expect(at(r, { defense })).toEqual(at(none, { defense }));
+    const picked = at(r, { defense, design: mine });
+    expect(spots(picked)?.[4]).toEqual({ x: -3, y: 4 });
+    expect(picked.defense.coverage).toBe('cover3');
+    const s = r.step({ team: 1, defense, design: mine });
+    expect(s!.override!.applied).toContain('design');
+  });
+
+  it('a design the rules don\'t allow is left off, and said to be', () => {
+    const bad = sample(); bad.men[2] = { at: { x: 2, y: -3 }, duty: null };
+    const s = ready([]).step({ team: 1, defense, design: { design: bad } });
+    expect(s!.override!.ignored).toContain('design');
+  });
+});
+
+describe('yards to go are read as the scoreboard says them', () => {
+  it('3.3 to go is 3rd and 3: a design set for 1 to 3 is played', () => {
+    const e: DefenseBookEntry = { design: sample(), since: 1, origin: 'user', use: { toGo: ['short'], often: 1 } };
+    expect(setDesignFor({ defenseBook: [e] }, { packageId: 'nickel' }, { down: 3, distance: 3.3 }, 5)).toBe(e);
+    expect(setDesignFor({ defenseBook: [e] }, { packageId: 'nickel' }, { down: 3, distance: 3.6 }, 5)).toBeNull();
   });
 });

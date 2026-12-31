@@ -6,19 +6,19 @@ import { withSandbox } from '../../src/league/sandbox';
 import { configOfSnapshot, snapshotOf } from '../../src/league/store/season_log';
 import { SMALL, smallFranchise } from './fixtures';
 
-const ON: FreakClassConfig = { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: true };
+const ON: FreakClassConfig = { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: true }, OFF: FreakClassConfig = { ...ON, enabled: false };
 /** Every eligible man is one: the same path, enough of them to look at. */
 const ALL: FreakClassConfig = { enabled: true, outliers: { ...DEFAULT_OUTLIER_CONFIG, archetypes: Object.fromEntries(Object.entries(DEFAULT_OUTLIER_CONFIG.archetypes).map(([k, a]) => [k, { ...a, chance: 1 }])) } };
 const f = smallFranchise();
 
 describe('rare bodies in a draft class', () => {
-  it('off, a class is as it was', () => {
-    expect(DEFAULT_FREAK_CLASS_CONFIG.enabled).toBe(false);
-    expect(addScoutingClass(f, 2031, undefined, { ...ON, enabled: false })).toEqual(addScoutingClass(f, 2031));
+  it('on as shipped: a class drawn with nothing said is drawn with it', () => {
+    expect(DEFAULT_FREAK_CLASS_CONFIG.enabled).toBe(true);
+    expect(addScoutingClass(f, 2031)).toEqual(addScoutingClass(f, 2031, undefined, ON));
   });
 
   it('on, only the men whose own seed says so change, and their testing is measured from the new body', () => {
-    const plain = addScoutingClass(f, 2031), all = addScoutingClass(f, 2031, undefined, ALL);
+    const plain = addScoutingClass(f, 2031, undefined, OFF), all = addScoutingClass(f, 2031, undefined, ALL);
     expect(all.ids).toEqual(plain.ids);
     let changed = 0;
     for (const id of plain.ids) {
@@ -52,7 +52,7 @@ describe('rare bodies in a draft class', () => {
 
   it('a position the commissioner has shaped keeps his shape', () => {
     const shape = { WR: { weightLb: { median: 320, p25: 300, p75: 340, min: 250, max: 400 } } }, shaped = withSandbox(f, { players: shape });
-    const plain = addScoutingClass(shaped, 2031), all = addScoutingClass(shaped, 2031, undefined, ALL);
+    const plain = addScoutingClass(shaped, 2031, undefined, OFF), all = addScoutingClass(shaped, 2031, undefined, ALL);
     const wr = plain.ids.filter((id) => plain.state.players[id]!.position === 'WR'), rb = plain.ids.filter((id) => plain.state.players[id]!.position === 'RB');
     for (const id of wr) expect(all.state.players[id]).toEqual(plain.state.players[id]);
     for (const id of rb) expect(rareBodyOf(all.state.players[id]!)).toBe('scatBack');
@@ -65,7 +65,7 @@ describe('rare bodies in a draft class', () => {
       const next = afterSeason(w, s, c, c).franchise;
       return Object.values(next.players).filter((p) => Number(p.id.slice(1)) >= f.nextPlayerNo);
     };
-    const on = drafted(cfg), off = drafted(SMALL);
+    const on = drafted(cfg), off = drafted({ ...SMALL, freaks: OFF });
     const share = (ps: typeof on): number => ps.filter((p) => rareBodyOf(p)).length / ps.length;
     expect(share(on)).toBeGreaterThan(0.4);
     expect(share(off)).toBeLessThan(0.05);
@@ -74,7 +74,11 @@ describe('rare bodies in a draft class', () => {
   it('a season snapshot says so when it was on', () => {
     const w = newWorld(f), cfg = { ...SMALL, freaks: ON };
     expect(configOfSnapshot(snapshotOf(w, cfg)).freaks).toEqual(ON);
-    expect('freaks' in snapshotOf(w, SMALL).config).toBe(false);
+    expect(configOfSnapshot(snapshotOf(w, SMALL)).freaks).toEqual(ON);
+    expect(configOfSnapshot(snapshotOf(w, { ...SMALL, freaks: OFF })).freaks).toEqual(OFF);
+    // One that says nothing was taken before the switch-on: off.
+    const { freaks: _f, ...config } = snapshotOf(w, SMALL).config;
+    expect(configOfSnapshot({ ...snapshotOf(w, SMALL), config }).freaks).toEqual(OFF);
   });
 });
 
