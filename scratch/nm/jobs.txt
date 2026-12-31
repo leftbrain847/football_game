@@ -1,0 +1,16 @@
+control 2027 10
+no_recognition 2027 10
+offense_off 2027 10
+no_invention 2027 10
+control 11 10
+no_recognition 11 10
+offense_off 11 10
+no_invention 11 10
+control 12 10
+no_recognition 12 10
+offense_off 12 10
+no_invention 12 10
+control 13 10
+no_recognition 13 10
+offense_off 13 10
+no_invention 13 10
