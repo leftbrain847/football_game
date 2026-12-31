@@ -8,6 +8,8 @@ import type { HelpSection } from '../../game';
 import { DEFAULT_FLICK_PAD, DEFAULT_STICK_LOOK, stickCue, type FlickPadConfig, type GlassTint, type PadArm, type PadArmSpec, type StickLookConfig } from '../../game/flick_pad';
 import type { EdgeMarker, RadarView } from '../../game/pointers';
 import { actOnSecondFinger } from './second_finger';
+import { CAMERA_HANDS } from '../../game/camera_hands';
+import { CUSTOM_VIEWS } from '../../game/custom_views';
 import { DEFAULT_HUD_FADE, partAlpha, popPlan, type HudFadeConfig } from '../../game/hud_fade';
 import { bugDrops, DEFAULT_SCORE_BUG, placeBug, settleBug, timeoutPips, timeoutWords, type BugClock, type BugDrop, type ScoreBugConfig, type Span } from '../../game/score_bug';
 import { DEFAULT_SLING_RING, type RingGeometry, type RingPull, type SlingRingConfig } from '../../game/sling_ring';
@@ -100,6 +102,9 @@ export class Hud {
   private help: HTMLElement | null = null;
   private onPause: () => void = () => {};
   private readonly camBtn: HTMLButtonElement;
+  private readonly viewsEl: HTMLElement;
+  private readonly viewBtns: HTMLButtonElement[];
+  private onView: (i: number, save: boolean) => void = () => {};
   private onCamera: () => void = () => {};
   private sheet: HTMLElement | null = null;
   private bannerTimer = 0;
@@ -144,7 +149,12 @@ export class Hud {
     actOnSecondFinger(this.camBtn, () => this.onCamera());
     actOnSecondFinger(pause, () => this.onPause());
     this.leftSide = el('div', { className: 'hud-side' }, [pause]);
-    const top = el('div', { className: 'hud-top' }, [this.leftSide, el('div', { className: 'hud-side hud-right' }, [this.camBtn])]);
+    this.viewBtns = CUSTOM_VIEWS.labels.map((_, i) => this.viewButton(i));
+    this.viewsEl = el('div', { className: 'hud-views' }, this.viewBtns);
+    this.viewsEl.setAttribute('role', 'group');
+    this.viewsEl.setAttribute('aria-label', 'Saved cameras');
+    this.viewsEl.hidden = true;
+    const top = el('div', { className: 'hud-top' }, [this.leftSide, el('div', { className: 'hud-side hud-right' }, [this.camBtn, this.viewsEl])]);
     this.topEl = top;
     this.bannerHead = el('div', { className: 'banner-head' });
     this.bannerDetail = el('div', { className: 'banner-detail' });
@@ -285,6 +295,42 @@ export class Hud {
   hideHelp(): void {
     this.help?.remove();
     this.help = null;
+  }
+
+  /**
+   * Custom 1, 2 and 3 on the screen, beside the camera button (J, 2026-12-31: "easy to lock these as custom 1, 2 and 3
+   * without pausing"): a tap goes to the view, a hold saves the camera into it. Pointer events, not clicks: they work
+   * with a thumb held on the run stick, where a second finger's click never comes. A key press is a tap.
+   */
+  private viewButton(i: number): HTMLButtonElement {
+    const b = el('button', { className: 'hud-view', text: String(i + 1) });
+    b.type = 'button';
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = (): boolean => { const on = timer !== null; if (timer !== null) clearTimeout(timer); timer = null; return on; };
+    b.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      stop();
+      timer = setTimeout(() => { timer = null; this.onView(i, true); }, CAMERA_HANDS.saveHoldMs);
+    });
+    b.addEventListener('pointerup', () => { if (stop()) this.onView(i, false); });
+    for (const ev of ['pointercancel', 'pointerleave'] as const) b.addEventListener(ev, () => { stop(); });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => { if (e.detail === 0) this.onView(i, false); });
+    return b;
+  }
+  onViewPress(fn: (i: number, save: boolean) => void): void {
+    this.onView = fn;
+  }
+  /** Which of the three hold a view, which is picked, and whether they show. */
+  setViews(used: readonly boolean[], pick: number | null, show: boolean): void {
+    this.viewsEl.hidden = !show;
+    this.viewBtns.forEach((b, i) => {
+      b.classList.toggle('used', !!used[i]);
+      b.classList.toggle('on', pick === i);
+      const name = CUSTOM_VIEWS.labels[i]!;
+      b.setAttribute('aria-pressed', String(pick === i));
+      b.setAttribute('aria-label', used[i] ? `${name}: tap to use it, hold to save over it` : `${name}, empty: hold to save this camera`);
+    });
   }
 
   /** The camera button: shows the current choice; `onPress` moves to the next. */

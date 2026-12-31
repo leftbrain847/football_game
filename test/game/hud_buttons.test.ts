@@ -37,6 +37,8 @@ describe('where each button lives', () => {
     const known = [
       // The table's, on the screen.
       'hud-pause', 'hud-cam', 'hud-help-btn', 'PS.words.flip',
+      // Your saved views 1, 2 and 3, before the snap (J, 2026-12-31: "easy to lock these as custom 1, 2 and 3 without pausing").
+      'hud-view',
       // Prompts the game can't go on without.
       'help-close', 'sheet-done', 'thumbs-go', 'tab', 'play-card', 'chip', 'coach-suggest-pick', 'hurry-pick', 'try-opt', 'next',
       'picker-act', 'def-action', 'W.play', 'W.again', 'QUICK_REPLAY_WORDS.topButton', "'Play again'", "'Menu'", "'Next ▸'", 'CONTROL_PLACES.reset', 'CONTROL_PLACES.done',

@@ -273,9 +273,10 @@ import { drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStart
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
 import { DEFAULT_PAD_SWIPE, padGesture, padWay, PAD_WAYS } from '../../game/pad_swipe';
-import { DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
+import { HOLD_LOCK, DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { attackSign } from '../../game/frame';
 import { fixedCamera, type FixedCameraHeld } from '../../game/camera_fixed';
+import { between as framingBetween, CAMERA_HANDS, grounded, midOf, pairKind, type PairKind, pulled, raised, slid, spreadOf, swipeAxis } from '../../game/camera_hands';
 import { DEFAULT_CAMERA_DIAL, dialedPos, screenSampleToField, screenToField, stickHeading, swipeYaw, turnYaw } from '../../game/camera_dial';
 import { DEFENSE_CAMERA, followStep, nextDefenseView, shotOn, sideLine, turnedRadar, type Follow } from '../../game/defense_camera';
 import { defenseCameraRow, loadDefenseCamera, saveDefenseCamera } from './defense_camera';
@@ -1306,7 +1307,17 @@ export function runGame(
   const DIAL = DEFAULT_CAMERA_DIAL;
   let camYaw = 0;
   // `on`: it has swiped, so it turns the camera; until then it may be a tap, which goes through to the field.
-  let camTouch: { id: number; last: Vec; on: boolean } | null = null;
+  let camTouch: { id: number; last: Vec; on: boolean; axis: 'turn' | 'height'; spent?: true } | null = null;
+  // Two fingers on open field (src/game/camera_hands.ts): `a` was turning or resting, `b` landed after it. `kind`: what they turned out to do.
+  // `busy`: one landed on a man or a dot; `waits`: `b`'s tap is read as it lifts; `man`: who you were playing on defense when it landed.
+  let pair: { a: number; b: number; from: [Vec, Vec]; now: [Vec, Vec]; kind: PairKind | null; was: CamAdjust; busy: boolean; waits: boolean; man: string | null } | null = null;
+  // The framing the hands have set (zoom, height, line, as the screen shows them); null: the picked view's own. After the
+  // snap it holds for the seconds dial, then goes back by `camShare`, as the turn does.
+  let camSet: CamAdjust | null = null;
+  let camShare = 1;
+  let setHold: CameraHold | null = null;
+  /** How high the camera stood last frame with no height added, metres: nothing takes it into the ground. */
+  let camRestM = 20;
   // The turn the camera shows now (none while watching): the sticks read their thumbs by it, so stick up is up on the screen.
   const yawNow = () => (watching ? 0 : camYaw + flipDeg());
   // The defense's camera options (src/game/defense_camera.ts): behind the defense, and on the man you control. Your
@@ -1321,7 +1332,10 @@ export function runGame(
   /** The line position for the side the camera is on (its own inverse, so the sliders show and save it right). */
   const lined = (a: CamAdjust): CamAdjust => ({ ...a, losPct: sideLine(a.losPct, flipDeg() !== 0, onPlayer()) });
   const behindRow = () => defenseCameraRow('flip', () => behindDefense, (on) => {
+    // What the hands set keeps its place on the screen as the camera changes sides.
+    const set = camSet && lined(camSet);
     behindDefense = on;
+    if (set) camSet = lined(set);
     saveDefenseCamera(diffStore, 'flip', on);
     // A held stick steers by the new side at once.
     applyYaw(camYaw);
@@ -1521,16 +1535,35 @@ export function runGame(
     const view = pickedView(customViews);
     return view ? viewAdjust(view) : presetFraming(camPreset, CAM.style).adjust;
   };
+  /** What the camera shows now: the hands' framing over the picked view's (`camShare` of the way), sides and all. */
+  const camShows = (): CamAdjust => { const rest = lined(camValues()); return camSet ? framingBetween(rest, camSet, camShare) : rest; };
+  /** The hands' framing let go: the picked view's own again. */
+  function dropSet(): void {
+    camSet = null;
+    camShare = 1;
+    setHold = null;
+  }
+  /** The hands are on the camera: what it shows now is theirs from here, and nothing eases back until the next snap. */
+  function takeCamera(): CamAdjust {
+    camSet = camShows();
+    camShare = 1;
+    setHold = camHold = null;
+    if (canTurn()) turned = true;
+    return camSet;
+  }
   /** The framing in force: My player is on the fixed camera whatever is picked under it. */
   const camModeNow = () => (onPlayer() ? 'fixed' : camMode);
   /** A preset picked (Tight, Medium or Wide). Leaving a Custom view squares the camera (its turn was the view's). */
   function setCamMode(m: typeof camPreset): void {
+    dropSet();
     leavePlayer();
     const left = leaveForStandard(customViews, camYaw);
     if (left.left) {
       customViews = left.views;
       saveCustomViews(diffStore, customViews);
       setCamYaw(left.yawDeg);
+      // The lock was the view's.
+      if (holdS === HOLD_LOCK) holdS = PRE.holdS;
     }
     camPreset = m;
     camMode = presetFraming(m, CAM.style).mode;
@@ -1543,18 +1576,25 @@ export function runGame(
     const v = pickedView(customViews);
     if (!v || customViews.pick !== i) return;
     leavePlayer();
+    dropSet();
+    holdS = v.lock ? HOLD_LOCK : PRE.holdS;
     camMode = drawnOn(v);
     setCamYaw(v.yawDeg);
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
   }
   /** The camera as dialed now saved into slot `i` (replacing what it held), and picked. */
-  function saveCustom(i: number, adjust: CamAdjust = camValues()): void {
+  function saveCustom(i: number, adjust0?: CamAdjust): void {
+    // My player is left first: its line is measured from the other side, so what shows is read before and saved for the view it becomes.
+    const shows = camShows(), mode = camModeNow(), yaw = camYaw;
+    leavePlayer();
+    setCamYaw(yaw);
+    const adjust = adjust0 ?? lined(shows);
     camHold = null;
     stepFrom = null;
-    customViews = saveCustomView(customViews, i, { mode: camModeNow(), yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM, losPct: adjust.losPct });
-    camMode = camModeNow();
-    leavePlayer();
+    customViews = saveCustomView(customViews, i, { mode, yawDeg: camYaw, zoom: adjust.zoom, heightM: adjust.heightM, losPct: adjust.losPct, lock: holdS === HOLD_LOCK });
+    camMode = mode;
+    dropSet();
     saveCustomViews(diffStore, customViews);
     hud.setCamera(camLabel());
   }
@@ -1579,8 +1619,18 @@ export function runGame(
     stepFrom = n.kind === 'player' ? null : was;
   }
   hud.setCamera(camLabel(), stepView);
+  const pressView = (i: number, save: boolean): void => {
+    stepFrom = null;
+    const name = CUSTOM_VIEWS.labels[i]!;
+    if (save) {
+      saveCustom(i);
+      hud.setHint(`${CAMERA_HANDS.words.saved} ${name}`);
+    } else if (customViews.slots[i]) setCustomView(i);
+    else hud.setHint(`${name} ${CAMERA_HANDS.words.empty}`);
+  };
+  hud.onViewPress(pressView);
   // The camera button's words as last drawn: they change by themselves as you go on and off defense with My player on.
-  let camShown = camLabel();
+  let camShown = camLabel(), viewsShown = '';
   // Seeing the whole play when the camera is close (src/game/pointers.ts): an arrow at the screen's edge for every
   // eligible receiver off it (always on), and the all-22 radar (a gear-sheet toggle, stored).
   let radarOn = loadRadar(diffStore);
@@ -1980,7 +2030,7 @@ export function runGame(
     placing = { drag };
     padTouches.clear();
     duTouches.clear();
-    camTouch = null;
+    camTouch = pair = null;
     turnTouch = holdTouch = null;
     // A slingshot press on HIKE that became a long press: no pull left hanging (a new one could never start).
     sling = null;
@@ -2063,6 +2113,12 @@ export function runGame(
         turned = true;
         setCamYaw(turnYaw(camYaw, (rate * PRE.turnDegPerS * dtS * Math.PI) / 180, { ...DIAL, gain: 1 }), now);
       }
+    }
+    if (setHold) {
+      const r = holdStep(setHold, dtS, PRE);
+      setHold = r.hold;
+      camShare = r.offsetDeg;
+      if (!setHold) dropSet();
     }
     if (camHold) {
       const r = holdStep(camHold, dtS, PRE);
@@ -2819,8 +2875,9 @@ export function runGame(
     theySwitched = false;
     // Every new snap starts centered, the dial back at its default (Change play is the same snap).
     if (!sameSnap && (s.kind === 'call' || (s.kind === 'theirs' && s.step === 'call'))) {
-      holdS = PRE.holdS;
+      holdS = !onPlayer() && pickedView(customViews)?.lock ? HOLD_LOCK : PRE.holdS;
       turned = false;
+      dropSet();
       turnTouch = holdTouch = null;
       // The d-pad's plays are this snap's: taken at its first call.
       padOffer = null;
@@ -3382,7 +3439,11 @@ export function runGame(
     selectedId = null;
     stage = advance(stage, { type: 'snapped' });
     // The turn made before this snap holds from here. A thumb still on the stick or the seconds is done: lift it first.
-    if (yours() && !watching) camHold = startHold(camYaw - centerYaw(), holdS);
+    if (yours() && !watching) {
+      camHold = startHold(camYaw - centerYaw(), holdS);
+      // The framing goes back with it: held at its full share (1), then eased to none.
+      setHold = camSet ? startHold(1, holdS) : null;
+    }
     for (const t of [turnTouch, holdTouch]) if (t) touches.delete(t.id);
     for (const id of padTouches.keys()) touches.delete(id);
     turnTouch = holdTouch = null;
@@ -4688,7 +4749,7 @@ export function runGame(
     // The camera dial's turn: round the point the rig looks at (in front of the stands); square, the rig's own place.
     // On the fixed camera (the presets and the sliders) the rig only says what to look at: its place and lens are fixed.
     // The Adjust camera sliders' values while it's open, else the picked Custom view's or the preset's.
-    const adj = camAdjust.value() ?? lined(camValues());
+    const adj = camAdjust.value() ?? camShows();
     // My player: the same shot, looking at the man you control where he is drawn this frame.
     if (onPlayer()) {
       const a = from.players.find((p) => p.id === humanId)?.pos, b = currV.players.find((p) => p.id === humanId)?.pos;
@@ -4702,6 +4763,12 @@ export function runGame(
     const shot = camFollow ? shotOn(rigShot, camFollow.at) : catchFollow ? shotOn(rigShot, catchFollow.at) : rigShot;
     const label = camLabel();
     if (label !== camShown) hud.setCamera((camShown = label));
+    // Custom 1, 2 and 3 on the screen while the teams are lined up (they fade with the rest at the snap).
+    const views = `${customViews.slots.map((v) => (v ? 1 : 0)).join('')}|${onPlayer() ? null : customViews.pick}|${!watching && !tut && dialOn() && curr.phase === 'presnap'}`;
+    if (views !== viewsShown) {
+      viewsShown = views;
+      hud.setViews(customViews.slots.map((v) => !!v), onPlayer() ? null : customViews.pick, !watching && !tut && dialOn() && curr.phase === 'presnap');
+    }
     const side = attackSign(np.offense) * (flipDeg() ? -1 : 1);
     if (side !== sideDrawn) fixedHeld = null;
     sideDrawn = side;
@@ -4713,6 +4780,7 @@ export function runGame(
     // Watching, the shot is the player's to turn and zoom (the free camera, over whatever the game's camera gives).
     if (!watching && watchCam.moved) watchCam.reset();
     const freeShot = watching && watchCam.moved ? watchCam.shot({ pos: at, look: shot.look, fov: fixed ? fixed.fovDeg : rigShot.fov }) : null;
+    camRestM = at.y - adj.heightM;
     const eye = freeShot ? freeShot.pos : at, lookAt = freeShot ? freeShot.look : shot.look;
     venue.camera.position.set(eye.x, eye.y, eye.z);
     venue.camera.fov = fixed ? fixed.fovDeg : rigShot.fov;
@@ -4774,7 +4842,7 @@ export function runGame(
     if (canFlick && looseLive(curr) && curr.timeMs - curr.loose!.sinceMs >= cfg().next.bl.recover.afterMs && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BL_WORDS.goForIt : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
     if (catching) drawPadCalls(hud.overlay, padCentre(), catchPadWords(PAD_WAYS, catching), SWIPE);
-    if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words.unit, holdTouch !== null);
+    if (turned && canTurn() && !hidden) drawHoldDial(hud.overlay, holdCentre(), PRE.dialR, holdS, PRE.words, holdTouch !== null);
     if (sling) hud.drawPull({ x: sling.start.x, y: sling.start.y }, { x: sling.start.x + sling.pull.x, y: sling.start.y + sling.pull.y });
     drawStumble(w, h, alpha);
     drawPointers(w, h);
@@ -5208,14 +5276,17 @@ export function runGame(
    * a press of its own (a man before the snap: his routes, a flick on him, the defender to play; the dot of a receiver
    * whose ball a drag places; the seconds dial; the flick and slingshot throws). A mouse steers by the field after the snap.
    */
+  const offControls = (p: Vec): boolean => !controlAt(p, placesNow(), PL) && !within(p, dialCentre(), T.dial.grabRadiusPx)
+    && !(canTurn() && turned && within(p, holdCentre(), PRE.dialR + T.dial.deadZonePx))
+    && !(duOn() && duOnWord(p, padCentre(), duChoices(yourMan(), cfg(), DU)));
   function openField(p: Vec, e: PointerEvent): boolean {
     if (e.pointerType === 'mouse' && (e.button !== 0 || (curr.phase !== 'presnap' && !canThrow()))) return false;
-    if (controlAt(p, placesNow(), PL) || within(p, dialCentre(), T.dial.grabRadiusPx)) return false;
+    if (!offControls(p)) return false;
     if (curr.phase === 'presnap') {
       if (defending()) return !defenderAt(p) && !(lineCallsOn() && lineManAt(p));
-      return !receiverAt(p) && !(lineCallsOn() && lineManAt(p)) && !(canTurn() && turned && within(p, holdCentre(), PRE.dialR + T.dial.deadZonePx)) && !(throwControl === 'sling' && canAim());
+      return !receiverAt(p) && !(lineCallsOn() && lineManAt(p)) && !(throwControl === 'sling' && canAim());
     }
-    if (defending()) return !(duOn() && duOnWord(p, padCentre(), duChoices(yourMan(), cfg(), DU)));
+    if (defending()) return true;
     if (throwControl === 'flick' && canThrow()) return !within(p, throwCentre(), flickTuning.startPx);
     if (throwControl === 'sling' && canAim()) return false;
     return !canThrow() || !placeStart(p, e.pointerId).place;
@@ -5250,10 +5321,24 @@ export function runGame(
     touchFirst = coarse || e.pointerType !== 'mouse';
     // Upright, a picked receiver's card lies over the controls, which are not drawn: they take no press either.
     const covered = underRoutes();
-    // Open field: a swipe turns the camera (J, 2026-12-31), before and after the snap, either side of the ball, carrying too (the moves are the d-pad's).
+    // A second finger beside one on open field: the two zoom, slide or turn once both move (`pairMove`). Until then each keeps its own job: a tap, a flick on a man, a throw.
+    // The first may also rest on a man before the snap, or on a receiver's dot: a pull often lands near one. One already dragging has a job (a flick on him, placing the ball).
+    const still = (id: number | undefined): number | null => { const s = id === undefined ? undefined : touches.get(id)?.samples; return s && Math.hypot(s.at(-1)!.x - s[0]!.x, s.at(-1)!.y - s[0]!.y) <= DIAL.swipePx ? id! : null; };
+    const firstId = camTouch ? (camTouch.spent ? null : camTouch.id) : still(tapDown?.place && !tapDown.fired ? tapDown.id : lineTouch?.id);
+    if (!placing && !covered && firstId !== null && firstId !== e.pointerId && !pair && dialOn() && e.pointerType !== 'mouse' && offControls(p)) {
+      const t = touches.get(firstId)?.samples.at(-1);
+      if (t) {
+        const a = { x: t.x, y: t.y }, waits = curr.phase === 'presnap' && !lineCallsOn();
+        const busy = tapDown?.place !== undefined || lineTouch !== null || (curr.phase === 'presnap' ? !!(defending() ? defenderAt(p) : receiverAt(p)) || (lineCallsOn() && !!lineManAt(p)) : canThrow() && !!placeStart(p, e.pointerId).place);
+        pair = { a: firstId, b: e.pointerId, from: [a, p], now: [a, p], kind: null, was: camShows(), busy, waits, man: defending() ? humanId : null };
+        // Without calls at the line a press on a man picks him at once: here it waits for the lift, since it may be half a pull.
+        if (waits) return;
+      }
+    }
+    // Open field: a swipe turns the camera, or raises it (J, 2026-12-31), before and after the snap, either side of the ball, carrying too (the moves are the d-pad's).
     // A tap stays the field's (`up`).
     if (!placing && !covered && camTouch === null && dialOn() && openField(p, e)) {
-      camTouch = { id: e.pointerId, last: p, on: false };
+      camTouch = { id: e.pointerId, last: p, on: false, axis: 'turn' };
       // With the ball to throw it is a tap on the field too, until it swipes: the lift throws, or the hold a bullet.
       if (!(throwControl === 'tap' && canThrow())) return;
     }
@@ -5393,6 +5478,8 @@ export function runGame(
         if (!d || d.id !== id || d.fired) return;
         const verdict = tapHold(performance.now() - d.start.at, moved, TAP);
         if (verdict === 'cancel' && d.place) return holdPlaced(d);
+        // Two fingers are down and still: resting before they pull is no bullet.
+        if (pair?.a === id) return void (tapDown = null);
         if (verdict !== 'bullet') return;
         // A finger already creeping is a slow turn, not a hold.
         if (camTouch?.id === id && moved > DIAL.stillPx) {
@@ -5473,6 +5560,37 @@ export function runGame(
     c.swiped = true;
     pending.push({ type: 'catchCall', call: catchWay(padWay(p.x - c.from.x, p.y - c.from.y)) });
   }
+  /** Two fingers on the field: once they pull, slide or go sideways together they do that, and what either was about to do is off. True: this move was the pair's. */
+  function pairMove(d: NonNullable<typeof pair>, id: number, p: Vec): boolean {
+    d.now = id === d.a ? [p, d.now[1]] : [d.now[0], p];
+    if (!d.kind) {
+      d.kind = pairKind(d.from, d.now, d.busy);
+      if (!d.kind) return false;
+      d.was = takeCamera();
+      // It starts where it became one, so the camera doesn't jump.
+      d.from = [d.now[0], d.now[1]];
+      for (const x of [d.a, d.b]) {
+        if (tapDown?.id === x && !tapDown.fired) tapDown = null;
+        if (lineTouch?.id === x) lineTouch = null;
+        duTouches.delete(x);
+        clearPress(x);
+      }
+      // The second finger landed on one of your men, and he was yours to play from the press: it was half a pull, so you keep the one you had.
+      if (d.man && curr.phase === 'presnap' && defending() && humanId !== d.man) { lastPick = d.man; takeDefender(d.man); }
+      camTouch = { id: d.a, last: midOf(...d.now), on: true, axis: 'turn' };
+      return true;
+    }
+    if (d.kind === 'turn') {
+      const mid = midOf(...d.now), yaw = swipeYaw(camYaw, mid.x - camTouch!.last.x, DIAL);
+      camTouch!.last = mid;
+      if (canTurn() && yaw !== camYaw) turned = true;
+      setCamYaw(yaw, performance.now());
+      return true;
+    }
+    const shown = takeCamera();
+    camSet = d.kind === 'zoom' ? grounded(pulled(d.was, spreadOf(...d.from), spreadOf(...d.now)), shown.zoom, camRestM) : slid(d.was, midOf(...d.from).y - midOf(...d.now).y, viewport().h);
+    return true;
+  }
   function move(e: PointerEvent): void {
     if (kick.active) return kick.move(e.pointerId, local(e));
     const t = touches.get(e.pointerId);
@@ -5483,6 +5601,7 @@ export function runGame(
       t.moved = Math.max(t.moved, Math.hypot(p.x - t.x, p.y - t.y));
       t.samples.push({ ...p, at: now });
     }
+    if (pair && (e.pointerId === pair.a || e.pointerId === pair.b) && pairMove(pair, e.pointerId, p)) return;
     const du = duTouches.get(e.pointerId);
     if (du) {
       const way = du.fired ? null : duSwipe(du.start, p, du.onPad, DU);
@@ -5493,15 +5612,24 @@ export function runGame(
       return;
     }
     if (camTouch && e.pointerId === camTouch.id) {
+      if (camTouch.spent) return;
       if (!camTouch.on) {
         // Not a swipe yet; or its hold already threw the bullet, and it is spent.
         if ((t?.moved ?? 0) <= DIAL.swipePx || (tapDown?.id === e.pointerId && tapDown.fired)) return;
         camTouch.on = true;
+        camTouch.axis = swipeAxis(p.x - camTouch.last.x, p.y - camTouch.last.y);
+        takeCamera();
         // The turn starts where it became a swipe, so the camera doesn't jump to catch up with the thumb.
         const from = camTouch.last, far = Math.hypot(p.x - from.x, p.y - from.y), k = far > 0 ? Math.min(1, DIAL.swipePx / far) : 1;
         camTouch.last = { x: from.x + (p.x - from.x) * k, y: from.y + (p.y - from.y) * k };
         if (tapDown?.id === e.pointerId) tapDown = null;
         clearPress(e.pointerId);
+      }
+      if (camTouch.axis === 'height') {
+        const now = takeCamera();
+        camSet = raised(now, camTouch.last.y - p.y, camRestM);
+        camTouch.last = p;
+        return;
       }
       const yaw = swipeYaw(camYaw, p.x - camTouch.last.x, DIAL);
       camTouch.last = p;
@@ -5554,6 +5682,26 @@ export function runGame(
     const now = performance.now();
     const p = local(e);
     clearPress(e.pointerId);
+    // One of two fingers lifted: the pair is over, whichever it was.
+    if (pair && (e.pointerId === pair.a || e.pointerId === pair.b)) {
+      const { a, b, kind, waits } = pair;
+      pair = null;
+      if (kind) {
+        // They moved the camera: the other finger is done too.
+        if (e.pointerId === a) {
+          camTouch = null;
+          touches.delete(b);
+        } else if (camTouch) camTouch.spent = true;
+        return;
+      }
+      // They did nothing together, so this lift is its own. A second finger whose press waited: its tap picks the man under it.
+      if (waits && e.pointerId === b) {
+        if (!t || curr.phase !== 'presnap' || now - t.at > T.tapMaxMs || t.moved > T.tapMaxMovePx || underRoutes() || tut) return;
+        const man = defending() ? defenderAt(p) : canTurn() ? receiverAt(p) : null;
+        if (man && defending()) { lastPick = man; takeDefender(man); } else if (man) select(man);
+        return;
+      }
+    }
     const du = duTouches.get(e.pointerId);
     if (du) {
       duTouches.delete(e.pointerId);
@@ -6102,6 +6250,7 @@ export function runGame(
     if (sling?.id === id) sling = null;
     if (placing?.drag?.pointerId === id) placing.drag = null;
     if (camTouch?.id === id) camTouch = null;
+    if (pair && (pair.a === id || pair.b === id)) pair = null;
     if (turnTouch?.id === id) turnTouch = null;
     if (holdTouch?.id === id) holdTouch = null;
     // A steering thumb lets go as it would on a lift (it throws nothing and snaps nothing).
@@ -6120,7 +6269,7 @@ export function runGame(
     padTouches.clear();
     duTouches.clear();
     clearPress();
-    camTouch = null;
+    camTouch = pair = null;
     turnTouch = holdTouch = null;
     steerTouch = null;
     thumb = null;
@@ -6219,7 +6368,8 @@ export function runGame(
     hooks['camScale'] = (k: number) => (camScale = k);
     // Each receiver's catch dot now: its field spot and where it is on the screen.
     hooks['dotsAt'] = () => dots.curr.map((d) => ({ id: d.receiverId, spot: d.at, at: field.screenAt(venue.camera, d.at, viewport().w, viewport().h) }));
-    hooks['presnapCam'] = () => ({ holdS, turned, holding: camHold });
+    hooks['presnapCam'] = () => ({ holdS, turned, holding: camHold, at: holdCentre(), shows: camShows() });
+    hooks['camView'] = (i: number, save: boolean) => pressView(i, save);
     hooks['padOffer'] = () => ({ offer: padOffer, playId: lg ? lgPick : playId, flip });
     hooks['camOn'] = (o: typeof camOn) => (camOn = o);
     // The camera dial's turn (degrees), read or set.
