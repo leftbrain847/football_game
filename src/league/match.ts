@@ -97,8 +97,9 @@ import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, typ
 import { familyOf } from './adapt/family';
 import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
 import { DEFAULT_DEFENSE_IDEAS, placedLayer } from './adapt/defense_ideas';
-import { OWN, callOf, evoCell, evoKey, evoMemo, facedKey, pickDefense, runShareOf } from './adapt/defense_evo';
+import { OWN, callOf, evoCell, evoKey, evoMemo, facedKey, pickDefense, runShareOf, startingShare } from './adapt/defense_evo';
 import { DEFAULT_DEFENSE_EVO } from './adapt/defense_evo_config';
+import { playKindOf } from './adapt/play_kinds';
 import { DESIGN_DECISION, OWN_CALL, packageSeats, pickDesign } from './adapt/defense_learn';
 import { defenseDesignFor, type DefenseBookEntry } from './adapt/defense_book';
 import { defenseDesignLayer, defenseProgramOf, isDefenseLegal, type DefenseDesign } from './adapt/defense_design';
@@ -850,7 +851,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
   // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
   const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, EVO = cfgSim.defenseEvo ?? DEFAULT_DEFENSE_EVO, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
-  const evos = [evoMemo(), evoMemo()] as const;
+  const evos = [home, away].map((t) => evoMemo(EVO.enabled ? startingShare(state.seed, t, base, 0, EVO) : undefined));
   const adOn = IG.enabled && !!o.staffs && cfg.next.ad.enabled, aoOn = IG.enabled && !!o.staffs && cfg.next.ao.enabled;
   const film = emptyFilm(), reads = adOn || aoOn ? emptyReads() : null;
   // The last scrimmage snap, for `GameView.snap` (written, never read here).
@@ -1295,7 +1296,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       if (EVO.enabled && !def.defenseDesign && !mine?.against && !theirs?.defense) {
         const gift = defenseDesignFor({ defenseBook: (def.staff.defenseBook ?? []).filter((e) => e.origin === 'user') }, dcall);
         if (!gift || !designAllowed(gift)) {
-          evo = pickDefense(def.staff, dcall, sk, runShareOf(mix ?? def.opponentMix, offS.staff.book), new Map(callOptions(def.staff, sit, base).map((x) => [callKey(x), x.w])), saltedUnit(s, 11), designAllowed, EVO, DEFAULT_CALLER_CONFIG, evos[defTeam]).entry;
+          evo = pickDefense(def.staff, dcall, sk, runShareOf(mix ?? def.opponentMix, offS.staff.book), new Map(callOptions(def.staff, sit, base).map((x) => [callKey(x), x.w])), saltedUnit(s, 11), designAllowed, EVO, DEFAULT_CALLER_CONFIG, evos[defTeam]!).entry;
           evoFilm = { sit: sk, packageId: dcall.packageId, option: evo?.design.id ?? OWN };
           if (evo?.design.call) dcall = callOf(evo.design);
         }
@@ -1593,7 +1594,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         if (P.line) addTapeLine(dec, decisionKey(CHECK_DECISION, P.line.look, P.line.to === null ? 'stay' : 'check'), line);
       }
       const landing = LAND.enabled && ownPick ? landingOf(play, counted) : null;
-      if (EVO.enabled && ownPick && entry) addTapeLine(((tape.faced ??= {})[offense === 0 ? away : home] ??= {}), facedKey(sk, familyOf(entry.program)), line);
+      if (EVO.enabled && ownPick && entry) addTapeLine(((tape.faced ??= {})[offense === 0 ? away : home] ??= {}), facedKey(sk, playKindOf(entry.program)), line);
       if (landing) addTapeLine(((tape.landings ??= {})[offense === 0 ? away : home] ??= {}), landKey(landing, LAND), line);
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;

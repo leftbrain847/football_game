@@ -22,14 +22,14 @@ import type { TeamId } from '../../franchise/types';
 import { seeded, type Rand } from '../../teams';
 import type { Tape, TapeLine } from '../match';
 import { chooseWeights, decisionKey, pickIndex, shrink, type Belief } from './choose';
-import { BASE_DEFENSES } from './defense_base';
+import { BASE_DEFENSES, defenseFor } from './defense_base';
 import type { DefenseBookEntry, DefenseLore } from './defense_book';
 import { isDefenseLegal, type DefenseDesign } from './defense_design';
 import { DEFAULT_DEFENSE_EVO, EVO_DECISION, type DefenseEvoConfig } from './defense_evo_config';
 import { placedLayer } from './defense_ideas';
 import { defenseIdeaFrom, defenseText, type DeepSeat } from './defense_mutate';
 import type { EpModel, EpaConfig } from './epa';
-import { familyOf } from './family';
+import { playKindOf } from './play_kinds';
 import type { HitSpot } from './landing';
 import type { PracticeMemo, PracticePrep } from './learn';
 import { playName } from './names';
@@ -47,8 +47,8 @@ export const evoCell = (sit: string, kind: PlayKind, packageId: string): string 
 export const evoKey = (cell: string, option: string): string => decisionKey(EVO_DECISION, cell, option);
 const PREFIX = `${EVO_DECISION}@`;
 
-/** What each team's defense faced and gave up (`Tape.faced`): by situation and the play's family (./family.ts). */
-export const facedKey = (sit: string, family: string): string => `${sit}|${family}`;
+/** What each team's defense faced and gave up (`Tape.faced`): by situation and kind of play (./play_kinds.ts). */
+export const facedKey = (sit: string, playKind: string): string => `${sit}|${playKind}`;
 
 /** Film by option, then by cell; `ALL` pools every option's. */
 type EvoFilm = ReadonlyMap<string, ReadonlyMap<string, Belief>>;
@@ -68,8 +68,8 @@ function evoFilm(decisions: Readonly<Record<string, Belief>> | undefined): EvoFi
 }
 
 /** What a staff's film says of its defenses, worked out once (a game's staff doesn't change while it is played). */
-export interface EvoMemo { film: EvoFilm | null; worth: Map<string, number>; book: readonly DefenseBookEntry[] | null; runs: number | null }
-export const evoMemo = (): EvoMemo => ({ film: null, worth: new Map(), book: null, runs: null });
+export interface EvoMemo { film: EvoFilm | null; worth: Map<string, number>; book: readonly DefenseBookEntry[] | null; runs: number | null; /** What it starts with (`startingShare`), for a staff with no book of its own yet. */ start?: readonly DefenseBookEntry[] }
+export const evoMemo = (start?: readonly DefenseBookEntry[]): EvoMemo => ({ film: null, worth: new Map(), book: null, runs: null, ...(start ? { start } : {}) });
 
 /** The share of all the film that is runs (half, with none). */
 function runsOnFilm(film: EvoFilm): number {
@@ -102,13 +102,26 @@ function worthOn(film: EvoFilm, id: string, start: number, c: DefenseEvoConfig['
 
 /** A whole defense: its package and its call are its own. */
 const whole = (d: DefenseDesign): boolean => d.packageId !== undefined && d.call !== undefined;
-/** The book every staff starts with. */
+/** Every defense a staff can start with. */
 export const startingBook = (since: number): DefenseBookEntry[] => BASE_DEFENSES.map((b) => ({ design: b.design, since, origin: 'base', turns: true }));
-const STARTING = startingBook(0);
-/** The defenses a staff calls from: its book's whole ones that aren't the user's gifts, or before its first offseason the starting book. */
-export function evoBookOf(staff: Pick<TeamStaff, 'defenseBook'>): readonly DefenseBookEntry[] {
+const STARTING = startingBook(0), MEANT = new Map(BASE_DEFENSES.map((b) => [b.design.id, new Set<string>(b.answers.when)]));
+/**
+ * A staff's own share of them, drawn for it once and the same whenever it is asked: `startShare` of each package's (and
+ * at least two), as this game can play them (./defense_base.ts `defenseFor`). So the staffs of a league start apart, and
+ * what one has another can learn.
+ */
+export function startingShare(seed: number, team: TeamId, base: GameConfig, since: number, cfg: DefenseEvoConfig = DEFAULT_DEFENSE_EVO): DefenseBookEntry[] {
+  const all = BASE_DEFENSES.flatMap((b) => { const design = defenseFor(b.design, base); return design ? [design] : []; }), out: DefenseDesign[] = [];
+  for (const pkg of new Set(all.map((d) => d.packageId!))) {
+    const here = all.filter((d) => d.packageId === pkg).map((d) => ({ d, r: hashUnit(seed, 'startingShare', team, d.id) })).sort((x, y) => x.r - y.r || (x.d.id < y.d.id ? -1 : 1));
+    out.push(...here.slice(0, Math.max(2, Math.round(here.length * cfg.book.startShare))).map((x) => x.d));
+  }
+  return out.map((design) => ({ design, since, origin: 'base', turns: true }));
+}
+/** The defenses a staff calls from: its book's whole ones that aren't the user's gifts, or before its first offseason what it starts with. */
+export function evoBookOf(staff: Pick<TeamStaff, 'defenseBook'>, start: readonly DefenseBookEntry[] = STARTING): readonly DefenseBookEntry[] {
   const mine = (staff.defenseBook ?? []).filter((e) => e.origin !== 'user' && whole(e.design));
-  return mine.length ? mine : STARTING;
+  return mine.length ? mine : start;
 }
 
 /** Spots and jobs without a coverage of their own, that aren't the user's gift (a copy of one): laid on the coordinator's call, and weighed like the rest. */
@@ -125,7 +138,7 @@ export interface EvoPick { entry: DefenseBookEntry | null }
  * shared as the coordinator's own rule weighs each one's coverage and blitzers here (`odds`: `callOptions` by `callKey`).
  */
 export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' | 'style'>, call: Pick<DefenseCall, 'packageId'>, sit: string, runs: number | null, odds: ReadonlyMap<string, number>, draw: number, allowed: (d: DefenseDesign) => boolean, cfg: DefenseEvoConfig = DEFAULT_DEFENSE_EVO, caller: CallerConfig = DEFAULT_CALLER_CONFIG, memo: EvoMemo = evoMemo()): EvoPick {
-  const c = cfg.call, book = (memo.book ??= [...evoBookOf(staff), ...looseOf(staff)]).filter((e) => (e.design.packageId ?? call.packageId) === call.packageId && allowed(e.design));
+  const c = cfg.call, book = (memo.book ??= [...evoBookOf(staff, memo.start), ...looseOf(staff)]).filter((e) => (e.design.packageId ?? call.packageId) === call.packageId && allowed(e.design));
   if (!book.length || !(c.share > 0)) return { entry: null };
   const film = (memo.film ??= evoFilm(staff.decisions));
   const cells = (['run', 'pass'] as const).map((k) => evoCell(sit, k, call.packageId));
@@ -140,9 +153,10 @@ export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' |
     const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
     return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * ownIn(film, cell, c) - b[1]], first, c.sitPriorSnaps); }, 0);
   });
+  // One of the starting defenses is called less where it isn't meant for (./defense_base.ts `answers`): film decides from there.
   // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does; a design with no
   // call of its own goes on whatever he called, so it is weighed as an average one.
-  const rated = [...odds.values()], least = Math.min(...rated), average = rated.reduce((x, y) => x + y, 0) / rated.length, rule = book.map((e) => (!rated.length ? 1 : e.design.call ? odds.get(callKey(e.design.call)) ?? least : average)), ruled = rule.reduce((x, y) => x + y, 0), share = Math.min(1, c.share);
+  const rated = [...odds.values()], least = Math.min(...rated), average = rated.reduce((x, y) => x + y, 0) / rated.length, rule = book.map((e) => (!rated.length ? 1 : e.design.call ? odds.get(callKey(e.design.call)) ?? least : average) * (MEANT.get(e.design.id)?.has(sit) === false ? c.offMoment : 1)), ruled = rule.reduce((x, y) => x + y, 0), share = Math.min(1, c.share);
   const w = chooseWeights([1 - share, ...rule.map((x) => (share * x) / ruled)], [0, ...values], chooserOf(staff.style), { ...caller.adaptive, perEpa: c.perEpa, explore: c.explore });
   return { entry: book[pickIndex(w, draw) - 1] ?? null };
 }
@@ -165,14 +179,14 @@ export function deepSeats(base: GameConfig, packageId: string): readonly DeepSea
   return seats;
 }
 
-/** A play on the season's film: what it is, its family, how often the league ran it. */
-export interface FacedPlay { program: PlayProgram; family: string; snaps: number }
+/** A play on the season's film: what it is, its kind, how often the league ran it. */
+export interface FacedPlay { program: PlayProgram; playKind: string; snaps: number }
 /** What an idea is for: a situation, and the kind of play that hurt this defense there. */
-export interface Aim { sit: string; family: string }
+export interface Aim { sit: string; playKind: string }
 
 interface Cell extends Aim { snaps: number; epa: number }
 const cellsOf = (faced: Readonly<Record<string, TapeLine>> | undefined): Cell[] =>
-  Object.entries(faced ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, l]) => { const bar = k.indexOf('|'); return { sit: k.slice(0, bar), family: k.slice(bar + 1), snaps: l[0], epa: l[5] / 100 }; });
+  Object.entries(faced ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, l]) => { const bar = k.indexOf('|'); return { sit: k.slice(0, bar), playKind: k.slice(bar + 1), snaps: l[0], epa: l[5] / 100 }; });
 
 /** Down, distance and spot for a practice snap in a situation (the engine's own bands). */
 function spotIn(sit: string, base: GameConfig, r: Rand): { down: number; distance: number; yardsToGoal: number } {
@@ -183,7 +197,7 @@ function spotIn(sit: string, base: GameConfig, r: Rand): { down: number; distanc
   return { down, distance, yardsToGoal: Math.max(distance, 20 + Math.floor(r() * 60)) };
 }
 
-export interface PracticeField { prep: PracticePrep; faced: readonly { sit: string; family: string; snaps: number }[]; plays: readonly FacedPlay[]; ep: EpModel; ecfg: EpaConfig; mastery: number; caller: CallerConfig }
+export interface PracticeField { prep: PracticePrep; faced: readonly { sit: string; playKind: string; snaps: number }[]; plays: readonly FacedPlay[]; ep: EpModel; ecfg: EpaConfig; mastery: number; caller: CallerConfig }
 
 /**
  * Practice snap `i` of an aim: the situation, and a play as the league runs it: of the kind it is aimed at for
@@ -193,11 +207,11 @@ export function practiceSnap(f: PracticeField, aim: Aim, seed: number, i: number
   const { base, rc, lineups } = f.prep;
   if (!lineups) return null;
   const s = deriveSeed(seed, i), r = seeded(s), sit = spotIn(aim.sit, base, r), u = r();
-  const there = f.faced.filter((c) => c.sit === aim.sit && f.plays.some((p) => p.family === c.family));
+  const there = f.faced.filter((c) => c.sit === aim.sit && f.plays.some((p) => p.playKind === c.playKind));
   // The aimed snaps are spread evenly through the practice, so a short one has its share of both.
   const aimed = there.length === 0 || Math.floor((i + 1) * aimedShare) > Math.floor(i * aimedShare);
-  const family = aimed ? aim.family : there[pickIndex(there.map((c) => c.snaps), u)]!.family;
-  const pool = f.plays.filter((p) => p.family === family);
+  const playKind = aimed ? aim.playKind : there[pickIndex(there.map((c) => c.snaps), u)]!.playKind;
+  const pool = f.plays.filter((p) => p.playKind === playKind);
   if (!pool.length) return null;
   const { program } = pool[pickIndex(pool.map((p) => p.snaps), r())]!, layer = compileProgram(program, f.mastery, s ^ 0x2545f491, f.caller.mastery), setup = { seed: s, ...sit };
   return (d) => {
@@ -263,7 +277,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   const theirs = (staff.defenseBook ?? []).filter((e) => e.origin === 'user' || !whole(e.design));
   const legal = (d: DefenseDesign): boolean => base.formation.defensePackages.some((x) => x.id === d.packageId) && isDefenseLegal(d, base);
   const held = (staff.defenseBook ?? []).filter((e) => e.origin !== 'user' && whole(e.design));
-  let book = held.length ? [...held] : startingBook(year - 1);
+  let book = held.length ? [...held] : startingShare(seed, t, base, year - 1, cfg);
   const film = evoFilm(staff.decisions), start = new Map(book.map((e) => [e.design.id, e.start ?? 0]));
   const worth = (id: string): number => worthOn(film, id, start.get(id) ?? p.lore[id]?.start ?? 0, cfg.call);
   const best = (xs: readonly DefenseBookEntry[]): DefenseBookEntry[] => [...xs].sort((x, y) => worth(y.design.id) - worth(x.design.id) || (x.design.id < y.design.id ? -1 : 1));
@@ -283,7 +297,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   }
 
   // Ideas: each for a situation and a kind of play that cost this defense, the costliest most often.
-  const cells = cellsOf(p.faced).filter((c) => p.plays.some((x) => x.family === c.family)), hurt = cells.filter((c) => c.epa > 0), aims = hurt.length ? hurt : cells;
+  const cells = cellsOf(p.faced).filter((c) => p.plays.some((x) => x.playKind === c.playKind)), hurt = cells.filter((c) => c.epa > 0), aims = hurt.length ? hurt : cells;
   const f: PracticeField = { prep, faced: cells, plays: p.plays, ep: p.ep, ecfg: p.ecfg, mastery: p.mastery, caller };
   const ideas = !aims.length || !prep.lineups ? 0 : Math.min(cfg.invent.maxTried, Math.round(cfg.invent.maxIdeas * staff.style.curiosity * (p.ruleChange ? cfg.invent.ruleChangeBoost : 1)));
   const rand = seeded(deriveSeed(seed, 'evoIdeas', year, t)), full = cfg.invent.snaps, screen = cfg.invent.screen.snaps > 0 && cfg.invent.screen.snaps < full ? cfg.invent.screen.snaps : 0;
@@ -293,12 +307,12 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   const outThere = (sit: string): number[] => packages.map((x) => { let n = 0; for (const kind of ['run', 'pass'] as const) n += film.get(ALL)?.get(evoCell(sit, kind, x))?.[0] ?? 0; return n; });
   const known = new Set(book.map((e) => defenseText(e.design)));
   for (let i = 0; i < ideas; i++) {
-    const c = aims[pickIndex(aims.map((x) => (hurt.length ? x.epa : x.snaps)), rand())]!, aim: Aim = { sit: c.sit, family: c.family }, id = `def.${t}.${year}.${i}`;
+    const c = aims[pickIndex(aims.map((x) => (hurt.length ? x.epa : x.snaps)), rand())]!, aim: Aim = { sit: c.sit, playKind: c.playKind }, id = `def.${t}.${year}.${i}`;
     const use = outThere(aim.sit), packageId = packages[pickIndex(use.some((n) => n > 0) ? use : packages.map(() => 1), rand())];
     const made = defenseIdeaFrom(better(usable.filter((e) => e.design.packageId === packageId)), partners, id, rand, { seatsOf: (x) => deepSeats(base, x), base, hits: p.hits }, cfg.mutate);
     if (!made || known.has(defenseText(made.idea))) continue;
     report.tried++;
-    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.family}|${defenseText(made.idea)}|${defenseText(made.from)}`;
+    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.playKind}|${defenseText(made.idea)}|${defenseText(made.from)}`;
     const practiced = (from: number, to: number, into: Paired): Paired => {
       const k = `${key}|${from}-${to}`, hit = p.memo?.get(`${k}|n`);
       if (hit !== undefined) return [hit, p.memo!.get(`${k}|d`)!, p.memo!.get(`${k}|q`)!];
@@ -344,6 +358,6 @@ export function forgetOthers(staff: TeamStaff): TeamStaff {
 }
 
 /** The league's plays as practice runs them. */
-export const facedPlays = (plays: readonly { program: PlayProgram; snaps: number }[]): FacedPlay[] => plays.filter((x) => x.snaps > 0).map((x) => ({ ...x, family: familyOf(x.program) }));
+export const facedPlays = (plays: readonly { program: PlayProgram; snaps: number }[]): FacedPlay[] => plays.filter((x) => x.snaps > 0).map((x) => ({ ...x, playKind: playKindOf(x.program) }));
 /** The lives of the defenses every staff starts with. */
 export const baseLore = (year: number, teams: number): Record<string, DefenseLore> => Object.fromEntries(BASE_DEFENSES.map((b) => [b.design.id, { design: b.design, by: null, born: year, died: null, teams, peakTeams: teams, snaps: 0, turns: true }]));

@@ -18,7 +18,7 @@ const env = process.env, N = Number(env.IDEAS ?? 120), TRUE = Number(env.TRUE ??
 it('what practice keeps', { timeout: 7_200_000 }, () => {
   const s = smallFranchise(Number(env.SEED ?? 11)), cfg = DEFAULT_DEFENSE_EVO, plays = facedPlays(baseBook().map((program) => ({ program, snaps: 10 })));
   const teams = s.league.teams, preps = teams.map((t) => practicePrep(s, t.id, {}, DEFAULT_LEAGUE_SIM_CONFIG.game)), sits = ['early-long', 'early-long', 'early-medium', 'early-short', 'late-long', 'late-medium', 'late-short'];
-  const faced = sits.flatMap((sit) => plays.map((p) => ({ sit, family: p.family, snaps: p.snaps }))), parents = startingBook(0).map((e) => e.design), rand = seeded(Number(env.SEED ?? 11) + 77);
+  const faced = sits.flatMap((sit) => plays.map((p) => ({ sit, playKind: p.playKind, snaps: p.snaps }))), parents = startingBook(0).map((e) => e.design), rand = seeded(Number(env.SEED ?? 11) + 77);
   const out: { kept: boolean; cut: boolean; gain: number; x: number; sd: number }[] = [], t0 = performance.now();
   let practice = 0, snaps = 0;
   for (let i = 0; i < N; i++) {

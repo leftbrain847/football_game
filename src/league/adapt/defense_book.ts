@@ -66,7 +66,7 @@ export interface DefenseLore {
   parent?: string;
   crossed?: string;
   /** The situation and the kind of play it was drawn for (./defense_evo.ts `Aim`). */
-  aim?: { sit: string; family: string };
+  aim?: { sit: string; playKind: string };
   /** As its first entry's (`DefenseBookEntry.start`, `drawn`). */
   start?: number;
   drawn?: { sit: string; gain: number };

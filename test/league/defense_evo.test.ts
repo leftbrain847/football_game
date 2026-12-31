@@ -9,7 +9,7 @@ import { COL, coachingOf, newSeason, playGame, replayPlay, stateCheck, weekJobs 
 import { BASE_DEFENSES } from '../../src/league/adapt/defense_base';
 import { giveDefense, type DefenseBookEntry } from '../../src/league/adapt/defense_book';
 import { decodeDefenseDesign, defenseLegalityOf, encodeDefenseDesign, isDefenseLegal, newDefenseDesign, type DefenseDesign } from '../../src/league/adapt/defense_design';
-import { OWN, deepSeats, evoBookOf, evoCell, evoKey, evolveDefenses, facedKey, facedPlays, pickDefense, practicePaired, startingBook, type EvoOffseason } from '../../src/league/adapt/defense_evo';
+import { OWN, deepSeats, evoBookOf, evoCell, evoKey, evolveDefenses, facedKey, facedPlays, pickDefense, practicePaired, startingBook, startingShare, type EvoOffseason } from '../../src/league/adapt/defense_evo';
 import { DEFAULT_DEFENSE_EVO, type DefenseEvoConfig } from '../../src/league/adapt/defense_evo_config';
 import { crossDefenses, defenseIdeaFrom, defenseText, type IdeaField } from '../../src/league/adapt/defense_mutate';
 import { DEFAULT_EPA_CONFIG } from '../../src/league/adapt/epa';
@@ -32,9 +32,17 @@ describe('the starting book', () => {
     for (const d of parents) {
       expect(defenseLegalityOf(d, base), d.id).toEqual([]);
       expect(d.packageId && d.call, d.id).toBeTruthy();
-      for (const m of d.men) if (m.duty?.kind === 'cover') expect(Object.keys(d.areas ?? {}), d.id).toContain(m.duty.area);
+      // A zone of the engine's own can't be turned over, so only one over the ball may be used.
+      for (const m of d.men) if (m.duty?.kind === 'cover') expect(d.areas?.[m.duty.area] ?? (base.defense.areas[m.duty.area]?.x === 0), d.id).toBeTruthy();
       expect(decodeDefenseDesign(encodeDefenseDesign(d))).toEqual({ design: d, problems: [] });
     }
+  });
+  it('each staff starts with its own share: the same whenever asked, not the same as the next one\'s, some for every package', () => {
+    const of = (team: string): string[] => startingShare(7, team, base, 1).map((e) => e.design.id);
+    expect(of('a')).toEqual(of('a'));
+    expect(of('a')).not.toEqual(of('b'));
+    expect(of('a').length).toBeLessThan(parents.length);
+    expect(new Set(startingShare(7, 'a', base, 1).map((e) => e.design.packageId))).toEqual(new Set(parents.map((d) => d.packageId)));
   });
   it('is what a staff calls from until it has a book of its own; the user\'s gifts are not in it', () => {
     expect(evoBookOf({}).map((e) => e.design.id)).toEqual(parents.map((d) => d.id));
@@ -95,6 +103,11 @@ describe('the call', () => {
     for (const id of Object.keys(s)) if (id !== OWN) expect(nickel.map((d) => d.id)).toContain(id);
     expect(share(undefined, undefined, { ...on, call: { ...on.call, share: 0 } })).toEqual({ [OWN]: expect.closeTo(1, 5) });
   });
+  it('a starting defense is called more where it is meant for', () => {
+    const here = BASE_DEFENSES.find((b) => b.design.packageId === 'nickel' && b.answers.when.includes(sit))!.design, away = BASE_DEFENSES.find((b) => b.design.packageId === 'nickel' && !b.answers.when.includes(sit))!.design, of = (d: DefenseDesign, offMoment: number): number => share(undefined, [{ design: d, since: 1, origin: 'base' }, { design: { ...away, id: 'def.z', call: here.call! }, since: 1, origin: 'invented' }], { ...on, call: { ...on.call, offMoment } })[d.id] ?? 0;
+    expect(of(here, 0.25)).toBeCloseTo(of(here, 1), 2);
+    expect(of(away, 0.25)).toBeLessThan(of(away, 1));
+  });
   it('film of this situation moves it: beside the call as it is on the same snaps, not against zero', () => {
     const id = nickel[0]!.id, cell = evoCell(sit, 'pass', 'nickel'), film = (d: number, o: number) => ({ [evoKey(cell, id)]: [80, d] as [number, number], [evoKey(cell, OWN)]: [400, o] as [number, number] });
     const none = share(undefined)[id]!;
@@ -122,12 +135,12 @@ describe('the call', () => {
 });
 
 describe('practice', () => {
-  it('a defense beside itself is nothing at all; one with its safeties sent home gives up more', () => {
+  it('a defense beside itself is nothing at all; one with nobody in coverage gives up more', () => {
     const w = adaptedWorld(), prep = practicePrep(w.franchise, w.franchise.league.teams[0]!.id, {}, TINY.game), plays = facedPlays(baseBook().map((program) => ({ program, snaps: 1 })));
-    const faced = plays.map((p) => ({ sit: 'late-long', family: p.family, snaps: 1 })), f = { prep, faced, plays, ep: {}, ecfg: DEFAULT_EPA_CONFIG, mastery: 0.7, caller: DEFAULT_CALLER_CONFIG }, aim = { sit: 'late-long', family: plays.find((p) => p.program.kind === 'pass')!.family };
+    const faced = plays.map((p) => ({ sit: 'late-long', playKind: p.playKind, snaps: 1 })), f = { prep, faced, plays, ep: {}, ecfg: DEFAULT_EPA_CONFIG, mastery: 0.7, caller: DEFAULT_CALLER_CONFIG }, aim = { sit: 'late-long', playKind: plays.find((p) => p.program.kind === 'pass')!.playKind };
     const parent = inPackage('nickel')[0]!, seats = deepSeats(base, 'nickel');
     expect(practicePaired(f, aim, parent, { ...parent, id: 'same' }, 5, 0, 6, 0.5)).toEqual([6, 0, 0]);
-    const bare: DefenseDesign = { ...parent, id: 'bare', men: parent.men.map((m, i) => (['S', 'CB'].includes(seats[i]!.role) ? { at: null, duty: { kind: 'pressure' } } : m)) };
+    const bare: DefenseDesign = { ...parent, id: 'bare', men: parent.men.map((m, i) => (seats[i]!.role !== 'DL' ? { at: null, duty: { kind: 'watch' } } : m)) };
     const [n, diff] = practicePaired(f, aim, bare, parent, 5, 0, 40, 0.5);
     expect(n).toBe(40);
     expect(diff / n).toBeGreaterThan(0.1);
@@ -151,18 +164,18 @@ describe('an offseason', () => {
     expect(run({ played: { other: { [id]: [5, 0, 0, 0, 0, 0] } } }, { decisions: film(0.4) }).report.copied).toBe(0);
   });
   it('trims the worst on film first, and leaves every package its last few', () => {
-    const full = { ...on, copy: { ...on.copy, max: 0 }, book: { max: book.length, keepPackage: 1 } }, extra: DefenseBookEntry = { design: theirs, since: 2, origin: 'invented', turns: true };
+    const full = { ...on, copy: { ...on.copy, max: 0 }, book: { ...on.book, max: book.length, keepPackage: 1 } }, extra: DefenseBookEntry = { design: theirs, since: 2, origin: 'invented', turns: true };
     const bad = run({}, { defenseBook: [...book, extra], decisions: film(-0.4) }, full), good = run({}, { defenseBook: [...book, extra], decisions: film(0.4) }, full);
     expect(bad.report.dropped).toBe(1);
     expect(bad.book.map((e) => e.design.id)).not.toContain(id);
     expect(good.book.map((e) => e.design.id)).toContain(id);
-    const left = run({}, { defenseBook: [...book, extra] }, { ...full, book: { max: 1, keepPackage: 1 } }).book.map((e) => e.design.packageId);
+    const left = run({}, { defenseBook: [...book, extra] }, { ...full, book: { ...on.book, max: 1, keepPackage: 1 } }).book.map((e) => e.design.packageId);
     expect(new Set(left).size).toBe(left.length);
     expect(left.length).toBe(new Set(parents.map((d) => d.packageId)).size);
   });
   it('ideas: kept past the bar with their parent, their aim and what practice showed, none past a bar nobody clears; the same twice', () => {
-    const plays = facedPlays(baseBook().slice(0, 4).map((program) => ({ program, snaps: 1 }))), faced = Object.fromEntries(plays.map((p) => [`early-long|${p.family}`, [40, 300, 20, 2, 1, 900] as [number, number, number, number, number, number]]));
-    const ideas = (keepMargin: number) => run({ plays, faced }, { style: { runLean: 0, trust: 1, curiosity: 1, copycat: 0 } }, { ...on, invent: { ...on.invent, snaps: 4, screen: { snaps: 2, margin: 99 }, keepMargin } });
+    const plays = facedPlays(baseBook().slice(0, 4).map((program) => ({ program, snaps: 1 }))), faced = Object.fromEntries(plays.map((p) => [`early-long|${p.playKind}`, [40, 300, 20, 2, 1, 900] as [number, number, number, number, number, number]]));
+    const ideas = (keepMargin: number) => run({ plays, faced }, { style: { runLean: 0, trust: 1, curiosity: 1, copycat: 0 } }, { ...on, book: { ...on.book, max: 99 }, invent: { ...on.invent, snaps: 4, screen: { snaps: 2, margin: 99 }, keepMargin } });
     const all = ideas(-99), kept = all.book.filter((e) => e.origin === 'invented');
     expect(all.report.tried).toBeGreaterThan(0);
     expect(kept).toHaveLength(all.report.tried);
@@ -178,7 +191,7 @@ describe('an offseason', () => {
   }, 60_000);
   it('one the rules no longer allow goes before a legal one with worse film', () => {
     const no = (x: string, more: Partial<DefenseDesign>): DefenseBookEntry => ({ design: { ...theirs, id: x, ...more }, since: 2, origin: 'invented', turns: true });
-    const out = run({}, { defenseBook: [...book, no(id, {}), no('def.gone', { packageId: 'noSuchPackage' })], decisions: film(-0.4) }, { ...on, copy: { ...on.copy, max: 0 }, book: { max: book.length + 1, keepPackage: 1 } });
+    const out = run({}, { defenseBook: [...book, no(id, {}), no('def.gone', { packageId: 'noSuchPackage' })], decisions: film(-0.4) }, { ...on, copy: { ...on.copy, max: 0 }, book: { ...on.book, max: book.length + 1, keepPackage: 1 } });
     expect(out.report.dropped).toBe(1);
     expect(out.book.map((e) => e.design.id)).toContain(id);
     expect(out.book.map((e) => e.design.id)).not.toContain('def.gone');
@@ -239,16 +252,16 @@ describe('in the league', () => {
 
   it('film goes under the play that was run, checked at the line or not', () => {
     const t = playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: on }, staffs: staffsOf(c, job.home, job.away, season.tape)!, ep: c.ep }).tape, runs = (m: Record<string, TapeLine>, is: (k: string) => boolean): number => Object.entries(m).reduce((n, [k, l]) => n + (is(k) ? l[0] : 0), 0);
-    const facedRuns = Object.values(t.faced!).reduce((n, m) => n + runs(m, (k) => k.includes('|run:')), 0);
+    const kinds = new Map(Object.values(w.adapt!.lore).map((l) => [l.program.id, l.program.kind])), facedRuns = runs(t.plays, (k) => kinds.get(k) === 'run');
     expect(facedRuns).toBeGreaterThan(0);
     expect(runs(t.decisions!, (k) => k.startsWith('evo@') && k.includes(':run:'))).toBe(facedRuns);
   }, 60_000);
 
-  it('the offseason keeps ideas with their family and what they were for, the same worked out ahead, and does nothing when off', () => {
+  it('the offseason keeps ideas with their playKind and what they were for, the same worked out ahead, and does nothing when off', () => {
     const cfg: AdaptConfig = { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, maxIdeas: 2, snaps: 2, screen: { snaps: 0, margin: 0 } } }, tape: Tape = emptyTape(), year = w.franchise.clock.year + 1, teams = w.franchise.league.teams.map((t) => t.id);
     const plays = baseBook().slice(0, 4), kinds = facedPlays(plays.map((program) => ({ program, snaps: 1 })));
     for (const p of plays) tape.plays[p.id] = [200, 0, 0, 0, 0, 0];
-    tape.faced = Object.fromEntries(teams.map((t) => [t, Object.fromEntries(kinds.map((k) => [facedKey('early-long', k.family), [40, 300, 20, 2, 1, 900] as TapeLine]))]));
+    tape.faced = Object.fromEntries(teams.map((t) => [t, Object.fromEntries(kinds.map((k) => [facedKey('early-long', k.playKind), [40, 300, 20, 2, 1, 900] as TapeLine]))]));
     // A bar anyone clears, and few snaps: the plumbing, not what is found.
     const evo: DefenseEvoConfig = { ...on, invent: { ...on.invent, maxIdeas: 4, snaps: 2, keepMargin: -99, screen: { snaps: 1, margin: 99 } } };
     const run = (enabled: boolean, memo?: PracticeMemo, only?: string[]) => adaptOffseason(w.franchise, w.adapt!, tape, year, {}, { ...TINY.game, defenseEvo: { ...evo, enabled } }, cfg, { ...(memo ? { practice: memo } : {}), ...(only ? { teams: only } : {}) });
