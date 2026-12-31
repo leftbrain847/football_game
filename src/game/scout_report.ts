@@ -80,7 +80,7 @@ function pack(g: ScoutGame): KeptGame {
 
 /** A kept game back as it was (null: not one this version can read). */
 function unpack(g: KeptGame): ScoutGame | null {
-  if (!g || !Array.isArray(g.rows) || !Array.isArray(g.names) || !g.rows.every((r) => Array.isArray(r) && r.length === 10 && r.every((x) => typeof x === 'number'))) return null;
+  if (!g || !Array.isArray(g.rows) || !Array.isArray(g.names) || !g.names.every((x) => typeof x === 'string') || !g.rows.every((r) => Array.isArray(r) && r.length === 10 && r.every((x) => typeof x === 'number'))) return null;
   const snaps: ScoutSnap[] = [];
   for (const r of g.rows) {
     const [down, distance, b, k, c, side, to, yards, man, held] = r as [number, number, number, number, number, number, number, number, number, number];
@@ -149,9 +149,11 @@ export const SCOUT_WORDS = {
     deep: 'They are later to a run, but little gets easier against this one: mix it up.',
     fake: 'They are later to a real run, but little gets easier against this one: mix it up.',
   } satisfies Record<AdKind, string>,
-  slot: { X: 'outside receiver on the weak side', Z: 'outside receiver on the strong side', H: 'slot receiver', Y: 'tight end', RB: 'back' } satisfies Record<ReceiverSlot, string>,
+  slot: { X: 'outside receiver, lined up on the weak side', Z: 'outside receiver, lined up on the strong side', H: 'slot receiver', Y: 'tight end', RB: 'back' } satisfies Record<ReceiverSlot, string>,
   fresh: 'They start every game knowing none of this. They learn it from your snaps as you play, so a habit counts only if you repeat it today.',
   spots: 'At the goal line, on third and long and late in a game within two scores they often play the situation instead.',
+  /** Too few throws in any one game for that (`AdIdeasConfig.minThrows`). */
+  tooFew: 'You haven’t thrown enough in one game for them to practice against it between drives.',
   practiced: 'Between drives they practice against your throws as you threw them, timing included, and may move men to where the ball lands.',
   off: 'Smarter defense is off, so they do nothing about any of this.',
 };
@@ -178,6 +180,20 @@ export function manChance(film: readonly AdSnap[], config: ResolvedConfig): { sl
   const M = config.next.ad.men, f = M.enabled ? adFavourite(film, M) : null;
   return f && f.throws >= M.minThrows ? { slot: f.slot, chance: M.maxChance * clamp01((f.share - M.from) / Math.max(1e-6, M.full - M.from)) } : null;
 }
+
+/**
+ * The real share of your recent throws at which that starts, 0–1, once they have a full film of them. `from` is held against a share pulled
+ * toward an even spread (`adFavourite`), so it takes more throws than `from` says; with less film, more still.
+ */
+export function manFrom(config: ResolvedConfig): number {
+  const M = config.next.ad.men;
+  let film = 0;
+  for (let i = 0; i < M.window; i++) film += Math.pow(0.5, i / M.halfLifeSnaps);
+  return (M.from * (film + M.priorThrows) - M.priorThrows / 5) / film;
+}
+
+/** Whether they'd have run your throws back at some break of a game: enough of them among the snaps they keep (./next/ad_ideas.ts). */
+const practicedOn = (g: ScoutGame): boolean => g.snaps.some((_, i) => g.snaps.slice(Math.max(0, i + 1 - DEFAULT_AD_IDEAS.window), i + 1).filter((s) => s.heldMs !== null).length >= DEFAULT_AD_IDEAS.minThrows);
 
 /** How far they'd slide toward the side you favour, in yards (+ your strong side), as `adLayer` works it out (outside plain man; a test holds the two together). */
 export function sideSlide(side: number, config: ResolvedConfig): number {
@@ -233,8 +249,8 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
     items.push({
       id: 'man', acts: !!spots,
       habit: `${to.length} of your ${throws.length} throws went to your ${W.slot[slot]}${name && id ? (id.n === to.length ? `, ${name}` : `, ${id.n} of them to ${name}`) : ''}.`,
-      does: spots ? `On ${on1.length} of ${n} snaps, ${fromWords(firsts((r) => r.man?.slot === slot && r.man.chance > 0))}, they’d have been ready to send a man everywhere with him. They do it ${Math.max(1, Math.round(100 * mean(on1.map((r) => r.man!.chance))))} times in 100 when they play zone${DEEP_CORNER[slot] ? ' with two men deep, and not at all with more men deep' : ''}.`
-        : acts ? `Not enough yet. They start once more than about ${Math.round(100 * config.next.ad.men.from)} in 100 of your recent throws go to one spot.` : nothing,
+      does: spots ? `On ${on1.length} of ${n} snaps, ${fromWords(firsts((r) => r.man?.slot === slot && r.man.chance > 0))}, they’d have been ready to send a man everywhere with him. They do it up to ${Math.max(1, Math.round(100 * mean(on1.map((r) => r.man!.chance))))} times in 100 when they play zone${DEEP_CORNER[slot] ? ' with two men deep, and not at all with more men deep' : ''}.`
+        : acts ? `Not enough yet. They start at about ${Math.round(100 * manFrom(config))} in 100 of your recent throws going to one spot, and it takes more early in a game.` : nothing,
       price: spots ? 'He leaves the ground he would have covered.' : null,
     });
   }
@@ -254,8 +270,8 @@ export function scoutReport(games: readonly ScoutGame[], config: ResolvedConfig,
   // How long you hold it. Only the between-drives practice reads the time (`Landing.atMs`).
   const held = all.flatMap((s) => (s.heldMs === null ? [] : [s.heldMs]));
   if (held.length >= cfg.minThrows) {
-    const s1 = (ms: number): string => (ms / 1000).toFixed(1);
-    items.push({ id: 'hold', acts: acts && practiced, habit: `You get rid of the ball ${s1(mid(held))} seconds after the snap. Half your throws leave between ${s1(mid(held, 0.25))} and ${s1(mid(held, 0.75))}.`, does: acts && practiced ? W.practiced : nothing, price: null });
+    const s1 = (ms: number): string => (ms / 1000).toFixed(1), lo = s1(mid(held, 0.25)), hi = s1(mid(held, 0.75)), runs = acts && practiced && played.some(practicedOn);
+    items.push({ id: 'hold', acts: runs, habit: `You get rid of the ball ${s1(mid(held))} seconds after the snap.${lo === hi ? '' : ` Half your throws leave between ${lo} and ${hi}.`}`, does: runs ? W.practiced : acts && practiced ? W.tooFew : nothing, price: null });
   }
 
   const downs = [['1st', 1], ['2nd', 2], ['3rd', 3], ['4th', 4]] as const;

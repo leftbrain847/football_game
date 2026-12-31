@@ -1,6 +1,6 @@
 # They're studying you: the staff report
 
-- **On since 2026-12-30** (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`). J, 2026-12-30, 17:32 PT, on its picture: "Why is this off? This should be on and baked into the difficulty settings". Lane SC had built it off, because on 2026-12-29 he liked the idea and had not locked it. How far they read you at each difficulty is the next change.
+- **On since 2026-12-30** (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`). J, 2026-12-30, 17:32 PT, on its picture: "Why is this off? This should be on and baked into the difficulty settings". He had also approved it to go in on at about 1:25 PT that day; the page merged off at 14:06 and the switch-on that should have followed was never made. How far they read you at each difficulty is the next change.
 - **What it is.** Before a season game: your habits, counted from the snaps you played in your last three season games (calls by down, what you call, who you throw to, which side, how long you hold the ball), and beside each only what their defense does about it.
 
 ## What their defense really does about you (read from the code)
@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | Smarter defense (`ad_plan.ts`, on by default) | Your snaps in **this** game only; it starts every game blank | The habit counts only if you repeat it today |
 | The same: sitting on a kind of play (`adRead`, `adLayer`, `adCall`) | Run, short, medium, deep or run fake, by yards to go; a play called four times in ten | On how many of your snaps it would have had you, from which snap, what changes, what that opens |
-| The same: a man on your favourite (`adMen`) | The spot you throw to, past about 35 in 100 of recent throws, on some zone calls. An outside receiver only when two men are deep: with three or four deep, the man across from him is one of them | How many snaps, how often |
+| The same: a man on your favourite (`adMen`) | The spot you throw to, past about 42 in 100 of recent throws (`manFrom`: 35 once pulled toward an even spread), on some zone calls. An outside receiver only when two men are deep: with three or four deep, the man across from him is one of them | How many snaps, and how often at most (a snap with something drawn up between drives sends nobody) |
 | The same: sliding to a side (`adLayer`) | Where the ball went against your formation | How many yards, on how many snaps |
 | Their staff's own call (`callCounter`) | Your team's play mix from **simmed** games. A game you play leaves no film for other teams (`resultOf`, `src/league/myseason/played.ts`) | Nothing about it as film on you |
 | How long you hold the ball | The between-drives practice (`DEFAULT_AD_IDEAS.enabled`, on) runs your throws back at the moment you threw them | That they practice against it, and may move men to where the ball lands |
