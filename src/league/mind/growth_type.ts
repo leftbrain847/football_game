@@ -3,7 +3,7 @@
  * how fast, and when he fades, from the code that ages him (`developPlayer`). Null until you have interviewed him, and
  * once he is in the league, where his type is known. Pure.
  */
-import { DEV_CURVES } from '../../franchise/config';
+import type { DevCurveId } from '../../franchise/config';
 import { draftOf } from '../../franchise/draft/draft';
 import { guessType, wasInterviewed, type TypeGuess } from '../../franchise/mind/interviews';
 import { ageOf, careerAges } from '../../franchise/player';
@@ -13,13 +13,15 @@ import { growthRate, growthShown } from '../develop';
 import { characterIn } from './know';
 
 export interface TypeRead extends TypeGuess {
-  /** "Late bloomer". */
-  label: string;
-  /** "right about 6 times in 10". */
+  /** Reads after "Probably": "a late bloomer". */
+  words: string;
+  /** "Right about 6 times in 10." */
   odds: string;
   /** What it means for him if it is right. */
   means: string;
 }
+
+export const TYPE_WORDS: Record<DevCurveId, string> = { early: 'an early bloomer', standard: 'an ordinary grower', late: 'a late bloomer', lasting: 'built to last' };
 
 /** The summers he would still grow in, on this type: his first as a pro comes after his rookie season (`seasonYear`). */
 export const summersLeft = (p: Pick<Player, 'birthYear' | 'position'>, type: TypeGuess['type'], seasonYear: number): number =>
@@ -35,5 +37,5 @@ export function typeRead(state: FranchiseState, id: PlayerId, cfg: AgingConfig =
   const means = n
     ? `If so, he grows for ${n} more summer${n === 1 ? '' : 's'}, about ${each.toFixed(1)} overall points ${n === 1 ? '' : 'each '}and never past his ceiling, and fades from ${declineAge}.`
     : `If so, he has done his growing, and he fades from ${declineAge}.`;
-  return { ...guess, label: guess.type === 'standard' ? 'Ordinary growth' : DEV_CURVES[guess.type].label, odds: `right about ${Math.round(guess.chance * 10)} times in 10`, means };
+  return { ...guess, words: TYPE_WORDS[guess.type], odds: `Right about ${Math.round(guess.chance * 10)} times in 10.`, means };
 }
