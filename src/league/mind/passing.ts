@@ -6,6 +6,7 @@
 import { DEFAULT_CHARACTER_CONFIG } from '../../franchise/mind/character';
 import { fullName, overall } from '../../franchise/player';
 import { whereIs } from '../../franchise/roster';
+import { countOf } from '../../franchise/words';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
@@ -80,7 +81,7 @@ export function gaveWords(points: number): string {
 
 /** The most a page lists before it says how many more. */
 export const TAUGHT_SHOWN = 6;
-const offseasons = (n: number): string => (n === 1 ? 'one offseason' : `${n} offseasons`);
+const offseasons = (n: number): string => (n === 1 ? 'one offseason' : countOf(n, 'offseason'));
 export const taughtLine = (r: TaughtRow): string => `${r[1]}: ${gaveWords(r[3] / 10)}, from ${offseasons(r[2])}`;
 
 /** His pupils in lines, the ones he gave most first, the rest counted; none for a single one, whom `taughtSummary` names. */

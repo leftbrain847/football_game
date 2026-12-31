@@ -3,6 +3,7 @@
  * + Other, colour fixed to the key), the run/pass mix and what each earned, the ball carriers' bodies, and scoring.
  * Rollups only.
  */
+import { countOf } from '../../franchise/words';
 import { leagueLines, ruleChanges, shareStream, type Stream } from '../../league/insight';
 import { epaPerPlay, type SeasonRollup } from '../../league/warehouse';
 import { chip } from '../kit';
@@ -100,7 +101,7 @@ export function trends(nav: Nav, view: TrendView = 'concepts'): HTMLElement {
     ], { note: 'Points added, success rate and yards, every scrimmage snap.' }));
   }
   return el('div', { className: 'ins-page ins-trends' }, [
-    el('header', { className: 'ins-head' }, [el('span', { className: 'ins-kicker', text: `${src.label} · ${seasons.length} seasons` }), el('h1', { className: 'ins-title', text: 'Trends' })]),
+    el('header', { className: 'ins-head' }, [el('span', { className: 'ins-kicker', text: `${src.label} · ${countOf(seasons.length, 'season')}` }), el('h1', { className: 'ins-title', text: 'Trends' })]),
     tabs,
     ...body,
     el('p', { className: 'ins-foot' }, [link('Ask your own question ›', () => nav.go({ k: 'explore' }))]),

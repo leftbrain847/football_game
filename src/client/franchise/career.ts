@@ -3,7 +3,7 @@
  * his memory (the moments the sim wrote, in words). Pure drawing over src/franchise/career; text goes in as text.
  */
 import {
-  addLines, ageOf, careerOf, careerTotals, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
+  addLines, ageOf, careerOf, careerTotals, countOf, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
 import { habitOf, habitWords } from '../../league/mind/habits';
@@ -27,18 +27,16 @@ export const CAREER_UI = {
 };
 
 const n = (l: StatLine, k: keyof StatLine): number => l[k] ?? 0;
-/** "1 sack", "3 sacks". */
-const count = (v: number, one: string): string => `${v} ${one}${v === 1 ? '' : 's'}`;
 
 /** His stats in words, only what he did: "12 car, 131 yds, 1 TD rushing · 3 broken tackles". */
 export function statWords(l: StatLine): string[] {
   const out: string[] = [];
-  if (n(l, 'pa')) out.push(`${n(l, 'pc')}/${n(l, 'pa')}, ${n(l, 'py')} yds, ${n(l, 'pt')} TD, ${n(l, 'pi')} INT passing`);
-  if (n(l, 'ra')) out.push(`${n(l, 'ra')} car, ${n(l, 'ry')} yds, ${n(l, 'rt')} TD rushing`);
-  if (n(l, 'rc')) out.push(`${n(l, 'rc')} rec, ${n(l, 'cy')} yds, ${n(l, 'ct')} TD receiving`);
-  const d = [n(l, 'tk') && count(n(l, 'tk'), 'tackle'), n(l, 'sk') && count(n(l, 'sk'), 'sack'), n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
+  if (n(l, 'pa')) out.push(`${n(l, 'pc')}/${n(l, 'pa')}, ${countOf(n(l, 'py'), 'yd')}, ${n(l, 'pt')} TD, ${n(l, 'pi')} INT passing`);
+  if (n(l, 'ra')) out.push(`${n(l, 'ra')} car, ${countOf(n(l, 'ry'), 'yd')}, ${n(l, 'rt')} TD rushing`);
+  if (n(l, 'rc')) out.push(`${n(l, 'rc')} rec, ${countOf(n(l, 'cy'), 'yd')}, ${n(l, 'ct')} TD receiving`);
+  const d = [n(l, 'tk') && countOf(n(l, 'tk'), 'tackle'), n(l, 'sk') && countOf(n(l, 'sk'), 'sack'), n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
   if (d.length) out.push(d.join(', '));
-  const c = [n(l, 'bt') && count(n(l, 'bt'), 'broken tackle'), n(l, 'mv') && `${count(n(l, 'mv'), 'move')} that beat a man`].filter(Boolean);
+  const c = [n(l, 'bt') && countOf(n(l, 'bt'), 'broken tackle'), n(l, 'mv') && `${countOf(n(l, 'mv'), 'move')} that beat a man`].filter(Boolean);
   if (c.length) out.push(c.join(', '));
   out.push(...moveWords(l));
   return out;
@@ -52,7 +50,7 @@ export function movesSection(l: StatLine): HTMLElement[] | null {
   if (!m.tries && !m.beaten && !m.stopped) return null;
   const out: HTMLElement[] = [];
   if (m.tries) {
-    out.push(el('p', { text: `${m.won} tackles broken by a move in ${m.tries} tries (${pct(m.rate)}).` }));
+    out.push(el('p', { text: `${countOf(m.won, 'tackle')} broken by a move in ${countOf(m.tries, 'try', 'tries')}${m.rate === null ? '' : ` (${pct(m.rate)})`}.` }));
     out.push(dataTable({
       keep: 'moves',
       columns: [{ label: 'Move' }, { label: 'Tries', numeric: true }, { label: 'Broken', numeric: true, help: 'Tackles broken by this move' }, { label: 'Win %', numeric: true, format: (v) => (v === null || v === undefined ? '–' : `${v}%`) }],
@@ -60,7 +58,7 @@ export function movesSection(l: StatLine): HTMLElement[] | null {
       sort: { col: 2, dir: 'desc' },
     }));
   }
-  if (m.beaten || m.stopped) out.push(el('p', { className: 'muted', text: `On defense: beaten by ${m.beaten} move${m.beaten === 1 ? '' : 's'}, stopped ${m.stopped} (${pct(m.stopRate)}).` }));
+  if (m.beaten || m.stopped) out.push(el('p', { className: 'muted', text: `On defense: beaten by ${countOf(m.beaten, 'move')}, stopped ${m.stopped}${m.stopRate === null ? '' : ` (${pct(m.stopRate)})`}.` }));
   return out;
 }
 
@@ -133,10 +131,10 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...((m) => (m ? [el('p', { text: `${progressWords(m)}.` })] : []))(moveProgress(state, id, move.position)), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
     ...(totals.games || !league ? [section('Career',
-      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),
+      el('p', { text: totals.games ? `${countOf(totals.games, 'game')}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),
       ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     ...(league ? [section('League seasons',
-      el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
+      el('p', { text: `${countOf(league.seasons, 'season')} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${countOf(league.gp, 'game')}` }),
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games you played and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
     ...(lean ? [section('Habit', el('p', { text: `${lean.head} ${lean.count}` }), ...(lean.came ? [el('p', { className: 'muted', text: lean.came })] : []))] : []),

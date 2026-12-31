@@ -4,6 +4,7 @@
  * Rollups paint each page at once; what needs the per-play index (who ran a concept, its counters, a team's identity
  * by season) fills in when the index is read. Every number comes from src/league/insight.
  */
+import { countOf } from '../../franchise/words';
 import {
   compare, decadesOf, erasOf, familyDetail, familyPage, ruleChangeWords, ruleChanges, rulePage, seasonInsight, shareStream,
   situationWords, snapFacts, snapFilm, teamDetail, teamPage, ruleEdits, type Era, type RuleChange,
@@ -263,7 +264,7 @@ export function teamPageView(nav: Nav, r: Extract<Route, { k: 'team' }>): HTMLEl
   if (!t.seasons.length) return missing('That team has no seasons here.');
   const ss = t.seasons, all = t.allTime;
   return page('ins-team', [
-    head(`Team · ${ss.length} seasons`, t.name, `${all.w}–${all.l}${all.t ? `–${all.t}` : ''} all time${t.titles.length ? `; champions in ${t.titles.join(', ')}` : '; no titles yet'}.`),
+    head(`Team · ${countOf(ss.length, 'season')}`, t.name, `${all.w}–${all.l}${all.t ? `–${all.t}` : ''} all time${t.titles.length ? `; champions in ${t.titles.join(', ')}` : '; no titles yet'}.`),
     section('Offense and defense', [
       chartBox((w) => lineChart({ seasons: ss.map((x) => x.season), series: [{ label: 'Offense', slot: 1, values: ss.map((x) => x.offEpa) }, { label: 'Defense allowed', slot: 2, values: ss.map((x) => x.defEpa) }], fmt: epa, label: 'Points added a play, offense and defense', zero: true, markers: t.titles.map((y) => ({ x: y, label: `${y}: champions`, kind: 'pick' as const })) }, w, 200), { onPick: (i) => nav.go({ k: 'season', season: ss[i]!.season }) }),
       legend([{ label: 'Offense: points added a play', slot: 1 }, { label: 'Defense: points allowed a play', slot: 2 }]),
