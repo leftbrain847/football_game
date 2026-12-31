@@ -1,3 +1,4 @@
+import { WHAT_CHANGED_CONFIG, whatChangedCard } from '../../src/league/insight/what_changed';
 import { describe, expect, it } from 'vitest';
 import { coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, playGame, staffsOf } from '../../src/league';
 import {
@@ -84,6 +85,14 @@ describe('insight: what a league became', () => {
     expect(d.counters[0]!.epa).toBeLessThanOrEqual(d.weakest[0]!.epa);
     expect(d.programs.reduce((a, x) => a + x.snaps, 0)).toBe(d.byTeam.reduce((a, x) => a + x.snaps, 0));
     expect(familyDetail(idx, source.dictionary(), 'pass:nothing')).toBeNull();
+  });
+
+  it('a rule change says its "before" is an average, over which seasons, and how the last of them was', () => {
+    const page = rulePage(rs, lines, 2045)!, card = whatChangedCard(rs, lines, { from: 2045, to: 2045 }, simVocabulary(null), { ...WHAT_CHANGED_CONFIG, lines: 99 })!;
+    const last = lines.find((l) => l.season === page.before.to)!.pointsPerGame!, pts = page.rows.find((x) => x.id === 'points')!;
+    expect(page.before.to).toBeGreaterThan(page.before.from);
+    expect(card.lines.find((l) => l.id === 'rule:2045')!.text)
+      .toContain(`points a game averaged ${pts.before!.toFixed(1)} over ${page.before.from}\u2013${page.before.to} (${last.toFixed(1)} in ${page.before.to}), ${pts.after!.toFixed(1)} after.`);
   });
 
   it('a team page and its identity, a rule page, a season', () => {
