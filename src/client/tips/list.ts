@@ -32,7 +32,7 @@ export const TIPS: readonly Tip[] = [
   { id: 'place_ball', next: 'qb', touch: true, tapThrow: true, text: 'Press a receiver’s glowing dot, drag a little and let go. The ball goes ahead of him, or behind him, the way you dragged.', where: 'When you throw' },
   { id: 'throw_away', touch: true, tapThrow: true, text: 'Nobody open? Quickly tap the open grass behind your quarterback to throw the ball away before you are sacked.', where: 'With the ball, before you throw' },
   { id: 'catch_call', next: 'ct', touch: true, text: 'Swipe the d-pad to say how he catches it: up to go get it, down to hold on, sideways to keep running.', where: 'While your pass is in the air' },
-  { id: 'move_energy', text: 'Every juke, spin and truck costs your runner energy. When he runs low, his moves work less well.', where: 'Running with the ball' },
+  { id: 'move_energy', text: 'Every juke, spin and truck costs your runner energy. When he is tired, his moves work less well.', where: 'Running with the ball' },
   { id: 'protect_ball', touch: true, text: 'Flick down to cover up the ball. He runs a little slower, and he is much less likely to fumble.', where: 'Running with the ball' },
   { id: 'mix_calls', next: 'ad', text: 'The defense learns what you keep calling. Run until it expects a run, then throw deep.', where: 'Over a whole game' },
   { id: 'tired_bar', next: 'wx', text: 'A small bar over a man means he is tired: yellow, then red. The redder he is, the slower he is.', where: 'As the teams line up' },
