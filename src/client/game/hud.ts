@@ -298,7 +298,7 @@ export class Hud {
   }
 
   /**
-   * Custom 1, 2 and 3 on the screen, under the camera button (J, 2026-12-31: "easy to lock these as custom 1, 2 and 3
+   * Custom 1, 2 and 3 on the screen, beside the camera button (J, 2026-12-31: "easy to lock these as custom 1, 2 and 3
    * without pausing"): a tap goes to the view, a hold saves the camera into it. Pointer events, not clicks: they work
    * with a thumb held on the run stick, where a second finger's click never comes. A key press is a tap.
    */

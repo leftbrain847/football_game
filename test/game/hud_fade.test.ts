@@ -138,7 +138,7 @@ describe('❚❚ (J, 2026-12-11) and the camera toggle (J, 2026-12-22) stay up f
     const screen = readFileSync('src/client/game/screen.ts', 'utf8');
     expect(hud).toMatch(/el\('button', \{ className: 'hud-pause', [^}]*onClick: \(\) => this\.onPause\(\) \}\)/);
     // J, 2026-12-21: every button but the camera toggle is in the pause menu (Learn to play adds ?, under ❚❚), so ❚❚ is
-    // first in the left column and the camera is on the right, your saved views 1, 2 and 3 under it before the snap (J, 2026-12-31).
+    // first in the left column and the camera is on the right, your saved views 1, 2 and 3 beside it before the snap (J, 2026-12-31).
     expect(hud).toMatch(/el\('div', \{ className: 'hud-side' \}, \[pause\]\)/);
     expect(hud).toMatch(/el\('div', \{ className: 'hud-side hud-right' \}, \[this\.camBtn, this\.viewsEl\]\)/);
     expect(hud).toContain('this.leftSide.appendChild(this.helpBtn);');

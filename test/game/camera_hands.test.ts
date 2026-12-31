@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { camera, dotsNow, hooks, key, lineUp, live, places, press, rec, screenAt, settle, thrown, wait } from './tap_screen_harness';
 import { between, CAMERA_HANDS as H, grounded, pairKind, parseCustomView, describeCustomView, CUSTOM_VIEWS, pulled, raised, saveCustomView, emptyCustomViews, slid, swipeAxis } from '../../src/game';
 import { CAM_ADJUST_DEFAULT as REST, type CamAdjust } from '../../src/game/camera_adjust';
+import { NEXT_STORE } from '../../src/client/game/next/panel';
 import { DEFAULT_PRESNAP_CAMERA as P, HOLD_LOCK } from '../../src/game/presnap_camera';
 
 type At = { x: number; y: number };
@@ -27,6 +28,11 @@ describe('the sums', () => {
   it('two fingers do whichever they do first: pull or slide', () => {
     const f: [At, At] = [{ x: 100, y: 200 }, { x: 200, y: 200 }];
     expect(pairKind(f, [{ x: 97, y: 200 }, { x: 203, y: 200 }])).toBeNull();
+    expect(pairKind(f, [{ x: 130, y: 200 }, { x: 230, y: 200 }])).toBe('turn');
+    // A second finger that only rests or taps is no pair; nor, with one on a man or a dot, one finger moving alone.
+    expect(pairKind(f, [{ x: 60, y: 200 }, { x: 202, y: 200 }])).toBeNull();
+    expect(pairKind(f, [{ x: 100, y: 200 }, { x: 240, y: 200 }])).toBe('zoom');
+    expect(pairKind(f, [{ x: 100, y: 200 }, { x: 240, y: 200 }], true)).toBeNull();
     expect(pairKind(f, [{ x: 80, y: 200 }, { x: 220, y: 200 }])).toBe('zoom');
     expect(pairKind(f, [{ x: 100, y: 170 }, { x: 200, y: 170 }])).toBe('slide');
   });
@@ -130,6 +136,66 @@ describe.each([['upright', 390, 844], ['sideways', 844, 390]] as const)('on the 
       await wait(1500);
       expect(shows()).toEqual(set);
     }
+  });
+
+  /** Next gameplay on: calls at the line, and placing the ball by dragging a dot. */
+  const next = () => localStorage.setItem(NEXT_STORE.key, JSON.stringify({ on: true, off: [] }));
+  const sentTypes = () => (rec.sent as { type: string }[]).map((i) => i.type);
+  const manAt = (role: string): At => screenAt((hooks.play() as unknown as { disks: { role: string; pos: At }[] }).disks.find((d) => d.role === role)!.pos);
+  const swipeTurns = () => { const from = roomy(), was = h().camYaw(), way = was > 0 ? -1 : 1, f = press(from); for (let i = 1; i <= 6; i++) f.move(from.x + way * i * 10, from.y); f.up(); return Math.abs(h().camYaw() - was); };
+
+  it('the first finger off a man first: the second still turns the camera, and so does the next', async () => {
+    next();
+    await lineUp(w, ht, 'pass');
+    await wait(400);
+    const from = roomy(), a = press(manAt('QB')), b = press(from);
+    await wait(50);
+    a.up();
+    for (let i = 1; i <= 5; i++) b.move(from.x, from.y - i * 6);
+    b.up();
+    await wait(50);
+    expect(swipeTurns()).toBeGreaterThan(5);
+    expect(swipeTurns()).toBeGreaterThan(5);
+  });
+
+  it('a finger turning the camera takes nothing from the other hand: a tap still throws, a call is still made', async () => {
+    await live(w, ht);
+    const from = roomy(), dot = dotsNow().map((d) => screenAt(d.at)).find((s) => s.x > 60 && s.x < w - 60 && s.y > 60 && s.y < ht - 60)!, a = press(from);
+    for (let i = 1; i <= 4; i++) a.move(from.x + i * 8, from.y);
+    const b = press(dot);
+    await wait(30);
+    a.move(from.x + 60, from.y);
+    b.up();
+    await settle();
+    a.up();
+    expect(thrown()).toEqual([expect.objectContaining({ type: 'throwAt' })]);
+  });
+
+  it('a thumb resting on the field takes nothing from calls at the line', async () => {
+    next();
+    await lineUp(w, ht, 'pass');
+    await wait(400);
+    const a = press(roomy());
+    await wait(50);
+    rec.sent.length = 0;
+    press(manAt('QB')).up();
+    await wait(50);
+    a.up();
+    await wait(50);
+    expect(sentTypes()).toEqual(['lineCall']);
+  });
+
+  it('two fingers going sideways together turn it, and throw or call nothing, a dot or a man under one or not', async () => {
+    next();
+    await live(w, ht);
+    const dot = dotsNow().map((d) => screenAt(d.at)).find((s) => s.x > 60 && s.x < w - 60 && s.y > 60 && s.y < ht - 60)!, to = dot.x > w / 2 ? -1 : 1;
+    const yaw = h().camYaw(), f = press(dot), g = press({ x: dot.x + to * 20, y: dot.y + 50 });
+    for (let i = 1; i <= 8; i++) { f.move(dot.x + to * i * 8, dot.y); g.move(dot.x + to * (20 + i * 8), dot.y + 50); }
+    g.up();
+    f.up();
+    await settle();
+    expect(thrown()).toEqual([]);
+    expect(Math.abs(h().camYaw() - yaw)).toBeGreaterThan(3);
   });
 
   it('scrolled to the lock it stays the whole play', async () => {

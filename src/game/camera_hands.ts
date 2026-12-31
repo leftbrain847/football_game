@@ -14,6 +14,8 @@ export interface CameraHandsConfig {
   heightMPerPx: number;
   /** Two fingers have to pull or slide this far (px) before the camera follows; whichever comes first is what that touch does. */
   lockPx: number;
+  /** While one of them is on a man or a dot, which has its own job for a finger, both have to have moved this far (px). */
+  bothPx: number;
   /** The camera never comes nearer the ground than this, metres. */
   minEyeM: number;
   /** Two fingers slid the screen's whole height move the field this many percent of it. */
@@ -28,6 +30,7 @@ export interface CameraHandsConfig {
 export const CAMERA_HANDS: CameraHandsConfig = {
   heightMPerPx: 0.1,
   lockPx: 14,
+  bothPx: 6,
   minEyeM: 3,
   slidePct: 100,
   los: { min: 5, max: 90 },
@@ -50,11 +53,17 @@ export function raised(a: CamAdjust, upPx: number, restM: number, c: CameraHands
 export const spreadOf = (p: Vec, q: Vec): number => Math.hypot(p.x - q.x, p.y - q.y);
 export const midOf = (p: Vec, q: Vec): Vec => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
 
-/** What two fingers are doing since they landed: nothing yet, a pull (zoom) or a slide. */
-export function pairKind(from: readonly [Vec, Vec], now: readonly [Vec, Vec], c: CameraHandsConfig = CAMERA_HANDS): 'zoom' | 'slide' | null {
-  const pull = Math.abs(spreadOf(...now) - spreadOf(...from)), slide = Math.abs(midOf(...now).y - midOf(...from).y);
-  if (Math.max(pull, slide) < c.lockPx) return null;
-  return pull >= slide ? 'zoom' : 'slide';
+export type PairKind = 'zoom' | 'slide' | 'turn';
+/**
+ * What two fingers are doing since they landed: nothing yet, a pull (zoom), a slide up or down, or going sideways together
+ * (a turn, as one finger's). The second one always has to move: a finger that only rests or taps is no pair. `busy`: one of
+ * them landed on a man or a dot, so both have to.
+ */
+export function pairKind(from: readonly [Vec, Vec], now: readonly [Vec, Vec], busy = false, c: CameraHandsConfig = CAMERA_HANDS): PairKind | null {
+  const pull = Math.abs(spreadOf(...now) - spreadOf(...from)), m = midOf(...from), n = midOf(...now), slide = Math.abs(n.y - m.y), turn = Math.abs(n.x - m.x);
+  if (spreadOf(from[1], now[1]) < c.bothPx || (busy && spreadOf(from[0], now[0]) < c.bothPx)) return null;
+  if (Math.max(pull, slide, turn) < c.lockPx) return null;
+  return pull >= slide && pull >= turn ? 'zoom' : slide >= turn ? 'slide' : 'turn';
 }
 
 /** `a` zoomed by fingers `from` px apart now `to` px apart (apart: closer in). */
