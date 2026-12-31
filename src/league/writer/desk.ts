@@ -90,6 +90,25 @@ function deskOf(world: LeagueWorld, book: WriterBook | null, s: LeagueSeason): W
   return s.writer?.team === book.team ? s.writer : { team: book.team, year: openYear(book, s.year), mind: book.mind, seen: book.seen ?? seenNow(world.franchise, book.team) };
 }
 
+/**
+ * The league never stops for the writer: he only reports, so when he can't (a damaged book, a fault in him) his page
+ * goes without and the season goes on exactly as it would with him off. The fault is said in the console, not hidden.
+ */
+export function orWithout<T>(without: T, work: () => T): T {
+  try { return work(); } catch (e) { console.warn('The writer could not write; the league goes on without his page', e); return without; }
+}
+
+/**
+ * The world after a year he could not write up: his book as it was, but for who he last saw on the team, a year old
+ * by now. Without it he looks again at the next week's roster, and doesn't call men new who came over the summer.
+ */
+export function lostYear(after: LeagueWorld): LeagueWorld {
+  const book = bookOf(after.franchise);
+  if (!book?.seen) return after;
+  const { seen: _old, ...rest } = book;
+  return { ...after, franchise: withBook(after.franchise, rest) };
+}
+
 /** The season with its last week written up (`after`, the week's games in); unchanged when no writer covers a team. */
 export function deskWeek(world: LeagueWorld, before: LeagueSeason, after: LeagueSeason, parts: WriterParts): LeagueSeason {
   const book = bookOf(world.franchise), d = deskOf(world, book, before);

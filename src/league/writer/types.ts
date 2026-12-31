@@ -9,13 +9,13 @@ import type { PlayerId, TeamId } from '../../franchise/types';
 /** The writer's own settings. Each part keeps its tuning in its own file; this is only what they all share. */
 export interface WriterConfig {
   /**
-   * The one switch. Off (as shipped): nothing is worked out, nothing is added to a save, no screen shows a column, and
-   * every game, save and pinned number is what it was before the writer existed. J turns it on.
+   * The one switch, on as shipped (J, 2026-12-30: "Approving all to go in on"). Off: nothing is worked out, nothing is added to a save, no screen shows a column, and
+   * every game, save and pinned number is what it was before the writer existed.
    */
   enabled: boolean;
 }
 
-export const DEFAULT_WRITER_CONFIG: WriterConfig = { enabled: false };
+export const DEFAULT_WRITER_CONFIG: WriterConfig = { enabled: true };
 
 /** A point in the league's time. `week`: 0 the offseason before the season, then the regular season's weeks, then 100 + the playoff round. */
 export interface When { year: number; week: number }

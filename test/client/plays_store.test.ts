@@ -46,6 +46,15 @@ async function simmedRun(seasons: number) {
   return { st: await openPlaysStore({ backend: copy, storage: kv(), manager: null }), world: worldKey(mine()), states: structuredClone(states), simmed };
 }
 
+/**
+ * The writer's one honest difference between years simmed in one go and a year of them simmed alone: the first are
+ * marked for a shorter chapter (`short`, `withShortYear`). Only that mark is left out; every fact and column of his is compared.
+ */
+const sameChapter = (extra: Record<string, unknown>): Record<string, unknown> => {
+  const w = extra['writer'] as { years: Record<string, unknown>[] } | undefined;
+  return w ? { ...extra, writer: { ...w, years: w.years.map(({ short: _s, ...y }) => y) } } : extra;
+};
+
 describe('the plays store on a device', () => {
   it('gzips (Node has CompressionStream too) and reads back what it stored', async () => {
     expect(canGzip()).toBe(true);
@@ -182,7 +191,7 @@ describe('league sims fill the play log', () => {
     const strip = (x: FranchiseState): unknown => {
       const { plays: _lineage, ...extra } = x.extra as Record<string, unknown>;
       void _lineage;
-      return { ...x, extra };
+      return { ...x, extra: sameChapter(extra) };
     };
     expect(JSON.stringify(strip(next!))).toBe(JSON.stringify(strip(after2)));
     for (const kind of ['rows', 'lines', 'rollup', 'index'] as const) expect(JSON.stringify(await st.get({ world: r.lineage.world, kind, season: y2 }))).toBe(JSON.stringify(await st.get({ world, kind, season: y2 })));
@@ -223,7 +232,7 @@ describe('league sims fill the play log', () => {
     // Compared with keys sorted: the branch rebuilds `extra` from its snapshot, so a key the straight run added early
     // (`career`, once a followed player has a moment) can come after `plays`; the data, value for value, must match.
     const canon = (v: unknown): unknown => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v);
-    const strip = (x: FranchiseState): unknown => canon({ ...x, extra: { ...x.extra, plays: null } });
+    const strip = (x: FranchiseState): unknown => canon({ ...x, extra: sameChapter({ ...x.extra, plays: null }) });
     expect(JSON.stringify(strip(next!))).toBe(JSON.stringify(strip(last)));
     for (const kind of ['rows', 'lines'] as const) expect(JSON.stringify(await st.get({ world: r.lineage.world, kind, season: y3 }))).toBe(JSON.stringify(await st.get({ world, kind, season: y3 })));
 
