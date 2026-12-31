@@ -52,6 +52,10 @@ const MOVES: { move: MoveKind; action: string; touch: string }[] = [
 const SPEED = { action: 'Speed', how: 'He always runs full speed' };
 const TWO_SPEED = { action: 'Two-speed stick', how: 'Thumb inside the inner ring: he jogs to let blocks set up; past it: he sprints' };
 
+/** The camera under your fingers (./camera_hands.ts), and the views you save. */
+const CAMERA_HELP = { action: 'Move the camera', how: 'On open field: swipe left or right to turn it, up or down to raise or lower it, pull two fingers to zoom, slide two fingers to move the field up or down' };
+const CAMERA_SAVE_HELP = { action: 'Save a camera', how: 'Before the snap, hold 1, 2 or 3 under the camera button to save what you see; tap it to go back to it' };
+
 /** The Controls sheet for touch or for a keyboard (and mouse). */
 export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROLS, mv: MoveControlsConfig = DEFAULT_MOVE_CONTROLS, d: DefenseControlsConfig = DEFAULT_DEFENSE_CONTROLS, pace: { twoSpeed?: boolean; clocked?: boolean; side?: ControlsSide; throwControl?: ThrowControl; /** Ball placement is on (Next gameplay's Passing). */ placement?: boolean } = {}, yc: YourClockConfig = DEFAULT_YOUR_CLOCK): HelpSection[] {
   const touch = mode === 'touch';
@@ -88,11 +92,13 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
             ...(pace.placement ? [PLACEMENT_HELP] : []),
             TAP_AWAY_HELP,
             { action: 'Move', how: sideWords('Run stick (bottom left): moves the QB in the pocket; push past its rim and hold to tuck and run', pace.side) },
-            { action: 'Turn the camera', how: 'Swipe left or right on open field, before and after the snap' },
+            CAMERA_HELP,
+            CAMERA_SAVE_HELP,
             { action: 'Move the controls', how: 'Settings › Controls layout, or press and hold one before the snap' },
           ] : flick ? [
             { action: 'Move or throw', how: sideWords('Right thumb: flick from the throw stick (bottom right) to throw; left thumb on the run stick (bottom left) moves the QB', pace.side) },
-            { action: 'Turn the camera', how: 'Swipe left or right on open field, before and after the snap' },
+            CAMERA_HELP,
+            CAMERA_SAVE_HELP,
             { action: 'Throw', how: 'Start on the throw stick, flick toward the spot: where you lift is the aim' },
             { action: 'Power', how: 'Faster flick, harder throw; too slow for the distance and it falls short' },
             { action: 'Throw it away', how: 'Flick back behind the QB' },

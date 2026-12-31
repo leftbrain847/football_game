@@ -147,7 +147,7 @@ export function drawPlacing(c: HTMLCanvasElement, at: Record<string, Vec>, radiu
 export const HOLD_DIAL_LOOK = { rim: 'rgba(255,255,255,0.55)', rimHeld: '#f5c644' };
 
 /** The seconds the camera's turn holds after the snap (src/game/presnap_camera.ts): the number to scroll, arrows over and under it. */
-export function drawHoldDial(c: HTMLCanvasElement, centre: Vec, r: number, seconds: number, unit: string, held: boolean, look = HOLD_DIAL_LOOK): void {
+export function drawHoldDial(c: HTMLCanvasElement, centre: Vec, r: number, seconds: number, words: { unit: string; lock: string }, held: boolean, look = HOLD_DIAL_LOOK): void {
   const x = ctxOf(c);
   if (!x) return;
   x.save();
@@ -162,9 +162,18 @@ export function drawHoldDial(c: HTMLCanvasElement, centre: Vec, r: number, secon
   x.textBaseline = 'middle';
   x.fillStyle = FLICK_LOOK.hikeText;
   x.font = '800 20px Inter, system-ui, sans-serif';
-  x.fillText(String(seconds), centre.x, centre.y - 2);
+  const locked = !Number.isFinite(seconds);
+  if (locked) {
+    // A padlock, closed: the camera stays for the whole play.
+    x.fillRect(centre.x - 7, centre.y - 4, 14, 10);
+    x.strokeStyle = FLICK_LOOK.hikeText;
+    x.lineWidth = 2.5;
+    x.beginPath();
+    x.arc(centre.x, centre.y - 5, 4.5, Math.PI, 0);
+    x.stroke();
+  } else x.fillText(String(seconds), centre.x, centre.y - 2);
   x.font = '600 9px Inter, system-ui, sans-serif';
-  x.fillText(unit, centre.x, centre.y + 12);
+  x.fillText(locked ? words.lock : words.unit, centre.x, centre.y + (locked ? 14 : 12));
   // The two arrows, outside the circle: it scrolls.
   x.strokeStyle = held ? look.rimHeld : look.rim;
   x.lineWidth = 2;
