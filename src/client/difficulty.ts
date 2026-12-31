@@ -2,6 +2,7 @@
  * Difficulty settings on screen and in storage: the Settings screen from the title, and the same two rows in a sheet
  * during a game. The rules live in src/game/difficulty.ts; only the game screen turns the choice into a config layer.
  */
+import { sitsAfter } from '../game/next/ad_level';
 import { DEFAULT_DIFFICULTY, DIFFICULTY_AXES, guideOpacity, levelFeel, migrateDifficulty, parseDifficulty, type DifficultyAxis, type DifficultyConfig, type DifficultyId, type DifficultySettings } from '../game/difficulty';
 import type { KeyValue } from './teams/store';
 import { loadTries, saveTries, TRIES, triesPanel } from './tries';
@@ -67,6 +68,12 @@ export function levelWords(axis: DifficultyAxis, level: DifficultyId, d: Difficu
   ];
 }
 
+/** How their defense reads your habits at a level (`reads`), in sizes worked out from its own reading: runs on the running row, passes on the passing one. */
+export function readWords(axis: DifficultyAxis, level: DifficultyId, d: DifficultyConfig = DEFAULT_DIFFICULTY): string {
+  const l = d.reads[axis][level], by = pct(l.hard - 1), n = sitsAfter(axis, l), answer = by ? `answer ${by}% ${l.hard > 1 ? 'harder' : 'softer'} than at All-Pro` : 'answer in full', one = `With Smarter defense on, call one ${axis} over and over and they`;
+  return `${one} ${n === null ? `never quite sit on it: they ${answer}` : `sit on it after about ${n}, and ${answer}`}.${axis === 'pass' ? ' They watch who you throw to the same way.' : ''}`;
+}
+
 export const storage = (): KeyValue | null => {
   try {
     return window.localStorage;
@@ -114,7 +121,7 @@ export function difficultyPanel(initial: DifficultySettings, onChange: (s: Diffi
         b.tabIndex = on ? 0 : -1;
       }
       blurb.textContent = d.levels.find((l) => l.id === current[axis])?.blurb ?? '';
-      sizes.replaceChildren(...levelWords(axis, current[axis], d).map((text) => el('li', { text })));
+      sizes.replaceChildren(...[...levelWords(axis, current[axis], d), readWords(axis, current[axis], d)].map((text) => el('li', { text })));
     };
     const choose = (id: DifficultyId) => {
       current = { ...current, [axis]: id };
