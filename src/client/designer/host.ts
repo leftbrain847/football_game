@@ -230,7 +230,8 @@ export function playedOnWords(on: readonly string[], packs: readonly { id: strin
 
 export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
   const storage = (): KeyValue | null => (o.storage !== undefined ? o.storage : deviceStorage());
-  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId) : []; };
+  // Yours alone: what your staff draws up or copies is its own to play and drop, and nothing here could take it out.
+  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId).filter((e) => e.origin === 'user') : []; };
   return {
     get owner() { return o.state().league.name; },
     heading: 'Your defenses',

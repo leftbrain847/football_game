@@ -11,6 +11,8 @@ export interface FormatHost {
   /** In a league (its teams practice the house rules); else quick games on this device. */
   league: boolean;
   seed: () => number;
+  /** The lines about players followed in this league, for a wait (../../tips/wait.ts). None outside one. */
+  follow?: (() => readonly string[]) | undefined;
   /** Everything bent so far, not yet applied. */
   settings: () => SandboxSettings;
   /** The house rules being edited: the same objects whichever format shows them. A format changes them in place. */

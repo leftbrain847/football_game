@@ -21,7 +21,7 @@ function make(host: FormatHost): RuleFormat {
   /** Reward or punish, and the questions being answered (their own page). */
   let aim: Aim = 'reward';
   let flow: Flow | null = null;
-  const env = (changed: () => void): EditorEnv => ({ league: host.league, seed: host.seed, settings: host.settings, checks: host.checks, practice: host.snaps, setPractice: host.setSnaps, changed });
+  const env = (changed: () => void): EditorEnv => ({ league: host.league, seed: host.seed, follow: host.follow, settings: host.settings, checks: host.checks, practice: host.snaps, setPractice: host.setSnaps, changed });
 
   /** Start from an idea: its questions, then the finished rule. */
   const ownPage = (): HTMLElement | null => flow && flowPage(flow, {

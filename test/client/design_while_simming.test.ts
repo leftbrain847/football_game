@@ -3,6 +3,7 @@ import { fakePage } from './fake_dom';
 import { startFranchise, type FranchiseState } from '../../src/franchise';
 import { franchiseDefenseHost, franchisePlayHost, HOST_WORDS } from '../../src/client/designer/host';
 import { designsOf } from '../../src/league/designs';
+import { leagueOf, withLeague } from '../../src/league/saved';
 import { newDesign } from '../../src/league/adapt/design';
 import { newDefenseDesign } from '../../src/league/adapt/defense_design';
 
@@ -14,7 +15,7 @@ describe('a league\'s designs while it sims', () => {
     fakePage(new Map());
     let saves = 0, now = state;
     const o = { state: () => now, save: (n: FranchiseState) => { saves++; now = n; }, busy: () => busy, storage: null };
-    return { plays: franchisePlayHost(o), defenses: franchiseDefenseHost(o), saves: () => saves, now: () => now };
+    return { plays: franchisePlayHost(o), defenses: franchiseDefenseHost(o), saves: () => saves, now: () => now, set: (n: FranchiseState) => { now = n; } };
   };
 
   it('no play is made, saved or deleted, and no defense made or put in the book', () => {
@@ -31,5 +32,16 @@ describe('a league\'s designs while it sims', () => {
     expect(h.plays.create('run')).not.toBeNull();
     expect(designsOf(h.now()).plays).toHaveLength(1);
     expect(h.saves()).toBe(1);
+  });
+
+  it('Your defenses lists yours alone: what your staff drew up is not yours to take out', () => {
+    const h = run(false), made = h.defenses.create('Wall') as ReturnType<typeof newDefenseDesign>;
+    h.defenses.book!.put(made);
+    const s = h.now(), l = leagueOf(s)!, st = l.adapt!.staffs[s.userTeamId!]!, [mine] = st.defenseBook!;
+    expect(mine!.origin).toBe('user');
+    const adapt = { ...l.adapt!, staffs: { ...l.adapt!.staffs, [st.teamId]: { ...st, defenseBook: [{ ...mine!, design: { ...mine!.design, id: 'def.theirs' }, origin: 'invented' as const }, mine!] } } };
+    h.set(withLeague(s, { ...l, adapt }));
+    expect(h.defenses.designs().map((d) => d.design.id)).toEqual([made.id]);
+    expect(h.defenses.book!.has('def.theirs')).toBe(false);
   });
 });
