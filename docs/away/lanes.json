@@ -247,6 +247,24 @@
    "repo": "leftbrain847/football_game",
    "prefix": "h8-",
    "done": false
+  },
+  {
+   "lane": "DE",
+   "repo": "leftbrain847/football_game",
+   "prefix": "de-",
+   "done": false
+  },
+  {
+   "lane": "DB",
+   "repo": "leftbrain847/football_game",
+   "prefix": "db-",
+   "done": false
+  },
+  {
+   "lane": "AS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "as-",
+   "done": false
   }
  ]
 }
