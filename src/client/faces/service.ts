@@ -14,7 +14,7 @@ import { FACE_UI, faceJob, faceCacheKey, type FaceJob, type FaceSize } from './p
 import { openFaceStore, type FaceStore } from './store';
 import type { PortraitStudio } from '3d_engine/portrait.js';
 
-export interface FaceOptions { helmet?: boolean }
+export interface FaceOptions { helmet?: boolean; /** As he was in his first season. */ rookie?: boolean }
 
 let source: FranchiseState | null = null;
 /** The franchise whose players facePortrait draws (null: blank slots). */
@@ -83,7 +83,7 @@ export function facePortrait(playerId: PlayerId, size: FaceSize = 'thumb', o: Fa
   canvas.className = `face face-${size}`;
   const [w, h] = FACE_UI.sizes[size], scale = Math.min(FACE_UI.maxScale, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)));
   canvas.width = w * scale; canvas.height = h * scale;
-  const job = source ? faceJob(source, playerId) : null;
+  const job = source ? faceJob(source, playerId, !!o.rookie) : null;
   if (!job) return canvas;
   canvas.dataset['player'] = playerId;
   watch({ canvas, job, size, helmet: !!o.helmet, scale, key: faceCacheKey(job, size, !!o.helmet, scale) });
