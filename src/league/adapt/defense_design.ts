@@ -16,10 +16,12 @@
  */
 import {
   DEFAULT_GAME_CONFIG,
+  COVERAGE_TYPES,
   coverageDefenders,
   createPlay,
   dutiesOf,
   resolveConfig,
+  type CoverageType,
   type DeepPartial,
   type DefenseArea,
   type Duty,
@@ -45,6 +47,9 @@ export interface DefenseMan {
   duty: DefenseDuty | null;
 }
 
+/** The call a whole defense is: one of the engine's coverages and its blitzers. */
+export interface DefenseDesignCall { coverage: CoverageType; blitzers: number }
+
 export interface DefenseDesign {
   /** The schema version (`DEFENSE_DESIGN_VERSION`). */
   v: typeof DEFENSE_DESIGN_VERSION;
@@ -55,6 +60,11 @@ export interface DefenseDesign {
   rev: number;
   /** The package to line up in (an id in `formation.defensePackages`); absent: the call's own package. */
   packageId?: string;
+  /**
+   * The coverage it is played with and how many linebackers the call itself sends (a man with a `pressure` job comes on
+   * top of them). With this a design is a whole defense: front, rush and coverage. Absent: whatever was called.
+   */
+  call?: DefenseDesignCall;
   /** The eleven seats, by the engine's defender order (`d0`…`d10`). */
   men: DefenseMan[];
   /** Areas this design adds to the engine's `defense.areas` for its `cover` duties (a same-named one replaces the engine's). */
@@ -72,9 +82,11 @@ export interface DefenseDesignLimits {
   maxName: number;
   /** Most areas a design may add. */
   maxAreas: number;
+  /** Most linebackers a design's own call may send. */
+  maxBlitzers: number;
 }
 
-export const DEFENSE_DESIGN_LIMITS: DefenseDesignLimits = { seats: 11, maxDepthYds: 30, minGapYds: 1, maxName: 40, maxAreas: 12 };
+export const DEFENSE_DESIGN_LIMITS: DefenseDesignLimits = { seats: 11, maxDepthYds: 30, minGapYds: 1, maxName: 40, maxAreas: 12, maxBlitzers: 3 };
 
 /** The league's formation rules that speak of a defense (`legality/rules.ts` ids): how many men, and nobody past the ball. */
 export const DEFENSE_RULES: readonly string[] = ['maxMen', 'offside'];
@@ -148,6 +160,11 @@ export function readDefenseDesign(raw: unknown): ReadDefense {
   });
   const d: DefenseDesign = { v: DEFENSE_DESIGN_VERSION, id: raw['id'], name: typeof raw['name'] === 'string' ? raw['name'] : '', rev: num(raw['rev']) && raw['rev'] >= 0 ? Math.floor(raw['rev']) : 0, men };
   if (typeof raw['packageId'] === 'string') d.packageId = raw['packageId'];
+  if (raw['call'] !== undefined) {
+    const c = raw['call'];
+    if (isObj(c) && (COVERAGE_TYPES as readonly unknown[]).includes(c['coverage']) && num(c['blitzers']) && c['blitzers'] >= 0) d.call = { coverage: c['coverage'] as CoverageType, blitzers: Math.min(DEFENSE_DESIGN_LIMITS.maxBlitzers, Math.floor(c['blitzers'])) };
+    else problems.push('Its coverage isn\'t one this game knows.');
+  }
   if (isObj(raw['areas'])) {
     const areas: Record<string, DefenseArea> = {};
     for (const [k, a] of Object.entries(raw['areas'])) {
@@ -175,6 +192,8 @@ export interface DefenseProgram {
   rev: number;
   /** The package to line up in; absent: the call's. */
   packageId?: string;
+  /** The coverage and blitzers it is played with; absent: the call's. */
+  call?: DefenseDesignCall;
   /** Each seat's spot (`formation.defenseSpots`; null: the package's). Empty when no seat has one. */
   spots: ({ x: number; y: number } | null)[];
   /** Jobs by defender id (`defense.duties`). */
@@ -190,12 +209,12 @@ export function defenseProgramOf(d: DefenseDesign): DefenseProgram {
   d.men.forEach((m, i) => { if (m.duty) duties[seatId(i)] = { ...m.duty }; });
   const areas: Record<string, DefenseArea> = {};
   for (const [k, a] of Object.entries(d.areas ?? {})) areas[k] = { ...a };
-  return { id: d.id, rev: d.rev, ...(d.packageId !== undefined ? { packageId: d.packageId } : {}), spots: spots.some((s) => s) ? spots : [], duties, areas };
+  return { id: d.id, rev: d.rev, ...(d.packageId !== undefined ? { packageId: d.packageId } : {}), ...(d.call ? { call: { ...d.call } } : {}), spots: spots.some((s) => s) ? spots : [], duties, areas };
 }
 
 /**
  * The config layer a defense design is on its snap: `formation.defenseSpots`, `formation.defensePackageId`,
- * `defense.duties` and `defense.areas`, only the parts it names; `null` when it names nothing (so no layer, and
+ * `defense.duties` and `defense.areas` (and `defense.coverage` and `defense.rush.blitzers` for a design with its own `call`), only the parts it names; `null` when it names nothing (so no layer, and
  * nothing is logged). Plain JSON (spots are finite), so it goes in the play log's layer text and replays.
  */
 export function defenseDesignLayer(p: DefenseProgram): DeepPartial<LayeredConfig> | null {
@@ -203,6 +222,7 @@ export function defenseDesignLayer(p: DefenseProgram): DeepPartial<LayeredConfig
   if (p.spots.length) formation['defenseSpots'] = p.spots.map((s) => (s ? { x: s.x, y: s.y } : null));
   if (p.packageId !== undefined) formation['defensePackageId'] = p.packageId;
   const defense: Record<string, unknown> = {};
+  if (p.call) { defense['coverage'] = p.call.coverage; defense['rush'] = { blitzers: p.call.blitzers }; }
   if (Object.keys(p.duties).length) defense['duties'] = Object.fromEntries(Object.entries(p.duties).map(([k, v]) => [k, { ...v }]));
   if (Object.keys(p.areas).length) defense['areas'] = Object.fromEntries(Object.entries(p.areas).map(([k, v]) => [k, { ...v }]));
   const out: Record<string, unknown> = {};
