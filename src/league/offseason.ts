@@ -234,7 +234,9 @@ export interface UsageAdvice {
  * 4. Free agency (teams in `order`, worst first, take turns). With contracts (`cfg.contracts`), a team signs a player
  * only if his market value fits its cap space (a team below a position's roster minimum may sign there at the minimum
  * over the cap, `minimumOverCap`), and every signing gets his deal; a swap's release frees what the cut saves.
- * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now.
+ * `leftTeam`: men who chose to leave a team this summer (mind/stay.ts), who won't sign with it again now. A team gets
+ * one more turn for each of them, to fill the place he left and nothing else: `rounds` turns are what a summer without
+ * them takes, and a place left open is still open the year after.
  */
 export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, prefs?: Prefs, prefPoints = 30, usage?: UsageAdvice, leftTeam?: ReadonlyMap<PlayerId, TeamId>): FranchiseState {
   const F = cfg.freeAgency, R = fcfg.roster, C = cfg.contracts;
@@ -265,8 +267,11 @@ export function freeAgency(state: FranchiseState, order: readonly TeamId[], cfg:
     players[id] = { ...p, contract: c };
     space[t] = space[t]! - capHit(c, year);
   };
-  for (let round = 0; round < F.rounds; round++) for (const t of order) {
+  const lost: Record<TeamId, number> = {};
+  for (const t of leftTeam?.values() ?? []) lost[t] = (lost[t] ?? 0) + 1;
+  for (let round = 0; round < F.rounds + Math.max(0, ...Object.values(lost)); round++) for (const t of order) {
     const r = rosters[t]!;
+    if (round >= F.rounds && (round - F.rounds >= (lost[t] ?? 0) || r.active.length >= R.activeMax)) continue;
     // Needs: positions under the roster minimum, then under the plan's target.
     const short = POSITIONS.find((p) => countAt(s, r.active, p) < (R.positionMins[p] ?? 0));
     const need = short ?? POSITIONS.find((p) => countAt(s, r.active, p) < target(p));
