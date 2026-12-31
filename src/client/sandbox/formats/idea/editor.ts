@@ -12,6 +12,7 @@ import { tryRule, type TryItResult } from '../../../../league/sandbox/tryit';
 import type { SandboxSettings } from '../../../../league/sandbox';
 import { button } from '../../../ds/components';
 import { filmPlayer } from '../../../league/playview';
+import { tipBox } from '../../../tips/wait';
 import { el } from '../../../ui';
 import { CONDITION_ITEMS, openPicker } from '../../picker';
 import { SCOPE, conditionChip, outcomeChip } from './chips';
@@ -24,6 +25,8 @@ export const PART_ITEMS = CONDITION_ITEMS.filter((c) => !JOINED_IDS.includes(c.i
 export interface EditorEnv {
   league: boolean;
   seed: () => number;
+  /** The lines about players followed in this league, for a wait (../../../tips/wait.ts). None outside one. */
+  follow?: (() => readonly string[]) | undefined;
   settings: () => SandboxSettings;
   /** Why the rule can never fire, and what else to know, in words. */
   checks: (r: CustomRule) => { problems: string[]; notes: string[] };
@@ -134,7 +137,7 @@ export function ruleEditor(r: CustomRule, env: EditorEnv): { root: HTMLElement; 
   const go = button(goWords(), () => {
     const size = env.practice(), mine = ++turn, note = status('Playing snaps…');
     busy(true);
-    result.replaceChildren(note);
+    result.replaceChildren(note, tipBox(env.follow));
     const alive = (): boolean => mine === turn && result.isConnected;
     void playTryRun(startTryRun(r, env.settings(), env.seed(), { size }), (n) => { note.textContent = `Playing snaps… ${n.toLocaleString('en-US')} of ${size.toLocaleString('en-US')}`; }, alive).then((res) => {
       if (res && alive()) result.replaceChildren(el('p', { className: 'sb-sure', text: `It counted on ${res.fired.toLocaleString('en-US')} of ${res.snaps.toLocaleString('en-US')} snaps. Over many more, expect ${rangeWords(res.fired, res.snaps)}.` }), ...tryRunView(res).slice(1));
