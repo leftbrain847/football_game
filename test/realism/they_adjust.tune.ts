@@ -1,9 +1,10 @@
 /**
- * How long a new play stays a surprise in the games you play (docs/decisions/they_adjust.md). On Pro, from first and ten,
- * the engine's passer (not a person), a 32-team league: the best of a pool of new passes (a real gap) and a poor one, by
- * how many times that defense has seen it today, then in the three games after with ten calls a game. Yards at a
- * familiarity of 0.5 are the play alone: what is over that is being new. The screen's own Smarter defense isn't in it.
- * `POOL`, `JOBS`, `SEEDS` size it. npm run tune -- test/realism/they_adjust.tune.ts
+ * How long a new play stays a surprise in the games you play (docs/decisions/they_adjust.md). On Pro, from first and
+ * ten, the engine's passer (not a person), a 32-team league. Of a pool of new passes: the best once known (a real gap),
+ * the biggest the first time, and a poor one; by how many times that defense has seen it today, then in the three games
+ * after with ten calls a game. Yards at a familiarity of 0.5 are the play alone: what is over that is being new. The
+ * screen's own Smarter defense isn't in it. `POOL`, `JOBS`, `SEEDS` size it; `ONLY` one of them.
+ * npm run tune -- test/realism/they_adjust.tune.ts
  */
 import { it } from 'vitest';
 import { applyPlay, runPlay, type SimEvent } from '../../engine/src';
@@ -75,9 +76,10 @@ it('how long a new play stays new', { timeout: 6_000_000 }, () => {
   for (let i = 0; pool.length < POOL && i < POOL * 6; i++) { const q = ideaFrom(passes, rand, DEFAULT_MUTATE_CONFIG, base); if (q && q.kind === 'pass') { const p = { ...q, id: `new.${i}`, name: `new ${i}` }; try { pool.push({ p, c: cell(p, T[1]!, { known: 0.5, jobs: 20, seeds: 12, salt: 5 }) }); } catch (e) { console.log('dropped', q.id, String(e).slice(0, 160));  } } }
   pool.sort((a, b) => b.c.yds - a.c.yds);
   console.log(`pool of ${pool.length}: best ${pool[0]!.c.yds.toFixed(1)}, median ${pool[Math.floor(pool.length / 2)]!.c.yds.toFixed(1)}, worst ${pool.at(-1)!.c.yds.toFixed(1)}`);
-  const std = passes.map((p) => cell(p, T[1]!, { mastery: 1, jobs: 20, seeds: 20 }));
-  console.log(`standard passes at even: ${(std.reduce((a, c) => a + c.yds, 0) / std.length).toFixed(2)}`);
-  for (const [name, p] of [['REAL GAP', pool[0]!.p], ['POOR', pool[Math.floor(pool.length * 0.85)]!.p]] as const) {
+  for (const known of [0, 0.5, 0.9]) console.log(`standard passes, known ${known}: ${(passes.map((p) => cell(p, T[1]!, { known, mastery: 1, jobs: 20, seeds: 20 })).reduce((a, c) => a + c.yds, 0) / passes.length).toFixed(2)}`);
+  const newest = pool.map((x) => ({ p: x.p, y: cell(x.p, T[1]!, { known: 0, jobs: 20, seeds: 12, salt: 5 }).yds })).sort((a, b) => b.y - a.y)[0]!;
+  for (const [name, p] of [['REAL GAP', pool[0]!.p], ['BIGGEST THE FIRST TIME', newest.p], ['POOR', pool[Math.floor(pool.length * 0.85)]!.p]] as const) {
+    if (process.env.ONLY && process.env.ONLY !== name) continue;
     console.log(`--- ${name}: ${p.id}, formation ${p.formation.receivers.join(' ')}`);
     say('the play alone (known 0.5)', cell(p, T[1]!, { known: 0.5 }));
     say('known well (0.9)', cell(p, T[1]!, { known: 0.9 }));
