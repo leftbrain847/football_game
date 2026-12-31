@@ -6,6 +6,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `nextPlay` sends the kick units out on a played return, by the league's own rule (`kickUnitsOn`, 2026-12-28).
 - `src/game/`
 - `src/client/game/`
+- In a franchise game the league's adaptation speed holds on you too (2026-12-30, [decision](../decisions/adaptation_speed.md)): `AdMemory` takes the defense's rate, `LiveStaff.rates` / `GameStaff.rates` the offense's; anything new that learns you in a game asks them.
 - `src/game/next/star_card.ts` (2026-12-30, [decision](../decisions/player_card_parts.md)): star styles off the field, in words whose numbers are the engine's, and who has one; nothing shows it yet. A new rule for a style needs its words here.
 
 ## Contract with other areas

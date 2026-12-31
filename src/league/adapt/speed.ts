@@ -61,6 +61,9 @@ export function ratesOf(state: Pick<FranchiseState, 'extra'>, cfg: SpeedConfig =
  */
 export const keepAt = (keep: number, rate: number): number => (rate === 1 ? keep : rate === 0 ? 1 : Math.pow(keep, rate));
 
+/** Does snap `i` (from 0) of a game you play go on their film, for a side that learns at `rate`? None at 0, every other one at a half, all of them at Normal or faster. */
+export const onFilm = (i: number, rate: number): boolean => rate >= 1 || (rate > 0 && i % Math.round(1 / rate) === 0);
+
 /** Whose film a staff's decision is (`<decision>@<situation>|<option>`): the package and the drawn-up defense are the defense's, everything else (fourth down, the try, the side of a play, laterals, checks) the team's with the ball. */
 export const sideOfDecision = (key: string): AdaptSide => (key.startsWith('pkg@') || key.startsWith('design@') ? 'defense' : 'offense');
 

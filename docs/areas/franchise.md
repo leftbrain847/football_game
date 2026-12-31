@@ -12,6 +12,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - A prospect's story lines (`scouting/prospects.ts`) are read again years later by the league area's `storyOf`: a change to the draws or the words there changes men already in a league.
 - `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. No screen shows it yet.
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.
+- What the scout report and "Your coach learned" say follows the league's adaptation speed (`ratesOf`, 2026-12-30, [decision](../decisions/adaptation_speed.md)): a side that is Off learns nothing from your games.
 - The first man you follow brings a line saying what following does (`followWords`, `hub.ts`; 2026-12-30): keep it true when that changes.
 - Snaps at a new position: games you play credit them at once (`recordGame`); simmed ones at the year's end (`src/league/moved_snaps.ts`). Say progress with `learningLine`/`progressWords` (2026-12-30, [decision](../decisions/move_to_position.md)).
 - Who is hurt this week comes from `hurtNow`/`teamHurt` (`src/league/myseason/hurt.ts`), never from `Player.injury` (last year's leftovers in season); the depth chart shows it and must not store it (2026-12-30, [decision](../decisions/injuries_and_rotation.md)).

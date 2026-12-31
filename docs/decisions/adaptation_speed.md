@@ -27,6 +27,8 @@
 | What each position, body and rating is worth, rotation, men used (`usage/learn.ts`) | the position's side | stays | half | double |
 | What new rules or physics make a position worth (`traitsAt`) | the position's side | never learned (what was known before stays) | half way each season | as Normal: it is learned in full already |
 | What players' own choices have earned, and what the league teaches from it (`learnedAt`) | the man's side | nothing added | half | double |
+| In a game you play: their defense learning you (Smarter defense, `ad_plan.ts`) and what it draws up between drives | defense | none: its own calls, and what everybody plays at the goal line or late | every other snap of yours is on their film | as Normal: every snap is already |
+| In a game you play: their offense choosing against you (Smarter offense, `ao_calls.ts`) | offense | its staff's own calls, no checks | as ever | as ever |
 | Film of the snaps you play yourself (`livefilm.ts`) | its side | not kept | half | double |
 
 **What no speed touches, and why.**

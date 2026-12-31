@@ -7,6 +7,7 @@
  * once). Careers: a finished game is recorded (box score, snaps, moments), and leaving the depth chart or accepting a
  * trade writes the moments those changes made. Followed players' latest moments show on Team.
  */
+import { ratesOf } from '../../league/adapt/speed';
 import {
   careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, recordGame,
   toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId,
@@ -441,7 +442,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   let filmRead = yourFilm(state, team.id);
   const learnedCard = (): HTMLElement | null => {
     const year = state.clock.year;
-    if (simming() || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
+    // Offenses that don't adapt learn nothing from what you play.
+    if (simming() || !ratesOf(state).offense || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
     return coachLearnedCard(coachLearned(state, team.id, filmRead), () => { filmRead = yourFilm(state, team.id); });
   };
 
