@@ -43,7 +43,3 @@
 - Set to Off in mid-season, a side goes back to what it knew on opening day; this season's film isn't used, or studied after it.
 - Back at Normal, a side learns on from where it stood. What was counted apart is counted together again once the two counts meet.
 - The season's record keeps the speeds it was played at and the week of any change (`SeasonSummary.speeds`; absent: Normal throughout).
-
-## Measured
-
-MEASURED
