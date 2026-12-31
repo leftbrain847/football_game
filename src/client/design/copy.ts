@@ -3,6 +3,8 @@
  * later change never alters a league's past. A copy gets a fresh id where it lands. No DOM.
  */
 import type { FranchiseState } from '../../franchise';
+import { DEFAULT_ADAPT_CONFIG } from '../../league/adapt/learn';
+import { DEFAULT_DEFENSE_BOOK, DEFAULT_DEFENSE_USE } from '../../league/adapt/defense_book';
 import { giveDefenseDesign, newDefenseDesignId } from '../../league/defense_designs';
 import type { DefenseDesign } from '../../league/adapt/defense_design';
 import type { PlayDesign } from '../../league/adapt/design';
@@ -39,7 +41,7 @@ export function copyDefenseToFranchise(state: FranchiseState, design: DefenseDes
   if (!team) return { ok: false, reasons: ['Pick a team first.'] };
   const n = newDefenseDesignId(state);
   if ('reasons' in n) return { ok: false, reasons: n.reasons };
-  const r = giveDefenseDesign(n.state, { ...clone(design), id: n.id, rev: 0 }, [team]);
+  const r = giveDefenseDesign(n.state, { ...clone(design), id: n.id, rev: 0 }, [team], DEFAULT_ADAPT_CONFIG, DEFAULT_DEFENSE_BOOK, DEFAULT_DEFENSE_USE.fresh);
   return r.ok ? { ok: true, state: r.state } : { ok: false, reasons: r.reasons };
 }
 
