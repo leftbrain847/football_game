@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 /** The screen opened on your fourth down, your staff about to `call`. */
-async function atFourth(call: 'go' | 'kick', fourthAsk = true, seat: 0 | 1 = 0) {
+async function atFourth(call: 'go' | 'kick', fourthAsk: boolean | 'as shipped' = true, seat: 0 | 1 = 0) {
   const g = standardGames().find((x) => x.name === 'standard full length')!, run = startJob(g.ctx, g.job);
   for (let i = 0; i < 400; i++) {
     const f = run.fourthDown({ team: seat });
@@ -27,7 +27,7 @@ async function atFourth(call: 'go' | 'kick', fourthAsk = true, seat: 0 | 1 = 0) 
     run.step({ team: seat });
   }
   const log = () => run.view().log!.plays, before = log().length;
-  await start({ clocked: true, run, seat, lineups: seat ? [run.view().lineups[1], run.view().lineups[0]] : run.view().lineups, leagueRules: true, fourthAsk });
+  await start({ clocked: true, run, seat, lineups: seat ? [run.view().lineups[1], run.view().lineups[0]] : run.view().lineups, leagueRules: true, ...(fourthAsk === 'as shipped' ? {} : { fourthAsk }) });
   await wait(1500);
   return { run, log, before, kind: () => PLAY_KINDS[log()[before]![COL.kind]!] };
 }
@@ -131,6 +131,11 @@ describe('your fourth down', () => {
     key('1');
     expect(asked()).toBeNull();
     expect(h().stage().kind).toBe('call');
+  });
+  it('on as shipped: a league game asks without being told to', async () => {
+    kicking(true);
+    await atFourth('kick', 'as shipped');
+    expect(asked()).toContain('go');
   });
   it('off: your staff kicks, as before', async () => {
     kicking(true);
