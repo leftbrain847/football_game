@@ -13,6 +13,8 @@ import { ageOf, careerAges, overall } from '../../franchise/player';
 import type { Player } from '../../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
+import { DEFAULT_STAY_CONFIG, stayPoints, type StayFacts } from './stay';
+import { shareWords } from './stay_words';
 import { DEFAULT_MENTOR_CONFIG, canTeach, teachingShare } from './mentor';
 
 export interface ImpactContext {
@@ -79,6 +81,19 @@ function hurtLine(c: ImpactContext, label: TraitId): string | null {
   return `${pct}% ${m > 1 ? 'more' : 'less'} likely than another man to be hurt by the same hit.`;
 }
 
+/** What a score of his does to his price when his deal ends (stay.ts), over the range you know it to. */
+function stayLine(c: ImpactContext, from: PersonalityKey): string | null {
+  const S = c.cfg.stay ?? DEFAULT_STAY_CONFIG, e = c.character[from], ends = [Math.max(0, e.mean - e.sd), Math.min(100, e.mean + e.sd)];
+  const even: StayFacts = { years: S.usualYears, atLeast: false, won: 0, lost: 0, tied: 0, starts: true, wouldStart: true, age: 26, pct: 0 };
+  const share = (f: Partial<StayFacts>, reason: 'years' | 'record' | 'money' | 'job'): string | null => {
+    const v = ends.map((x) => stayPoints({ ...even, ...f }, { loyalty: S.middle, ambition: S.middle, [from]: x }, S)[reason]);
+    return shareWords({ lo: Math.min(...v), hi: Math.max(...v) });
+  };
+  if (from === 'loyalty') { const s = share({ years: S.fullYears }, 'years'); return `When his deal ends, ${S.fullYears} seasons with you would have him ask ${s ? `${s} than the market` : 'the market price all the same'}.`; }
+  const money = share({}, 'money'), lose = share({ won: 5, lost: 12 }, 'record'), bench = share({ starts: false }, 'job');
+  return `When his deal ends, ${money ? `he asks ${money} for the money itself` : 'he cares about money as much as most'}${lose ? `, ${lose} after a 5-12 season` : ''}${bench ? `, and ${bench} if he sits here and would start on most teams` : ''}.`;
+}
+
 /** Overall points a year a share of growth from a teacher is worth to the usual pupil at a position. */
 export const lessonPoints = (position: Player['position'], share: number, aging: LeagueSimConfig['aging']): number => {
   const pupil = { position, devCurve: 'standard' as const }, avg = DEFAULT_CHARACTER_CONFIG.prior.mean;
@@ -98,6 +113,7 @@ function teachLine(c: ImpactContext, from: PersonalityKey | TraitId): string {
 
 export const IMPACTS: readonly Impact[] = [
   { id: 'growth', scores: ['workEthic'], say: (c) => growthLine(c) },
+  { id: 'stay', scores: ['loyalty', 'ambition'], on: () => DEFAULT_STAY_CONFIG.enabled, say: (c, from) => stayLine(c, from as PersonalityKey) },
   { id: 'durability', labels: ['iron_man', 'brittle'], say: (c, from) => hurtLine(c, from as TraitId) },
   { id: 'teaching', scores: ['leadership'], labels: ['mentor'], on: () => DEFAULT_MENTOR_CONFIG.enabled, say: teachLine },
 ];
