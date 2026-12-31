@@ -167,11 +167,11 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
   ])));
   const fact = (k: string, label: string): HTMLElement => el('div', { className: 'xc-fact' }, [el('span', { className: 'muted', text: label }), el('b', { text: display(t, k, row) })]);
   const mine = t.text.get('team')![row] === t.userTeamId;
-  const trade = hooks.tradeFor;
+  const trade = hooks.tradeFor, shop = hooks.shopHim;
   const compare = chip(c.inCompare(row) ? 'In compare ✓' : 'Compare', c.inCompare(row), () => { c.toggleCompare(row); compare.textContent = c.inCompare(row) ? 'In compare ✓' : 'Compare'; compare.classList.toggle('on', c.inCompare(row)); });
-  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); trade?.(p, c.host); } });
+  const tradeBtn = el('button', { className: 'x-chip', text: 'Trade for him', onClick: () => { s.close(); (mine ? shop : trade)?.(p, c.host); } });
   // Greyed with the reason while the sim runs; repainted when it stops (the listener drops itself once the card is gone).
-  const paintTrade = (): void => paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.() });
+  const paintTrade = (): void => paintTradeButton(tradeBtn, { hasTrade: !!trade, mine, busy: !!hooks.tradeBusy?.(), canShop: !!shop });
   paintTrade();
   const stopWatching: (() => void) | undefined = hooks.onTradeBusy?.(() => { if (tradeBtn.isConnected) paintTrade(); else stopWatching?.(); });
   const movePanel = el('div', { className: 'xc-movebox' });
@@ -186,7 +186,7 @@ function cardBody(c: CardContext, row: number, s: Sheet, redraw: () => void): No
       el('div', { className: 'xc-sub', text: `${POSITION_SPECS[p.position].label}${p.trainedAt ? ` (learned at ${p.trainedAt})` : ''} · ${display(t, 'team', row)} · #${p.jersey}` }),
       ...((l) => (l ? [el('div', { className: 'xc-learning', text: `${l}.` })] : []))(hooks.learning?.(p.id)),
       ...((out) => (out ? [el('div', { className: 'xc-hurt', text: out })] : []))(hooks.hurt?.(p.id)),
-      el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), ...(Number.isFinite(t.num.get('adj')?.[row]) ? [fact('adj', 'ADJ')] : []), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), fact('draftRound', 'Rd')]),
+      el('div', { className: 'xc-facts' }, [fact('ovr', 'OVR'), ...(Number.isFinite(t.num.get('adj')?.[row]) ? [fact('adj', 'ADJ')] : []), fact('pot', 'POT'), fact('age', 'Age'), fact('height', 'Ht'), fact('weight', 'Wt'), ...(Number.isFinite(t.num.get('draftRound')?.[row]) ? [fact('draftRound', 'Rd')] : [])]),
     ])]),
     ...((): Node[] => { const n = schoolLine(hooks.franchise(), p); return n ? [el('p', { className: 'muted xc-school', text: n })] : []; })(),
     ...(hooks.face ? [el('div', { className: 'xc-stand' })] : []),

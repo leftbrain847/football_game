@@ -35,6 +35,7 @@ import { franchiseMilestones } from './milestones';
 import { DEFAULT_SCOUT_CONFIG, scoutSnapOf, withScouted, type ScoutSnap } from '../../game/scout_report';
 import { scoutButton, scoutOf, scoutPage } from './scout';
 import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
+import { ratesOf } from '../../league/adapt/speed';
 import type { LeagueSeason } from '../../league/season';
 import { el, render } from '../ui';
 import { page, toast } from '../kit';
@@ -129,7 +130,8 @@ export function playedGameOf(state: FranchiseState, job: GameJob, team: TeamId, 
 export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: TeamId, opp: TeamId): LiveStaff | null {
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
-  return { staff: withSeasonFilm(base.staff, season.tape), opponentMix: mixInSeason(base.opponentMix, season.tape, me) };
+  const r = ratesOf(state);
+  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */

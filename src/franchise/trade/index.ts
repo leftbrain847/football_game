@@ -8,3 +8,6 @@ export * from './value';
 export * from './evaluate';
 export * from './execute';
 export * from './impact';
+export * from './terms';
+export * from './shop';
+export * from './calls';

@@ -34,6 +34,15 @@ describe('insight words', () => {
     expect(factTarget({ ...f, influence: 'rules' })).toEqual({ kind: 'rule', season: 2034 });
   });
 
+  it('a new idea names the team that ran it first, and a QB run reads as one', () => {
+    const f: Fact = {
+      influence: 'family', kind: 'firstAppeared', season: 2028, subject: 'run:qb_run',
+      text: 'run:qb_run was first run in season 2028, by norfolk_voyagers; its best season reached 5.5% of snaps.', evidence: { team: 'norfolk_voyagers' },
+    };
+    const named = { ...vocab, team: (id: string) => ({ name: id === 'norfolk_voyagers' ? 'Norfolk Voyagers' : id, abbr: 'NOR' }) };
+    expect(factWords(f, named)).toBe('QB run was first run in season 2028, by Norfolk Voyagers; its best season reached 5.5% of snaps.');
+  });
+
   it('changes and column values', () => {
     expect(possessive('Louisville Gannets')).toBe("Louisville Gannets'");
     expect(possessive('Honolulu Tempest')).toBe("Honolulu Tempest's");
