@@ -22,14 +22,19 @@
 - 17:29 PT | #678 merged, with #696 and the pin inside it: a man has a say when his deal ends. **Main has not finished a full `app` run since:** each newer merge cancelled the one before. The next golden waits for one.
 - 18:43 PT | **Paused.** J: "Pause all sessions asap" (#786). Everything is pushed; nothing merges until the guide lifts it.
 
-## Where it stands (18:45 PT)
+- 21:40 PT | Resumed under "The rest of the night". Main's full run with #678 in it is green.
+- 21:51 PT | Merged, tested joined together first: #784, #783, #782, #780, **#778 (older men teach the young ones)**, #772, #773, #770. #699 closed: its change is in #778.
+- 22:18 PT | **Main red for about 25 minutes, my miss.** One test from #764 counted on fewer starting defenses than the 23 #772 brought; my joined test didn't include it. #787 already had it right, so it went first. It is on main (22:18 PT).
+- 22:27 PT | #768, #788, #785, #761 and #746 pushed with main merged in, stacked in that order; 332 related tests, the pinned ones included, pass on the last of them. #789 (three words) stands on those.
 
-- **#778, teaching: next to merge.** Pin and reviews done; its `app` run was still going. It merges cleanly with main and passes main's newest tests here.
-- **#781, rare bodies: blocked by one test, not by its own change.** `test/league/speed.test.ts`, "Off freezes its side", came in with #762 and asks that with defense at Off every offense's new plays match a Normal league's exactly. They can't always: with the defense at Off, teams want different defenders, so rosters differ and an idea can pass practice in one league and fail in the other (`docs/decisions/adaptation_speed.md` says rosters may shift). It holds on main at seed 11 by luck: on main as it was at #762 I tried seeds 11 to 16 and 12 to 16 all fail. Rare bodies changes the draft class, so seed 11 fails too. Changing the seed would only hide it. The fix is to compare the plays with both leagues on the same rosters. That changes a test, so it needs J's OK.
-- **#686, your word: last, and stands on #781**, so the same test stops it. Main is merged in (#739's new trade sheet): a man you promised is never put forward to be released, and trading or releasing one says what it costs, checked in a browser on his card's sheet. The 21 pins pass; so do 752 related tests, run before the last merge of main.
-- After #778 merges, close #699. After #686 merges, close #700.
+## Where it stands (22:30 PT)
+
+- **#717, your defenses as cards: waits for J.** It and #787 disagree on one test: does your own design go on a standard call you make without you picking it? #787's test says yes (the old way), #717 says no. Main is merged in on `ld-wip_dc-pick_designs`.
+- **#781, rare bodies, and #686, your word: wait for J**, on one test (question 2). `test/league/speed.test.ts` asks that with the defense at Off every offense's new plays match a Normal league's exactly. They can't always: rosters differ, and an offense tries ideas with its own roster. At seed 11 it passes on main by luck; as of #762 seeds 12 to 16 all failed.
+- **#789:** its time-out was the machine: two other tests on it were 6 to 20 times slower than usual in the same half minute. The limit is untouched.
 
 ## Questions
 
 1. **Defenders planting a foot: on as it is, or first find what makes running and scoring too hard with it?** Recommend finding that first: the foot is truer, but points a game fall out of football's range. Default taken: off.
 2. **OK to change the one test in `test/league/speed.test.ts` so both leagues have the same rosters when their new plays are compared?** Recommend yes: as written it passes by luck. #781 and #686 wait on it. Nothing is built yet.
+3. **OK to change the one test in `test/league/defense_evo.test.ts` so your design goes on a call only when you pick its card?** Recommend yes: it is what #717 is for. #717 waits on it.
