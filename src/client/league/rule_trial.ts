@@ -244,6 +244,7 @@ export function trialSection(o: TrialOptions): HTMLElement | null {
   const note = (text: string): HTMLElement => el('p', { className: 'ui-note', text });
   const said = (...lines: readonly string[]): HTMLElement => el('div', { className: 'lg-trial-note' }, lines.map((text) => el('p', { text })));
   const box = el('div', { className: 'lg-trial-box' }), root = el('section', { className: 'lg-sec ui-card lg-trial' }, [el('h3', { text: TRIAL_WORDS.title }), box]);
+  box.setAttribute('aria-live', 'polite');
   if (!any) { box.replaceChildren(...later.map(note), ...(apart ? [note(TRIAL_WORDS.nothing)] : [])); return root; }
   const shapes = tidySandbox(picks.sandbox).players ?? {};
   const whose = trialNote(men.length > 0, picks.bodies === 'everyone' || picks.bodies === 'undo' ? picks.bodies : { draft: shapeArrivals(state, shapes, !!picks.setup).draft });
