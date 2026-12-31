@@ -17,7 +17,10 @@ export interface DefenseEvoConfig {
     snaps: number;
     /** Share of those snaps against the kind of play that hurt it there; the rest against all it faced there. */
     aimedShare: number;
-    /** How far practice is doubted: its result counts as much as this many snaps of no difference (the best of several looks better than it is). */
+    /**
+     * How far practice is doubted: its result counts as much as this many snaps of no difference (measured: 14 to 23% of what 32 snaps
+     * show is there; docs/decisions/defenses_evolve.md).
+     */
     doubtSnaps: number;
     /** Kept when it gives up this much less than its parent (EPA a snap). */
     keepMargin: number;
@@ -67,7 +70,7 @@ export interface DefenseEvoConfig {
 
 export const DEFAULT_DEFENSE_EVO: DefenseEvoConfig = {
   enabled: false,
-  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, doubtSnaps: 60, keepMargin: 0.1, screen: { snaps: 12, margin: 0.5 } },
+  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, doubtSnaps: 150, keepMargin: 0.1, screen: { snaps: 12, margin: 0.5 } },
   mutate: { crossChance: 0.35, maxEdits: 3, parentShare: 0.5, minParents: 4, weights: { coverage: 1, blitz: 1, zone: 1, man: 1, fit: 1 }, moveYds: { across: 6, depth: 6 } },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2 },
   book: { max: 20, keepPackage: 2 },
