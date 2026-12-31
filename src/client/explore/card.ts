@@ -114,7 +114,7 @@ export function moveNote(p: Pick<Player, 'id' | 'position'>): string | null {
  * a tap lists him there through the hook (no depth chart screen). Each other chip carries the bet (now → learned),
  * best once learned first, and the line under them says what the move does to the depth chart.
  */
-function moveTo(p: Player, done: () => void): HTMLElement {
+export function moveTo(p: Player, done: () => void): HTMLElement {
   const move = exploreHooks().moveTo;
   if (!move) return el('p', { className: 'muted', text: 'Open a franchise to move players.' });
   const reps = repsKnown(p);
@@ -131,8 +131,10 @@ function moveTo(p: Player, done: () => void): HTMLElement {
       b.setAttribute('aria-label', `List him at ${POSITION_SPECS[pos].label}`);
       return b;
     })]),
-    el('p', { className: 'xc-why muted', text: 'Changes the position he’s listed at. The depth chart stays as it is.' }),
-    ...((): Node[] => { const n = moveNote(p); return n ? [el('p', { className: 'xc-why xc-movenote', text: n })] : []; })(),
+    ...((n) => [
+      el('p', { className: 'xc-why muted', text: `Changes the position he’s listed at.${n ? '' : ' The depth chart stays as it is.'}` }),
+      ...(n ? [el('p', { className: 'xc-why xc-movenote', text: n })] : []),
+    ])(moveNote(p)),
     ...(best ? [el('p', { className: 'xc-why muted', text: `${best.position}: ${outlookLine(best)}${best.gaps.length ? `; ${gapsLine(best)}` : ''}.` })] : []),
   ]);
 }
