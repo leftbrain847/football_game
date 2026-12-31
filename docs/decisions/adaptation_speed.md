@@ -53,4 +53,27 @@
 
 ## Measured
 
-MEASURED
+Two leagues of 8 teams (seeds 11 and 12), full 15-minute quarters, five seasons each, every game feature as shipped, one side's speed changed at a time (`O=slow D=normal YEARS=5 SEED=11 npm run tune -- test/realism/adapt_speed`). Both leagues are shown, after the fifth season. "Calls moved" is the share of a staff's calls that would have to change to get back to how it opened (0: the same staff).
+
+| Offenses at | Off | Slow | Normal | Fast |
+| --- | --- | --- | --- | --- |
+| New plays tried | 0, 0 | 55, 40 | 100, 75 | 199, 140 |
+| New plays kept | 0, 0 | 5, 7 | 17, 13 | 37, 25 |
+| Copied | 0, 0 | 15, 9 | 18, 18 | 70, 51 |
+| Dropped | 0, 0 | 0, 0 | 6, 4 | 67, 36 |
+| Offenses' calls moved | 0%, 0% | 46%, 39% | 56%, 66% | 86%, 71% |
+| Defenses' calls moved (always at Normal) | 41%, 44% | 44%, 38% | 44%, 51% | 51%, 44% |
+| Points a game, both teams | 40, 35 | 45, 43 | 48, 42 | 64, 46 |
+
+| Defenses at | Off | Slow | Normal | Fast |
+| --- | --- | --- | --- | --- |
+| Schemes moved (mean change in how much a call is favored) | 0, 0 | 0.33, 0.25 | 0.43, 0.33 | 0.51, 0.39 |
+| Defenses' calls moved | 0%, 0% | 36%, 42% | 44%, 51% | 50%, 55% |
+| Offenses' calls moved (always at Normal) | 61%, 54% | 63%, 71% | 56%, 66% | 62%, 58% |
+| Points a game, both teams | 55, 49 | 55, 64 | 48, 42 | 45, 47 |
+
+- **Off is still, exactly:** nothing on that side moved in any season of either league, and the other side went on as it does.
+- **The order holds** on every row that measures a side's own change, in both leagues.
+- **Fast does not break a league, but it scores more.** With both sides at Fast the two leagues reached 59 and 71 points a game (48 and 42 at Normal): offenses learn by drawing up plays, and defenses as shipped only by leaning on the calls they have. Books grow apart rather than alike (62 and 36 different plays in use, against 32 and 28). Points move a lot from league to league, so two leagues say which way, not how much.
+- **Offseason time**, the 8 teams on one core: 1.4 s at Off, 5 at Slow, 7 at Normal, 11 to 13 at Fast. All of it is practicing new plays, so a 32-team league at Fast waits a little under twice as long as at Normal. The defense's speed costs nothing today.
+- Not measured: more than five seasons, 32 teams, speeds under changed rules.
