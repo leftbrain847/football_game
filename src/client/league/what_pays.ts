@@ -28,7 +28,7 @@ export const WHAT_PAYS_UI = {
 
 export const WHAT_PAYS_WORDS = {
   title: 'What pays',
-  intro: 'Measured, not learned: the league’s own teams replay snaps under its rules with every attribute nudged up and down, and the change in EPA is counted. Only you see this; no staff reads it.',
+  intro: 'Measured, not learned: the league’s own teams replay snaps under its rules with every attribute nudged up and down, and the change in expected points added (EPA: how much a snap raised the points the offense can expect) is counted. Only you see this; no staff reads it.',
   none: 'This league has not been measured yet.',
   measure: 'Measure this league',
   again: 'Measure more',
