@@ -15,6 +15,7 @@
  * rewind point on are its own; the ones before are read from the file it came from.
  */
 import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
+import { PHONE_KEY } from '../../franchise/trade/calls';
 import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
@@ -28,6 +29,7 @@ import type { GameResult } from '../match';
 import { playoffJobs, PLAYOFF_WEEK, type GameJob, type PlayoffGame } from '../season';
 import type { PlayerWeek } from '../warehouse/lines';
 import { franchiseOf, leagueFor, withLeague, worldOf, type LeagueSave } from '../saved';
+import { decidesIn, DECIDES_KEY } from '../decide/settings';
 import type { LeagueSeason } from '../season';
 import { epStartDue, epStarting, firstPractice, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
 import { WRITER_KEY } from '../writer/store';
@@ -48,8 +50,10 @@ export const CHECKPOINT_KEY = 'leagueYear';
 export const PLAYED_KEY = 'seasonPlayed';
 /** Where it keeps the picks made so far in this offseason's draft room (src/league/myseason/draft.ts). */
 export const SEASON_DRAFT_KEY = 'seasonDraft';
+/** Where it keeps his word on the coming summer (src/league/myseason/summer.ts). */
+export const SEASON_SUMMER_KEY = 'seasonSummer';
 /** What a franchise keeps about its year in progress: never part of the world the year is simmed from. */
-export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY] as const;
+export const YEAR_KEYS = [CHECKPOINT_KEY, PLAYED_KEY, SEASON_DRAFT_KEY, SEASON_SUMMER_KEY] as const;
 
 /**
  * A league year stopped after a finished week: the regular season as it stood (`runner.ts` `resumeYear` picks it up),
@@ -218,18 +222,22 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
  * Keys of the franchise's `extra` no game, sim or offseason reads, so an edit to them alone leaves the year's games
  * as they were: the explorer's saved views, the draft watchlist (the person's own list; the AI never reads it), who
  * he interviewed (franchise/mind/interviews.ts: only what he knows of a man), the writer's book (../writer/store.ts:
- * he only reports).
+ * he only reports), the trade call last answered (franchise/trade/calls.ts).
  * Followed players (`career.follow`) too: they only pick which snaps a season keeps, whose moments are written and
  * whose story is kept when he retires (`LeagueWorld.kept`).
  * Anything not listed here counts as a change to the games.
  * If any sim, AI, offseason or draft code ever reads one of these (or `career.follow`), take it out of here.
  */
-export const NOT_GAMES = ['explore', 'watch', INTERVIEWS_KEY, WRITER_KEY] as const;
+export const NOT_GAMES = ['explore', 'watch', INTERVIEWS_KEY, WRITER_KEY, PHONE_KEY] as const;
 
 /** A check of everything in the world a game, the sim or the offseason reads (`checkOf` minus `NOT_GAMES` and follows). */
 export function gameCheckOf(w: LeagueWorld): number {
   const extra: Record<string, unknown> = { ...w.franchise.extra };
   for (const k of NOT_GAMES) delete extra[k];
+  // Who decides (../decide): only who sets the depth chart is read while games are played. The rest is about the summer,
+  // which reads his word on it (as it does the draft room's picks), never the settings.
+  const depth = decidesIn(w.franchise)?.who.depth ?? 'staff';
+  if (depth === 'staff') delete extra[DECIDES_KEY]; else extra[DECIDES_KEY] = depth;
   const c = extra['career'];
   if (isObj(c)) {
     const { follow: _f, ...rest } = c;

@@ -200,7 +200,7 @@ export interface BoxRow { name: string; words: string }
 export interface BoxTeam { team: Team; rows: BoxRow[] }
 
 const n = (l: StatLine, k: keyof StatLine): number => l[k] ?? 0;
-/** One player's line in a few words, only what he did (passing, rushing, receiving, defense). */
+/** One player's line in a few words, only what he did (passing, rushing, receiving, defense, kicking). */
 export function boxWords(l: StatLine): string {
   const out: string[] = [];
   if (n(l, 'pa')) out.push(`${n(l, 'pc')}/${n(l, 'pa')} ${n(l, 'py')} yds${n(l, 'pt') ? ` ${n(l, 'pt')} TD` : ''}${n(l, 'pi') ? ` ${n(l, 'pi')} INT` : ''}`);
@@ -208,6 +208,9 @@ export function boxWords(l: StatLine): string {
   if (n(l, 'rc')) out.push(`${n(l, 'rc')} rec ${n(l, 'cy')} yds${n(l, 'ct') ? ` ${n(l, 'ct')} TD` : ''}`);
   const d = [n(l, 'tk') && `${n(l, 'tk')} tkl`, n(l, 'sk') && `${n(l, 'sk')} sk`, n(l, 'ik') && `${n(l, 'ik')} INT`].filter(Boolean);
   if (d.length) out.push(d.join(' '));
+  if (n(l, 'fga')) out.push(`FG ${n(l, 'fgm')}/${n(l, 'fga')}${n(l, 'fgl') ? `, long ${n(l, 'fgl')}` : ''}`);
+  if (n(l, 'xpa')) out.push(`XP ${n(l, 'xpm')}/${n(l, 'xpa')}`);
+  if (n(l, 'pn')) out.push(`${n(l, 'pn')} punt${n(l, 'pn') === 1 ? '' : 's'}, ${(n(l, 'pny') / n(l, 'pn')).toFixed(1)} avg`);
   return out.join(' · ');
 }
 
@@ -221,11 +224,11 @@ function teamOf(lineups: readonly [TeamLineup, TeamLineup]): Map<string, { p: Li
   return out;
 }
 
-/** The box score by team: every player who did something, passers first, then runners, receivers, defenders. */
+/** The box score by team: every player who did something, passers first, then runners, receivers, defenders, kickers. */
 export function boxScore(box: GameBox, lineups: readonly [TeamLineup, TeamLineup] | null): BoxTeam[] {
   if (!lineups) return [];
   const who = teamOf(lineups);
-  const rank = (l: StatLine): number => (n(l, 'pa') ? 0 : n(l, 'ra') ? 1 : n(l, 'rc') ? 2 : 3);
+  const rank = (l: StatLine): number => (n(l, 'pa') ? 0 : n(l, 'ra') ? 1 : n(l, 'rc') ? 2 : n(l, 'tk') || n(l, 'sk') || n(l, 'ik') ? 3 : 4);
   const teams: BoxTeam[] = [{ team: 0, rows: [] }, { team: 1, rows: [] }];
   const lines = Object.keys(box.lines).sort().map((id) => ({ id, l: box.lines[id]!, w: who.get(id) })).filter((x) => x.w && boxWords(x.l));
   lines.sort((a, b) => rank(a.l) - rank(b.l) || (n(b.l, 'py') + n(b.l, 'ry') + n(b.l, 'cy') + n(b.l, 'tk')) - (n(a.l, 'py') + n(a.l, 'ry') + n(a.l, 'cy') + n(a.l, 'tk')));

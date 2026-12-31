@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { adLayer, adMen, adRead, resolveConfig, runPlay, DEFAULT_GAME_CONFIG, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type SimEvent } from '../../engine/src';
 import { NEXT_AD } from '../../src/game/next/ad';
 import { AD_WORDS, AdMemory } from '../../src/game/next/ad_plan';
-import { DEFAULT_SCOUT_CONFIG, manChance, scoutedGames, scoutReport, scoutSnapOf, SCOUT_WORDS, sideSlide, withScouted, type ScoutConfig, type ScoutGame, type ScoutSnap } from '../../src/game/scout_report';
+import { DEFAULT_SCOUT_CONFIG, manChance, manFrom, scoutedGames, scoutReport, scoutSnapOf, SCOUT_WORDS, sideSlide, withScouted, type ScoutConfig, type ScoutGame, type ScoutSnap } from '../../src/game/scout_report';
 import { newGame, nextPlay } from '../../src/game/session';
 import type { FranchiseState } from '../../src/franchise/types';
 
-const base = DEFAULT_GAME_CONFIG, ON: ScoutConfig = { ...DEFAULT_SCOUT_CONFIG, enabled: true };
+const base = DEFAULT_GAME_CONFIG, ON = DEFAULT_SCOUT_CONFIG, OFF: ScoutConfig = { ...DEFAULT_SCOUT_CONFIG, enabled: false };
 const cfg = resolveConfig(base, NEXT_AD.layer);
 const names = { play: (id: string) => id, man: (id: string) => `Man ${id}` };
 /** Learning alone, so the words at the line are the read's. */
@@ -16,8 +16,8 @@ const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: {
 const MEN = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`o${i}`, { id: `p-o${i}` }])) as never;
 
 /** A game of real snaps as the screen plays them: lined up against the memory, then seen by it and written down. */
-function play(plays: readonly string[]): { game: ScoutGame; words: (string | null)[] } {
-  const m = new AdMemory(), snaps: ScoutSnap[] = [], words: (string | null)[] = [];
+function play(plays: readonly string[], rate = 1): { game: ScoutGame; words: (string | null)[] } {
+  const m = new AdMemory(undefined, undefined, rate), snaps: ScoutSnap[] = [], words: (string | null)[] = [];
   plays.forEach((id, i) => {
     const g = newGame(4000 + i, base), up = (defense?: DefenseCall, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(g, base, null, null, [LEARN, ...last], false, defense ? { defense } : {});
     const np = m.lineUp(up(), (n) => n, base, up), events: SimEvent[] = [];
@@ -45,6 +45,20 @@ describe('the scout report on you', () => {
       expect(call.acts).toBe(true);
       expect(call.does).toContain(`on ${said} of those ${game.snaps.length} snaps, from about your ${words.findIndex((w) => w !== null) + 1}`);
     }
+  });
+
+  it('in a league whose defenses adapt slowly it says when they’d have had you at that speed; in one where they don’t, that they do nothing', () => {
+    const slow = play(Array.from({ length: 24 }, () => 'power'), 0.5), off = play(Array.from({ length: 24 }, () => 'power'), 0);
+    const first = (ws: (string | null)[]): number => ws.findIndex((w) => w !== null);
+    expect(first(slow.words)).toBeGreaterThan(first(runs.words));
+    const call = scoutReport([slow.game], cfg, true, names, ON, true, 0.5)!.items.find((i) => i.id === 'call')!;
+    expect(call.does).toContain(`from about your ${first(slow.words) + 1}`);
+    expect(off.words.every((w) => w === null)).toBe(true);
+    const r = scoutReport([off.game], cfg, true, names, ON, true, 0)!;
+    expect(r.items.some((i) => i.acts)).toBe(false);
+    expect(r.notes).toEqual([SCOUT_WORDS.still]);
+    // Smarter defense switched off is still said as that.
+    expect(scoutReport([off.game], cfg, false, names, ON, true, 0)!.notes).toEqual([SCOUT_WORDS.off]);
   });
 
   it('counts your calls and throws from the snaps', () => {
@@ -81,6 +95,16 @@ describe('the scout report on you', () => {
     }
   });
 
+  it('says from what share of your throws they start, as the engine works it out', () => {
+    const M = cfg.next.ad.men, at = manFrom(cfg);
+    // A long film with one spot getting just under and just over that share, the rest spread, every snap a throw.
+    const film = (share: number): AdSnap[] => { let had = 0; return Array.from({ length: 200 }, (_, i): AdSnap => { const his = had < share * (i + 1); if (his) had++; return { band: 'medium', kind: 'short', concept: 'slants', side: 1, to: his ? 'Y' : (['X', 'Z', 'H', 'RB'] as const)[i % 4]!, yards: 5 }; }); };
+    const chance = (share: number): number => { const f = film(share); let sum = 0; for (let k = 100; k < 200; k++) { const m = manChance(f.slice(0, k), cfg); sum += m?.slot === 'Y' ? m.chance : 0; } return sum / 100 / M.maxChance; };
+    expect(at).toBeGreaterThan(M.from);
+    expect(chance(at - 0.06)).toBeLessThan(0.05);
+    expect(chance(at + 0.06)).toBeGreaterThan(0.15);
+  });
+
   it('slides as far as the engine does', () => {
     const np = nextPlay(newGame(9, base), base, null, null, [NEXT_AD.layer], false, { defense: { packageId: 'nickel', coverage: 'cover3', blitzers: 0 } });
     const read = adRead(seen(runs.game), np.setup, base, cfg.next.ad.learn);
@@ -95,6 +119,9 @@ describe('the scout report on you', () => {
     expect(r.items.find((i) => i.id === 'hold')).toMatchObject({ acts: false, does: 'Their defense does nothing about it.' });
     // Once they practice between drives (`DEFAULT_AD_IDEAS.enabled`) the time you throw is read, and the report says so.
     expect(scoutReport([passes.game], cfg, true, names, ON, true)!.items.find((i) => i.id === 'hold')).toMatchObject({ acts: true, does: SCOUT_WORDS.practiced });
+    // Two throws a game are never run back, so it says that.
+    const two: ScoutGame = { ...passes.game, snaps: [...passes.game.snaps.filter((s) => s.heldMs !== null).slice(0, 2), ...runs.game.snaps.slice(0, 10)] };
+    expect(scoutReport([two, two, two], cfg, true, names, ON, true)!.items.find((i) => i.id === 'hold')).toMatchObject({ acts: false, does: SCOUT_WORDS.tooFew });
     expect(r.notes[0]).toBe(SCOUT_WORDS.fresh);
     // Smarter defense off, in your settings or in the game: habits still counted, nothing done about any.
     for (const x of [scoutReport([passes.game], cfg, false, names, ON)!, scoutReport([passes.game], resolveConfig(base), true, names, ON)!]) {
@@ -124,8 +151,8 @@ describe('the scout report on you', () => {
 
   it('off, a franchise is handed back untouched; on, the newest games come back as they were', () => {
     const f = state({ watch: ['a'] });
-    expect(DEFAULT_SCOUT_CONFIG.enabled).toBe(false);
-    expect(withScouted(f, runs.game)).toBe(f);
+    expect(DEFAULT_SCOUT_CONFIG.enabled).toBe(true);
+    expect(withScouted(f, runs.game, OFF)).toBe(f);
     let g = f;
     for (let week = 1; week <= 5; week++) g = withScouted(g, { ...(week % 2 ? runs : passes).game, week }, ON);
     const back = scoutedGames(JSON.parse(JSON.stringify(g)) as FranchiseState, ON);
@@ -133,9 +160,9 @@ describe('the scout report on you', () => {
     expect(back[2]!.snaps).toEqual(runs.game.snaps);
     expect(back[1]!.snaps).toEqual(passes.game.snaps);
     expect(g.extra!['watch']).toEqual(['a']);
-    expect(scoutedGames(g)).toEqual([]);
+    expect(scoutedGames(g, OFF)).toEqual([]);
     expect(scoutedGames(f, ON)).toEqual([]);
-    expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ rows: 3 }, null] } }), ON)).toEqual([]);
+    expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ rows: 3 }, null, { year: 1, week: 1, names: [5], rows: [] }] } }), ON)).toEqual([]);
     for (const rows of [[null], [[1, 2]], [Array(10).fill('x')]]) expect(scoutedGames(state({ [ON.key]: { v: 1, games: [{ year: 1, week: 1, names: [], rows }] } }), ON)).toEqual([]);
     expect(withScouted(f, { year: 1, week: 1, snaps: [] }, ON)).toBe(f);
   });

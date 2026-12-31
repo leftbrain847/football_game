@@ -6,6 +6,8 @@
 import type { FranchiseState } from '../../franchise';
 import { changedShapes, trialPlan, type TrialPicks } from '../../league/rule_trial';
 import { canLook, lookFrom, lookPlan, lookWords, LOOK_AHEAD, LOOK_LUCK, type LookResult, type LookRow, type LookSpan } from '../../league/look_ahead';
+import { ADAPT_SIDES } from '../../league/adapt/speed';
+import { SIDE_LABEL, SPEED_LABEL } from '../../league/adapt/speed_words';
 import { COACH_PARAMS, measureText, sandboxOf, shapeArrivals, tidySandbox } from '../../league/sandbox';
 import { worldKey } from '../../league/store/chunks';
 import { familyLabel } from '../../league/insight';
@@ -36,7 +38,7 @@ export const LOOK_WORDS = {
   bodies: 'The new bodies are on men in the copy only. Looking ahead gives them to nobody in your league.',
   own: 'In the copy everyone is back in his own body from the first game. Looking ahead changes nobody in your league.',
   arrive: (a: Arrival): string => (typeof a === 'string' ? 'You ticked the box to reshape everyone, so in the copy everyone has them from the first game.' : `In the copy they come in with the drafts, as they would in your league, starting with the ${a.draft} draft.`),
-  staff: 'In both copies your staff runs your team, as when you sim.',
+  staff: 'In both copies your staff answers for your team, wherever you would be asked in your own league.',
   span: 'How far ahead',
   seasons: (n: number): string => `${n} seasons`,
   ten: 'On a phone that is hours with the app open, so 3 is picked for you.',
@@ -100,11 +102,12 @@ export function lookWordsOf(state: FranchiseState, picks: TrialPicks): LookWords
   const was = tidySandbox(sandboxOf(state)), next = tidySandbox(picks.sandbox), shapes = next.players ?? {}, plan = trialPlan(state, picks);
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const coaches = COACH_PARAMS.filter((c) => !same(was.coaches?.[c.id], next.coaches?.[c.id])).map((c) => `Coaches: ${c.label.toLowerCase()} reshaped`);
+  const speed = ADAPT_SIDES.filter((x) => (was.speed?.[x] ?? 'normal') !== (next.speed?.[x] ?? 'normal')).map((x) => `${SIDE_LABEL[x]} adapt: ${SPEED_LABEL[was.speed?.[x] ?? 'normal']} → ${SPEED_LABEL[next.speed?.[x] ?? 'normal']}`);
   const practice = was.practiceSnaps !== next.practiceSnaps ? [next.practiceSnaps ? `Teams practice house rules for ${next.practiceSnaps} snaps` : 'Teams practice house rules the standard number of snaps'] : [];
   const all = picks.bodies === 'everyone' || picks.bodies === 'undo';
   const bodies = all ? trialBodies(plan, picks) : changedShapes(state, picks.sandbox).map((p) => (shapes[p] ? cap(shapedMen(p, shapes)) : `${p}s back to standard`));
   const arrival: Arrival = picks.bodies === 'everyone' || picks.bodies === 'undo' ? picks.bodies : { draft: shapeArrivals(state, shapes, !!picks.setup).draft };
-  return { changes: [...trialChanges(state, plan, picks), ...coaches, ...practice], bodies, whose: !bodies.length ? null : arrival === 'undo' || (arrival === 'everyone' && !Object.keys(shapes).length) ? LOOK_WORDS.own : `${LOOK_WORDS.bodies} ${LOOK_WORDS.arrive(arrival)}` };
+  return { changes: [...trialChanges(state, plan, picks), ...coaches, ...speed, ...practice], bodies, whose: !bodies.length ? null : arrival === 'undo' || (arrival === 'everyone' && !Object.keys(shapes).length) ? LOOK_WORDS.own : `${LOOK_WORDS.bodies} ${LOOK_WORDS.arrive(arrival)}` };
 }
 
 export interface LookOffer {

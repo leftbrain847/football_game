@@ -8,8 +8,10 @@ import { RATING_LABELS } from '../../franchise/explore/table';
 import type { FranchiseState } from '../../franchise/types';
 import { DEFAULT_LEAGUE_SIM_CONFIG, franchiseOf, leagueFor, leagueOf, measuring, ruledOf, usageModelOf, withLeague, worldOf, type LeagueWorld } from '../../league';
 import { DEFAULT_ADJUSTED_CONFIG } from '../../league/adjusted/config';
-import { paysView, withAdjustedColumn, type PaysPosition, type PaysView } from '../../league/adjusted/view';
+import { payHistory, paysView, withAdjustedColumn, type PaysPosition, type PaysView, type PaysWeight, type PayYear } from '../../league/adjusted/view';
 import { isBodyKey, type AttributeKey } from '../../league/usage/attributes';
+import { chartBox } from '../viz/box';
+import { lineChart } from '../viz/charts';
 import { el } from '../ui';
 import { followedLines } from '../tips/followed';
 import { tipBox } from '../tips/wait';
@@ -18,6 +20,8 @@ import './league.css';
 export const WHAT_PAYS_UI = {
   /** Players shown per position before "Show all". */
   players: 12,
+  /** The height of a skill's season chart (px). */
+  chart: 170,
   /** Milliseconds of measuring between two paints of the progress line. */
   sliceMs: 40,
 };
@@ -31,9 +35,16 @@ export const WHAT_PAYS_WORDS = {
   moved: 'The league moved on to another season, so this was not kept. Measure again.',
   stale: 'The rules have changed since this was measured.',
   running: 'Measuring',
-  noise: 'within noise, not shown',
   nothing: 'Nothing here stands clear of noise yet.',
   all: 'Show all',
+  tap: 'Tap a skill to see its value season by season.',
+  others: (n: number): string => `Show the ${n} within noise`,
+  fewer: 'Hide those within noise',
+  history: (label: string, pos: string): string => `${label} at ${pos}, season by season`,
+  /** Under the chart: what a point of it is. */
+  chart: `Overall points one more point is worth, with one error shaded each side: it counts only once it stands ${DEFAULT_ADJUSTED_CONFIG.minZ} errors from zero. Each season is read with up to ${DEFAULT_ADJUSTED_CONFIG.pool - 1} before it under the same rules.`,
+  changed: 'A dashed line is the first season measured under new rules: the reading starts over there. Each season is measured in the offseason before it.',
+  once: 'Measured for one season so far. It is measured again every offseason, and the chart fills in from there.',
 };
 
 const BODY_LABELS: Record<string, string> = { heightIn: 'Height (in)', weightLb: 'Weight (lb)' };
@@ -45,16 +56,47 @@ export const withAdjusted = (base: Table, state: FranchiseState): Table => withA
 const signed = (v: number, d: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
 const cell = (tag: 'td' | 'th', text: string, className = ''): HTMLElement => el(tag, { text, ...(className ? { className } : {}) });
 
-function positionCard(p: PaysPosition, teamOf: (id: string) => string, open?: (id: string) => void): HTMLElement {
+/** A skill's worth by season: a line with its error band, a line at zero, and a mark where the rules changed. */
+export function payChart(h: readonly PayYear[], label: string, pos: string): HTMLElement {
+  const W = WHAT_PAYS_WORDS, box = el('div', { className: 'wp-hist' }, [el('h4', { className: 'wp-h', text: W.history(label, pos) })]);
+  if (h.length < 2) { box.appendChild(el('p', { className: 'muted wp-note', text: W.once })); return box; }
+  const marks = h.filter((x) => x.fresh).map((x) => ({ x: x.year, label: `${x.year}: first measured under new rules` }));
+  box.appendChild(chartBox((w) => lineChart({ seasons: h.map((x) => x.year), series: [{ label, slot: 1, values: h.map((x) => x.points) }], error: h.map((x) => x.error), fmt: (v) => signed(v, 2), label: W.history(label, pos), zero: true, markers: marks }, w, WHAT_PAYS_UI.chart)));
+  box.appendChild(el('p', { className: 'muted wp-note', text: `${W.chart}${marks.length ? ` ${W.changed}` : ''}` }));
+  return box;
+}
+
+function positionCard(p: PaysPosition, teamOf: (id: string) => string, history: (key: AttributeKey) => PayYear[], open?: (id: string) => void): HTMLElement {
   const box = el('section', { className: 'wp-pos' }, [el('h3', { className: 'wp-h', text: `${p.pos}${p.r === null ? '' : ` · overall and adjusted go together r = ${p.r.toFixed(2)}`}` })]);
-  if (p.weights.length) {
+  if (!p.weights.length) box.appendChild(el('p', { className: 'muted wp-note', text: WHAT_PAYS_WORDS.nothing }));
+  if (p.weights.length || p.noise.length) {
+    // A skill's row opens its seasons under it; the ones within noise come out on request, and open the same way.
+    let shownKey: AttributeKey | null = null, noisy = false;
     const body = el('tbody');
-    for (const w of p.weights) body.appendChild(el('tr', {}, [cell('td', attributeLabel(w.key), 'wp-name'), cell('td', signed(w.points, 2)), cell('td', `±${w.error.toFixed(2)}`), cell('td', w.overall ? w.overall.toFixed(2) : '–')]));
-    box.appendChild(el('table', { className: 'ui-table wp-table' }, [
+    const line = (w: PaysWeight, quiet: boolean): HTMLElement[] => {
+      const on = shownKey === w.key, label = attributeLabel(w.key);
+      const pick = el('button', { className: 'wp-skill', text: label, onClick: () => { shownKey = on ? null : w.key; draw(); body.querySelector<HTMLElement>(`[data-skill="${w.key}"]`)?.focus({ preventScroll: true }); } });
+      pick.dataset['skill'] = w.key;
+      pick.setAttribute('aria-expanded', String(on));
+      const row = el('tr', { className: `${quiet ? 'wp-quiet' : ''}${on ? ' on' : ''}`.trim() }, [el('td', { className: 'wp-name' }, [pick]), cell('td', signed(w.points, 2)), cell('td', `±${w.error.toFixed(2)}`), cell('td', w.overall ? w.overall.toFixed(2) : '–')]);
+      if (!on) return [row];
+      const under = el('td', { className: 'wp-under' }, [payChart(history(w.key), label, p.pos)]);
+      under.colSpan = 4;
+      return [row, el('tr', {}, [under])];
+    };
+    const others = el('button', { className: 'ghost wp-more', onClick: () => { noisy = !noisy; draw(); } });
+    others.hidden = !p.noise.length;
+    const table = el('table', { className: 'ui-table wp-table' }, [
       el('thead', {}, [el('tr', {}, [cell('th', 'Attribute', 'wp-name'), cell('th', 'Measured'), cell('th', 'Error'), cell('th', 'Overall counts')])]), body,
-    ]));
-  } else box.appendChild(el('p', { className: 'muted wp-note', text: WHAT_PAYS_WORDS.nothing }));
-  if (p.hidden) box.appendChild(el('p', { className: 'muted wp-note', text: `${p.hidden} ${WHAT_PAYS_WORDS.noise}. Measured and Overall counts: overall points one more point (inch, pound) is worth.` }));
+    ]);
+    const draw = (): void => {
+      body.replaceChildren(...p.weights.flatMap((w) => line(w, false)), ...(noisy ? p.noise.flatMap((w) => line(w, true)) : []));
+      others.textContent = noisy ? WHAT_PAYS_WORDS.fewer : WHAT_PAYS_WORDS.others(p.noise.length);
+      table.hidden = !p.weights.length && !noisy;
+    };
+    draw();
+    for (const x of [table, others, el('p', { className: 'muted wp-note', text: 'Measured and Overall counts: overall points one more point (inch, pound) is worth.' })]) box.appendChild(x);
+  }
   const rows = el('tbody');
   let shown = WHAT_PAYS_UI.players;
   const more = el('button', { className: 'ghost wp-more', text: WHAT_PAYS_WORDS.all, onClick: () => { shown = p.players.length; fill(); } });
@@ -130,7 +172,7 @@ export function whatPaysSection(o: WhatPaysOptions): HTMLElement {
       el('p', { className: 'wp-note', text: v ? `Measured for ${v.year}: ${v.pairs.toLocaleString('en-US')} paired replays over ${v.seasons} season${v.seasons === 1 ? '' : 's'}. Measure more adds to this season’s; it is measured again every offseason.${v.stale ? ` ${WHAT_PAYS_WORDS.stale}` : ''}` : WHAT_PAYS_WORDS.none }),
       el('div', { className: 'wp-bar' }, [button, status]),
       waiting,
-      ...(v ? v.positions.map((p) => positionCard(p, (id) => teams.get(id) ?? id, o.openPlayer)) : []),
+      ...(v ? [el('p', { className: 'wp-note', text: WHAT_PAYS_WORDS.tap }), ...v.positions.map((p) => positionCard(p, (id) => teams.get(id) ?? id, (key) => payHistory(leagueOf(o.state())?.adjusted, p.pos, key), o.openPlayer))] : []),
     );
   }
   draw();

@@ -234,6 +234,27 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wc-chev { flex: 0 0 auto; color: var(--c-accent); font-size: 1.2rem; }
 .wc-none { margin: 0; color: var(--c-ink-3); font-size: 0.9rem; }
 
+/* What teams found in practice (teams_found.ts). */
+.tf-rules, .tf-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tf-rules li { color: var(--c-ink-3); font-size: 0.85rem; line-height: 1.4; }
+.tf-lines li { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) 0; }
+.tf-lines li + li { border-top: 1px solid var(--c-line); }
+.tf-lines b { color: var(--c-ink); font-size: 0.95rem; }
+.tf-lines span { color: var(--c-ink-2); font-size: 0.85rem; }
+.tf-all { margin: 0 0 var(--sp-3); }
+/* Where a play stands (play_standing.ts): Surprise to Solved, and how well your team knows it. */
+.ps { display: flex; flex-direction: column; gap: var(--sp-4); }
+.ps-row { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ps-row p { margin: 0; }
+.ps-head, .ps-ends { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.ps-head span { color: var(--c-ink-2); }
+.ps-head b { color: var(--c-ink); }
+.ps-ends { color: var(--c-ink-3); font-size: 0.8rem; }
+.ps-bar { display: block; width: 100%; height: 8px; }
+.ps-track { fill: var(--c-line); }
+.ps-mid { fill: var(--c-ink-3); }
+.ps-mark, .ps-fill { fill: var(--c-accent); }
+
 /* What pays (Roster): the commissioner's measured weights and adjusted overall (what_pays.ts). */
 .wp { display: flex; flex-direction: column; gap: var(--sp-2); }
 .wp-title { margin: var(--sp-3) 0 0; font-size: 1.1rem; color: var(--c-ink); }
@@ -245,7 +266,16 @@ button.wc-line:hover .wc-line-text { color: var(--c-ink); }
 .wp-table td, .wp-table th { padding: var(--sp-1) var(--sp-2); text-align: right; white-space: nowrap; }
 .wp-table .wp-name { text-align: left; }
 .wp-table td.wp-link { color: var(--c-ink); text-decoration: underline; cursor: pointer; }
+.wp-table th { white-space: normal; vertical-align: bottom; }
+.wp-table button.wp-skill { all: unset; box-sizing: border-box; display: flex; align-items: center; min-height: 44px; width: 100%; cursor: pointer; color: var(--c-ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--c-line-2); }
+.wp-table button.wp-skill:focus-visible { outline: 2px solid var(--c-focus, #ffd21f); outline-offset: 2px; border-radius: 6px; }
+.wp-table button.wp-skill::after { content: '›'; margin-left: 6px; color: var(--c-ink-3); }
+.wp-table button.wp-skill[aria-expanded='true']::after { transform: rotate(90deg); }
+.wp-table tr.wp-quiet td { color: var(--c-ink-3); }
+.wp-table td.wp-under { text-align: left; white-space: normal; padding: var(--sp-2) 0 var(--sp-4); }
+.wp-hist { display: flex; flex-direction: column; gap: var(--sp-2); }
 button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
+.lg-sim-many { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-sm); color: var(--c-ink-2); }
 
 /* Where a play you drew went (spread.ts): the headline, and what a staff changed in a play grown from it. */
 .lg-went .lg-lead { font-size: var(--fs-md); font-weight: var(--fw-bold); }
@@ -253,6 +283,21 @@ button.ghost.wp-more { align-self: flex-start; min-height: 44px; }
 .lg-went .ui-row + .ui-row { border-top: 1px solid var(--c-line); }
 .lg-went b.lg-wl { color: var(--c-ink); }
 .lg-went h4.lg-sub-label { margin-top: var(--sp-5); }
+/* Formations (League, Plays): the line-up drawn from behind the offense. */
+.lg-fm { display: block; width: 100%; height: auto; margin: 0 0 var(--sp-3); }
+.lg-fm-los { stroke: var(--c-line-2); stroke-width: 0.25; }
+.lg-fm-line { fill: none; stroke: var(--c-ink-3); stroke-width: 0.3; }
+.lg-fm-man { fill: var(--c-ink); }
+.lg-fm-man.qb { fill: none; stroke: var(--c-ink); stroke-width: 0.35; }
+.lg-fm-man.rb { fill: var(--viz-2, #e76624); }
+.lg-fm-man.te { fill: var(--viz-3, #00a888); }
+
+/* By weather (a season's page): six short columns on a phone. */
+.lg-table.lg-weather th { white-space: normal; vertical-align: bottom; }
+.lg-table.lg-weather th, .lg-table.lg-weather td { padding-left: 6px; padding-right: 6px; }
+.lg-table.lg-weather tr > :first-child { padding-left: var(--sp-3); }
+.lg-table.lg-weather tr > :last-child { padding-right: var(--sp-3); }
+.lg-sec p.lg-weather-note { margin-top: var(--sp-3); }
 
 /* Try it first (rule_trial.ts) */
 .lg-trial-box { display: flex; flex-direction: column; gap: var(--sp-3); }

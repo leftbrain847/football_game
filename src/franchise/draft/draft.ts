@@ -228,7 +228,7 @@ export function suggestPick(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
  * points for him when the draft carries them, plus a share of his room to grow) goes first, never below a position's minimum. Young players go to the practice squad when it has room,
  * the rest are released (free agents). Lists are changed in place (the caller's fresh copies).
  */
-function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg: FranchiseConfig, points?: Record<PlayerId, number>): void {
+export function cutDown(state: FranchiseState, r: Roster, cfg: DraftConfig, fcfg: FranchiseConfig, points?: Record<PlayerId, number>): void {
   // With film points (`DraftState.usagePoints`) he is kept by the overall the board drafted him on; none: his overall.
   const keep = (id: PlayerId): number => { const p = state.players[id]!, o = overall(p); return o + (points?.[id] ?? 0) + cfg.cut.potentialWeight * Math.max(0, p.potential - o); };
   const lowestFirst = (ids: PlayerId[]): PlayerId[] => [...ids].sort((a, b) => keep(a) - keep(b) || (a < b ? 1 : -1));
@@ -262,9 +262,10 @@ export function draftCuts(state: FranchiseState, teamId: TeamId, cfg: DraftConfi
 /**
  * End the draft (every pick made): drafted players join their teams (active roster, then the practice squad), a
  * rookie gets his draft record and a free jersey number, teams over the limits cut down, every team gets an auto
- * depth chart, and the clock moves to the preseason. The draft is cleared from the save.
+ * depth chart, and the clock moves to the preseason. The draft is cleared from the save. `trim`: sees each team's roster (a fresh
+ * copy it may change) with its picks on it, before it is cut down (the person's own cuts: src/league/decide).
  */
-export function finishDraft(state: FranchiseState, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, gen: GenConfig = DEFAULT_GEN, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG): FranchiseState {
+export function finishDraft(state: FranchiseState, cfg: DraftConfig = DEFAULT_DRAFT_CONFIG, gen: GenConfig = DEFAULT_GEN, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, trim?: (s: FranchiseState, team: TeamId, r: Roster, points?: Record<PlayerId, number>) => void): FranchiseState {
   const d = draftOf(state);
   if (!d) throw new Error('no draft in progress');
   if (!isDraftDone(d)) throw new Error('the draft is not over');
@@ -283,6 +284,7 @@ export function finishDraft(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
       if (d.kind === 'rookie' || r.active.length < fcfg.roster.activeMax) r.active.push(pick.playerId);
       else if (r.practice.length < fcfg.roster.practiceMax) r.practice.push(pick.playerId);
     }
+    trim?.(s, t.id, r, d.usagePoints?.[t.id]);
     cutDown(s, r, cfg, fcfg, d.usagePoints?.[t.id]);
   }
   const depthCharts = { ...state.depthCharts };

@@ -22,9 +22,13 @@ export interface SeasonStop {
   skip?: string;
   /** Stop when the season is over, before the offseason: the draft room (unless its picks are all in). */
   draft?: boolean;
+  /** A run of several seasons: stop at every one's summer, not only the first's. */
+  summers?: boolean;
+  /** Of those, the one summer he left to his staff: not stopped at. */
+  staffYear?: number;
 }
 
-export type StopWhy = 'week' | 'game' | 'draft';
+export type StopWhy = 'week' | 'game' | 'draft' | 'summer';
 
 const mine = (job: GameJob, team: TeamId): boolean => job.home === team || job.away === team;
 
@@ -51,11 +55,12 @@ function passed(stop: SeasonStop, job: GameJob, played: Readonly<Record<string, 
 
 /**
  * Should the run stop here, and why? `draftReady`: the draft room's picks for this offseason are all in (the run then
- * plays the offseason). Only between weeks (a week in progress always finishes).
+ * plays the offseason). `waits`: the summer waits for the person's word (../decide), not only his picks. Only between
+ * weeks (a week in progress always finishes).
  */
-export function stopHere(j: YearJob, stop: SeasonStop | undefined, played: Readonly<Record<string, PlayedGame>>, draftReady = false): StopWhy | null {
+export function stopHere(j: YearJob, stop: SeasonStop | undefined, played: Readonly<Record<string, PlayedGame>>, draftReady = false, waits = false): StopWhy | null {
   if (!stop || j.season.year !== stop.year) return null;
-  if (j.stage === 'offseason') return stop.draft && !draftReady ? 'draft' : null;
+  if (j.stage === 'offseason') return stop.draft && !draftReady ? (waits ? 'summer' : 'draft') : null;
   if (j.stage === 'done') return null;
   if (j.stage === 'season' && j.week.length > 0) return null;
   const due = pendingJobs(j);

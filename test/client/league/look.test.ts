@@ -310,6 +310,12 @@ describe('on screen', () => {
     expect(text()).toContain(LOOK_WORDS.use);
   }, 600_000);
 
+  it('names how fast each side adapts when that is what changed', () => {
+    const f = mine();
+    expect(lookWordsOf(f, { sandbox: { speed: { defense: 'fast' } }, book: {} }).changes).toEqual(['Defenses adapt: Normal → Fast']);
+    expect(sandboxOf(lookPlan(f, { sandbox: { speed: { defense: 'fast' } }, book: {} }).after).speed).toEqual({ defense: 'fast' });
+  });
+
   it('waits in words', () => {
     expect(longWait(20 * 60_000)).toBe('about 20 minutes');
     expect(longWait(3.1 * 3_600_000)).toBe('about 3 hours');

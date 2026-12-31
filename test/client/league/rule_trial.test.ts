@@ -269,6 +269,7 @@ describe('the page', () => {
     const s = show({ sandbox: { coaches: { invent: { median: 5, p25: 4, p75: 6, min: 0, max: 13 } } }, book: {} });
     expect(s.textContent).toContain(TRIAL_WORDS.nothing);
     expect(s.buttons()).toEqual([]);
+    expect(show({ sandbox: { speed: { offense: 'fast' } }, book: {} }).textContent).toContain(TRIAL_WORDS.nothing);
   });
 
   it('a rulebook choice put back is no pick, and a ticked reshape box alone can be tried', () => {

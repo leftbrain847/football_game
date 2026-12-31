@@ -34,6 +34,8 @@ export interface PickerCard {
   diagram: SvgNode;
   /** A line under the name (your staff's book: where the play came from). */
   note?: string;
+  /** What their defense makes of it, when it changes how they react (src/league/adapt/know.ts): a word on the drawing. */
+  known?: { word: string; good: boolean };
 }
 
 /** A drawing in the Controls sheet (or nothing). */
@@ -600,7 +602,7 @@ export class Hud {
       cards
         .filter((c) => c.play.type === tab)
         .map((c, i) => {
-          const b = el('button', { className: 'play-card', onClick: () => onPick(c.play.id) }, [mount(c.diagram), el('span', { className: 'play-name', text: c.play.label }), ...(c.note ? [el('span', { className: 'play-note', text: c.note })] : []), el('span', { className: 'play-key', text: String(i + 1) })]);
+          const b = el('button', { className: 'play-card', onClick: () => onPick(c.play.id) }, [mount(c.diagram), ...(c.known ? [el('span', { className: `play-known${c.known.good ? ' good' : ''}`, text: c.known.word })] : []), el('span', { className: 'play-name', text: c.play.label }), ...(c.note ? [el('span', { className: 'play-note', text: c.note })] : []), el('span', { className: 'play-key', text: String(i + 1) })]);
           b.dataset['play'] = c.play.id;
           return b;
         }),
