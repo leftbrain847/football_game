@@ -386,7 +386,7 @@ export function openSeason(o: SeasonScreenOptions): void {
 
   /** The writer's column; a record of his that can't be read costs his column, never the page (it holds export and rewind). */
   function writers(): Node | null {
-    try { return o.frame.column?.() ?? null; } catch { return null; }
+    try { return o.frame.column?.() ?? null; } catch (e) { console.warn('The writer’s column can’t be read', e); return null; }
   }
 
   function draw(): void {

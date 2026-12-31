@@ -358,8 +358,8 @@ export function writeColumn(w: Week, press: Press, cfg: ColumnConfig = DEFAULT_C
     }
     if (!lead) return null;
     if (s.story) {
-      const more = storyLine(s.story, s.mention!, lead);
-      if (more && heIsHim(lead, parts.join(' '), facts)) { parts.push(more.text); facts.push(...more.facts); }
+      const more = heIsHim(lead, parts.join(' '), facts) ? storyLine(s.story, s.mention!, lead) : null;
+      if (more) { parts.push(more.text); facts.push(...more.facts); }
       if (s.who && s.mention!.why === 'closed') for (const x of heIsHim(lead, parts.join(' '), facts) ? summing(s.who, lead) : []) { parts.push(x.text); facts.push(...x.facts); }
       return { text: parts.join(' '), facts: [...new Set(facts)], ...(more || s.mention!.why === 'closed' ? { thread: s.story.id } : {}), players: s.who ? [s.who] : [] };
     }

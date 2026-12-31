@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TAKE_CONFIG, DOUBTS, noTakes, onlyPrinted, ownUp, takeRecord, takesThrough, temperOf, type TakeConfig, type TakeState } from '../../../src/league/writer/takes';
+import { emptyPress, writeColumn } from '../../../src/league/writer/column';
 import type { Column, Fact, Take, When } from '../../../src/league/writer/types';
 import { FACTS_FIXTURE } from './facts_fixture';
 
@@ -82,6 +83,15 @@ describe('a take is made from facts and settled by later ones', () => {
     // "I don't think he will have the job by 2030": he had it for seven weeks.
     const six = { how: 'drafted', round: 6 }, waits = [fact(at(2027, 0), 'drafted', { round: 6 }, MAN), season(2027), year(2027, 0, { ...six, seasons: 0 }), season(2028), year(2028, 0, { ...six, seasons: 1 })];
     expect(only([...waits, job('won_job', 2029, 3), job('lost_job', 2029, 10), season(2029), year(2029, 7, { ...six, seasons: 2 })])).toMatchObject({ kind: 'wont_start', settled: { right: false } });
+  });
+
+  it('says in print that he was wrong when the job went over the summer', () => {
+    const who = { name: 'Sam Reed', pos: 'WR', how: 'drafted', joined: 2024 }, mine = (f: Fact): Fact => ({ ...f, data: { ...who, ...f.data } });
+    const deal = mine(kept(2027, 24, 3)), lost = mine(fact(at(2028, 0), 'lost_job', { summer: true, slot: 'X' }, MAN)), end = season(2028), his = mine(year(2028, 2));
+    const facts = [deal, season(2027), mine(year(2027, 17)), lost, end, his], week = { city: 'Harbor', seed: 3, book: null };
+    const made = writeColumn({ ...week, when: at(2027, 0), facts: [deal], past: [], takes: run(facts, at(2027, 0)).takes }, emptyPress());
+    const told = writeColumn({ ...week, when: at(2028, END), facts: [end, his], past: facts, takes: run(facts).takes }, made.press);
+    expect(told.column!.items.find((i) => i.take)!.text).toMatch(/wrong.*He lost the job over the summer\.$/);
   });
 
   it('counts wins as wins, a tie as none', () => {

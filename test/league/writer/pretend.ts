@@ -225,7 +225,7 @@ export function takeWeeks(p: ReturnType<typeof pretend>): { kind: string; made: 
       if (!ok(f) || k >= 8) continue;
       const about = f.data['name'] ? f.players[0]! : null, t = test(f);
       if (how !== 'season' && !about && !ownWay[kind]) continue;
-      const by = all.find((x) => x.kind === how && before(f.when, x.when) && (how === 'season' || (ownWay[kind] ? x.when.year === f.when.year && x.when.week < 100 : x.players[0] === about)) && (how !== 'lost_job' || x.when.week > 0) && (how !== 'player_season' || t['st'] === undefined || x.data['st'] === t['st'])
+      const by = all.find((x) => x.kind === how && before(f.when, x.when) && (how === 'season' || (ownWay[kind] ? x.when.year === f.when.year && x.when.week < 100 : x.players[0] === about)) && (how !== 'player_season' || t['st'] === undefined || x.data['st'] === t['st'])
         // The season alone settles it only when he wasn't in it.
         && (how !== 'season' || (kind === 'record_flatters' || kind === 'better_than_record' ? x.when.year === f.when.year : !about || !all.some((y) => y.kind === 'player_season' && y.players[0] === about && y.when.year === x.when.year))));
       if (!by) continue;

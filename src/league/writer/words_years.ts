@@ -179,6 +179,7 @@ const TAKES: Phrase[] = [
   ...say('take.came', 'also', 'took', ['He won the job after week {jobWeek}.'], all((r) => r['settledBy'] === 'won_job', from('jobWeek', 1))),
   ...say('take.came', 'also', 'took_summer', ['He won the job over the summer.'], all((r) => r['settledBy'] === 'won_job', is('jobWeek', 0))),
   ...say('take.came', 'also', 'lost', ['He lost the job after week {jobWeek}.'], all((r) => r['settledBy'] === 'lost_job', from('jobWeek', 1))),
+  ...say('take.came', 'also', 'lost_summer', ['He lost the job over the summer.'], all((r) => r['settledBy'] === 'lost_job', is('jobWeek', 0))),
   ...say('take.came', 'also', 'ranked', ['He had {n} {units}, {rank} in the league.'], all((r) => r['ranked'] === true, has('rank'))),
   ...say('take.came', 'also', 'unranked', ['He had {n} {units}, and that was not in the top {top}.'], all((r) => r['ranked'] === true, not(has('rank')))),
   ...say('take.came', 'also', 'nothing', ['He did not start a game this year.'], (r) => r['settledBy'] === 'season' && r['known'] === true),
