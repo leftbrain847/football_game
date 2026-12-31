@@ -224,10 +224,11 @@ const snapsKnown = (staff: Pick<TeamStaff, 'beliefs' | 'known'>): Record<string,
  */
 export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, rates: AdaptRates = NORMAL_RATES): TeamStaff {
   const both = studied(seed, year, staff, tape, keepAll, cfg, rates);
-  // Apart, the offense keeps its own film of what each call allows (one that isn't learning reads nothing, and needs none).
+  // Apart, the offense keeps its own film of what each call allows (one that isn't learning reads nothing, but learns on from there once it does again).
   const apart = rates.offense !== rates.defense, tidied = (m: Record<string, Belief>): Record<string, Belief> => tidy(m, cfg);
-  let callFilm = rates.offense > 0 && (staff.callFilm || apart) ? tidied(callsStudied(staff.callFilm ?? staff.defense, tape, keepAll, rates.offense, cfg)) : undefined;
-  if (callFilm && !apart && sameFilm(callFilm, both.defense)) callFilm = undefined;
+  const callsWere = staff.callFilm ?? (apart ? staff.defense : undefined);
+  let callFilm = callsWere && (rates.offense > 0 ? tidied(callsStudied(callsWere, tape, keepAll, rates.offense, cfg)) : { ...callsWere });
+  if (callFilm && !apart && rates.offense > 0 && sameFilm(callFilm, both.defense)) callFilm = undefined;
   // A side that isn't learning keeps what it has, to the snap.
   const { callFilm: _c, ...rest } = both;
   const out: TeamStaff = { ...rest, ...(callFilm ? { callFilm } : {}), ...(rates.offense ? {} : { beliefs: { ...staff.beliefs }, bodies: { ...staff.bodies } }), ...(rates.defense ? {} : { defense: { ...staff.defense } }) };
@@ -303,7 +304,7 @@ export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlyS
   for (const st of Object.values(staffs)) {
     for (const k of Object.keys(st.beliefs)) { const p = programOfKey(k, false); if (p !== null && !live.has(p)) delete st.beliefs[k]; }
     for (const k of Object.keys(st.known ?? {})) if (!live.has(k)) delete st.known![k];
-    for (const k of Object.keys(st.callFilm ?? {})) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.callFilm![k]; }
+    if (rates.offense) for (const k of Object.keys(st.callFilm ?? {})) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.callFilm![k]; }
     if (rates.defense) for (const k of Object.keys(st.defense)) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.defense[k]; }
   }
 }
@@ -585,7 +586,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       report.invented++;
       report.born.push(id);
       // A new play is believed in as much as its practice showed: a little film of its own.
-      st = { ...st, beliefs: { ...st.beliefs, [id]: [cfg.invent.snaps, mine * cfg.invent.snaps] } };
+      st = { ...st, beliefs: { ...st.beliefs, [id]: [cfg.invent.snaps, mine * cfg.invent.snaps] }, ...(st.known && rd ? { known: { ...st.known, [id]: cfg.invent.snaps } } : {}) };
     }
     // Trim the book: the worst by the film go first, runs and passes alike, but never a kind's last `keepKind` (what
     // the exploration floor needs). A play the user gave the team stays until the user takes it back. An offense that
