@@ -92,9 +92,9 @@ describe('an idea', () => {
 
 describe('the call', () => {
   const style = { runLean: 0, trust: 1, curiosity: 1, copycat: 1 }, sit = 'late-long', nickel = inPackage('nickel'), odds = new Map(callOptions({ style }, { distance: 10 }, base).map((o) => [callKey(o), o.w]));
-  const share = (decisions: TeamStaff['decisions'], book?: DefenseBookEntry[], cfg = on, packageId = 'nickel', calls: ReadonlyMap<string, number> = new Map()): Record<string, number> => {
+  const share = (decisions: TeamStaff['decisions'], book?: DefenseBookEntry[], cfg = on, packageId = 'nickel', calls: ReadonlyMap<string, number> = new Map(), moments: readonly string[] = [], sit0 = sit): Record<string, number> => {
     const out: Record<string, number> = {};
-    for (let i = 0; i < 400; i++) { const id = pickDefense({ style, defense: {}, ...(decisions ? { decisions } : {}), ...(book ? { defenseBook: book } : {}) }, { packageId }, sit, null, odds, calls, (i + 0.5) / 400, () => true, cfg).entry?.design.id ?? OWN; out[id] = (out[id] ?? 0) + 1 / 400; }
+    for (let i = 0; i < 400; i++) { const id = pickDefense({ style, defense: {}, ...(decisions ? { decisions } : {}), ...(book ? { defenseBook: book } : {}) }, { packageId }, sit0, null, odds, calls, moments, (i + 0.5) / 400, () => true, cfg).entry?.design.id ?? OWN; out[id] = (out[id] ?? 0) + 1 / 400; }
     return out;
   };
   it('with no film the book has its share of the snaps, on the package that was sent', () => {
@@ -107,6 +107,16 @@ describe('the call', () => {
     const here = BASE_DEFENSES.find((b) => b.design.packageId === 'nickel' && b.answers.when.includes(sit))!.design, away = BASE_DEFENSES.find((b) => b.design.packageId === 'nickel' && !b.answers.when.includes(sit))!.design, of = (d: DefenseDesign, offMoment: number): number => share(undefined, [{ design: d, since: 1, origin: 'base' }, { design: { ...away, id: 'def.z', call: here.call! }, since: 1, origin: 'invented' }], { ...on, call: { ...on.call, offMoment } })[d.id] ?? 0;
     expect(of(here, 0.25)).toBeCloseTo(of(here, 1), 2);
     expect(of(away, 0.25)).toBeLessThan(of(away, 1));
+  });
+  it('the goal line defense is called more at the goal line', () => {
+    const short = (moments: readonly string[]): number => share(undefined, undefined, on, 'base43', new Map(), moments, 'late-long')['def.base.goal_line']!;
+    expect(short(['goalLine'])).toBeGreaterThan(2 * short([]));
+  });
+  it('what its coverage saves in a situation is counted once: film that says no more than that adds nothing', () => {
+    const d = nickel[0]!, k = callKey(d.call!), cell = evoCell(sit, 'pass', 'nickel'), defense: TeamStaff['defense'] = { [`${k}|p`]: [4000, 0], [`${k}@${sit}`]: [4000, -800], ['man+1|p']: [4000, 0], [`man+1@${sit}`]: [4000, 800] };
+    const book: DefenseBookEntry[] = [{ design: d, since: 1, origin: 'invented' }], calls = new Map([[k, 0.2]]);
+    const known = (film: Record<string, [number, number]>): number => Array.from({ length: 400 }, (_, i) => pickDefense({ style, defense, defenseBook: book, decisions: { ...film, [evoKey(cell, OWN)]: [4000, 0] } }, { packageId: 'nickel' }, sit, null, odds, calls, [], (i + 0.5) / 400, () => true, on).entry).filter(Boolean).length / 400;
+    expect(known({ [evoKey(cell, d.id)]: [2000, -400] })).toBeCloseTo(known({}), 1);
   });
   it('film of this situation moves it: beside the call as it is on the same snaps, not against zero', () => {
     const id = nickel[0]!.id, cell = evoCell(sit, 'pass', 'nickel'), film = (d: number, o: number) => ({ [evoKey(cell, id)]: [80, d] as [number, number], [evoKey(cell, OWN)]: [400, o] as [number, number] });
@@ -135,7 +145,7 @@ describe('the call', () => {
     expect(known(-0.1)).toBeLessThan(none * 0.7);
   });
   it('is held to the defenses the league allows', () => {
-    expect(pickDefense({ style, defense: {} }, { packageId: 'nickel' }, sit, 0.5, odds, new Map(), 0.99, () => false, on).entry).toBeNull();
+    expect(pickDefense({ style, defense: {} }, { packageId: 'nickel' }, sit, 0.5, odds, new Map(), [], 0.99, () => false, on).entry).toBeNull();
   });
 });
 

@@ -65,6 +65,8 @@ export interface DefenseEvoConfig {
     share: number;
     /** How often a starting defense is called in a situation it isn't meant for, beside one it is (before film). */
     offMoment: number;
+    /** This close to the end zone (yards) is the goal line, for a defense meant for it. */
+    goalLineYds: number;
     /** Snaps of film before a defense's record counts as much as where it started. */
     priorSnaps: number;
     /** The same for its record in one situation against one kind of play. */
@@ -81,5 +83,5 @@ export const DEFAULT_DEFENSE_EVO: DefenseEvoConfig = {
   mutate: { crossChance: 0.35, maxEdits: 3, parentShare: 0.5, minParents: 4, weights: { coverage: 1, blitz: 1, zone: 1, man: 1, fit: 1 }, moveYds: { across: 6, depth: 6 } },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2 },
   book: { startShare: 0.5, max: 20, keepPackage: 2 },
-  call: { share: 0.5, offMoment: 0.25, priorSnaps: 60, sitPriorSnaps: 20, perEpa: 10, explore: 0.08 },
+  call: { share: 0.5, offMoment: 0.25, goalLineYds: 3, priorSnaps: 60, sitPriorSnaps: 20, perEpa: 10, explore: 0.08 },
 };

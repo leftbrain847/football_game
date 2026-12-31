@@ -97,7 +97,7 @@ export function learnDefenses(p: DefensePractice, cfg: DefenseIdeasConfig = DEFA
   const run = p.plays.filter((x) => x.snaps > 0), packageId = mostCalled(staff, base);
   if (!lineups || !run.length) return old;
   const ref = packageSeats(base, packageId), rand = seeded(deriveSeed(p.seed, 'defenseIdeas', p.year, t)), pseed = deriveSeed(p.seed, 'defensePractice', p.year, t);
-  const mine = book.filter((e) => e.origin !== 'user' && e.design.packageId === packageId && e.practiced), parents = [blankFor(packageId), ...mine.map((e) => e.design)], ideas: DefenseDesign[] = [];
+  const mine = book.filter((e) => e.origin !== 'user' && !e.design.call && e.design.packageId === packageId && e.practiced), parents = [blankFor(packageId), ...mine.map((e) => e.design)], ideas: DefenseDesign[] = [];
   for (let i = 0; i < p.ideas; i++) {
     const d = defenseIdea(parents[Math.floor(rand() * parents.length)]!, p.hits, ref, `def.${t}.${p.year}.${i}`, rand, base, cfg);
     if (d) ideas.push(d);

@@ -446,7 +446,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   // The staffs' own defenses (./defense_learn.ts): off, no draw is made and nothing below moves.
   const DI = game.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, bornDefenses: Record<string, DefenseLore> = {};
   // Whole defenses that evolve (./defense_evo.ts): the same, and it stands in for the ideas above.
-  const EVO = game.defenseEvo ?? DEFAULT_DEFENSE_EVO, evoLore = EVO.enabled ? { ...baseLore(year - 1, state.league.teams.length), ...defenseBookOf(a).lore } : {}, defenseNames = new Set(Object.values(evoLore).map((l) => l.design.name));
+  const EVO = game.defenseEvo ?? DEFAULT_DEFENSE_EVO, evoLore = EVO.enabled ? { ...baseLore(year - 1, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules)), ...defenseBookOf(a).lore } : {}, defenseNames = new Set(Object.values(evoLore).map((l) => l.design.name));
   let ran: FacedPlay[] | null = null;
   const only = o.teams ? new Set(o.teams) : null;
   const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
