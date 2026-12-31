@@ -10,8 +10,9 @@
 import { ratesOf } from '../../league/adapt/speed';
 import {
   answerCall, careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, playerAsset, recordGame,
-  toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId, type TradeCall, type TradeSides,
+  toggleFollow, whereIs, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId, type TradeCall, type TradeSides,
 } from '../../franchise';
+import { teamIds } from '../../franchise/contracts';
 import { deleteSavedView, savedViewsOf, setSavedViews, storeSavedView } from '../../franchise/explore';
 import { teamName, type TeamSpec } from '../../teams';
 import { openDepthChart } from '../depth/screen';
@@ -73,6 +74,7 @@ import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
 import { DEALS_WORDS, openDeals } from './deals';
+import { MOVES_WORDS, openMoves, openMoveSheet, type MovesHost } from './moves';
 import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
 import { openSummer, SUMMER_WORDS } from './summer';
 import { summerOf } from '../../league/summer';
@@ -159,8 +161,23 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   // The franchise as the depth chart opened (moments are written once, on leaving it, so undone tweaks leave no trace).
   let chartFrom: FranchiseState | null = null;
 
+  /** Signing and cutting (./moves.ts): from the chart your team plays now, kept at once, with the moments it makes. */
+  const moves: MovesHost = {
+    team: team.id,
+    state: () => withChartInForce(state, team.id),
+    keep: (next) => {
+      if (waitForSim()) return false;
+      change(noteRoleChanges(withChartInForce(state, team.id), next, [team.id]), true);
+      if (chartFrom) chartFrom = state;
+      return true;
+    },
+  };
+  /** Roster drawn again as it was, after a move changed who is on it. */
+  const rosterAgain = (id: PlayerId | null): void => { const at = captureView(); if (id) (cardScreen ?? ((x: PlayerId) => roster({ openPlayerId: x })))(id); else rosterRedraw?.(); restoreScreen(at); };
+  let rosterRedraw: (() => void) | null = null;
+  const movesTool = (): HTMLElement[] => [el('button', { className: 'xp-tool', text: MOVES_WORDS.tool, onClick: () => { if (!waitForSim()) openMoves(moves, (changed) => { if (changed) rosterAgain(null); }); } })];
   /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
-  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id) })] : []);
+  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id, { state: () => state, keep: (next) => { if (waitForSim()) return false; change(next, true); return true; } }) })] : []);
   /** Roster's way back to what the last offseason did to your team (./summer.ts); none yet: no button. */
   const summerAction = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'rh-action', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */
@@ -169,8 +186,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const back = o2.back ?? home;
     markRoute('roster');
     cardScreen = (id) => roster({ ...o2, openPlayerId: id });
+    rosterRedraw = () => { const { openPlayerId: _card, ...rest } = o2; roster(rest); };
     openRosterHome({
-      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, teamTools: dealsTool, actions: summerAction,
+      state: () => state, teamId: team.id, onBack: back === home ? home : returnTo(back), backLabel: back === home ? 'Team' : 'Back', tools: chartsTool, teamTools: () => [...movesTool(), ...dealsTool()], actions: summerAction,
       ...(o2.openPlayerId ? { openPlayerId: o2.openPlayerId } : {}), ...(o2.start ? { start: o2.start } : {}),
       openPlayer: (id, ret) => player(id, ret, 'Roster'),
       edit: (next) => edit(next, true),
@@ -239,6 +257,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     learning: (id) => learningLine(state, id),
     hurt: (id) => hurtLine(state, id),
     franchise: () => state,
+    signOrCut: (p) => {
+      const mine = teamIds(state, team.id).includes(p.id), free = !mine && !whereIs(state, p.id);
+      if (!mine && !free) return null;
+      return { label: mine ? `${MOVES_WORDS.cut}…` : `${MOVES_WORDS.sign}…`, open: () => { if (!waitForSim()) openMoveSheet(moves, { kind: mine ? 'cut' : 'sign', player: p.id }, () => rosterAgain(p.id)); } };
+    },
     face: (p, size) => facePortrait(p.id, size),
     // The card's Production section: the Roster Grader's own numbers, by the position he played (once the league has simmed).
     production: (p) => (leagueOf(state) ? graderSection(state, p.id, { className: 'xc-sec' }) : null),

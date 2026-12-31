@@ -147,7 +147,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   /** What the open card steps through (to open it again after Move to…). */
   let cardList: () => ArrayLike<number> = () => shown;
   setFaceSource(state);
-  const restore = borrowExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, shopHim: undefined, moveTo });
+  const restore = borrowExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, shopHim: undefined, signOrCut: undefined, moveTo });
   // Every way out of the room puts the hub's hooks back first.
   const o: DraftRoomOptions = {
     ...opts,
