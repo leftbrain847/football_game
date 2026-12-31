@@ -1,22 +1,25 @@
 /**
  * Defenses evolve the way offenses do (src/league/adapt/defense_evo.ts, defense_mutate.ts, defense_base.ts): a starting
  * book, ideas crossed or edited from it, practice beside the parent on the same snaps, film that moves the calls,
- * copying and the trim.
+ * copying and the trim. Off: nothing.
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '../../engine/src';
+import { COL, coachingOf, newSeason, playGame, replayPlay, stateCheck, weekJobs } from '../../src/league';
 import { BASE_DEFENSES } from '../../src/league/adapt/defense_base';
 import type { DefenseBookEntry } from '../../src/league/adapt/defense_book';
 import { decodeDefenseDesign, defenseLegalityOf, encodeDefenseDesign, isDefenseLegal, type DefenseDesign } from '../../src/league/adapt/defense_design';
-import { OWN, deepSeats, evoBookOf, evoCell, evoKey, evolveDefenses, facedPlays, pickDefense, practicePaired, startingBook, type EvoOffseason } from '../../src/league/adapt/defense_evo';
+import { OWN, deepSeats, evoBookOf, evoCell, evoKey, evolveDefenses, facedKey, facedPlays, pickDefense, practicePaired, startingBook, type EvoOffseason } from '../../src/league/adapt/defense_evo';
 import { DEFAULT_DEFENSE_EVO, type DefenseEvoConfig } from '../../src/league/adapt/defense_evo_config';
 import { crossDefenses, defenseIdeaFrom, defenseText, type IdeaField } from '../../src/league/adapt/defense_mutate';
 import { DEFAULT_EPA_CONFIG } from '../../src/league/adapt/epa';
-import { practicePrep } from '../../src/league/adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, practicePrep, type AdaptConfig, type PracticeMemo } from '../../src/league/adapt/learn';
 import { baseBook } from '../../src/league/adapt/program';
 import { DEFAULT_CALLER_CONFIG, callKey, callOptions, type TeamStaff } from '../../src/league/adapt/staff';
+import { emptyTape, type Tape, type TapeLine } from '../../src/league/match';
+import { staffsOf } from '../../src/league/season';
 import { seeded } from '../../src/teams';
-import { TINY, adaptedWorld } from './stepper_fixtures';
+import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
 
 const base = DEFAULT_GAME_CONFIG, field: IdeaField = { seatsOf: (p) => deepSeats(base, p), base, hits: [] }, on: DefenseEvoConfig = { ...DEFAULT_DEFENSE_EVO, enabled: true };
 const parents = BASE_DEFENSES.map((b) => b.design), of = (id: string): DefenseDesign => parents.find((d) => d.id === id) ?? parents[0]!;
@@ -171,4 +174,58 @@ describe('an offseason', () => {
     const gift: DefenseBookEntry = { design: { ...theirs, id: 'def.1' }, since: 1, origin: 'user' };
     expect(run({}, { defenseBook: [gift, ...book] }).book[0]).toEqual(gift);
   });
+});
+
+describe('in the league', () => {
+  const w = adaptedWorld(), c = coachingOf(w)!, season = newSeason(w.franchise, TINY), job = weekJobs(w.franchise, season)[0]!;
+  it('its defenses are called, filmed beside the call as it is, and every snap replays; off, the film has none of it', () => {
+    const play = (enabled: boolean) => playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: { ...on, enabled } }, staffs: staffsOf(c, job.home, job.away, season.tape)!, ep: c.ep, log: { season: 1, week: 1 } });
+    const r = play(true), wh = r.log!, keys = Object.keys(r.tape.decisions!).filter((k) => k.startsWith('evo@'));
+    expect(keys.some((k) => k.endsWith(`|${OWN}`))).toBe(true);
+    expect(keys.some((k) => k.includes('|def.base.'))).toBe(true);
+    const n = (m: Record<string, TapeLine>): number => Object.values(m).reduce((a, l) => a + l[0], 0), all = n(r.tape.plays);
+    expect(keys.reduce((a, k) => a + r.tape.decisions![k]![0], 0)).toBe(all);
+    expect(Object.values(r.tape.faced!).reduce((a, m) => a + n(m), 0)).toBe(all);
+    for (let i = 0; i < wh.plays.length; i++) if (wh.plays[i]![COL.kind] === 0) expect(stateCheck(replayPlay(wh, i).state)).toBe(wh.plays[i]![COL.check]);
+    const off = play(false), before = playGame(w.franchise, job.home, job.away, 11, { config: TINY.game, staffs: staffsOf(c, job.home, job.away, season.tape)!, ep: c.ep, log: { season: 1, week: 1 } });
+    expect(fingerprint(off)).toBe(fingerprint(before));
+    expect(off.tape.faced).toBeUndefined();
+    expect(Object.keys(off.tape.decisions ?? {}).filter((k) => k.startsWith('evo@'))).toEqual([]);
+  }, 60_000);
+
+  it('a gift from the user is played as ever on its package, ahead of the staff\'s own; with the switch off the staff\'s own aren\'t played', () => {
+    const [h, a] = staffsOf(c, job.home, job.away, season.tape)!, gift: DefenseBookEntry = { design: { ...inPackage('nickel')[0]!, id: 'def.1', call: { coverage: 'poach', blitzers: 0 } }, since: 1, origin: 'user' };
+    const play = (enabled: boolean, book: DefenseBookEntry[]) => playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: { ...on, enabled } }, staffs: [h, { ...a, staff: { ...a.staff, defenseBook: book } }], ep: c.ep }).tape;
+    const t = play(true, [...startingBook(0), gift]), n = t.defDesigns![job.away]!;
+    expect(n['def.1']![0]).toBeGreaterThan(0);
+    expect(Object.keys(n).filter((id) => inPackage('nickel').some((d) => d.id === id))).toEqual([]);
+    expect(play(false, startingBook(0)).defDesigns).toBeUndefined();
+  }, 60_000);
+
+  it('the offseason keeps ideas with their family and what they were for, the same worked out ahead, and does nothing when off', () => {
+    const cfg: AdaptConfig = { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, maxIdeas: 2, snaps: 2, screen: { snaps: 0, margin: 0 } } }, tape: Tape = emptyTape(), year = w.franchise.clock.year + 1, teams = w.franchise.league.teams.map((t) => t.id);
+    const plays = baseBook().slice(0, 4), kinds = facedPlays(plays.map((program) => ({ program, snaps: 1 })));
+    for (const p of plays) tape.plays[p.id] = [200, 0, 0, 0, 0, 0];
+    tape.faced = Object.fromEntries(teams.map((t) => [t, Object.fromEntries(kinds.map((k) => [facedKey('early-long', k.family), [40, 300, 20, 2, 1, 900] as TapeLine]))]));
+    // A bar anyone clears, and few snaps: the plumbing, not what is found.
+    const evo: DefenseEvoConfig = { ...on, invent: { ...on.invent, maxIdeas: 4, snaps: 2, keepMargin: -99, screen: { snaps: 1, margin: 99 } } };
+    const run = (enabled: boolean, memo?: PracticeMemo, only?: string[]) => adaptOffseason(w.franchise, w.adapt!, tape, year, {}, { ...TINY.game, defenseEvo: { ...evo, enabled } }, cfg, { ...(memo ? { practice: memo } : {}), ...(only ? { teams: only } : {}) });
+    const a = run(true), book = Object.values(a.adapt.staffs).flatMap((s) => s.defenseBook ?? []), invented = book.filter((e) => e.origin === 'invented');
+    expect(a.report.defenses!.kept).toBeGreaterThan(0);
+    expect(invented).toHaveLength(a.report.defenses!.kept);
+    for (const e of invented) expect(a.adapt.defenses!.lore[e.design.id]).toMatchObject({ born: year, teams: 1, parent: e.parent, aim: { sit: 'early-long' }, design: { name: expect.stringMatching(/\w/) as string } });
+    expect(new Set(invented.map((e) => e.design.name)).size).toBe(invented.length);
+    for (const b of BASE_DEFENSES) expect(a.adapt.defenses!.lore[b.design.id]!.teams).toBeGreaterThan(0);
+    expect(JSON.parse(JSON.stringify(a.adapt))).toEqual(a.adapt);
+    const memo: PracticeMemo = new Map();
+    for (const t of teams) run(true, memo, [t]);
+    const size = memo.size;
+    expect(run(true, memo).adapt).toEqual(a.adapt);
+    expect(memo.size).toBe(size);
+    const off = run(false);
+    expect(off.report.defenses).toBeUndefined();
+    expect(off.adapt.defenses).toBeUndefined();
+    // The plays the staffs learned are the same either way: their draws are untouched.
+    expect(Object.values(a.adapt.staffs).map((s) => s.book)).toEqual(Object.values(off.adapt.staffs).map((s) => s.book));
+  }, 120_000);
 });

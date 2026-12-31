@@ -170,12 +170,14 @@ function withTeamCounts(a: AdaptState, year?: number): DefenseBook {
 
 /**
  * Which design a staff plays on a snap, for the defense call it made: the first book entry that names the call's
- * package, else the first with no package, else none. No learning: a later PR chooses by film.
+ * package, else the first with no package, else none. No learning: a later PR chooses by film. (A staff's own whole
+ * defenses, ./defense_evo.ts, are only ever weighed: in a league with that off they aren't played.)
  */
 export function defenseDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { packageId: string }): DefenseDesign | null {
   const book = staff.defenseBook;
   if (!book?.length) return null;
-  return (book.find((e) => e.design.packageId === call.packageId) ?? book.find((e) => e.design.packageId === undefined))?.design ?? null;
+  const plays = (e: DefenseBookEntry): boolean => e.origin === 'user' || !e.design.call;
+  return (book.find((e) => plays(e) && e.design.packageId === call.packageId) ?? book.find((e) => plays(e) && e.design.packageId === undefined))?.design ?? null;
 }
 
 /** The packages each design in a book is played on (`defenseDesignFor` asked for every one): empty, and it never plays. */
