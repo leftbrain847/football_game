@@ -8,6 +8,7 @@ import { POSITIONS } from '../positions';
 import type { FranchiseState, TeamId } from '../types';
 import { DEFAULT_TRADE_CONFIG, type TeamMode, type TradeConfig } from './config';
 import { DEFAULT_TRADE_MODELS, type TradeModels } from './models';
+import type { DealTerms } from './terms';
 
 export interface TradeContext {
   state: FranchiseState;
@@ -20,6 +21,8 @@ export interface TradeContext {
   draftSlot: Record<TeamId, number>;
   /** Memo of per-team reads (keyed by team, player and position). */
   memo: Map<string, unknown>;
+  /** What the league knows about a deal with the person (./terms.ts). Absent for trades between computer teams. */
+  terms?: DealTerms;
 }
 
 /** Overall a missing starter counts as when a team has nobody at a position. */
@@ -41,12 +44,12 @@ export function teamStrength(state: FranchiseState, teamId: TeamId, cfg: TradeCo
   return w > 0 ? sum / w : 0;
 }
 
-/** Build the context. `modes` overrides what a team plays for (tests, or a later owner-goals feature). */
+/** Build the context. `modes` overrides what a team plays for (tests, or a later owner-goals feature); `terms`: a deal with the person. */
 export function tradeContext(
   state: FranchiseState,
   cfg: TradeConfig = DEFAULT_TRADE_CONFIG,
   models: TradeModels = DEFAULT_TRADE_MODELS,
-  over: { modes?: Partial<Record<TeamId, TeamMode>> } = {},
+  over: { modes?: Partial<Record<TeamId, TeamMode>>; terms?: DealTerms } = {},
 ): TradeContext {
   const ids = state.league.teams.map((t) => t.id);
   const strength: Record<TeamId, number> = {};
@@ -59,7 +62,7 @@ export function tradeContext(
     draftSlot[id] = i + 1;
     modes[id] = over.modes?.[id] ?? (i < nRebuild ? 'rebuilding' : i >= n - nContend ? 'contender' : 'middle');
   });
-  return { state, cfg, models, strength, modes, draftSlot, memo: new Map() };
+  return { state, cfg, models, strength, modes, draftSlot: { ...draftSlot, ...over.terms?.draftSlot }, memo: new Map(), ...(over.terms ? { terms: over.terms } : {}) };
 }
 
 /** Is trading allowed right now? With the reason in plain words when it isn't. */

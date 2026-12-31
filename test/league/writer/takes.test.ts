@@ -88,7 +88,7 @@ describe('a take is made from facts and settled by later ones', () => {
   it('says in print that he was wrong when the job went over the summer', () => {
     const who = { name: 'Sam Reed', pos: 'WR', how: 'drafted', joined: 2024 }, mine = (f: Fact): Fact => ({ ...f, data: { ...who, ...f.data } });
     const deal = mine(kept(2027, 24, 3)), lost = mine(fact(at(2028, 0), 'lost_job', { summer: true, slot: 'X' }, MAN)), end = season(2028), his = mine(year(2028, 2));
-    const facts = [deal, season(2027), mine(year(2027, 17)), lost, end, his], week = { city: 'Harbor', seed: 3, book: null };
+    const facts = [deal, season(2027), mine(year(2027, 17)), lost, end, his], week = { city: 'Harbor', seed: 3 };
     const made = writeColumn({ ...week, when: at(2027, 0), facts: [deal], past: [], takes: run(facts, at(2027, 0)).takes }, emptyPress());
     const told = writeColumn({ ...week, when: at(2028, END), facts: [end, his], past: facts, takes: run(facts).takes }, made.press);
     expect(told.column!.items.find((i) => i.take)!.text).toMatch(/wrong.*He lost the job over the summer\.$/);
