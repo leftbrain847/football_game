@@ -92,9 +92,9 @@ describe('an idea', () => {
 
 describe('the call', () => {
   const style = { runLean: 0, trust: 1, curiosity: 1, copycat: 1 }, sit = 'late-long', nickel = inPackage('nickel'), odds = new Map(callOptions({ style }, { distance: 10 }, base).map((o) => [callKey(o), o.w]));
-  const share = (decisions: TeamStaff['decisions'], book?: DefenseBookEntry[], cfg = on, packageId = 'nickel'): Record<string, number> => {
+  const share = (decisions: TeamStaff['decisions'], book?: DefenseBookEntry[], cfg = on, packageId = 'nickel', calls: ReadonlyMap<string, number> = new Map()): Record<string, number> => {
     const out: Record<string, number> = {};
-    for (let i = 0; i < 400; i++) { const id = pickDefense({ style, ...(decisions ? { decisions } : {}), ...(book ? { defenseBook: book } : {}) }, { packageId }, sit, null, odds, (i + 0.5) / 400, () => true, cfg).entry?.design.id ?? OWN; out[id] = (out[id] ?? 0) + 1 / 400; }
+    for (let i = 0; i < 400; i++) { const id = pickDefense({ style, defense: {}, ...(decisions ? { decisions } : {}), ...(book ? { defenseBook: book } : {}) }, { packageId }, sit, null, odds, calls, (i + 0.5) / 400, () => true, cfg).entry?.design.id ?? OWN; out[id] = (out[id] ?? 0) + 1 / 400; }
     return out;
   };
   it('with no film the book has its share of the snaps, on the package that was sent', () => {
@@ -129,8 +129,13 @@ describe('the call', () => {
     expect(nickel.some((d) => (s[d.id] ?? 0) > 0)).toBe(true);
     expect(share(undefined, [...startingBook(0), copy], on, 'dime')['def.2']).toBeUndefined();
   });
+  it('what is known of its coverage against this offense counts for a defense before it has film of its own', () => {
+    const d = nickel[0]!, none = share(undefined)[d.id]!, known = (v: number): number => share(undefined, undefined, on, 'nickel', new Map([[callKey(d.call!), v]]))[d.id] ?? 0;
+    expect(known(0.1)).toBeGreaterThan(none * 1.5);
+    expect(known(-0.1)).toBeLessThan(none * 0.7);
+  });
   it('is held to the defenses the league allows', () => {
-    expect(pickDefense({ style }, { packageId: 'nickel' }, sit, 0.5, odds, 0.99, () => false, on).entry).toBeNull();
+    expect(pickDefense({ style, defense: {} }, { packageId: 'nickel' }, sit, 0.5, odds, new Map(), 0.99, () => false, on).entry).toBeNull();
   });
 });
 

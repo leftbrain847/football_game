@@ -35,7 +35,7 @@ import type { PracticeMemo, PracticePrep } from './learn';
 import { playName } from './names';
 import { repEpa, type Rep } from './practice_rep';
 import { callInputs, carrierIdOf, compileProgram, motionsOf, type PlayProgram } from './program';
-import { DEFAULT_CALLER_CONFIG, callKey, chooserOf, type CallerConfig, type TeamStaff } from './staff';
+import { DEFAULT_CALLER_CONFIG, callKey, chooserOf, filmByCall, type CallerConfig, type TeamStaff } from './staff';
 
 // --- Film -------------------------------------------------------------------------------------------------------------
 
@@ -68,8 +68,8 @@ function evoFilm(decisions: Readonly<Record<string, Belief>> | undefined): EvoFi
 }
 
 /** What a staff's film says of its defenses, worked out once (a game's staff doesn't change while it is played). */
-export interface EvoMemo { film: EvoFilm | null; worth: Map<string, number>; book: readonly DefenseBookEntry[] | null; runs: number | null; /** What it starts with (`startingShare`), for a staff with no book of its own yet. */ start?: readonly DefenseBookEntry[] }
-export const evoMemo = (start?: readonly DefenseBookEntry[]): EvoMemo => ({ film: null, worth: new Map(), book: null, runs: null, ...(start ? { start } : {}) });
+export interface EvoMemo { film: EvoFilm | null; edges: ReadonlyMap<string, number> | null; adds: Map<string, number>; book: readonly DefenseBookEntry[] | null; runs: number | null; /** What it starts with (`startingShare`), for a staff with no book of its own yet. */ start?: readonly DefenseBookEntry[] }
+export const evoMemo = (start?: readonly DefenseBookEntry[]): EvoMemo => ({ film: null, edges: null, adds: new Map(), book: null, runs: null, ...(start ? { start } : {}) });
 
 /** The share of all the film that is runs (half, with none). */
 function runsOnFilm(film: EvoFilm): number {
@@ -88,13 +88,26 @@ export function runShareOf(mix: Readonly<Record<string, number>>, book: TeamStaf
 const ownIn = (film: EvoFilm, cell: string, c: DefenseEvoConfig['call']): number => { const all = film.get(ALL)?.get(cell); return shrink(film.get(OWN)?.get(cell), all && all[0] > 0 ? all[1] / all[0] : 0, c.sitPriorSnaps); };
 
 /**
- * What a defense saves, EPA a snap beside the call as it is on the same kind of snap (above 0: gives up less): its film
- * over every cell, shrunk toward what it was thought worth when it joined the book. `drawn`: leave out what it was
+ * What each coverage and blitz count saves beside the average call, EPA a snap, by all the film there is of it (the
+ * coordinator's own: `TeamStaff.defense`). A defense starts from what its call is known to be worth, so its own few
+ * snaps only have to say what its front, its blitz and its jobs add to that.
+ */
+function callEdges(defense: TeamStaff['defense'], c: DefenseEvoConfig['call']): ReadonlyMap<string, number> {
+  const by = filmByCall(defense), all: Belief = [0, 0];
+  for (const b of by.values()) { all[0] += b[0]; all[1] += b[1]; }
+  const usual = shrink(all, 0, c.priorSnaps);
+  return new Map([...by].map(([k, b]) => [k, usual - shrink(b, usual, c.priorSnaps)]));
+}
+const edgeOf = (edges: ReadonlyMap<string, number>, d: DefenseDesign): number => (d.call ? edges.get(callKey(d.call)) ?? 0 : 0);
+
+/**
+ * What a defense saves beyond its own call (`edge`: what that is known to save), EPA a snap beside the call as it is on the same kind of snap (above 0: gives up less): its film
+ * over every cell, shrunk toward what it was thought to add when it joined the book. `drawn`: leave out what it was
  * expected to save in its own situation, so that isn't counted twice.
  */
-function worthOn(film: EvoFilm, id: string, start: number, c: DefenseEvoConfig['call'], drawn?: DefenseBookEntry['drawn']): number {
+function addsOn(film: EvoFilm, id: string, edge: number, start: number, c: DefenseEvoConfig['call'], drawn?: DefenseBookEntry['drawn']): number {
   let n = 0, saved = 0;
-  for (const [cell, b] of film.get(id) ?? []) { n += b[0]; saved += b[0] * (ownIn(film, cell, c) - (drawn && cell.startsWith(`${drawn.sit}:`) ? drawn.gain : 0)) - b[1]; }
+  for (const [cell, b] of film.get(id) ?? []) { n += b[0]; saved += b[0] * (ownIn(film, cell, c) - edge - (drawn && cell.startsWith(`${drawn.sit}:`) ? drawn.gain : 0)) - b[1]; }
   return shrink([n, saved], start, c.priorSnaps);
 }
 
@@ -136,22 +149,24 @@ export interface EvoPick { entry: DefenseBookEntry | null }
  * The staff's choice on a snap, after the coordinator's call (`call`: the package stays his). `runs`: the share of this
  * offense's plays that are runs (null: nothing known of it). Before any film the book has `call.share` of the snaps,
  * shared as the coordinator's own rule weighs each one's coverage and blitzers here (`odds`: `callOptions` by `callKey`).
+ * `calls`: what each coverage and blitz count is worth here against this offense, beside what the coordinator would call
+ * (`callCounter`'s `note.values`): a defense is worth that, plus what its film says it adds to it.
  */
-export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' | 'style'>, call: Pick<DefenseCall, 'packageId'>, sit: string, runs: number | null, odds: ReadonlyMap<string, number>, draw: number, allowed: (d: DefenseDesign) => boolean, cfg: DefenseEvoConfig = DEFAULT_DEFENSE_EVO, caller: CallerConfig = DEFAULT_CALLER_CONFIG, memo: EvoMemo = evoMemo()): EvoPick {
+export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' | 'defense' | 'style'>, call: Pick<DefenseCall, 'packageId'>, sit: string, runs: number | null, odds: ReadonlyMap<string, number>, calls: ReadonlyMap<string, number>, draw: number, allowed: (d: DefenseDesign) => boolean, cfg: DefenseEvoConfig = DEFAULT_DEFENSE_EVO, caller: CallerConfig = DEFAULT_CALLER_CONFIG, memo: EvoMemo = evoMemo()): EvoPick {
   const c = cfg.call, book = (memo.book ??= [...evoBookOf(staff, memo.start), ...looseOf(staff)]).filter((e) => (e.design.packageId ?? call.packageId) === call.packageId && allowed(e.design));
   if (!book.length || !(c.share > 0)) return { entry: null };
-  const film = (memo.film ??= evoFilm(staff.decisions));
+  const film = (memo.film ??= evoFilm(staff.decisions)), edges = (memo.edges ??= callEdges(staff.defense, c));
   const cells = (['run', 'pass'] as const).map((k) => evoCell(sit, k, call.packageId));
   const seen = cells.map((x) => film.get(OWN)?.get(x)?.[0] ?? 0), all = seen[0]! + seen[1]!;
   // How often a run comes here: the league's film of this situation, leaned the way this offense leans.
   const usual = (memo.runs ??= runsOnFilm(film)), run = Math.max(0, Math.min(1, (all > 0 ? seen[0]! / all : usual) + (runs === null ? 0 : runs - usual))), shares = [run, 1 - run];
   const values = book.map((e) => {
-    const id = e.design.id;
-    let w = memo.worth.get(id);
-    if (w === undefined) memo.worth.set(id, (w = worthOn(film, id, e.start ?? 0, c, e.drawn)));
+    const id = e.design.id, edge = edgeOf(edges, e.design), here = e.design.call ? calls.get(callKey(e.design.call)) ?? 0 : 0;
+    let w = memo.adds.get(id);
+    if (w === undefined) memo.adds.set(id, (w = addsOn(film, id, edge, e.start ?? 0, c, e.drawn)));
     // What practice showed counts only where it was shown.
     const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
-    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * ownIn(film, cell, c) - b[1]], first, c.sitPriorSnaps); }, 0);
+    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * (ownIn(film, cell, c) - edge) - b[1]], first, c.sitPriorSnaps); }, here);
   });
   // One of the starting defenses is called less where it isn't meant for (./defense_base.ts `answers`): film decides from there.
   // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does; a design with no
@@ -278,8 +293,9 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   const legal = (d: DefenseDesign): boolean => base.formation.defensePackages.some((x) => x.id === d.packageId) && isDefenseLegal(d, base);
   const held = (staff.defenseBook ?? []).filter((e) => e.origin !== 'user' && whole(e.design));
   let book = held.length ? [...held] : startingShare(seed, t, base, year - 1, cfg);
-  const film = evoFilm(staff.decisions), start = new Map(book.map((e) => [e.design.id, e.start ?? 0]));
-  const worth = (id: string): number => worthOn(film, id, start.get(id) ?? p.lore[id]?.start ?? 0, cfg.call);
+  // What a defense saves beside the plain call: what its own call is known to, plus what it adds.
+  const film = evoFilm(staff.decisions), edges = callEdges(staff.defense, cfg.call), start = new Map(book.map((e) => [e.design.id, { d: e.design, start: e.start ?? 0 }]));
+  const worth = (id: string): number => { const x = start.get(id) ?? { d: p.lore[id]!.design, start: p.lore[id]!.start ?? 0 }, edge = edgeOf(edges, x.d); return edge + addsOn(film, id, edge, x.start, cfg.call); };
   const best = (xs: readonly DefenseBookEntry[]): DefenseBookEntry[] => [...xs].sort((x, y) => worth(y.design.id) - worth(x.design.id) || (x.design.id < y.design.id ? -1 : 1));
 
   // Copy: a defense with the film to prove it that beats this staff's own middle one.
@@ -325,12 +341,12 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (screen) { x = practiced(0, screen, x); if (!x[0] || x[1] / x[0] > cfg.invent.screen.margin - cfg.invent.keepMargin) { report.cut++; continue; } }
     x = practiced(screen, full, x);
     if (!x[0] || x[1] / x[0] > -cfg.invent.keepMargin) continue;
-    // Believed to be worth what its parent is, and in its own situation a little more: what practice showed, well doubted (`doubtSnaps`).
-    const was = book.find((e) => e.design.id === made.from.id)!, worthNow = r3(worthOn(film, was.design.id, was.start ?? 0, cfg.call, was.drawn));
+    // Believed to add to its call what its parent adds to its own, and in its own situation a little more: what practice showed, well doubted (`doubtSnaps`).
+    const was = book.find((e) => e.design.id === made.from.id)!, worthNow = r3(addsOn(film, was.design.id, edgeOf(edges, was.design), was.start ?? 0, cfg.call, was.drawn));
     const drawn = { sit: aim.sit, gain: r3((was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
     p.names.add(design.name);
     known.add(defenseText(design));
-    start.set(id, worthNow);
+    start.set(id, { d: design, start: worthNow });
     book.push({ design, since: year, origin: 'invented', turns: true, parent: made.from.id, start: worthNow, drawn, practiced: [x[0], r2(x[1]), r2(x[2])] });
     born.push({ design, by: t, born: year, died: null, teams: 1, peakTeams: 1, snaps: 0, turns: true, parent: made.from.id, ...(made.crossed ? { crossed: made.crossed } : {}), aim, start: worthNow, drawn });
     report.kept++;

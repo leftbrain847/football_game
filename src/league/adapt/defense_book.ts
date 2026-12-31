@@ -41,7 +41,7 @@ export interface DefenseBookEntry {
   from?: TeamId;
   /** Lineage: the defense it grew from (./defense_evo.ts); a copy carries its source's. */
   parent?: string;
-  /** What it was thought to be worth when it joined the book (EPA a snap saved beside the call as it is), before film of its own: its parent's worth. */
+  /** What it was thought to add to its own call when it joined the book (EPA a snap saved), before film of its own: what its parent added to its. */
   start?: number;
   /** The situation it was drawn for, and what practice there said it saves beyond its parent (EPA a snap). */
   drawn?: { sit: string; gain: number };
