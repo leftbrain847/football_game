@@ -176,10 +176,13 @@ describe('an offseason, the same season’s film at every speed', () => {
     expect(defenseMoved(d.before.adapt!, d.after.adapt!)).toEqual({ scheme: 0, calls: 0, pack: 0 });
     // A defense that is Off also keeps what it wants in a man, so its draft and cuts leave other rosters, and an offense
     // tries its ideas with its own men (docs/decisions/adaptation_speed.md): the two learn here on the same rosters, Normal's.
-    const learned = (speed: LeagueSpeed, b: LeagueWorld): unknown => { const { adapt } = adaptOffseason(at(speed, n.after).franchise, b.adapt!, played().season.tape, played().season.year + 1, b.rules, ruledOf(b, SMALL).game, QUICK); return Object.fromEntries(Object.entries(adapt.staffs).map(([t, s]) => [t, s.book])); };
-    expect(learned({}, n.before)).toEqual(books(n.after));
-    expect(learned({ defense: 'off' }, d.before)).toEqual(books(n.after));
-    expect(offenseMoved(d.before.adapt!, d.after.adapt!)).toEqual(offenseMoved(n.before.adapt!, n.after.adapt!));
+    const learned = (speed: LeagueSpeed, b: LeagueWorld): typeof n.after.adapt => adaptOffseason(at(speed, n.after).franchise, b.adapt!, played().season.tape, played().season.year + 1, b.rules, ruledOf(b, SMALL).game, QUICK).adapt;
+    const plays = (a: typeof n.after.adapt): unknown => Object.fromEntries(Object.entries(a!.staffs).map(([t, s]) => [t, s.book]));
+    const normal = learned({}, n.before), off = learned({ defense: 'off' }, d.before), moved = offenseMoved(n.before.adapt!, n.after.adapt!);
+    expect(plays(normal)).toEqual(books(n.after));
+    expect(offenseMoved(n.before.adapt!, normal!)).toEqual(moved);
+    expect(plays(off)).toEqual(books(n.after));
+    expect(offenseMoved(d.before.adapt!, off!)).toEqual(moved);
   }, 60_000);
 
   it('Off, Slow, Normal and Fast come out in that order, on both sides', () => {
