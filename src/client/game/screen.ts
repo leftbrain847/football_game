@@ -5293,6 +5293,8 @@ export function runGame(
       return;
     }
     const p = local(e);
+    // Under a picked receiver's card nothing can be seen, so nothing there is pressed: no control, and no man either.
+    if (underRoutes() && p.y >= viewport().h - cardCover()) return;
     const now = performance.now();
     touches.set(e.pointerId, { ...p, at: now, moved: 0, samples: [{ ...p, at: now }] });
     touchFirst = coarse || e.pointerType !== 'mouse';
