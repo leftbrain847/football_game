@@ -144,6 +144,7 @@ export function playerErrors(p: unknown, path: string, cfg: FranchiseConfig = DE
   else for (const k of PERSONALITY_KEYS) if (!isInt(pers[k], 0, 100)) err(`personality.${k}`, `${k} must be 0–100.`);
   if (!Array.isArray(p['traits']) || !(p['traits'] as unknown[]).every((t) => typeof t === 'string' && t in TRAITS)) err('traits', 'Unknown trait.');
   for (const f of ['draft', 'injury', 'contract']) if (p[f] !== null && !isObj(p[f])) err(f, `${f} is an object or null.`);
+  if (p['startup'] !== undefined && p['startup'] !== null && !isObj(p['startup'])) err('startup', 'startup is an object or null.');
   return out;
 }
 

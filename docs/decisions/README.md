@@ -145,6 +145,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Your coach learns, and suggests](your_coach_learns_and_suggests.md): the live log now measures each scrimmage snap's EPA as a league game does (`snapEpa`, the league's EP model via `runGame`'s `ep`;
 - [Build space](build_space.md): the player files (body, morphs, motions: glTF, JSON and binaries) go into the bundle gzipped and base64-encoded (`?gz` imports, the `gzInlin
 - [Draft room list](draft_room_list.md): the rookie class was always 19 to 24 as the room shows ages (the draft year);
+- [Where a man was drafted](draft_records.md): a new league’s made-up picks are one draft a year, and a full draft’s pick stays on the man.
 - [Daily Gauntlet](daily_gauntlet.md): `src/league/gauntlet/` (pure;
 - [Gauntlet draft, picks that decide it](gauntlet_draft_picks_that_decide_it.md): both gauntlets.
 - [Long bombs](long_bombs.md): a snap-stage bend (`bombs`, badge 🚀 Bombs, group `flight`) from existing levers only: the sandbox's throw speed at its planned top (40 yd/s,

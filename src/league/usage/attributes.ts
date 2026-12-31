@@ -49,6 +49,7 @@ export const PLAYER_FIELDS: Record<keyof Required<Player>, FieldUse> = {
   personality: { evaluated: false, why: 'work ethic moves his development; no snap reads it' },
   traits: { evaluated: false, why: 'durability traits move the injury roll; no snap reads them' },
   draft: { evaluated: false, why: 'how he entered the league' },
+  startup: { evaluated: false, why: 'his pick in the draft the league began with' },
   injury: { evaluated: false, why: 'whether he can play at all: the hurt are off the chart' },
   contract: { evaluated: false, why: 'what he is paid; the cap reads it' },
 };
