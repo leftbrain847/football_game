@@ -40,7 +40,7 @@ export function offerWords(o: PromiseOffer, was: Pick<StayPreview, 'facts' | 'ra
   return {
     title: PROMISE_TITLES[o.kind], effect,
     believes: `He believes ${pct(read.belief)} of what you promise. ${record(read.lately)}`,
-    keep: o.kind === 'start' ? `Kept if he is first in a spot on your depth chart for ${pct(cfg.startShare)} of the weeks he is healthy, and still yours at the end. If he is healthy for fewer than ${cfg.minWeeks} weeks it counts for nothing. Your staff holds a spot for him unless you lock or move him elsewhere.` : 'Kept if he is still yours when next season ends. Your staff won’t trade or cut him, even to get under the cap.',
+    keep: o.kind === 'start' ? `Kept if he is first in a spot on your depth chart for ${pct(cfg.startShare)} of the weeks he is healthy, and still yours at the end. If he is healthy for fewer than ${cfg.minWeeks} weeks it counts for nothing. Your staff holds a spot for him unless you lock or move him elsewhere, or set the depth chart yourself.` : 'Kept if he is still yours when next season ends. Your staff won’t trade or cut him, even to get under the cap.',
     breaks: `Break it and he asks ${points(cfg.himBroken)} more to stay, or won’t sign with you once he is gone. Every other man asks ${points(cfg.nameBroken)} more, up to ${points(cfg.nameMost)} in all. They remember for ${times(cfg.memoryYears, 'summer')}, he at least until his next deal.`,
   };
 }

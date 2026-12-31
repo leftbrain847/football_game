@@ -20,7 +20,9 @@ On: `LeagueSimConfig.word` (`DEFAULT_WORD_CONFIG.enabled`, `src/league/mind/word
 - **Taken back before he signs, it costs nothing,** because it bought nothing. (Any promise marks the season as changed by you, even one taken back, so Make again won't replay that season.)
 - **Before and after in words:** `word_words.ts`, from the same functions that act. It reads what you know of a man, never his scores.
 
-- **Where you see it:** Roster, Deals ending. Each man your staff wants shows both promises and what they would do; "Your word" shows the ones running, the ones settled, and what your team is known for. A trade that would break one says so first.
+- **When you run the roster yourself** (2026-12-31, with [you run the roster](you_run_the_roster.md) and [who decides](who_decides.md)): a free agent you sign by hand asks what the summer's own free agency would have him ask of your team, name and all, and won't sign if you broke a promise to him. The Cut sheet and the summer's cut page say what a cut would break before you make it. Your staff's ideas never include a man you promised. If you set your own depth chart, no spot is locked for him: starting him is yours to do.
+- **Once the season is over** the sheet shows real answers, so a promise shows what he would say with it, before you give it.
+- **Where you see it:** Roster, Deals ending. Each man your staff wants, or you want back, shows both promises and what they would do; "Your word" shows the ones running, the ones settled, and what your team is known for. A trade that would break one says so first.
 
 ## What it does to a league
 
