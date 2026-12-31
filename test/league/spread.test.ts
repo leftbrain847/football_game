@@ -234,15 +234,17 @@ describe('what it made and who stopped it', () => {
 describe('who you gave it to, kept in the save', () => {
   const start = (): { s: FranchiseState; me: string; other: string } => {
     const w = newWorld(smallFranchise(), { adaptive: true }), s0 = franchiseOf(w, w.franchise.league.teams[0]!.id), n = newDesignId(s0);
-    return { s: saveDesign(n.state, forestersDesign(n.id)), me: s0.userTeamId!, other: s0.league.teams[3]!.id };
+    // A file from before the switch.
+    return { s: saveDesign(n.state, forestersDesign(n.id), off0), me: s0.userTeamId!, other: s0.league.teams[3]!.id };
   };
-  const on = { ...DEFAULT_DESIGN_BOOK, keepGiven: true };
+  const on = { ...DEFAULT_DESIGN_BOOK, keepGiven: true }, off0 = { ...on, keepGiven: false };
   const give = (s: FranchiseState, t: string[], cfg: DesignBookConfig = on): FranchiseState => { const r = giveDesign(s, 'user.1', t, cfg); if (!r.ok) throw new Error(r.reasons.join()); return r.state; };
 
-  it('ships off: the save is as it was', () => {
-    expect(DEFAULT_SPREAD_CONFIG.enabled).toBe(false);
+  it('ships on: the save keeps who you gave a play to; switched off it is as it was', () => {
+    expect(DEFAULT_SPREAD_CONFIG.enabled).toBe(true);
     const { s, me } = start();
-    expect(designsOf(give(s, [me], DEFAULT_DESIGN_BOOK))).not.toHaveProperty('given');
+    expect(designsOf(give(s, [me], DEFAULT_DESIGN_BOOK))).toHaveProperty('given');
+    expect(designsOf(give(s, [me], off0))).not.toHaveProperty('given');
   });
 
   it('on: every team, each by its first season, through a save and a load; a play given before is not whole', () => {
@@ -252,7 +254,7 @@ describe('who you gave it to, kept in the save', () => {
     expect(designsOf(back).given).toEqual({ 'user.1': { whole: true, teams: { [me]: year, [other]: year + 2 } } });
     expect(leagueProgramOf(back, designOf(back, 'user.1')!).id).toBe('user.1');
     // Switched off again, the list that was begun is still kept up; a new save of the same play doesn't empty it.
-    const off = giveDesign(a, 'user.1', [other], DEFAULT_DESIGN_BOOK);
+    const off = giveDesign(a, 'user.1', [other], off0);
     expect(off.ok && designsOf(off.state).given!['user.1']!.teams).toEqual({ [me]: year, [other]: year });
     // A play from before the switch: even one the league has forgotten may have been given before.
     const late = give(old, [other]);

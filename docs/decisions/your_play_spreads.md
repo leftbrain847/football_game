@@ -1,6 +1,6 @@
 # Your play spreads
 
-J, 2026-12-29, on this idea among others: "I like 3,4,5 and 1 but don't want them locked yet". So it is built, switched off, and held for him. `DEFAULT_SPREAD_CONFIG.enabled` (`src/league/spread_config.ts`) is the switch.
+J, 2026-12-29, on this idea among others: "I like 3,4,5 and 1 but don't want them locked yet". On since 2026-12-31 (J, 2026-12-30: "Approving all to go in on"). `DEFAULT_SPREAD_CONFIG.enabled` (`src/league/spread_config.ts`) is the switch.
 
 Teams already copy a play you drew once they have seen it work, and draw up their own versions of it. The league keeps all of that; the player had to find a family tree at the bottom of a page to see any. This tells it for each play you drew:
 
