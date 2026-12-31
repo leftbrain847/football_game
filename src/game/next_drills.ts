@@ -8,7 +8,18 @@ import { nextHas, type NextSettings } from './next';
 import { kickDown, newGame, type KickTaken } from './session';
 import { completedPass, DEFAULT_TUTORIAL, drillOwn, lessonBase, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
 
+/** The drills in groups: a tap on one plays it and then the rest of its group. */
+export const DRILL_GROUPS = [
+  { id: 'pass', title: 'Passing' },
+  { id: 'line', title: 'At the line' },
+  { id: 'run', title: 'With the ball' },
+  { id: 'defense', title: 'On defense' },
+  { id: 'kick', title: 'Kicking' },
+] as const;
+export type DrillGroup = (typeof DRILL_GROUPS)[number]['id'];
+
 export interface NextDrill {
+  group: DrillGroup;
   /** The Next feature it teaches (src/game/next/<id>.ts). */
   feature: string;
   /** It can only be done with the two-speed stick on (Settings, Running pace; on by default): no drill without it. */
@@ -16,7 +27,7 @@ export interface NextDrill {
   lesson: LessonConfig & { id: DrillId };
 }
 
-export const DRILL_COPY = { title: 'New moves', one: 'One quick drill', many: '{n} quick drills' };
+export const DRILL_COPY = { title: 'New moves', one: 'One quick drill', many: '{n} quick drills', pick: 'Pick one. The rest of its group comes after.' };
 
 /** Your carrier kept his feet: a stumble he recovered from. */
 export const keptHisFeet = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'stumble' && e.phase === 'recover');
@@ -60,6 +71,35 @@ export const changedHisRoute = (events: readonly SimEvent[], _from: number | nul
 export const RUSH_TRIES = 1;
 export const beatHisBlock = (events: readonly SimEvent[]): boolean => events.filter((e) => e.type === 'rushMove').slice(0, RUSH_TRIES).some((e) => e.type === 'rushMove' && e.made);
 
+/** He faked a throw somebody bit on, then completed one. */
+export const fakedHimOut = (events: readonly SimEvent[]): boolean => {
+  const fake = events.findIndex((e) => e.type === 'pumpFake' && e.bit.length > 0);
+  return fake >= 0 && completedPass(events.slice(fake));
+};
+
+/** The look-off drill: he has drifted at least this far from the ball's spot, yards, before he throws back the other way. */
+export const LOOK_OFF = { driftYds: 0.5 };
+/** He drifted one way and completed a pass on the other side. (He stands where he threw from until the whistle.) */
+export const lookedThemOff = (events: readonly SimEvent[], _from: number | null, play: Partial<Pick<PlayState, 'disks' | 'spotX'>>): boolean => {
+  const qb = play.disks?.find((d) => d.id === 'o0'), thrown = events.find((e) => e.type === 'throw');
+  if (!qb || play.spotX === undefined || thrown?.type !== 'throw') return false;
+  const drift = qb.pos.x - play.spotX;
+  return Math.abs(drift) >= LOOK_OFF.driftYds && (thrown.target.x - play.spotX) * drift < 0 && completedPass(events);
+};
+
+/** The linebacker who comes in the Mike drill. */
+const COMING = 'd2';
+/** You named the man who came, and the pass got away. */
+export const namedTheMike = (events: readonly SimEvent[], _from: number | null, play: Partial<Pick<PlayState, 'atLine'>>): boolean => play.atLine?.mike === COMING && completedPass(events);
+
+/** Your hit landed, and was timed well enough to be a big one. */
+export const bigHit = (events: readonly SimEvent[]): boolean => events.some((e) => e.type === 'dive' && e.made && e.how === 'bigHit');
+/** You went up for the pick and came down with it. */
+export const pickedIt = (events: readonly SimEvent[]): boolean => {
+  const up = events.find((e) => e.type === 'jump' && e.how === 'pick');
+  return up?.type === 'jump' && events.some((e) => e.type === 'interception' && e.defenderId === up.defenderId);
+};
+
 /** A rush move that turns on its timing alone: near the best moment it wins, else he has you. */
 const TIMED = { base: 0, perPower: 0, perRating: 0, timing: 3, counter: 0, vsAnchor: 0 };
 
@@ -68,6 +108,7 @@ const SURE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slack
 
 export const NEXT_DRILLS: readonly NextDrill[] = [
   {
+    group: 'run',
     feature: 'bc',
     lesson: {
       id: 'stumble',
@@ -99,6 +140,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'pass',
     feature: 'ol',
     lesson: {
       id: 'pocket',
@@ -134,6 +176,62 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'pass',
+    feature: 'qb',
+    lesson: {
+      id: 'pumpFake',
+      title: 'Pump fake',
+      step: 'Fake a throw',
+      hike: 'The deep man is waiting on this throw. Tap HIKE, then press ↑ on the d-pad to fake it to him',
+      hint: { touch: 'Press ↑ on the d-pad to fake. He bites: now throw it over him, on the dot', keys: 'Click ↑ on the d-pad to fake. He bites: now throw it over him (A)' },
+      retry: 'Again. Fake (↑ on the d-pad), then a quick tap on the dot as soon as he steps up',
+      carryHint: null,
+      playId: 'drillFake',
+      // On this snap the drill is fair on every difficulty: done right it works, done wrong it doesn't.
+      setup: { seed: 2 },
+      layer: {
+        // One man going deep and one deep defender sitting on it. Thrown as it is, he has it; after a fake he is far too short.
+        formation: { offenseCount: 2, defenseCount: 1, defenseBands: [{ depthYds: 12, weight: 1 }] },
+        // A quick one, so that on every difficulty a throw he saw coming is his.
+        defense: { coverage: 'zone', speedMultiplier: 1.15 },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillFake', label: 'Go', type: 'pass', depth: 'deep', routes: { X: 'go' }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        next: { qb: { enabled: true, pump: { chance: 1, repeat: 1, awareness: 0, biteMs: 2500 } } },
+      },
+      onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
+      pump: true,
+      passWhen: fakedHimOut,
+      ghost: false, thumbs: false, frameYds: 20,
+    },
+  },
+  {
+    group: 'pass',
+    feature: 'cv',
+    lesson: {
+      id: 'lookOff',
+      title: 'Look him off',
+      step: 'Move a defender with your eyes',
+      hike: 'The deep man goes where your quarterback drifts. Tap HIKE, push the stick right at once, then throw left',
+      hint: { touch: 'Push the stick right now. As soon as he goes that way, throw left, on the dot', keys: 'Drag the stick right with the mouse now. As soon as he goes that way, throw left (A)' },
+      retry: 'Again. Push right as the ball is snapped, and throw left as soon as he moves',
+      carryHint: null,
+      playId: 'drillLook',
+      // On this snap the drill is fair on every difficulty: done right it works, done wrong it doesn't.
+      setup: { seed: 1 },
+      layer: {
+        // Two men going deep and one deep defender, nearer the one on the left. Stand still and from Legend up that throw is his; below, a soft one can still get there, and the drill asks for it again.
+        formation: { offenseCount: 3, receiverRoles: ['WR', 'WR'], defenseCount: 1, defenseSpots: [{ x: -4, y: 13 }] },
+        defense: { coverage: 'zone' },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillLook', label: 'Two deep', type: 'pass', depth: 'deep', routes: { X: 'go', Z: 'go' }, qbSlideId: null, fake: null, reads: ['X', 'Z'] }] },
+        // He goes a long way with the shoulders, so there is time to see it and throw. He reads nothing else: the passer leaving the pocket doesn't change his job.
+        next: { cv: { enabled: true, eyes: { deepLeanYds: 24 }, plaster: { enabled: false } } },
+      },
+      onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
+      passWhen: lookedThemOff,
+      ghost: false, thumbs: false, frameYds: 20,
+    },
+  },
+  {
+    group: 'run',
     feature: 'bc',
     lesson: {
       id: 'chain',
@@ -158,6 +256,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'run',
     feature: 'bc',
     twoSpeedStick: true,
     lesson: {
@@ -182,6 +281,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'pass',
     feature: 'ct',
     lesson: {
       id: 'highBall',
@@ -206,6 +306,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'run',
     feature: 'tk',
     lesson: {
       id: 'breakFree',
@@ -233,6 +334,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'run',
     feature: 'bc',
     lesson: {
       id: 'reach',
@@ -254,6 +356,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'line',
     feature: 'ps',
     lesson: {
       id: 'hotRoute',
@@ -277,6 +380,37 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'line',
+    feature: 'ps',
+    lesson: {
+      id: 'mike',
+      title: 'Name the Mike',
+      step: 'Call out the blitzer',
+      hike: 'One linebacker has walked up: he is coming. Tap him, so your line knows. Then tap HIKE',
+      hint: { touch: 'Now throw, on the dot', keys: 'Now throw, on the dot (A)' },
+      retry: 'Again. Before HIKE, tap the linebacker right behind their line. Then throw',
+      carryHint: null,
+      playId: 'drillMike',
+      layer: {
+        // Three linemen, two rushers and two linebackers: one up at the line who comes, one back who stays.
+        formation: {
+          offenseCount: 5, lineCount: 3, defenseCount: 4, defensePackageId: 'drillMike',
+          defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'drillMike', label: 'Two and two', counts: { DL: 2, LB: 2, CB: 0, S: 0 } }],
+          defenseSpots: [{ x: -2.5, y: 0 }, { x: 2.5, y: 0 }, { x: 0.8, y: 2 }, { x: 4, y: 7 }],
+        },
+        defense: { coverage: 'zone', duties: { [COMING]: { kind: 'pressure' }, d3: { kind: 'watch' } } },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillMike', label: 'Dig', type: 'pass', depth: 'medium', routes: { X: 'dig' }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        // Named right, everybody is held; the wrong man named, somebody gets home.
+        next: { ps: { enabled: true, protect: { mikeShedFactor: 0, countShedFactor: 0, missShedFactor: 20 } }, ol: { rush: { enabled: false } } },
+      },
+      onlyDot: 'o1', passYds: null, jukePasses: false, throwDrill: true,
+      mike: true,
+      passWhen: namedTheMike,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    group: 'defense',
     feature: 'du',
     lesson: {
       id: 'rush',
@@ -303,6 +437,60 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
     },
   },
   {
+    group: 'defense',
+    feature: 'du',
+    lesson: {
+      id: 'hit',
+      title: 'Big hit',
+      step: 'Time a hit',
+      hint: { touch: 'He is coming at you. Leave the stick, and swipe ↑ on the d-pad as the ring closes', keys: 'He is coming at you. Don’t steer: W as the ring closes' },
+      retry: 'Again. Too soon and you land on the ground: wait for the ring to close',
+      carryHint: null,
+      playId: 'insideZone',
+      setup: { seed: 1, yardsToGoal: 40 },
+      layer: {
+        // You and a back running straight at you.
+        formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 1, defenseBands: [{ depthYds: 11, weight: 1 }] },
+        defense: { speedMultiplier: 0.8 },
+        yac: { maxMs: 12000 },
+        // The ring starts sooner, and its timing alone decides: near the moment it is a big hit, far from it you miss.
+        next: { du: { enabled: true, hit: { rangeYds: 16, lungeMs: 450, windowMs: 240, worst: 0, best: 50, bigAt: 0.02 } }, bc: { stumble: NO_STUMBLE } },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      defend: 'd0',
+      passWhen: bigHit,
+      ghost: false, thumbs: false, frameYds: null,
+    },
+  },
+  {
+    group: 'defense',
+    feature: 'du',
+    lesson: {
+      id: 'pick',
+      title: 'Pick it off',
+      step: 'Go up for the pick',
+      hint: { touch: 'He throws at your man. Leave the stick, and swipe ↑ on the d-pad as the ring closes', keys: 'He throws at your man. Don’t steer: W as the ring closes' },
+      retry: 'Again. Let the ball come: go up as the ring closes, not before',
+      carryHint: null,
+      playId: 'drillPick',
+      layer: {
+        // You on one receiver, and a soft throw at him.
+        formation: { offenseCount: 2, defenseCount: 1 },
+        plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: 'drillPick', label: 'Post', type: 'pass', depth: 'medium', routes: { X: 'post' }, qbSlideId: null, fake: null, reads: ['X'] }] },
+        defender: { playBall: { rangeYds: 8, perHands: 0 } },
+        // Up in time it is yours; up too soon, or not at all, it is his.
+        resolution: { ...DEFAULT_GAME_CONFIG.resolution, interceptChance: 1 },
+        next: { du: { enabled: true, jump: { pick: { bonus: 50, reachScale: 3, interceptChance: 1, earlyPenalty: 50 } } }, ct: { tip: { chance: 0 } } },
+      },
+      onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
+      defend: 'd0',
+      theirThrow: { atMs: 1000, receiverId: 'o1', speedYdsPerS: 14 },
+      passWhen: pickedIt,
+      ghost: false, thumbs: false, frameYds: 20,
+    },
+  },
+  {
+    group: 'kick',
     feature: 'ki',
     lesson: {
       id: 'kick',
@@ -332,6 +520,10 @@ export function drillKick(t: TutorialConfig, i: number, press: KickPress | null,
   const g = newGame(setup.seed, base), drive = { ...g.series.drive, offense: 0 as const, down: 4, distance: setup.distance, yardsToGoal: setup.yardsToGoal };
   return kickDown({ ...g, series: { ...g.series, drive } }, base, { drivesPerTeam: 1 }, 'fieldGoal', null, undefined, [...layers, ...drillOwn(t.lessons[i]!), ...(press ? [{ next: { ki: { press } } }] : [])]);
 }
+
+/** The drills for the features in force, by group (`DRILL_GROUPS`), each group a tutorial of its own; groups with none are left out. */
+export const drillGroups = (s: NextSettings, twoSpeedStick = false): { title: string; tutorial: TutorialConfig }[] =>
+  DRILL_GROUPS.flatMap((g) => { const t = drillsFor(s, twoSpeedStick, NEXT_DRILLS.filter((d) => d.group === g.id)); return t ? [{ title: g.title, tutorial: t }] : []; });
 
 /** The drills for the features in force, as a tutorial of their own (null: none to play). */
 export function drillsFor(s: NextSettings, twoSpeedStick = false, drills: readonly NextDrill[] = NEXT_DRILLS, base: TutorialConfig = DEFAULT_TUTORIAL): TutorialConfig | null {

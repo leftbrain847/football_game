@@ -4,10 +4,11 @@
  * `whoSection` lays them out.
  */
 import { PERSONALITY_KEYS, TRAITS, type FranchiseState, type PersonalityKey, type Player, type TraitId } from '../../franchise';
-import { draftKnowledge } from '../../franchise/draft';
+import { draftKnowledge, levelOfPlay } from '../../franchise/draft';
 import { PERSONALITY_LABELS } from '../../franchise/explore/table';
 import { basisOf, readOf } from '../../franchise/mind/character';
 import { idleScores, impactsOf } from '../../league/mind/impacts';
+import { typeRead } from '../../league/mind/growth_type';
 import { characterIn } from '../../league/mind/know';
 import { el } from '../ui';
 
@@ -24,10 +25,25 @@ export function whoOf(state: FranchiseState, p: Player): Who | null {
   const known = draftKnowledge(state)?.(p) ?? null;
   const does = impactsOf({ player: state.players[p.id]!, year: state.clock.year, character: k.character, known });
   const rows: WhoRow[] = PERSONALITY_KEYS.map((key) => ({ label: PERSONALITY_LABELS[key][0], ...readOf(key, k.character[key]), does: does.filter((d) => d.from === key).map((d) => d.text) }));
+  // His growth type, once you've interviewed him: the guess, how often one like it is right, and what it would mean. Beside his work ethic: the two say how he will grow.
+  const type = typeRead(state, p.id);
+  if (type) rows.splice(PERSONALITY_KEYS.indexOf('workEthic') + 1, 0, { label: 'Growth', hedge: 'Probably', words: type.words, does: [`${type.odds} ${type.means}`] });
   for (const d of does) if (!isScore(d.from)) rows.push({ label: 'Durability', hedge: '', words: TRAITS[d.from].label, does: [d.text] });
   const idle = idleScores().map((x) => PERSONALITY_LABELS[x][0].toLowerCase());
   const said = list(idle);
   return { basis: `${basisOf(k.looks)}.`, rows, idle: idle.length ? `${said[0]!.toUpperCase()}${said.slice(1)} change${idle.length === 1 ? 's' : ''} nothing in the game yet.` : '' };
+}
+
+/**
+ * The line under a prospect's facts: his school and its level, and what that does to the numbers above it. The stats
+ * at a small school are flattered, but the shown numbers already allow for it: they are only less sure.
+ */
+export function schoolLine(state: FranchiseState, p: Player): string | null {
+  const l = levelOfPlay(state, p.id);
+  if (!l) return null;
+  const how = l.noise <= 1 ? '' : l.noise < 1.5 ? ' His numbers are a little less sure for it.'
+    : ' Stats run high there. His numbers allow for that, but they are less sure.';
+  return `${p.origin}, ${l.label.toLowerCase()}.${how}`;
 }
 
 export function whoSection(state: FranchiseState, p: Player): HTMLElement | null {

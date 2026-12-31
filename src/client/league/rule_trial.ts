@@ -7,6 +7,8 @@ import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { draftOf, type FranchiseState } from '../../franchise';
 import { DEFAULT_RULE_TRIAL, trialContext, trialJobs, trialLine, trialRows, trialWords, type RuleTrialConfig, type TrialLine, type TrialRow } from '../../league/rule_trial';
 import { playJob } from '../../league/season';
+import { followedLines } from '../tips/followed';
+import { tipBox } from '../tips/wait';
 import { el } from '../ui';
 import { learnPool } from './learn';
 import type { SimPool } from './pool';
@@ -78,7 +80,7 @@ export function trialSection(state: FranchiseState, now: DeepPartial<GameConfig>
     const bar = el('progress', { className: 'lg-trial-bar' }), said = el('p', { className: 'ui-note' });
     const step = (done: number, of: number): void => { bar.max = of; bar.value = done; said.textContent = TRIAL_WORDS.at(done, of); };
     step(0, 2 * cfg.games);
-    box.replaceChildren(bar, said);
+    box.replaceChildren(bar, said, tipBox(() => followedLines(state)));
     void runTrial(state, now, picked, step, () => !root.isConnected, { cfg }).then(
       (rows) => { if (rows) box.replaceChildren(...trialResult(rows, cfg.games)); },
       (e: unknown) => { console.error(e); box.replaceChildren(el('p', { className: 'ui-error', text: TRIAL_WORDS.failed })); },
