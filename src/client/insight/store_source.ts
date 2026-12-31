@@ -5,7 +5,7 @@
  * for a snap's film. A season whose rows are stored but whose rollup isn't yet gets one built and stored once.
  */
 import { unpackWarehouse, type AlmanacSource, type PackedWarehouse, type Warehouse } from '../../league';
-import { partsSource, simVocabulary, seasonLinesOf, type InsightSource } from '../../league/insight';
+import { partsSource, simVocabulary, seasonLinesOf, type InsightSource, type SeasonNames } from '../../league/insight';
 import { buildSeasonIndex, emptyDictionary, idOf, rollupOf, type SeasonIndex, type SeasonRollup } from '../../league/warehouse';
 import type { PlaysStore } from '../plays/store';
 import { storeParts } from '../plays/source';
@@ -36,6 +36,10 @@ export async function storeSource(store: PlaysStore, world: string, almanac: Alm
     held.set(season, wh);
     while (held.size > STORE_SOURCE.rowsHeld) held.delete(held.keys().next().value!);
     return wh;
+  };
+  const namesOf = async (season: number): Promise<SeasonNames | null> => {
+    const packed = rowSeasons.has(season) ? await store.get<PackedWarehouse>({ world, kind: 'rows', season }) : null;
+    return packed ? { games: packed.dims.games, programs: packed.dims.programs } : null;
   };
   const indexOf = async (season: number): Promise<SeasonIndex | null> => {
     const hit = indexes.get(season);
@@ -69,7 +73,7 @@ export async function storeSource(store: PlaysStore, world: string, almanac: Alm
   }
   return partsSource({
     id: world, label: o.label ?? 'Your league', vocabulary: simVocabulary(almanac), rollups, dictionary: dict,
-    seasonLines: seasonLinesOf(almanac?.history ?? []), index: indexOf, rows: rowsOf, almanac,
+    seasonLines: seasonLinesOf(almanac?.history ?? []), index: indexOf, rows: rowsOf, names: namesOf, almanac,
   });
 }
 
@@ -84,7 +88,7 @@ export async function leagueSource(store: PlaysStore, f: { seed: number; extra?:
   if (!parts.rollups.length) return storeSource(store, lineage.world, almanac, o);
   return partsSource({
     id: lineage.world, label: o.label ?? 'Your league', vocabulary: simVocabulary(almanac), rollups: parts.rollups, dictionary: parts.dictionary,
-    seasonLines: seasonLinesOf(almanac?.history ?? []), index: parts.index, rows: parts.rows, playerSeasons: parts.playerSeasons, almanac,
+    seasonLines: seasonLinesOf(almanac?.history ?? []), index: parts.index, rows: parts.rows, names: parts.names, playerSeasons: parts.playerSeasons, almanac,
     recall: (key, onProgress) => recallFromStore(store, lineage, key, onProgress ? { onProgress } : {}),
   });
 }

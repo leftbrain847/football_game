@@ -3,6 +3,7 @@
  * played, and beside each only what their defense does about it. A way in from this week's game on the Team page
  * (./season.ts), while `DEFAULT_SCOUT_CONFIG.enabled` is on (it is). The counting is src/game/scout_report.ts; this is the page.
  */
+import { ratesOf } from '../../league/adapt/speed';
 import './scout.css';
 import { resolveConfig } from '../../../engine/src';
 import { fullName, type FranchiseState, type TeamId } from '../../franchise';
@@ -28,7 +29,7 @@ export function scoutOf(state: FranchiseState, job: GameJob, me: TeamId): ScoutR
   return scoutReport(games, config, nextHas(mine, 'ad'), {
     play: (id) => config.plays.entries.find((p) => p.id === (id.startsWith('base.') ? id.slice(5) : id))?.label ?? (book.find((e) => e.program.id === id)?.program.name || 'one play'),
     man: (id) => { const p = state.players[id]; return p ? fullName(p) : null; },
-  });
+  }, undefined, undefined, ratesOf(state).defense);
 }
 
 /** The way in, on this week's game (null: nothing to read). */
@@ -52,7 +53,7 @@ const downRow = (d: ScoutReport['downs'][number]): HTMLElement => {
 
 /** The page. `them`: their name; `week`: this game, in words. */
 export function scoutPage(r: ScoutReport, o: { them: string; week: string; back: () => void }): HTMLElement {
-  const off = r.notes[0] === SCOUT_WORDS.off, acts = r.items.filter((i) => i.acts), idle = r.items.filter((i) => !i.acts);
+  const off = r.notes[0] === SCOUT_WORDS.off || r.notes[0] === SCOUT_WORDS.still, acts = r.items.filter((i) => i.acts), idle = r.items.filter((i) => !i.acts);
   return page(appBar({ kicker: o.week, title: 'Their staff on you', back: { label: 'Team', onClick: o.back } }), [
     el('header', { className: 'sc-head' }, [
       el('h1', { text: `What the ${o.them} could learn about you` }),

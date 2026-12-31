@@ -221,6 +221,9 @@
 .play-blurb { font-size: 10px; font-weight: var(--fw-regular); color: var(--g-dim); line-height: 1.2; padding: 0 2px; }
 /* Your staff's book: where a play came from (lineage, a copy, your design); kept in phone landscape, one line there. */
 .play-note { font-size: 10px; font-weight: var(--fw-regular); color: var(--g-dim); line-height: 1.2; padding: 0 2px; }
+/* How well their defense knows it: gold when they don't, grey when they know it cold. */
+.play-known { position: absolute; top: 9px; left: 10px; height: 16px; padding: 0 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); font-size: 10px; line-height: 16px; font-weight: var(--fw-bold); color: var(--g-ink); }
+.play-known.good { background: #ffd21f; color: #14171c; }
 
 /* Playing a defender: the action button, in the bottom corner away from the run stick (bottom right; `.left` when the
    stick is on the right). The stick is drawn on the overlay. */

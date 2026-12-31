@@ -3,6 +3,10 @@
  * (designer.ts, defense_designer.ts) read and write only through these, so a play is drawn and tested the same way in
  * both. Copies between the two are by value (src/client/design/copy.ts).
  */
+import { executionOf } from '../../league/adapt/know';
+import type { BookEntry } from '../../league/adapt/staff';
+import { knowsLine } from '../league/play_standing';
+import { ratesOf } from '../../league/adapt/speed';
 import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine/src';
 import type { FranchiseState } from '../../franchise';
 import {
@@ -40,7 +44,7 @@ export const HOST_WORDS = {
   added: 'A copy is now in this franchise',
   full: 'This franchise can’t keep any more plays.',
   deviceHero: 'Kept on this device, no league needed. Quick games offer your legal plays, and any franchise can take a copy.',
-  franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.',
+  franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it, where offenses adapt.',
   devicePlayNote: 'Saved on this device as you draw. Quick games offer it in your play picker when it\'s legal under the rules you pick.',
   deviceDefenseLegal: 'Legal ✓',
   deviceDefenseNote: 'Saved on this device as you go. Any franchise can take a copy.',
@@ -126,7 +130,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
     const body = (): void => {
       const teams = [...s.league.teams].sort((a, b) => (a.id === mine ? -1 : b.id === mine ? 1 : teamName(a).localeCompare(teamName(b))));
       sh.body.replaceChildren(
-        el('p', { className: 'ui-note', text: 'Pick the teams whose staffs get it. Yours is first. They\'ll run it in simmed games; everyone sees it on film and can copy it. It stays yours.' }),
+        el('p', { className: 'ui-note', text: `Pick the teams whose staffs get it. Yours is first. They'll run it in simmed games${ratesOf(s).offense ? '; everyone sees it on film and can copy it' : ', and nobody copies it, since offenses don’t adapt in this league'}. It stays yours.` }),
         // The button first: thirty-odd team chips run off a phone screen.
         el('div', { className: 'dz-actions' }, [
           el('button', { text: picked.size ? `Put it in ${picked.size} playbook${picked.size === 1 ? '' : 's'}` : holding.size ? 'Take it out of every playbook' : 'Pick a team', onClick: () => {
@@ -150,6 +154,8 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
     body();
   }
 
+  /** Your team's own hold on this design (the version in its book), when it has it. */
+  const mine = (s: FranchiseState, id: string): BookEntry | undefined => leagueOf(s)?.adapt?.staffs[s.userTeamId ?? '']?.book.find((e) => e.origin === 'user' && (e.program.id === id || e.program.id.startsWith(`${id}-`)));
   return {
     get owner() { return o.state().league.name; },
     hero: HOST_WORDS.franchiseHero,
@@ -158,7 +164,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
       const s = o.state(), benched = benchedDesigns(s).map((x) => x.id);
       const n = teamsWith(s, d.id).length, bad = legalityOf(d, leagueRulesOf(s)).length;
       const off = benched.some((id) => id === d.id || id.startsWith(`${d.id}-`));
-      return `${off ? 'Benched: the league\'s rules changed' : toFix(bad)} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}`;
+      return `${off ? 'Benched: the league\'s rules changed' : toFix(bad)} · ${n ? `in ${n} playbook${n === 1 ? '' : 's'}` : 'in no playbook yet'}${mine(s, d.id) ? ` · your team knows it ${Math.round(executionOf(mine(s, d.id)!).known * 100)}%` : ''}`;
     },
     create: (kind) => {
       if (locked(o)) return null;
@@ -191,7 +197,8 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
         const go = o.openPlay?.(id, back);
         return go ? [playName(ids.length > 1 ? `${lore[id]!.program.name} (version ${i + 1})` : lore[id]!.program.name, go)] : [];
       });
-      return links.length ? [el('p', { className: 'ui-note dz-league' }, [document.createTextNode('In the league: '), ...links.flatMap((b, i) => (i ? [document.createTextNode(' · '), b] : [b]))])] : [];
+      const held = mine(o.state(), d.id);
+      return links.length ? [...(held ? [knowsLine(executionOf(held))] : []), el('p', { className: 'ui-note dz-league' }, [document.createTextNode('In the league: '), ...links.flatMap((b, i) => (i ? [document.createTextNode(' · '), b] : [b]))])] : [];
     },
   };
 }
@@ -230,7 +237,8 @@ export function playedOnWords(on: readonly string[], packs: readonly { id: strin
 
 export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
   const storage = (): KeyValue | null => (o.storage !== undefined ? o.storage : deviceStorage());
-  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId) : []; };
+  // The staff's own whole defenses (src/league/adapt/defense_evo.ts) aren't the coach's to edit here.
+  const book = () => { const s = o.state(); return s.userTeamId ? defenseBookEntries(s, s.userTeamId).filter((e) => e.origin === 'user' || !e.design.call) : []; };
   return {
     get owner() { return o.state().league.name; },
     heading: 'Your defenses',

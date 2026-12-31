@@ -7,7 +7,7 @@ import type { TeamSpec } from '../../teams';
 import { facePortrait } from '../faces';
 import { appBar, page, teamBandEl } from '../kit';
 import { el } from '../ui';
-import { statWords } from './career';
+import { careerWords } from './career';
 
 export interface RetiredPageOptions {
   back: () => void;
@@ -16,6 +16,8 @@ export interface RetiredPageOptions {
   team: TeamSpec | null;
   /** He went into the hall of fame. */
   hall: boolean;
+  /** When this league began counting kicks, for a man who kicked before it (`kicksNote`). */
+  kicks?: string | null;
   /** Who wears his number now (`numberNow`). */
   number?: string | null;
   /** The coaching job he took, in words (`coachWords`). */
@@ -44,7 +46,7 @@ export function numberNow(state: FranchiseState, r: HallRow): string | null {
 export const playedWords = (r: HallRow): string => (r.entry.gp ? `Played ${r.years} · ${r.entry.gp} game${r.entry.gp === 1 ? '' : 's'}` : 'No league games on record');
 
 export function retiredPage(r: HallRow, o: RetiredPageOptions): HTMLElement {
-  const e = r.entry, words = statWords(e.line);
+  const e = r.entry, words = careerWords(e.line), kicks = o.kicks ? [el('p', { className: 'muted', text: o.kicks })] : [];
   const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
   return page(appBar({ kicker: 'Retired', title: e.name, back: { label: o.backLabel, onClick: o.back } }), [
     el('div', { className: 'cr-head' }, [
@@ -53,12 +55,12 @@ export function retiredPage(r: HallRow, o: RetiredPageOptions): HTMLElement {
       el('div', { className: 'cr-id' }, [
         el('span', { className: 'ui-kicker', text: `${e.pos} · ${o.hall ? 'Hall of fame' : 'Retired'}` }),
         el('h1', { text: e.name }),
-        el('p', { text: `${playedWords(r)}${e.jersey === undefined ? '' : ` · #${e.jersey}`}` }),
+        el('p', { text: `${!e.gp && o.kicks ? 'His games weren’t counted' : playedWords(r)}${e.jersey === undefined ? '' : ` · #${e.jersey}`}` }),
         el('p', { text: r.teams.map((t) => t.name).join(', then ') }),
         ...(o.number ? [el('p', { text: o.number })] : []),
       ]),
     ]),
-    sec('Career', ...(words.length ? words.map((x) => el('p', { text: x })) : [el('p', { className: 'muted', text: e.gp ? 'No numbers: he did his work where stats don’t reach.' : 'None on record. Seasons before this league began are not known.' })])),
+    sec('Career', ...(words.length ? [...words.map((x) => el('p', { text: x })), ...kicks] : kicks.length ? kicks : [el('p', { className: 'muted', text: e.gp ? 'No numbers: he did his work where stats don’t reach.' : 'None on record. Seasons before this league began are not known.' })])),
     ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
     ...(o.taught?.length || o.coaches ? [sec('What he left',
       ...(o.coaches ? [el('p', { text: o.coaches })] : []),

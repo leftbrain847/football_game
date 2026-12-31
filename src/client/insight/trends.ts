@@ -1,14 +1,17 @@
 /**
  * Trends: one chart a view over every season, each tap a drill-down. Concepts and defenses as share streams (top N
- * + Other, colour fixed to the key), the run/pass mix and what each earned, the ball carriers' bodies, and scoring.
+ * + Other, colour fixed to the key), the run/pass mix and what each earned, the starters' and ball carriers' bodies, and scoring.
  * Rollups only.
  */
+import type { Position } from '../../franchise/positions';
+import { countOf } from '../../franchise/words';
 import { leagueLines, ruleChanges, shareStream, type Stream } from '../../league/insight';
 import { epaPerPlay, type SeasonRollup } from '../../league/warehouse';
 import { chip } from '../kit';
 import { chartBox } from '../viz/box';
 import { lineChart, streamChart } from '../viz/charts';
 import { el } from '../ui';
+import { starterBodies } from './bodies';
 import { movesTrend } from './moves';
 import { ruleMarkers } from './story';
 import { legend, link, section, table, type Nav, type TrendView } from './shell';
@@ -45,7 +48,7 @@ export function bodyStream(rs: readonly SeasonRollup[]): Stream {
   return { seasons: rs.map((r) => r.season), series, other: rs.map(() => 0) };
 }
 
-export function trends(nav: Nav, view: TrendView = 'concepts'): HTMLElement {
+export function trends(nav: Nav, view: TrendView = 'concepts', pos?: Position): HTMLElement {
   const src = nav.src, rs = src.rollups(), lines = src.seasonLines(), v = src.vocabulary;
   const seasons = rs.map((r) => r.season), marks = ruleMarkers(ruleChanges(lines));
   const pickSeason = (i: number): void => { const s = seasons[i]; if (s !== undefined) nav.go({ k: 'season', season: s }); };
@@ -86,6 +89,7 @@ export function trends(nav: Nav, view: TrendView = 'concepts'): HTMLElement {
       legend([{ label: 'Runs', slot: 1 }, { label: 'Passes', slot: 2 }])], { note: 'Points added a play, by the kind of play called.' }));
   } else if (view === 'bodies') {
     const ll = leagueLines(rs, lines), st = bodyStream(rs);
+    body.push(...starterBodies(nav, pos, marks, (s) => { if (seasons.includes(s)) nav.go({ k: 'season', season: s }); }));
     body.push(section('The median ball carrier', [chartBox((w) => lineChart({ seasons: ll.seasons, series: [{ label: 'Median carrier', slot: 4, values: ll.carrierLb }], fmt: lb, label: 'Median ball-carrier weight', markers: marks }, w, 200), { onPick: pickSeason })], { note: 'The first man to carry the ball on each snap (runs and catches).' }));
     body.push(section('Carries by body', [chartBox((w) => streamChart({ ...st, markers: marks, label: 'Share of carries by weight' }, w, w < 500 ? 220 : 280), { onPick: pickSeason }),
       legend(st.series.map((s) => ({ label: s.label, slot: s.slot })))], { note: 'Share of carries with a known carrier, by his weight.' }));
@@ -100,7 +104,7 @@ export function trends(nav: Nav, view: TrendView = 'concepts'): HTMLElement {
     ], { note: 'Points added, success rate and yards, every scrimmage snap.' }));
   }
   return el('div', { className: 'ins-page ins-trends' }, [
-    el('header', { className: 'ins-head' }, [el('span', { className: 'ins-kicker', text: `${src.label} · ${seasons.length} seasons` }), el('h1', { className: 'ins-title', text: 'Trends' })]),
+    el('header', { className: 'ins-head' }, [el('span', { className: 'ins-kicker', text: `${src.label} · ${countOf(seasons.length, 'season')}` }), el('h1', { className: 'ins-title', text: 'Trends' })]),
     tabs,
     ...body,
     el('p', { className: 'ins-foot' }, [link('Ask your own question ›', () => nav.go({ k: 'explore' }))]),
