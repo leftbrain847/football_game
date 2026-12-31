@@ -1,7 +1,7 @@
 /** The record tiles count the game you have just played, before the rest of its week is simmed. */
 import { expect, it } from 'vitest';
 import { emptyBox } from '../../src/franchise';
-import { playedGameOf, recordNow } from '../../src/client/franchise/season';
+import { playedGameOf, recordNow, resultFor } from '../../src/client/franchise/season';
 import { seasonView, withPlayed } from '../../src/league/myseason';
 import { smallFranchise } from '../league/fixtures';
 
@@ -21,4 +21,16 @@ it.each([['at home', 0], ['away', 1]] as const)('%s: a loss, a win and a tie', (
 it('a playoff game is in no record', () => {
   const me = sides[0]!, job = seasonView(s0, me).mine!, v = seasonView(withPlayed(s0, playedGameOf(s0, job, me, [30, 3], emptyBox(), 0)), me);
   expect(recordNow({ ...v, stage: 'playoffs' }, me)).toBe(v.season.records[me]);
+});
+
+it('once the season has moved on to another game, the one you played is not added again', () => {
+  const me = sides[0]!, job = seasonView(s0, me).mine!, v = seasonView(withPlayed(s0, playedGameOf(s0, job, me, [30, 3], emptyBox(), 0)), me);
+  expect(recordNow({ ...v, mine: { ...job, week: job.week! + 1 } }, me)).toBe(v.season.records[me]);
+  expect(recordNow({ ...v, mine: null }, me)).toBe(v.season.records[me]);
+});
+
+it('its schedule row has the score from your side', () => {
+  const me = sides[1]!, job = seasonView(s0, me).mine!, g = playedGameOf(s0, job, me, [10, 24], emptyBox(), 0);
+  expect(resultFor(g, 1)).toEqual({ us: 10, them: 24, outcome: 'L', ot: false });
+  expect(resultFor(g, 0)).toEqual({ us: 24, them: 10, outcome: 'W', ot: false });
 });

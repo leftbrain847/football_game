@@ -112,6 +112,12 @@ export function recordNow(v: Pick<SeasonView, 'mine' | 'played' | 'season' | 'st
   return { w: rec.w + (us > them ? 1 : 0), l: rec.l + (us < them ? 1 : 0), t: rec.t + (us === them ? 1 : 0), pf: rec.pf + us, pa: rec.pa + them };
 }
 
+/** A game you played as its schedule row shows it, from your side (0 = home). */
+export function resultFor(g: PlayedGame, side: 0 | 1): NonNullable<ScheduleRow['result']> {
+  const us = g.score[side], them = g.score[side === 0 ? 1 : 0];
+  return { us, them, outcome: us > them ? 'W' : us < them ? 'L' : 'T', ot: !!g.overtime };
+}
+
 /** "Week 5", "Wild card round" style labels: playoff rounds by number. */
 export const weekLabel = (week: number): string => (week > PLAYOFF_WEEK ? `Playoffs · round ${week - PLAYOFF_WEEK}` : `Week ${week}`);
 
@@ -298,7 +304,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     } else if (v.mine) {
       const job = v.mine, opp = job.home === me ? job.away : job.home, home = job.home === me, done = playedFor(v.played, job);
       kids.push(el('span', { className: 'ds-kicker', text: weekLabel(job.week ?? v.season.week + 1) }), el('h2', { className: 'se-what', text: `${home ? 'vs' : 'at'} ${teamName(teamOf(opp))}` }));
-      // The records going in: once your game is over the tiles above have it.
+      // The records going in, only before it: once it is over they are out of date (the tiles above count it, a playoff game aside).
       if (!done) kids.push(el('p', { className: 'ui-note', text: `${abbr(opp)} ${recordWords(v.season.records[opp])} · you ${recordWords(rec)}` }));
       if (!done) kids.push(rivalCoachRow(o.state(), opp, abbr(opp)));
       if (done) {
@@ -349,7 +355,10 @@ export function openSeason(o: SeasonScreenOptions): void {
   }
 
   function schedule(v: SeasonView): HTMLElement {
-    const items = v.rows.map((r) => {
+    // Your game just played: its score, where the season still has it as the next one until the week is in.
+    const done = v.mine ? playedFor(v.played, v.mine) : null, mineAt = v.mine?.home === me ? 0 : 1;
+    const items = v.rows.map((row) => {
+      const r = done && row.key === gameKey(v.mine!) ? { ...row, next: false, result: resultFor(done, mineAt) } : row;
       const w = rowWords(r, abbr);
       const cls = `se-row${r.next ? ' next' : ''}${r.kind === 'bye' ? ' bye' : ''}${r.result ? ` ${r.result.outcome.toLowerCase()}` : ''}`;
       return el('li', { className: cls }, [
@@ -384,7 +393,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     const u = unitRatings(state, me);
     return {
       stats: statRow([
-        statTile({ label: 'Record', value: recordWords(rec), note: waiting ? 'The rest of the week is next' : v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
+        statTile({ label: 'Record', value: recordWords(rec), note: waiting ? 'Rest of the week to come' : v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
         statTile({ label: 'Team', value: u.team, note: `Off ${u.offense} · Def ${u.defense}` }),
         statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
       ]),
