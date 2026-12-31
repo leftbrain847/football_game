@@ -257,10 +257,10 @@ describe('two summers with it on', () => {
     expect(here(cutBy([out!]), team, out!)).toBe(true);
     const f = w0.franchise, teams = f.league.teams.map((t) => t.id), deal = aiTrades(f, teams).trades[0]!, sent = deal.gives[0]!, id = sent.kind === 'player' ? sent.playerId : '';
     expect(id).not.toBe('');
-    expect(here(aiTrades(f, teams, undefined, undefined, undefined, undefined, undefined, new Set([id])).state, deal.teamId, id)).toBe(true);
+    expect(here(aiTrades(f, teams, undefined, undefined, undefined, undefined, undefined, undefined, new Set([id])).state, deal.teamId, id)).toBe(true);
     const tight = { ...C, cap: Math.round(payroll(f0, team, year) * 0.9) }, first = active.find((x) => !here(capCuts(f0, year, ON.trades.starters, tight), team, x))!;
     expect(first).toBeDefined();
-    expect(here(capCuts(f0, year, ON.trades.starters, tight, undefined, undefined, new Set([first])), team, first)).toBe(true);
+    expect(here(capCuts(f0, year, ON.trades.starters, tight, undefined, undefined, undefined, new Set([first])), team, first)).toBe(true);
   });
 
   it('once the champion is crowned, the preview counts a promise the way the summer will', () => {

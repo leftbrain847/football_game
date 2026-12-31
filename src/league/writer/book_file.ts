@@ -3,7 +3,7 @@
  * link leaves it, so it opens anywhere and forever, and prints. Names and text go in as text (escaped): a team can be
  * called anything. Pure.
  */
-import { dateKey, paragraphs, type Book } from './book';
+import { dateKey, paragraphs, unbroken, type Book } from './book';
 import type { Item } from './types';
 
 export interface BookFileOptions {
@@ -12,7 +12,7 @@ export interface BookFileOptions {
 }
 
 const SAFE: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const text = (s: string): string => s.replace(/[&<>"']/g, (c) => SAFE[c]!);
+const text = (s: string): string => unbroken(s).replace(/[&<>"']/g, (c) => SAFE[c]!);
 
 const STYLE = `
 :root{color-scheme:light dark;--paper:#faf8f3;--ink:#1d1b18;--soft:#6b665d;--line:#ddd7ca}

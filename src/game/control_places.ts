@@ -4,7 +4,7 @@
  *  - **moves**: the moves pad (juke, spin, …; flick_pad.ts).
  *  - **run**: the run stick (steers the carrier; moves the QB in the pocket).
  *  - **throw**: the throw stick (flick to throw, flick_throw.ts).
- *  - **camera**: the camera dial (turns the camera round the play, camera_dial.ts).
+ *  - **camera**: the camera dial. Not on the screen since 2026-12-31 (`off`): a swipe on open field turns the camera.
  * Each kind of play has its own defaults and its own saved places (`LayoutKind`):
  * On every play, defense too (J, 2026-12-21): the run stick bottom left, the moves pad (the d-pad) bottom right with the
  * camera dial over it (`controlSpots`).
@@ -92,6 +92,9 @@ export const DEFAULT_CONTROL_PLACES: ControlPlacesConfig = {
   slowLongPressMs: { run: 1500, moves: 1500 },
   labels: { moves: 'D-pad', run: 'Run', throw: 'Throw', camera: 'Camera' },
 };
+
+/** The controls no play has (J, 2026-12-31: "I want the cam dial gone"); the throw stick's own switch is ./throw_method.ts. */
+export const CONTROLS_GONE: readonly ControlId[] = ['camera'];
 
 /** Where a control that gave way sits: far off the screen. */
 export const GIVEN_WAY: Vec = { x: -9999, y: -9999 };

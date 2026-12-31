@@ -46,7 +46,7 @@ const season = made(w, 4, 9), teams = w.franchise.league.teams, wins = (i: numbe
 const open = (i: number): void => {
   const team = teams[i]!.id, f = franchiseOf(w, team);
   let now: FranchiseState = { ...f, extra: { ...f.extra, [CHECKPOINT_KEY]: { kind: 'year-checkpoint', v: 1, year: season.year, week: season.week, season } } };
-  openDeals({ state: () => now, edit: (next) => { now = next; } }, team);
+  openDeals(now, team, { state: () => now, keep: (next) => { now = next; return true; } });
 };
 // The best record, one in the middle and the worst, to see what winning does.
 const ranked = teams.map((_, i) => i).sort((a, b) => wins(b) - wins(a) || a - b), picks = [ranked[0]!, ranked[16]!, ranked[31]!];

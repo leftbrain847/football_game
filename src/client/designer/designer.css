@@ -84,6 +84,10 @@
 .dz-group { display: flex; flex-direction: column; gap: 6px; }
 .dz-label { color: var(--c-ink-2); font-size: var(--fs-xs); font-weight: var(--fw-bold); letter-spacing: 0.06em; text-transform: uppercase; }
 .dz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* When your staff plays a defense: its last line says what the chips come to. */
+.dz-use { margin: var(--sp-3) 0 0; }
+.dz-use > .ui-note { margin: 0; }
+.dz-use-now { margin: 0; font-weight: var(--fw-bold); }
 .dz-teams { margin: var(--sp-3) 0; }
 
 /* The tapped man's job (seat.ts): a duty he may not take is a disabled chip, its reason written under the chips. */

@@ -61,22 +61,35 @@ export function ratesOf(state: Pick<FranchiseState, 'extra'>, cfg: SpeedConfig =
  */
 export const keepAt = (keep: number, rate: number): number => (rate === 1 ? keep : rate === 0 ? 1 : Math.pow(keep, rate));
 
-/** Whose film a staff's decision is (`<decision>@<situation>|<option>`): the package and the drawn-up defense are the defense's, everything else (fourth down, the try, the side of a play, laterals, checks) the team's with the ball. */
-export const sideOfDecision = (key: string): AdaptSide => (key.startsWith('pkg@') || key.startsWith('design@') ? 'defense' : 'offense');
+/** Does snap `i` (from 0) of a game you play go on their film, for a side that learns at `rate`? None at 0, every other one at a half, all of them at Normal or faster. */
+export const onFilm = (i: number, rate: number): boolean => rate >= 1 || (rate > 0 && i % Math.round(1 / rate) === 0);
+
+/** The decisions a defense makes: its package, a drawn-up answer, a defense out of its book. */
+const DEFENSE_FILM = ['pkg@', 'design@', 'evo@'];
+/** Whose film a staff's decision is (`<decision>@<situation>|<option>`): `DEFENSE_FILM` is the defense's, everything else (fourth down, the try, the side of a play, laterals, checks) the team's with the ball. */
+export const sideOfDecision = (key: string): AdaptSide => (DEFENSE_FILM.some((d) => key.startsWith(d)) ? 'defense' : 'offense');
 
 const DEFENDERS: readonly Position[] = ['DE', 'DT', 'LB', 'CB', 'S'], KICKERS: readonly Position[] = ['K', 'P'];
 /** How fast the league learns about men at a position: their side's rate (a kicker belongs to neither: as ever). */
 export const rateAt = (r: AdaptRates, pos: Position | string | undefined): number =>
   pos === undefined || (KICKERS as readonly string[]).includes(pos) ? 1 : (DEFENDERS as readonly string[]).includes(pos) ? r.defense : r.offense;
 
-/** The speeds a season was played at: from this week on (1: the opener; past the last week: the offseason after it), the offense's and the defense's. */
+/** The speeds a season was played at: from this week on (1: the opener; `PLAYOFFS`: the playoffs), the offense's and the defense's. */
 export type SpeedStamp = [week: number, offense: AdaptSpeed, defense: AdaptSpeed];
+/** The playoffs' week, as the play log counts it (../season.ts `PLAYOFF_WEEK`). */
+export const PLAYOFFS = 100;
 
-/** A season's record of its speeds with the league's speed now, from the next week on: nothing new when it is what it was. A season at Normal throughout has none. */
-export function stampSpeed<T extends { week: number; speeds?: SpeedStamp[] }>(season: T, state: Pick<FranchiseState, 'extra'>): T {
-  const now = speedOf(state), last = season.speeds?.at(-1) ?? [0, 'normal', 'normal'], week = season.week + 1;
-  if (last[1] === now.offense && last[2] === now.defense) return season;
+/**
+ * A season's record of its speeds with the league's speed now, from the next week on: nothing new when it is what it
+ * was, or when the season is over (`champion`: no game of it is played at a speed set after it). A season at Normal
+ * throughout has none.
+ */
+export function stampSpeed<T extends { week: number; speeds?: SpeedStamp[]; champion?: string | null; schedule?: { weeks: number } }>(season: T, state: Pick<FranchiseState, 'extra'>): T {
+  const now = speedOf(state), last = season.speeds?.at(-1) ?? [0, 'normal', 'normal'], week = season.schedule && season.week > 0 && season.week >= season.schedule.weeks ? PLAYOFFS : season.week + 1;
+  if (season.champion || (last[1] === now.offense && last[2] === now.defense)) return season;
   // Set again before a game was played at the last one: only what it was played at is kept.
-  const before = (season.speeds ?? []).filter((s) => s[0] < week);
-  return { ...season, speeds: [...before, [week, now.offense, now.defense]] };
+  // (In the playoffs a round may have been played since: the season doesn't say, so both stand.)
+  const before = (season.speeds ?? []).filter((s) => s[0] < week || week === PLAYOFFS), was = before.at(-1) ?? [0, 'normal', 'normal'];
+  const { speeds: _s, ...rest } = season, all = was[1] === now.offense && was[2] === now.defense ? before : [...before, [week, now.offense, now.defense] as SpeedStamp];
+  return (all.length ? { ...season, speeds: all } : rest) as T;
 }

@@ -9,8 +9,10 @@
  *   it up, in the offseason: it lacks it, the design is legal under next season's rules, it passes its `copycat` draw,
  *   at most `copy.max` per staff. The offense also asks for an EPA score above the book's median and a roster fit;
  *   a defense design has no score yet (learning is a later PR), so the film threshold is the whole test.
- * - a staff's pick for a snap is plain: the first entry that names the called package, else the first with no package,
- *   else none (no layer).
+ * - which one a staff plays on a snap (`setDesignFor`): a design whose owner has said when and how often (`DefenseUse`)
+ *   gets that share of the calls it fits; the calls left go to the designs nobody has set, as before there was a choice:
+ *   the first that names the called package, else the first with no package; else none (no layer, the call as it is).
+ *   A defense a person calls himself never asks this: he picks the design, or a standard call (`SnapOverride.design`).
  *
  * Pure, seeded. Every field is optional on the saved league, so a save without a defense book loads and plays unchanged.
  */
@@ -20,7 +22,7 @@ import type { TeamId } from '../../franchise/types';
 import type { Tape } from '../match';
 import { defenseLegalityOf, readDefenseDesign, type DefenseDesign } from './defense_design';
 import type { AdaptConfig, AdaptState } from './learn';
-import type { TeamStaff } from './staff';
+import { unit, type Situation, type TeamStaff } from './staff';
 
 export const DEFENSE_BOOK_VERSION = 1;
 
@@ -28,15 +30,59 @@ export interface DefenseBookEntry {
   design: DefenseDesign;
   /** Season it joined the book. */
   since: number;
-  /** `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea (./defense_learn.ts). */
-  origin: 'user' | 'copied' | 'invented';
+  /**
+   * `user`: given to this team by the user; `copied`: picked up from film; `invented`: the staff's own idea
+   * (./defense_learn.ts, ./defense_evo.ts); `base`: one of the defenses every staff starts with (./defense_base.ts).
+   */
+  origin: 'user' | 'copied' | 'invented' | 'base';
+  /** When the staff plays it and how often, as its owner set it. Absent: on every call it fits that is left (`defenseDesignFor`). */
+  use?: DefenseUse;
   /** What practice said of it: snaps, and the points it gave up on them beside the same snaps without it (sum, sum of squares). */
   practiced?: [snaps: number, diff: number, sq: number];
   /** Drawn for an offense strong to the right, and turned over for one strong to the left (a user's design stands as drawn). */
   turns?: true;
   /** Copied from this team. */
   from?: TeamId;
+  /** Lineage: the defense it grew from (./defense_evo.ts); a copy carries its source's. */
+  parent?: string;
+  /** What it was thought to add to its own call when it joined the book (EPA a snap saved), before film of its own: what its parent added to its. */
+  start?: number;
+  /** The situation it was drawn for, and what practice there said it saves beyond its parent (EPA a snap). */
+  drawn?: { sit: string; gain: number };
 }
+
+/** When a staff plays a design (its package says which calls it fits), and how often. */
+export interface DefenseUse {
+  /** Downs it is played on; absent: any. */
+  downs?: number[];
+  /** Yards to go it is played at (`DefenseUseConfig.toGo` ids); absent: any. */
+  toGo?: string[];
+  /** The share of the calls it fits that it is played on, 0 to 1 (0: the staff never calls it; you still can). */
+  often: number;
+}
+
+export interface DefenseUseConfig {
+  /** Yards to go, in order: each up to `max` (null: no end). */
+  toGo: readonly { id: string; label: string; words: string; max: number | null }[];
+  /** The shares its page offers. */
+  often: readonly { share: number; label: string }[];
+  /** What a design gets when it is first put in your book. */
+  fresh: DefenseUse;
+  /** Salts the snap's seed for the draw. */
+  salt: number;
+}
+
+export const DEFAULT_DEFENSE_USE: DefenseUseConfig = {
+  toGo: [
+    { id: 'short', label: '1 to 3', words: '1 to 3 yards to go', max: 3 },
+    { id: 'medium', label: '4 to 6', words: '4 to 6 to go', max: 6 },
+    { id: 'long', label: '7 or more', words: '7 or more to go', max: null },
+  ],
+  often: [{ share: 0, label: 'Only when I call it' }, { share: 0.1, label: '10%' }, { share: 0.25, label: '25%' }, { share: 0.5, label: '50%' }, { share: 1, label: 'Every time' }],
+  // A quarter of the calls it fits: enough to see it in every game, few enough that four designs all get their share.
+  fresh: { often: 0.25 },
+  salt: 12,
+};
 
 /** A design's life in the league (the offense's `PlayLore`). */
 export interface DefenseLore {
@@ -53,6 +99,14 @@ export interface DefenseLore {
   snaps: number;
   /** As its entries' (`DefenseBookEntry.turns`). */
   turns?: true;
+  /** The defense it grew from, and in a cross the one whose coverage it has. */
+  parent?: string;
+  crossed?: string;
+  /** The situation and the kind of play it was drawn for (./defense_evo.ts `Aim`). */
+  aim?: { sit: string; playKind: string };
+  /** As its first entry's (`DefenseBookEntry.start`, `drawn`). */
+  start?: number;
+  drawn?: { sit: string; gain: number };
 }
 
 /** `AdaptState.defenses`. */
@@ -87,6 +141,9 @@ export const defenseBookOf = (a: AdaptState): DefenseBook => (a.defenses && a.de
 /** A team's designs, in book order. */
 export const defenseEntriesOf = (staff: Pick<TeamStaff, 'defenseBook'>): readonly DefenseBookEntry[] => staff.defenseBook ?? [];
 
+/** The designs that count against `max`: everything but the whole defenses the staff itself keeps (./defense_evo.ts has its own limit). */
+const givenIn = (book: readonly DefenseBookEntry[]): number => book.filter((e) => e.origin === 'user' || !e.design.call).length;
+
 /** A fresh id (`def.<n>`) and the league with its counter moved on. */
 export function newDefenseId(a: AdaptState): { id: string; adapt: AdaptState } {
   const b = defenseBookOf(a);
@@ -97,9 +154,9 @@ export type GiveDefense = { ok: true; adapt: AdaptState; teams: TeamId[] } | { o
 
 /**
  * Put a design in these teams' books (replacing an earlier version of it there, same id) and in the league's lore.
- * Only a legal design goes in. A team whose book is full (and lacks it) is skipped. `base` is the game the league plays.
+ * Only a legal design goes in. `use`: when their staffs play it (absent: as the entry already there says, if one does). A team whose book is full (and lacks it) is skipped. `base` is the game the league plays.
  */
-export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonly TeamId[], year: number, base: GameConfig = DEFAULT_GAME_CONFIG, by: TeamId | null = null, cfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK): GiveDefense {
+export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonly TeamId[], year: number, base: GameConfig = DEFAULT_GAME_CONFIG, by: TeamId | null = null, cfg: DefenseBookConfig = DEFAULT_DEFENSE_BOOK, use?: DefenseUse): GiveDefense {
   const reasons = defenseLegalityOf(design, base);
   if (reasons.length) return { ok: false, reasons };
   const valid = teams.filter((t) => a.staffs[t]);
@@ -107,8 +164,14 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
   for (const t of valid) {
     const st = staffs[t]!, book = defenseEntriesOf(st);
     const at = book.findIndex((e) => e.design.id === design.id);
-    if (at < 0 && book.length >= cfg.max) continue;
-    const entry: DefenseBookEntry = { design, since: year, origin: 'user' };
+    if (at < 0 && givenIn(book) >= cfg.max) continue;
+    const was = book[at], sameMen = !!was && JSON.stringify(was.design.men) === JSON.stringify(design.men);
+    // Your own staff's design, only renamed: still its own, chosen as it was. Redrawn, or put with another package, it is yours,
+    // and starts at a new design's share (never on every call by itself).
+    const ofStaff = was && was.origin !== 'user' && t === by, only = ofStaff && sameMen && was.design.packageId === design.packageId;
+    const used = use ?? was?.use ?? (ofStaff && !only ? DEFAULT_DEFENSE_USE.fresh : undefined), kept = used ? { use: used } : {};
+    // One that turns with the offense still does while its men are as they were.
+    const entry: DefenseBookEntry = only ? { ...was, design, ...kept } : { design, since: year, origin: 'user', ...kept, ...(was?.turns && sameMen ? { turns: true as const } : {}) };
     staffs[t] = { ...st, defenseBook: at < 0 ? [...book, entry] : book.map((e, i) => (i === at ? entry : e)) };
     given.push(t);
   }
@@ -123,12 +186,19 @@ export function giveDefense(a: AdaptState, design: DefenseDesign, teams: readonl
   return { ok: true, adapt: { ...out, defenses: withTeamCounts(out) }, teams: given };
 }
 
-/** Take a design (the user's gift) back out of these teams' books. Copies other staffs made stay theirs. */
-export function takeBackDefense(a: AdaptState, id: string, teams: readonly TeamId[]): AdaptState {
+/** Say when and how often this team's staff plays a design in its book (nothing changes when it isn't there). */
+export function setDefenseUse(a: AdaptState, id: string, team: TeamId, use: DefenseUse): AdaptState {
+  const st = a.staffs[team];
+  if (!st?.defenseBook?.some((e) => e.design.id === id)) return a;
+  return { ...a, staffs: { ...a.staffs, [team]: { ...st, defenseBook: st.defenseBook.map((e) => (e.design.id === id ? { ...e, use } : e)) } } };
+}
+
+/** Take a design (the user's gift) back out of these teams' books. Copies other staffs made stay theirs, but `own`'s book is the user's: whatever put it there, it goes. */
+export function takeBackDefense(a: AdaptState, id: string, teams: readonly TeamId[], own: TeamId | null = null): AdaptState {
   const staffs = { ...a.staffs };
   for (const t of teams) {
     const st = staffs[t];
-    if (st?.defenseBook) staffs[t] = { ...st, defenseBook: st.defenseBook.filter((e) => !(e.origin === 'user' && e.design.id === id)) };
+    if (st?.defenseBook) staffs[t] = { ...st, defenseBook: st.defenseBook.filter((e) => !((e.origin === 'user' || t === own) && e.design.id === id)) };
   }
   const out: AdaptState = { ...a, staffs };
   return a.defenses ? { ...out, defenses: withTeamCounts(out) } : out;
@@ -152,20 +222,73 @@ function withTeamCounts(a: AdaptState, year?: number): DefenseBook {
 }
 
 /**
- * Which design a staff plays on a snap, for the defense call it made: the first book entry that names the call's
- * package, else the first with no package, else none. No learning: a later PR chooses by film.
+ * Among the designs nobody has said when to use (`DefenseBookEntry.use`), the one a staff plays on a defense call it
+ * made: the first book entry that names the call's package, else the first with no package, else none. (A staff's own whole
+ * defenses, ./defense_evo.ts, are only ever weighed: in a league with that off they aren't played.)
  */
 export function defenseDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { packageId: string }): DefenseDesign | null {
-  const book = staff.defenseBook;
+  const book = staff.defenseBook?.filter((e) => !e.use);
   if (!book?.length) return null;
-  return (book.find((e) => e.design.packageId === call.packageId) ?? book.find((e) => e.design.packageId === undefined))?.design ?? null;
+  const plays = (e: DefenseBookEntry): boolean => e.origin === 'user' || !e.design.call;
+  return (book.find((e) => plays(e) && e.design.packageId === call.packageId) ?? book.find((e) => plays(e) && e.design.packageId === undefined))?.design ?? null;
 }
 
-/** The packages each design in a book is played on (`defenseDesignFor` asked for every one): empty, and it never plays. */
-export function packagesPlayed(staff: Pick<TeamStaff, 'defenseBook'>, packages: readonly string[]): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const e of staff.defenseBook ?? []) out[e.design.id] = [];
-  for (const packageId of packages) { const d = defenseDesignFor(staff, { packageId }); if (d) out[d.id]!.push(packageId); }
+/** Whether a design set to be used is played on this call, at this down and distance (in whole yards, as the scoreboard says it). */
+const fitsUse = (e: DefenseBookEntry, call: { packageId: string }, sit: Pick<Situation, 'down' | 'distance'>, cfg: DefenseUseConfig): boolean =>
+  !!e.use && (e.design.packageId === undefined || e.design.packageId === call.packageId)
+  && (!e.use.downs || e.use.downs.includes(sit.down))
+  && (!e.use.toGo || e.use.toGo.includes(cfg.toGo.find((g) => g.max === null || Math.round(sit.distance) <= g.max)?.id ?? ''));
+
+/**
+ * The designs whose owner has set when they are played, with the share of this call each gets: its own share, or, when
+ * together they ask for more than every snap, its part of what they ask for. Empty: none is set for this call.
+ */
+export function setShares(staff: Pick<TeamStaff, 'defenseBook'>, call: { packageId: string }, sit: Pick<Situation, 'down' | 'distance'>, allowed: (d: DefenseDesign) => boolean = () => true, cfg: DefenseUseConfig = DEFAULT_DEFENSE_USE): { entry: DefenseBookEntry; share: number }[] {
+  const on = (staff.defenseBook ?? []).filter((e) => fitsUse(e, call, sit, cfg) && e.use!.often > 0 && allowed(e.design));
+  const total = Math.max(1, on.reduce((n, e) => n + e.use!.often, 0));
+  return on.map((entry) => ({ entry, share: entry.use!.often / total }));
+}
+
+/** The set design a staff plays on this call (null: the call is left for the rest: a design nobody has set, or none). Seeded by the snap. */
+export function setDesignFor(staff: Pick<TeamStaff, 'defenseBook'>, call: { packageId: string }, sit: Pick<Situation, 'down' | 'distance'>, seed: number, allowed?: (d: DefenseDesign) => boolean, cfg: DefenseUseConfig = DEFAULT_DEFENSE_USE): DefenseBookEntry | null {
+  const on = setShares(staff, call, sit, allowed, cfg);
+  if (!on.length) return null;
+  let u = unit(seed, cfg.salt);
+  for (const x of on) { u -= x.share; if (u < 0) return x.entry; }
+  // Together they ask for every snap: rounding never leaves one over.
+  return on.reduce((n, x) => n + x.share, 0) > 1 - 1e-9 ? on[on.length - 1]!.entry : null;
+}
+
+/** The packages with calls left once the owner's designs have had theirs (`staff`'s book: only his). */
+export const callsLeft = (staff: Pick<TeamStaff, 'defenseBook'>, packages: readonly string[], downs: number, allowed: (d: DefenseDesign) => boolean = () => true, cfg: DefenseUseConfig = DEFAULT_DEFENSE_USE): string[] =>
+  packages.filter((packageId) => !defenseDesignFor(staff, { packageId }) && Array.from({ length: downs }, (_, i) => i + 1).some((down) => cfg.toGo.some((g) =>
+    setShares(staff, { packageId }, { down, distance: g.max ?? Infinity }, allowed, cfg).reduce((n, x) => n + x.share, 0) < 1 - 1e-9)));
+
+/** What a design in a book is called: its name, else that it's the staff's, by number (an idea the staff drew has none). */
+export function defenseTitle(e: Pick<DefenseBookEntry, 'design'> & { origin?: DefenseBookEntry['origin'] }, book: readonly (Pick<DefenseBookEntry, 'design'> & { origin?: DefenseBookEntry['origin'] })[]): string {
+  const staffs = (x: typeof e): boolean => !x.design.name && x.origin !== undefined && x.origin !== 'user';
+  return e.design.name || (staffs(e) ? `Staff defense ${book.filter(staffs).findIndex((x) => x.design.id === e.design.id) + 1}` : 'New defense');
+}
+
+/** How much a staff plays a design on the calls it fits: the least and the most over packages, downs and distances. `on`: the packages it is played with. */
+export interface DesignUsed { min: number; max: number; on: string[] }
+
+/** What `setDesignFor` and `defenseDesignFor` come to for every design in a book, over every call its staff can make (`downs`: in a series). */
+export function designsUsed(staff: Pick<TeamStaff, 'defenseBook'>, packages: readonly string[], downs: number, allowed: (d: DefenseDesign) => boolean = () => true, cfg: DefenseUseConfig = DEFAULT_DEFENSE_USE): Record<string, DesignUsed> {
+  const book = staff.defenseBook ?? [], out: Record<string, DesignUsed> = {};
+  const see = (id: string, packageId: string, share: number): void => {
+    const u = (out[id] ??= { min: 1, max: 0, on: [] });
+    u.min = Math.min(u.min, share);
+    u.max = Math.max(u.max, share);
+    if (share > 0 && !u.on.includes(packageId)) u.on.push(packageId);
+  };
+  for (const packageId of packages) for (let down = 1; down <= downs; down++) for (const g of cfg.toGo) {
+    const call = { packageId }, sit = { down, distance: g.max ?? Infinity };
+    const set = setShares(staff, call, sit, allowed, cfg), left = 1 - set.reduce((n, x) => n + x.share, 0), rest = defenseDesignFor(staff, call);
+    for (const x of set) see(x.entry.design.id, packageId, x.share);
+    if (rest) see(rest.id, packageId, allowed(rest) && left > 1e-9 ? left : 0);
+  }
+  for (const e of book) out[e.design.id] ??= { min: 0, max: 0, on: [] };
   return out;
 }
 
@@ -204,7 +327,8 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
   const out = { ...staffs };
   let copied = 0;
   // Designs on film, the most played first (ties by id), each with the team that played it most.
-  const onFilm = Object.keys(lore).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
+  // (A whole defense, one with its own call, spreads by what it's worth on film instead: ./defense_evo.ts.)
+  const onFilm = Object.keys(lore).filter((id) => !lore[id]!.design.call).map((id) => ({ id, snaps: defenseFilmOf(tape, id) })).filter((f) => f.snaps >= proof)
     .sort((x, y) => y.snaps - x.snaps || (x.id < y.id ? -1 : 1));
   for (const t of rate > 0 ? teams : []) {
     const st = out[t];
@@ -213,7 +337,7 @@ export function defenseOffseason(a: AdaptState, staffs: Record<TeamId, TeamStaff
     const copycat = st.style.copycat * rate, eager = Math.max(1, copycat), needs = eager > 1 ? proof / eager : proof, cap = eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max;
     let n = 0;
     for (const f of onFilm) {
-      if (n >= cap || book.length >= bcfg.max) break;
+      if (n >= cap || givenIn(book) >= bcfg.max) break;
       if (have.has(f.id) || f.snaps < needs) continue;
       const design = lore[f.id]!.design;
       if (defenseLegalityOf(design, base).length) continue;

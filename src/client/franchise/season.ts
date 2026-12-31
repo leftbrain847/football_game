@@ -14,14 +14,14 @@
  *   for me runs the offseason with the AI picking for you too (the league's own draft).
  */
 import {
-  carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, DEFAULT_REPS_CONFIG, type FranchiseState, type PlayerId, type TeamId,
+  carryRelists, gameSnaps, matchLineups, noteRoleChanges, recordGame, unitRatings, withSlotOrders, CHART_SLOTS, DEFAULT_REPS_CONFIG, fullName, type FranchiseState, type PlayerId, type TeamId,
 } from '../../franchise';
 import { INTERVIEWS_KEY } from '../../franchise/mind/interviews';
 import { teamName, type TeamSpec } from '../../teams';
 import {
-  draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, teamHurt, withPlayed, withSeasonDraft, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
+  draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, teamHurt, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, wordOf, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
-import { PLAYOFF_WEEK, rankTeams, type GameJob } from '../../league/season';
+import { PLAYOFF_WEEK, rankTeams, type GameJob, type TeamRecord } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
@@ -43,6 +43,8 @@ import { returnTo } from '../nav/keep';
 import { button, card, pageHeader, section, skeleton, statRow, statTile } from '../ds/components';
 import { rivalCoachRow } from './coach';
 import { openDraftRoom } from './draft';
+import { askDeals, askStep, DESK_WORDS, type DeskHost } from './desk';
+import { decidesOf, ideaStands, summerWaits, withDecides, withDepthIdea } from '../../league/decide';
 import { openSummer } from './summer';
 import { withChartInForce } from '../../league/store/charts';
 import { checkpointIn } from '../../league/store/rewind';
@@ -93,6 +95,8 @@ export interface SeasonScreenOptions {
 export interface SeasonFrame {
   bar: () => HTMLElement;
   top: () => (Node | null)[];
+  /** The writer's column (./column.ts), under this week's game; null: nothing written, or the writer is off. */
+  column?: () => Node | null;
   /** Sim whole seasons, and a run's progress and Stop (../league/sim_panel.ts). */
   sim: () => HTMLElement;
   /** Between this week and the schedule. */
@@ -100,6 +104,23 @@ export interface SeasonFrame {
   bottom: () => (Node | null)[];
   /** After each draw (the hub's toasts). */
   drawn?: () => void;
+}
+
+/**
+ * Your record as you know it: the season's, plus the game you have just played while the rest of its week is still to
+ * come (the season counts a week whole). A playoff game is in no record.
+ */
+export function recordNow(v: Pick<SeasonView, 'mine' | 'played' | 'season' | 'stage'>, me: TeamId): Pick<TeamRecord, 'w' | 'l' | 't' | 'pf' | 'pa'> | undefined {
+  const rec = v.season.records[me], g = v.mine && v.stage !== 'playoffs' ? playedFor(v.played, v.mine) : null;
+  if (!rec || !g) return rec;
+  const side = v.mine!.home === me ? 0 : 1, us = g.score[side], them = g.score[1 - side]!;
+  return { w: rec.w + (us > them ? 1 : 0), l: rec.l + (us < them ? 1 : 0), t: rec.t + (us === them ? 1 : 0), pf: rec.pf + us, pa: rec.pa + them };
+}
+
+/** A game you played as its schedule row shows it, from your side (0 = home). */
+export function resultFor(g: PlayedGame, side: 0 | 1): NonNullable<ScheduleRow['result']> {
+  const us = g.score[side], them = g.score[side === 0 ? 1 : 0];
+  return { us, them, outcome: us > them ? 'W' : us < them ? 'L' : 'T', ot: !!g.overtime };
 }
 
 /** "Week 5", "Wild card round" style labels: playoff rounds by number. */
@@ -129,11 +150,13 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
   const r = ratesOf(state);
-  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense) };
+  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense), ...(base.rates ? { rates: base.rates } : {}) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */
 const weekKept = (s: FranchiseState): string | null => { const c = checkpointIn(s); return c && `${c.year}.${c.week}`; };
+
+const BUSY = 'The league is simming: wait for it to stop.';
 
 /** The page on screen's ear on the sim: only one page listens, so the ones before it can go. */
 let unlisten: (() => void) | null = null;
@@ -256,6 +279,72 @@ export function openSeason(o: SeasonScreenOptions): void {
     else run({ week: (job.week ?? 0) + 1 }, year);
   }
 
+  /** The offseason with nothing to wait for, and the seasons left of a run that stopped for it. */
+  function through(stop: Omit<SeasonStop, 'team' | 'year'>, year: number): void {
+    const left = o.sim.left(o.host.world, o.state());
+    if (left > 1 && !busy()) { if (!o.sim.start(o.host, left)) toast('Nothing to sim.', 'bad'); } else run(stop, year);
+  }
+
+  /** This summer is the staff's; a run of several seasons that stopped for it goes on, and stops at the next. */
+  function staffRest(year: number): void {
+    const left = o.sim.left(o.host.world, o.state());
+    draw();
+    if (busy()) { toast(BUSY, 'bad'); return; }
+    o.sim.start(o.host, Math.max(1, left), left > 1 ? { year, team: me, draft: true, summers: true, staffYear: year } : { year, team: me });
+  }
+
+  const waits = (): boolean => summerWaits(decidesOf(o.state()));
+
+  /**
+   * The summer's next question (./desk.ts), or its end: with nothing left to ask the offseason runs, and a run of
+   * several seasons that stopped for this summer goes on. The draft has its own room, from the Team page.
+   */
+  function goOn(year: number): void {
+    if (busy()) { toast(BUSY, 'bad'); return; }
+    if (learnFirst({ state: o.state, save: o.save, busy }, () => goOn(year))) return;
+    render(page(null, [pageHeader({ kicker: `${year} offseason`, title: DESK_WORDS.working[0]!, sub: DESK_WORDS.working[1]! }), skeleton(5, DESK_WORDS.working[1])], 'fr'));
+    const put = (next: FranchiseState, then: () => void): void => void o.save(next).then(then, (e: Error) => { toast(e.message, 'bad', 4000); draw(); });
+    const h: DeskHost = { kicker: `${year} offseason`, onBack: draw, staffRest: () => staffRest(year) };
+    // Let the page paint before the offseason up to the question is worked out.
+    requestAnimationFrame(() => setTimeout(() => {
+      try {
+        const s = o.state(), next = summerNext(s), who = decidesOf(s).who, again = (): void => goOn(year);
+        if (!next) put(withSummerDone(s), () => finish(year));
+        else if (next.step === 'deals') askDeals(h, s, next.room, who.resign, (keep) => put(withDeals(o.state(), next.room, keep), again));
+        // Nobody's deal ends: that question is answered, and the draft is next.
+        else if (next.step === 'draft') put(who.resign === 'staff' || wordOf(s, year).dealt !== undefined ? s : withDeals(s, { rows: [] }, new Set()), draw);
+        else askStep(h, next.ask, who, (moves) => put(withStep(o.state(), next.ask.step, moves), again));
+      } catch (e) { toast((e as Error).message, 'bad', 4000); draw(); }
+    }, 0));
+  }
+
+  /** Every question answered: the offseason, then the seasons left of a run that stopped for it. */
+  function finish(year: number): void {
+    const left = o.sim.left(o.host.world, o.state());
+    draw();
+    if (!o.sim.start(o.host, Math.max(1, left), { year, team: me, draft: true, ...(left > 1 ? { summers: true } : {}) })) toast('Nothing to sim.', 'bad');
+  }
+
+  /** What your staff would change on your depth chart this week, when it asks you. */
+  function depthIdeas(): HTMLElement | null {
+    const s = withChartInForce(o.state(), me), d = decidesOf(s), cp = checkpointIn(s);
+    if (d.who.depth !== 'ask' || !cp || cp.year !== s.clock.year || cp.season.champion !== null) return null;
+    const key = (c: { id: PlayerId; slot: string }): string => `${cp.year}|${c.slot}|${c.id}`;
+    const ideas = (cp.season.asked ?? []).filter((c) => ideaStands(s, me, c) && !d.no?.includes(key(c)));
+    if (!ideas.length) return null;
+    const who = (id: PlayerId | null): string => { const p = id ? s.players[id] : undefined; return p ? fullName(p) : 'nobody'; };
+    const done = (next: FranchiseState): void => { if (busy()) { toast(BUSY, 'bad'); return; } void o.save(next).then(draw, (e: Error) => toast(e.message, 'bad')); };
+    return card(ideas.flatMap((c) => [
+      el('span', { className: 'ds-kicker', text: 'Your staff asks' }),
+      el('h2', { className: 'se-what', text: `Start ${who(c.id)} at ${CHART_SLOTS[c.slot].label.toLowerCase()}?` }),
+      el('p', { className: 'ui-note', text: `${c.benched ? `${who(c.benched)} starts there now. ` : ''}${c.trial ? 'It wants to see what he can do there.' : `By this season’s film he is worth ${c.gain} more points of overall there.`}` }),
+      el('div', { className: 'se-actions' }, [
+        button('Start him', () => { const now = withChartInForce(o.state(), me); done(noteRoleChanges(now, withDepthIdea(now, me, c), [me])); }, 'primary'),
+        button('No', () => { const now = decidesOf(o.state()); done(withDecides(o.state(), { ...now, no: [...(now.no ?? []).filter((k) => k.startsWith(`${cp.year}|`)), key(c)] })); }),
+      ]),
+    ]), { className: 'se-week' });
+  }
+
   function draftRoom(year: number): void {
     if (busy()) { toast('The league is simming: wait for it to stop.', 'bad'); return; }
     // House rules changed since the season's start: the teams practice them first, with the page alive, and it is saved.
@@ -270,7 +359,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         save: (s) => keep(s, false),
         onLeave: () => draw(),
         onDone: () => draw(),
-        complete: (s) => void keep(s, true).then(() => { draw(); run({ draft: true }, year); }, (e: Error) => { toast(e.message, 'bad'); draw(); }),
+        complete: (s) => void keep(s, true).then(() => { if (waits()) { goOn(year); return; } draw(); through({ draft: true }, year); }, (e: Error) => { toast(e.message, 'bad'); draw(); }),
       });
     }, 0));
   }
@@ -283,12 +372,26 @@ export function openSeason(o: SeasonScreenOptions): void {
       const champ = v.season.champion ? teamName(teamOf(v.season.champion)) : '';
       kids.push(el('span', { className: 'ds-kicker', text: `${year} season over` }), el('h2', { className: 'se-what', text: champ ? `${champ} won it all` : 'The season is over' }));
       const made = v.draft?.picks.filter((p) => p.teamId === me && p.by === 'user').length ?? 0;
-      kids.push(el('p', { className: 'ui-note', text: made ? `The draft is under way: ${made} pick${made === 1 ? '' : 's'} made. Pick up where you left off.` : 'Your picks are yours to make: the AI picks for everyone else, the same draft the league would run.' }));
-      if (v.draft?.done) actions.push(button('Finish the offseason ▸', () => run({ draft: true }, year), 'primary'));
-      else actions.push(button(made ? 'Back to the draft room ▸' : 'Draft room ▸', () => draftRoom(year), 'primary'), button('Auto-draft for me', () => run({}, year)));
+      const who = decidesOf(o.state()).who, word = waits() ? wordOf(o.state(), year) : null, asks = waits(), drafted = v.draft?.done || (word?.autoDraft && who.draft === 'staff'), deals = who.resign !== 'staff' && word?.dealt === undefined, done = word?.done === true;
+      if (asks && (drafted || deals)) {
+        // A summer you decide: whose deals end, then the draft, then the rest (./desk.ts).
+        const first = deals;
+        kids.push(el('p', { className: 'ui-note', text: done ? 'Every question is answered.' : first ? (drafted ? 'The players whose deals end wait for you.' : 'First, the players whose deals end. Then the draft, and what is left of the summer.') : 'The draft is done. What is left of the summer waits for you.' }));
+        actions.push(button(done ? 'Finish the offseason ▸' : first ? 'Whose deals to renew ▸' : 'Go on with the summer ▸', () => (done ? finish(year) : goOn(year)), 'primary'), ...(done ? [] : [button(DESK_WORDS.staffRest, () => staffRest(year), 'quiet', 'se-wide')]));
+      } else {
+        kids.push(el('p', { className: 'ui-note', text: made ? `The draft is under way: ${made} pick${made === 1 ? '' : 's'} made. Pick up where you left off.` : 'Your picks are yours to make: the AI picks for everyone else, the same draft the league would run.' }));
+        if (v.draft?.done) actions.push(button('Finish the offseason ▸', () => through({ draft: true }, year), 'primary'));
+        else actions.push(
+          button(made ? 'Back to the draft room ▸' : 'Draft room ▸', () => draftRoom(year), 'primary'),
+          ...(asks && who.draft !== 'staff' ? [] : [button('Auto-draft for me', () => { if (!asks) { through({}, year); return; } void o.save(withAutoDraft(o.state())).then(() => goOn(year), (e: Error) => toast(e.message, 'bad')); })]),
+          ...(asks ? [button(DESK_WORDS.staffRest, () => staffRest(year), 'quiet', 'se-wide')] : []),
+        );
+      }
     } else if (v.mine) {
       const job = v.mine, opp = job.home === me ? job.away : job.home, home = job.home === me, done = playedFor(v.played, job);
-      kids.push(el('span', { className: 'ds-kicker', text: weekLabel(job.week ?? v.season.week + 1) }), el('h2', { className: 'se-what', text: `${home ? 'vs' : 'at'} ${teamName(teamOf(opp))}` }), el('p', { className: 'ui-note', text: `${abbr(opp)} ${recordWords(v.season.records[opp])} · you ${recordWords(rec)}` }));
+      kids.push(el('span', { className: 'ds-kicker', text: weekLabel(job.week ?? v.season.week + 1) }), el('h2', { className: 'se-what', text: `${home ? 'vs' : 'at'} ${teamName(teamOf(opp))}` }));
+      // The records going in, only before it: once it is over they are out of date (the tiles above count it, a playoff game aside).
+      if (!done) kids.push(el('p', { className: 'ui-note', text: `${abbr(opp)} ${recordWords(v.season.records[opp])} · you ${recordWords(rec)}` }));
       if (!done) kids.push(rivalCoachRow(o.state(), opp, abbr(opp)));
       if (done) {
         const [h, a] = done.score, us = home ? h : a, them = home ? a : h;
@@ -338,7 +441,10 @@ export function openSeason(o: SeasonScreenOptions): void {
   }
 
   function schedule(v: SeasonView): HTMLElement {
-    const items = v.rows.map((r) => {
+    // Your game just played: its score, where the season still has it as the next one until the week is in.
+    const done = v.mine ? playedFor(v.played, v.mine) : null, mineAt = v.mine?.home === me ? 0 : 1;
+    const items = v.rows.map((row) => {
+      const r = done && row.key === gameKey(v.mine!) ? { ...row, next: false, result: resultFor(done, mineAt) } : row;
       const w = rowWords(r, abbr);
       const cls = `se-row${r.next ? ' next' : ''}${r.kind === 'bye' ? ' bye' : ''}${r.result ? ` ${r.result.outcome.toLowerCase()}` : ''}`;
       return el('li', { className: cls }, [
@@ -368,20 +474,26 @@ export function openSeason(o: SeasonScreenOptions): void {
   }
 
   /** The parts of the page a played week changes. */
-  function seasonParts(v: SeasonView): Record<'stats' | 'week' | 'hurt' | 'schedule' | 'standings', HTMLElement> {
-    const state = o.state(), rec = v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
+  function seasonParts(v: SeasonView): Record<'stats' | 'asks' | 'week' | 'hurt' | 'schedule' | 'standings', HTMLElement> {
+    const state = o.state(), rec = recordNow(v, me), waiting = rec !== v.season.records[me], rank = rankTeams(state, v.season, [...state.league.teams.map((t) => t.id)]);
     const u = unitRatings(state, me);
     return {
       stats: statRow([
-        statTile({ label: 'Record', value: recordWords(rec), note: v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
+        statTile({ label: 'Record', value: recordWords(rec), note: waiting ? 'Rest of the week to come' : v.stage === 'preseason' ? 'Week 1 is next' : `${ordinal(rank.indexOf(me) + 1)} in the league` }),
         statTile({ label: 'Team', value: u.team, note: `Off ${u.offense} · Def ${u.defense}` }),
         statTile({ label: 'Points', value: rec?.pf ?? 0, note: `${rec?.pa ?? 0} allowed` }),
       ]),
+      asks: depthIdeas() ?? el('div', {}),
       week: thisWeek(v),
       hurt: outThisWeek(v),
       schedule: schedule(v),
       standings: standings(v),
     };
+  }
+
+  /** The writer's column; a record of his that can't be read costs his column, never the page (it holds export and rewind). */
+  function writers(): Node | null {
+    try { return o.frame.column?.() ?? null; } catch (e) { console.warn('The writer’s column can’t be read', e); return null; }
   }
 
   function draw(): void {
@@ -395,12 +507,14 @@ export function openSeason(o: SeasonScreenOptions): void {
       F.drawn?.();
       return;
     }
-    let season = seasonParts(v), week = weekKept(state), top = F.top();
+    let season = seasonParts(v), week = weekKept(state), top = F.top(), column = writers();
     const here = page(F.bar(), [
       ...top,
       season.stats,
+      season.asks,
       season.week,
       season.hurt,
+      column,
       ...F.middle(),
       F.sim(),
       season.schedule,
@@ -409,7 +523,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     ], 'fr se');
     render(here);
     // While a run is on, the panel shows it; the page is drawn again when it starts and when it ends. Each week it
-    // saves is put in place: the banner, your record, this week's card, the schedule and the standings follow it,
+    // saves is put in place: the banner, your record, this week's card, the writer's column, the schedule and the standings follow it,
     // nothing else moves.
     unlisten = o.sim.on((e) => {
       if (!here.isConnected) { unlisten?.(); unlisten = null; return; }
@@ -430,6 +544,9 @@ export function openSeason(o: SeasonScreenOptions): void {
       for (const n of top) n?.parentNode?.removeChild(n);
       top = F.top();
       for (const n of top) if (n) season.stats.parentNode?.insertBefore(n, season.stats);
+      column?.parentNode?.removeChild(column);
+      column = writers();
+      if (column) season.week.parentNode?.insertBefore(column, season.hurt.nextSibling);
     });
     F.drawn?.();
   }

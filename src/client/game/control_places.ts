@@ -1,6 +1,6 @@
 /**
  * The controls' places, stored on this device (src/game/control_places.ts; J, 2026-12-11 and 2026-12-12): the moves
- * pad, the run stick, the throw stick and the camera dial, each where the player put it, per orientation, as fractions
+ * pad, the run stick and the throw stick, each where the player put it, per orientation, as fractions
  * of the screen, a run's layout and a pass's apart (a run's under the first key, as before the pass layout). The keys are
  * v2 (J, 2026-12-21, new thumb sides): places saved under v1 stay stored, unread. Placed in a
  * game (⚙ › Place controls, or a long press on a control before the snap); Settings has the note and Reset.
@@ -14,7 +14,7 @@ export const CONTROL_PLACES = {
   key: 'football-game.control-places.v2',
   passKey: 'football-game.control-places.pass.v2',
   heading: 'Controls layout',
-  note: `Move the d-pad, the run stick${throwStickOn() ? ', the throw stick' : ''} and the camera dial anywhere: in a game, ⚙ › Place controls, or press and hold a control (not the dial) before the snap and drag it. Passes have their own layout: line up a pass, then Place controls.`,
+  note: `Move the d-pad, the run stick${throwStickOn() ? ', the throw stick' : ''} anywhere: in a game, ⚙ › Place controls, or press and hold a control before the snap and drag it. Passes have their own layout: line up a pass, then Place controls.`,
   place: 'Place controls',
   placing: 'Drag a control to move it',
   done: 'Done',

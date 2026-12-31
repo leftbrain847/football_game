@@ -61,6 +61,9 @@ describe('a punt return in a game', () => {
       expect(Object.keys(np.onField)).toHaveLength(22);
       const r = finishReturn(p, np, end, events, base, flow, lineups), d = r.game.series.drive;
       expect(r.game.log).toHaveLength(1);
+      // Run back or not, the punt is on the punter's line, once.
+      const yds = Math.round(p.kick.distanceYds);
+      expect(r.game.box.lines).toEqual({ [lineups![offense].slots.P[0]!.id]: { pn: 1, pny: yds, pnl: yds } });
       expect(r.game.clock!.secondsLeft).toBeLessThan(g.clock!.secondsLeft);
       expect(r.game.series.plays).toBe(g.series.plays + 1);
       if (r.record.outcome === 'touchdown') { tds++; expect(r.game.series.score[np.offense]).toBe(6); } else if (r.record.outcome === 'continue' && !r.game.series.score.some(Boolean)) {

@@ -14,7 +14,7 @@
  * makes them again), its season lines the `lines` chunk, kept forever. All names live in `STAT_FIELDS` and the row
  * types below: rename there.
  */
-import { STAT_KEYS, type StatKey, type StatLine } from '../../franchise/career/stats';
+import { FG_BANDS, STAT_KEYS, type StatKey, type StatLine } from '../../franchise/career/stats';
 import { COL, KICK_FLAGS, PLAY_KINDS, returnIdOf, type Warehouse } from '../playlog';
 import { PLAY_TYPES, playTypeOf } from './season_index';
 import { SERIES_OUTCOMES } from '../../../engine/src/series/series';
@@ -48,8 +48,17 @@ export const LOG_FIELDS = [
   { col: 'fg_made', agg: 'sum' }, { col: 'fg_att', agg: 'sum' }, { col: 'fg_missed', agg: 'sum' }, { col: 'fg_blocked', agg: 'sum' }, { col: 'fg_long', agg: 'max' },
   { col: 'pat_made', agg: 'sum' }, { col: 'pat_att', agg: 'sum' }, { col: 'pat_missed', agg: 'sum' }, { col: 'pat_blocked', agg: 'sum' },
   // The sim's own names (not checked against the contract yet).
-  { col: 'punts', agg: 'sum' }, { col: 'punt_yards', agg: 'sum' },
+  { col: 'punts', agg: 'sum' }, { col: 'punt_yards', agg: 'sum' }, { col: 'punt_long', agg: 'max' },
+  // By distance (the box's bands, career/stats.ts `FG_BANDS`).
+  { col: 'fg_att_0_29', agg: 'sum' }, { col: 'fg_made_0_29', agg: 'sum' }, { col: 'fg_att_30_39', agg: 'sum' }, { col: 'fg_made_30_39', agg: 'sum' },
+  { col: 'fg_att_40_49', agg: 'sum' }, { col: 'fg_made_40_49', agg: 'sum' }, { col: 'fg_att_50', agg: 'sum' }, { col: 'fg_made_50', agg: 'sum' },
 ] as const satisfies readonly { col: string; agg: 'sum' | 'max' }[];
+
+/** The box's kicking keys, each by the log column that counts the same kicks (one source for the tables: the log, which older seasons have too). */
+export const KICK_COLUMNS = {
+  fga: 'fg_att', fgm: 'fg_made', fgl: 'fg_long', f2a: 'fg_att_0_29', f2m: 'fg_made_0_29', f3a: 'fg_att_30_39', f3m: 'fg_made_30_39', f4a: 'fg_att_40_49', f4m: 'fg_made_40_49',
+  f5a: 'fg_att_50', f5m: 'fg_made_50', xpa: 'pat_att', xpm: 'pat_made', pn: 'punts', pny: 'punt_yards', pnl: 'punt_long',
+} as const satisfies Partial<Record<StatKey, (typeof LOG_FIELDS)[number]['col']>>;
 
 export type BoxColumn = (typeof STAT_FIELDS)[number]['col'];
 export type LogColumn = (typeof LOG_FIELDS)[number]['col'];
@@ -140,12 +149,15 @@ export function logStatsOf(log: Warehouse, teams: { home: string; away: string }
       if (!id) continue;
       team[id] ??= offense;
       const f = r[COL.outcome]!, good = (f & KICK_FLAGS.good) !== 0, blocked = (f & KICK_FLAGS.blocked) !== 0;
-      if (kind === KIND.punt) { add(id, 'punts'); add(id, 'punt_yards', Math.round(r[COL.kickYds]! / 100)); continue; }
+      if (kind === KIND.punt) { add(id, 'punts'); const yds = Math.round(r[COL.kickYds]! / 100); add(id, 'punt_yards', yds); add(id, 'punt_long', yds); continue; }
       const fg = kind === KIND.fieldGoal;
       add(id, fg ? 'fg_att' : 'pat_att');
       add(id, fg ? (good ? 'fg_made' : 'fg_missed') : good ? 'pat_made' : 'pat_missed');
       if (blocked) add(id, fg ? 'fg_blocked' : 'pat_blocked');
-      if (fg && good) add(id, 'fg_long', Math.round(r[COL.yardsToGoal]! + FG_DISTANCE.snapYds + FG_DISTANCE.endZoneYds));
+      const yds = Math.round(r[COL.yardsToGoal]! + FG_DISTANCE.snapYds + FG_DISTANCE.endZoneYds);
+      if (fg && good) add(id, 'fg_long', yds);
+      const band = fg ? [...FG_BANDS].reverse().find((b) => yds >= b.from) : undefined;
+      if (band) { add(id, KICK_COLUMNS[band.tried as keyof typeof KICK_COLUMNS]); if (good) add(id, KICK_COLUMNS[band.made as keyof typeof KICK_COLUMNS]); }
       continue;
     }
     // A kick run back is no scrimmage snap here either, as in the box score.
@@ -336,4 +348,4 @@ export const withFantasy = <T extends Partial<StatColumns>>(row: T): T & { fanta
   ({ ...row, fantasy_points: fantasyPoints(row, FANTASY_SCORING.standard), fantasy_points_ppr: fantasyPoints(row, FANTASY_SCORING.ppr) });
 
 /** Every box-score key has a column (a test holds it). */
-export const unmappedStats = (): StatKey[] => STAT_KEYS.filter((k) => !STAT_FIELDS.some((f) => f.from === k));
+export const unmappedStats = (): StatKey[] => STAT_KEYS.filter((k) => !STAT_FIELDS.some((f) => f.from === k) && !(k in KICK_COLUMNS));

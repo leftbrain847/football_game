@@ -1,5 +1,8 @@
 /**
- * The camera dial (J, 2026-12-12: "during passing, the non-dominant hand needs a camera dial"; docs/decisions/camera.md).
+ * Turning the camera. Since 2026-12-31 a swipe on open field does it (J: "I want the cam dial gone and swipe overtaking
+ * it"; `swipeYaw`): there is no dial on the screen, and everything below about the turn itself stands.
+ *
+ * The camera dial, as it was (J, 2026-12-12: "during passing, the non-dominant hand needs a camera dial"; docs/decisions/camera.md).
  * A ring the thumb turns round its centre, before and after the snap: the camera goes round the play the same way the
  * thumb goes (clockwise on the screen, the field turns clockwise), on the vertical through the point the camera looks
  * at, so whatever the camera frames stays framed. The
@@ -16,13 +19,15 @@ import { standsClear } from './camera';
 export interface CameraDialConfig {
   /** How far round the camera can go either way from square behind the play, degrees. */
   maxYawDeg: number;
+  /** Degrees the camera turns per pixel a swipe goes sideways: to the right, the field turns clockwise (as the run stick does before the snap). */
+  swipeDegPerPx: number;
   /** Degrees the camera turns per degree the thumb goes round the dial. */
   gain: number;
   /** A thumb this close to the dial's centre (px) turns nothing (the angle there jumps). */
   deadPx: number;
   /**
-   * J (2026-12-22): a tap on the dial goes straight through to the field (a receiver's routes before the snap, a pass
-   * after it), a swipe turns the camera. A thumb that has moved this far (px) is a swipe: tap to throw's own slop, so
+   * J (2026-12-22): a tap is the field's (a receiver's routes before the snap, a pass after it), a swipe turns the
+   * camera. A thumb that has moved this far (px) is a swipe: tap to throw's own slop, so
    * whatever is no tap is a turn.
    */
   swipePx: number;
@@ -46,6 +51,7 @@ export interface CameraDialConfig {
 
 export const DEFAULT_CAMERA_DIAL: CameraDialConfig = {
   maxYawDeg: 60,
+  swipeDegPerPx: 0.3,
   gain: 1,
   deadPx: 8,
   swipePx: 14,
@@ -71,6 +77,10 @@ export function turnYaw(yawDeg: number, turnRad: number, c: CameraDialConfig = D
   const next = yawDeg + ((turnRad * 180) / Math.PI) * c.gain;
   return Math.min(c.maxYawDeg, Math.max(-c.maxYawDeg, next));
 }
+
+/** The camera's yaw (degrees) after a swipe went `dxPx` sideways (right: clockwise), held within ±`maxYawDeg`. Up and down turn nothing. */
+export const swipeYaw = (yawDeg: number, dxPx: number, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): number =>
+  Math.min(c.maxYawDeg, Math.max(-c.maxYawDeg, yawDeg + dxPx * c.swipeDegPerPx));
 
 /** A press on the dial that barely moved and lifted quickly. The screen has not used it since 2026-12-22 (it squared the camera). */
 export const dialTapped = (heldMs: number, movedPx: number, c: CameraDialConfig = DEFAULT_CAMERA_DIAL): boolean => movedPx <= c.tapMovePx && heldMs <= c.tapMs;

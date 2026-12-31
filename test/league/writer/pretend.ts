@@ -148,7 +148,7 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
     ['late_pick', 'can_he_keep_it', (f) => started(f) && num(f, 'round') >= 5 && since(f) >= 1], ['late_pick', 'can_he_keep_it', (f) => started(f) && f.data['how'] === 'signed' && since(f) >= 1],
     ['long_wait', 'can_he_keep_it', (f) => started(f) && since(f) >= 2], ['high_pick', 'will_it_ever_come', (f) => f.kind === 'player_season' && num(f, 'round') === 1 && since(f) >= 1],
     ['one_that_stayed', 'was_it_right', (f) => f.kind === 'kept'], ['big_signing', 'was_it_right', (f) => f.kind === 'signed'], ['comeback', 'is_he_the_same', (f) => f.kind === 'return' || started(f)],
-    ['last_years', 'how_long', (f) => started(f) && since(f) >= 1], ['the_constant', 'how_long', (f, his) => started(f) && [1, 2].every((k) => his.some((x) => started(x) && x.when.year === f.when.year - k))], ['came_home', 'what_next', (f) => started(f)], ['lost_the_job', 'will_he_get_it_back', (f) => f.kind === 'player_season'],
+    ['last_years', 'how_long', (f) => started(f) && since(f) >= 1], ['the_constant', 'how_long', (f, his) => started(f) && [1, 2].every((k) => his.some((x) => started(x) && x.when.year === f.when.year - k))], ['the_star', 'how_long', (f) => started(f) && since(f) >= 2], ['came_home', 'what_next', (f) => started(f)], ['lost_the_job', 'will_he_get_it_back', (f) => f.kind === 'player_season'],
     ['broke_out', 'can_he_do_it_again', (f, his) => { const same = his.filter((x) => x.kind === 'player_season' && x.data['st'] === f.data['st']); return started(f) && same.length > 0 && same.every((x) => num(x, 'n') < num(f, 'n')); }],
   ];
   const shapes: Shape[] = [
@@ -175,7 +175,9 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
         turns: [{ when: asked, kind, asks, answer: how ? { when, how, by: [f.id] } : null }],
       } as unknown as Story;
       n++;
-      out.push({ on, week: { ...week, facts: later ? [] : week.facts, seed: n, book: { stories: [story], table: [{ story: story.id, why, facts: later ? [] : [f.id], since: when }] } } });
+      // Every third man who goes was here before the writer was: his first season is not in the paper's files.
+      const unseen = closed && n % 3 === 0 ? his.find((x) => x.kind === 'player_season')?.id : undefined;
+      out.push({ on, week: { ...week, ...(unseen ? { past: (week.past ?? []).filter((x) => x.id !== unseen) } : {}), facts: later ? [] : week.facts, seed: n, book: { stories: [story], table: [{ story: story.id, why, facts: later ? [] : [f.id], since: when }] } } });
     }
   }
   // Men who line up together, and the end of it.
@@ -194,7 +196,7 @@ export function storyWeeks(p: ReturnType<typeof pretend>): { on: string; week: W
 
 /** Every kind of opinion, the week it is made and the week it is settled, right and wrong, by each sort of fact that can settle it. */
 export function takeWeeks(p: ReturnType<typeof pretend>): { kind: string; made: Week; settled: Week }[] {
-  const out: { kind: string; made: Week; settled: Week }[] = [], n = num;
+  const out: { kind: string; made: Week; settled: Week }[] = [], n = num, all = [...p.facts.values()];
   const kinds: [string, (f: Fact) => boolean, (f: Fact) => Take['test']][] = [
     ['deal_too_long', (f) => f.kind === 'kept', (f) => ({ by: f.when.year + n(f, 'years') - 1, years: n(f, 'years'), apy: n(f, 'apy'), age_then: n(f, 'age') + n(f, 'years') - 1 })],
     ['deal_will_pay', (f) => f.kind === 'signed', (f) => ({ by: f.when.year + n(f, 'years') - 1, years: n(f, 'years'), apy: n(f, 'apy') })],
@@ -203,24 +205,31 @@ export function takeWeeks(p: ReturnType<typeof pretend>): { kind: string; made: 
     ['will_keep_job', (f) => f.kind === 'won_job' && f.data['summer'] === true, (f) => ({ by: f.when.year, waited: 2, slot: String(f.data['slot']) })],
     ['wont_be_same', (f) => f.kind === 'injury' && f.data['seasonEnding'] === true, (f) => ({ by: f.when.year + 1 })],
     ['best_behind', (f) => f.kind === 'player_season' && f.data['st'] !== undefined, (f) => ({ by: f.when.year + 2, top: 10, peak: 3, peak_year: f.when.year - 1, st: String(f.data['st']), n: n(f, 'n') })],
-    ['next_step', (f) => f.kind === 'player_season' && f.data['st'] !== undefined, (f) => ({ by: f.when.year + 2, top: 10, st: String(f.data['st']), n: n(f, 'n'), prev: Math.floor(n(f, 'n') / 2) })],
+    ['next_step', (f) => f.kind === 'player_season' && f.data['st'] !== undefined, (f) => ({ by: f.when.year + 2, st: String(f.data['st']), n: n(f, 'n'), prev: Math.floor(n(f, 'n') / 2) })],
     ['record_flatters', (f) => f.kind === 'game' && f.when.week === 9, (f) => ({ by: f.when.year, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't'), points: f.when.year % 2 ? -12 : 5, left: 9 })],
     ['better_than_record', (f) => f.kind === 'game' && f.when.week === 9, (f) => ({ by: f.when.year, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't'), points: 31, left: 9 })],
-    ['will_slip', (f) => f.kind === 'season', (f) => ({ by: f.when.year + 1, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't'), points: 4 })],
-    ['will_climb', (f) => f.kind === 'season', (f) => ({ by: f.when.year + 1, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't'), points: 90 })],
+    ['will_slip', (f) => f.kind === 'season', (f) => ({ by: f.when.year + 1, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't'), points: 4, earned: Math.max(1, n(f, 'w') - 2) })],
+    ['will_climb', (f) => f.kind === 'season', (f) => ({ by: f.when.year + 1, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't'), points: 90, earned: n(f, 'w') + 2 })],
+    ['hot_start', (f) => f.kind === 'big_game' && f.when.week < 100 && all.some((x) => x.kind === 'big_game' && x.players[0] === f.players[0] && x.when.year === f.when.year && before(x.when, f.when)), (f) => ({ by: f.when.year, week: f.when.week, top: 10, st: String(f.data['st']) })],
+    ['playoffs_yes', (f) => f.kind === 'game' && f.when.week === 5, (f) => ({ by: f.when.year, games: n(f, 'w') + n(f, 'l') + n(f, 't'), w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't') })],
+    ['playoffs_no', (f) => f.kind === 'game' && f.when.week === 5, (f) => ({ by: f.when.year, games: n(f, 'w') + n(f, 'l') + n(f, 't'), w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't') })],
+    ['run_ends', (f) => f.kind === 'game' && f.when.week === 6, (f) => ({ by: f.when.year, n: 4, next: 2, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't') })],
+    ['slide_ends', (f) => f.kind === 'game' && f.when.week === 6, (f) => ({ by: f.when.year, n: 4, next: 2, w: n(f, 'w'), l: n(f, 'l'), t: n(f, 't') })],
   ];
-  const all = [...p.facts.values()], at = (w: When): Week => p.weeks.find((x) => x.when.year === w.year && x.when.week === w.week)!;
-  for (const [kind, ok, test] of kinds) for (const how of ['player_season', 'left', 'retired', 'season']) {
+  /** What settles them besides a man's year and the season's end. */
+  const ownWay: Record<string, string> = { playoffs_yes: 'playoffs', playoffs_no: 'playoffs', run_ends: 'game', slide_ends: 'game' };
+  const at = (w: When): Week => p.weeks.find((x) => x.when.year === w.year && x.when.week === w.week)!;
+  for (const [kind, ok, test] of kinds) for (const how of ownWay[kind] ? [ownWay[kind]!] : ['player_season', 'left', 'retired', 'season', 'won_job', 'lost_job']) {
     let k = 0;
     for (const f of all) {
       if (!ok(f) || k >= 8) continue;
       const about = f.data['name'] ? f.players[0]! : null, t = test(f);
-      if (how !== 'season' && !about) continue;
-      const by = all.find((x) => x.kind === how && before(f.when, x.when) && (how === 'season' || x.players[0] === about) && (how !== 'player_season' || t['st'] === undefined || x.data['st'] === t['st'])
+      if (how !== 'season' && !about && !ownWay[kind]) continue;
+      const by = all.find((x) => x.kind === how && before(f.when, x.when) && (how === 'season' || (ownWay[kind] ? x.when.year === f.when.year && x.when.week < 100 : x.players[0] === about)) && (how !== 'player_season' || t['st'] === undefined || x.data['st'] === t['st'])
         // The season alone settles it only when he wasn't in it.
         && (how !== 'season' || (kind === 'record_flatters' || kind === 'better_than_record' ? x.when.year === f.when.year : !about || !all.some((y) => y.kind === 'player_season' && y.players[0] === about && y.when.year === x.when.year))));
       if (!by) continue;
-      const take: Take = { id: `take:${kind}`, made: f.when, kind, because: [f.id], about, test: { ...t, ...(about ? { age: n(f, 'age') } : {}) }, settled: null };
+      const take: Take = { id: `take:${kind}`, made: f.when, kind, because: kind === 'hot_start' ? [all.find((x) => x.kind === 'big_game' && x.players[0] === f.players[0] && x.when.year === f.when.year && before(x.when, f.when))!.id, f.id] : [f.id], about, test: { ...t, ...(about ? { age: n(f, 'age') } : {}) }, settled: null };
       k++;
       // Alone in its week, so there is room for it.
       out.push({ kind, made: { ...at(f.when), facts: [f], seed: k, takes: [take] }, settled: { ...at(by.when), facts: [by], seed: k, takes: [{ ...take, settled: { when: by.when, right: k % 2 === 0, by: [by.id] } }] } });
