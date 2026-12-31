@@ -4,6 +4,7 @@ export * from './stop';
 export * from './schedule';
 export * from './draft';
 export * from './summer';
+export * from './waits';
 export * from './view';
 export * from './injuries';
 export * from './hurt';

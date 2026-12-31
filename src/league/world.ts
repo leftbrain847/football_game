@@ -53,6 +53,9 @@ import { seasonOfSums, withSeason, type AdjustedState } from './adjusted/model';
 import { deskWeek, deskYear } from './writer/desk';
 import { WRITER_PARTS } from './writer/parts';
 import { writerOn } from './writer/store';
+import { summerStep } from './decide/steps';
+import { hisChart, keepChart } from './decide/chart';
+import type { SummerAsk } from './decide/types';
 
 /** How varied the books are: distinct plays in use, the mean book, and how alike two books are on average (0–1). */
 export function bookStats(a: AdaptState): { distinct: number; meanBook: number; overlap: number; invented: number; base: number } {
@@ -281,7 +284,7 @@ function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneW
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
   const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), physicsTraits: physicsTraitsOf(w), trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
-  return (s) => inSeasonDepth(input, s, ucfg);
+  return (s) => inSeasonDepth({ ...input, his: hisChart(w.franchise) }, s, ucfg);
 }
 
 /**
@@ -411,21 +414,26 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   // Which ratings the film says produce at each position, past overall (src/league/usage, `ratings`): none when off.
   const ratingPrefs = advice && model && model.seasons > 0 && model.cfg.ratings.enabled && !one ? Object.fromEntries(f.league.teams.map((t) => [t.id, model.ratingPrefs(t.id)])) : undefined;
   const points = one && model ? { of: (s: FranchiseState, pool: readonly PlayerId[]) => draftPoints(model, s, pool), max: model.cfg.oneWorth.maxDraftPoints } : undefined;
-  f = step(f, runDraft(f, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, cfg.freaks, called), 'draft');
+  // The person's team, when he decides for it (./decide): each step is asked about, or made with what he said.
+  const his = summerStep({ calls: draft.summer, open: draft.ask }, year, C ?? DEFAULT_CONTRACT_CONFIG);
+  f = step(f, his('roster', f, (h, s) => runDraft(s, order, prefs, cfg.game.weightBinLb, posPrefs, draft, ratingPrefs, heights, points, cfg.freaks, called, h)), 'draft');
   // Everyone else aged a year already: a player with no experience drafted this year is a rookie from this class.
   const drafted = Object.values(f.players).filter((p) => p.experience === 0 && p.draft?.year === season.year).length;
-  f = step(f, freeAgency(f, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam), 'freeAgency');
-  const t = aiTrades(f, order, cfg, fcfg, C ? (s, sides) => tradeFits(s, sides, year, C) : undefined, advice, called);
-  f = step(f, t.state, 'trade');
+  f = step(f, his('sign', f, (h, s) => freeAgency(s, order, cfg, fcfg, prefs, acfg.prefs.faPoints, advice, leftTeam, h)), 'freeAgency');
+  let trades = 0;
+  f = step(f, his('trade', f, (h, s) => { const t = aiTrades(s, order, cfg, fcfg, C ? (x, sides) => tradeFits(x, sides, year, C) : undefined, advice, called, h); trades = t.trades.length; return t.state; }), 'trade');
   // Still over the cap: cut down to it.
-  if (C) f = step(f, capCuts(f, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo), 'cuts');
+  if (C) f = step(f, his('cap', f, (h, s) => capCuts(s, year, cfg.trades.starters, C, fcfg.roster, advice?.worthTo, h)), 'cuts');
   let usageMoves: UsageMove[] | undefined;
   if (model) { const d = usageDepthCharts(f, model, year); f = d.state; usageMoves = d.moves; }
   else f = rebuildDepthCharts(f);
+  // The person's chart, when he sets it himself: as it stood, with the men who left out and the new ones behind.
+  const own = hisChart(w.franchise);
+  if (own) f = keepChart(withCharts(w.franchise, season.charts), f, own.team);
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades: t.trades.length }, ...(usageMoves ? { usageMoves } : {}) };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
@@ -549,6 +557,23 @@ export function draftOpening(w: LeagueWorld, season: LeagueSeason, ruled: League
     throw e;
   }
   throw new Error('the offseason had no draft');
+}
+
+/** Thrown to stop the offseason where a step waits for the person (`summerAsk`). */
+class SummerAsked { constructor(readonly ask: SummerAsk) {} }
+
+/**
+ * The first step after the draft that waits for the person's word (the same arguments as `afterSeason`; `draft`: the
+ * draft room's picks), with what his staff would do and the league as it stands then; null: nothing left to ask.
+ */
+export function summerAsk(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, summer: SummerCalls, draft?: readonly DraftPick[], cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): SummerAsk | null {
+  try {
+    beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(draft ? { picks: draft } : {}), summer, ask: (x) => { throw new SummerAsked(x); } });
+  } catch (e) {
+    if (e instanceof SummerAsked) return e.ask;
+    throw e;
+  }
+  return null;
 }
 
 /** A man of the person's whose deal ends, once the season is over: what he answers, and what becomes of it as things stand. */

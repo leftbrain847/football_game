@@ -73,6 +73,8 @@ import { franchiseMilestones } from './milestones';
 import { leagueSim } from '../league/job_app';
 import type { SimHost } from '../league/job';
 import { openSeason } from './season';
+import { DECIDES_WORDS, openDecides } from './decides';
+import { decidesOf, withDecides } from '../../league/decide';
 import { DEALS_WORDS, openDeals } from './deals';
 import { MOVES_WORDS, openMoves, openMoveSheet, type MovesHost } from './moves';
 import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
@@ -539,6 +541,11 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     ]);
   }
 
+  /** Who decides: you, your staff once you say yes, or your staff (./decides.ts). */
+  function decides(): void {
+    markRoute('team');
+    openDecides({ state: () => state, kicker: teamName(team), onBack: returnTo(home), save: (next) => { if (waitForSim()) return false; change(next, true); return true; } });
+  }
   /** Your coach's film as you last read what it taught him: a game you play adds to it, and Team says what that changed. */
   let filmRead = yourFilm(state, team.id);
   const learnedCard = (): HTMLElement | null => {
@@ -562,8 +569,9 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
         middle: () => [phone(), ...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),
+          tile(DECIDES_WORDS.tile[0]!, DECIDES_WORDS.tile[1]!, decides),
         ])],
-        sim: () => simPanel({ state: () => state, host: simHost, changed: whatChanged }),
+        sim: () => simPanel({ state: () => state, host: simHost, changed: whatChanged, decide: (simming) => edit(withDecides(state, { ...decidesOf(state), simming }), true) }),
         bottom: () => [followed()],
         drawn: () => { if (note) toast(note); note = ''; },
       },
