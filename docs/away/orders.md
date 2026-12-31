@@ -25,6 +25,7 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 - 2026-12-30, about 5:30 PT, in the comment boxes of the guide's picture page. On their staff on you: "Why is this off? This should be on and baked into the difficulty settings". On older players teaching: "This should also lead to players becoming good coaches. Fixing plurals should be easy so let's get this live and add the above changes". On who gets cut when the draft ends: "User cut if setting require yes?" On the loading tip about energy: "This feature is great! Not sure running low make sense to hurt all moves - a low pad level helps trucks". Taken as: lanes SD and CO; the draft's cuts follow Who decides; the tip must say tired, since he read "runs low" as running low to the ground.
 - 2026-12-30, about 5:50 PT, asked whether field goals and extra points should be saved to a kicker's stats, his own kicks and simmed ones: "Perfect and yes on kickers. Technically, all fields (kicking included) are available to all players regardless of position yes?" Taken as: lane KS; whoever kicks gets the stat, whatever his position.
 - 2026-12-31, 00:04 ET, in a separate chat, with a picture of the guide's chat: "I'd like you to look at all sessions that we're working on football as well as the chat running them (photo attached). Its time to resume, but now at a reasonable base to balance usage and completing work overnight". Taken as: the pause ends, few sessions at a time, finished work lands first. It approves no pull request that was held: #737 and the switch-on of the new defenses still wait for him.
+- 2026-12-31, 04:12 ET, in the chat that lifted the pause: "OK to merge #797. OK to change the two tests, then merge #717, #781 and #686 once green. OK to merge #737. Then OK to rebuild and merge the live page once more." The two tests are the ones he was shown: `test/league/defense_evo.test.ts` (your own design goes on a call only when you pick its card) and "Off freezes its side" in `test/league/speed.test.ts` (both leagues have the same rosters when their new plays are compared).
 - Not covered: #584 and computer defenders jumping for passes (`next.du.ai`), the height dials, #603, #565, #557, #525; time limits; new dependencies; anything public; any new look not named above. Those wait for J by PR number.
 
 ## The rest of the night (21:05 PT, 12-30, to 04:00 PT, 12-31; that is 7:00 ET)
@@ -99,6 +100,8 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 - 01:00 PT | second wave | M1, M2 at 01:00; SC, PS 01:15; FT 01:30; WJ 01:45; M3, M4 02:15. Not stalled before then.
 
 ## Takeovers
+
+- 01:15 PT, 12-31 | The chat that lifted the pause takes #717, #781, #686, #700, #737, the two test changes and the last live page from LD, H5 and the guide. Push nothing to those branches and land nothing that touches them until it says here that it is done. Everything else stays as it was.
 
 - 5:05 PT, 12-30 | WO takes WJ (#687, #698, #701, #615). WJ: push nothing more.
 
