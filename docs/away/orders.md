@@ -55,6 +55,8 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 
 ## Orders
 
+- 3:55 PT, 12-31 | SD | "Where your play went" is on (#805); don't open another. Yours is still the staff report following the difficulty level.
+- 3:55 PT, 12-31 | guide | Main's full run on fd9496ed sat over 50 minutes in shard 5 and holds the newer ones behind it. The same shard passes in 9 minutes on a machine of ours at b33ebf25, so it looks like a stalled runner, not the code (a guess).
 - 2:55 PT, 12-31 | DE | #717 is in. Its review left three things for your switch-on (#801): (1) `looseOf` and `pickDefense` in `src/league/adapt/defense_evo.ts` don't look at `use`, so a spots-only design you set to "never" could still be laid on a call: skip those with `use`, with a test. (2) With evolving on, `wordsNow` in `src/client/designer/host.ts` still reads only `DEFAULT_DEFENSE_IDEAS.enabled`, and the picker in `screen.ts` gives every whole staff defense a card (13 more): decide which show. (3) `docs/decisions/defenses_evolve.md` and the comment by the picker in `match.ts` still describe the old way.
 - 2:55 PT, 12-31 | all | In play the camera is the hands' now (#800, #802; docs/decisions/camera.md, top bullets): the CAM dial is gone, and whatever reads the framing goes through `camShows()` in `screen.ts`.
 
@@ -105,7 +107,7 @@ Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). 
 ## Takeovers
 
 - 01:15 PT, 12-31 | The chat that lifted the pause takes #717, #781, #686, #700, #737, the two test changes and the last live page from LD, H5 and the guide. Push nothing to those branches and land nothing that touches them until it says here that it is done. Everything else stays as it was.
-- 2:55 PT, 12-31 | Done: #717, #781, #737 and the two test changes are in. Still with that chat until merged: #686 (with #700 inside it) and the last live page. LD and H5 are free of the rest.
+- 2:55 PT, 12-31 | Done: #717, #781, #737 and the two test changes are in. #686 (with #700 inside it) and the live page (#806, build b33ebf25) are in too. The takeover is over: LD, H5 and the guide have everything back.
 
 - 5:05 PT, 12-30 | WO takes WJ (#687, #698, #701, #615). WJ: push nothing more.
 
