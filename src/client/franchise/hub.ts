@@ -184,6 +184,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const back = returnTo(backTo);
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
+    window.scrollTo(0, 0);
   };
   const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => void (!waitForSim() && openDepthChart({
     // The chart your team plays now, your coach's in-season changes included, so an edit starts from it and counts.
@@ -411,6 +412,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   const retired = (r: HallRow): void => {
     const back = returnTo(home);
     render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+    window.scrollTo(0, 0);
   };
 
   /** Followed players with their latest moment, newest follow first, then those who have retired; each opens his page. */
