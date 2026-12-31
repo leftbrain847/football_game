@@ -33,7 +33,7 @@ export function playStandingEl(s: PlayStanding, abbr: (team: string) => string):
       el('p', { className: 'ps-head' }, [el('span', { text: 'To their defenses' }), el('b', { text: word })]),
       bar(s.known, `${word}, on a scale from Surprise to Solved`, true),
       el('p', { className: 'ps-ends' }, [el('span', { text: 'Surprise' }), el('span', { text: 'Solved' })]),
-      el('p', { className: 'ui-note', text: `${reactionWords(s.known)} to it.${knownWord(best.known) !== word || best.known - s.known >= 0.1 ? ` ${abbr(best.team)} knows it best.` : ''} ${s.learning ? 'They learn it from the league’s games. A defense you run it at yourself learns it as that game goes on, and your next opponent has watched the season games you were in.' : 'Defenses in this league learn no new plays: their adaptation speed is Off.'}` }),
+      el('p', { className: 'ui-note', text: `${reactionWords(s.known)} to it.${knownWord(best.known) !== word || best.known - s.known >= 0.1 ? ` ${abbr(best.team)} knows it best.` : ''} ${s.learning ? 'They learn it from the league’s games. A defense you run it at yourself learns it as that game goes on, and your next opponent has watched the season games you played or watched.' : 'Defenses in this league learn no new plays: their adaptation speed is Off.'}` }),
     ]),
     ...(s.mine ? [knowsLine(s.mine)] : []),
   ]);

@@ -30,7 +30,8 @@ One file per topic. Read the file for the area you're changing before you change
 - [Momentum on a turn](momentum_on_a_turn.md): engine `sim.turnCost` (`engine/src/config/sim.ts`, applied in `integrate`, `sim/steering.ts`).
 - [Run realism (test)](run_realism_test.md): ;
 - [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
-- [How well a play is known](play_knowledge.md): Surprise to Solved and "your team knows this play", on the play's page, in the designer and in the picker (`src/league/adapt/know.ts`); a run is never run badly for being new; defenses learn from the games you play too ([they adjust](they_adjust.md): the one that faced it most, the next one more than the rest, within the game as well).
+- [How well a play is known](play_knowledge.md): Surprise to Solved and "your team knows this play", on the play's page, in the designer and in the picker (`src/league/adapt/know.ts`); a run is never run badly for being new.
+- [They adjust](they_adjust.md): defenses learn from the games you play: on the league's film, most by the one that faced it, more by your next opponent, within the game too; yards a play by how often they've seen it, and how much is surprise.
 - [The writer's opinions](writer_takes.md): `src/league/writer/takes.ts` makes takes from facts, settles them by later facts, and owns up in the words that were printed.
 - [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
 - [House rules on the try](house_rules_on_the_try.md): house rules now rule on a two-point (or XFL) try's snap as on any other (`applyTwoPoint(..., { drive, events })` in engine `series/specialTe

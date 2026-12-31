@@ -1,5 +1,6 @@
 /** Defenses learn from the games you play (docs/decisions/they_adjust.md): on the league's film, in the game itself, and before you meet. */
 import { describe, expect, it } from 'vitest';
+import { generateFranchise } from '../../src/franchise';
 import { coachingOf, franchiseOf, newWorld, startJob, type LeagueWorld } from '../../src/league';
 import { DEFAULT_ADAPT_CONFIG, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
 import { DEFAULT_FAMILIARITY, DEFAULT_WATCHED, familiarity } from '../../src/league/adapt/staff';
@@ -64,9 +65,9 @@ describe('a game you play is on the film', () => {
 });
 
 describe('a playoff game you play', () => {
-  const cfg = { ...SMALL, playoffs: { ...SMALL.playoffs, perConference: 4 } };
+  const f = f0, cfg = { ...SMALL, playoffs: { ...SMALL.playoffs, perConference: 4 } };
   /** The bracket walked with stand-in results (the home team wins), `mine` of its games played by a person: every job in order, and the season. */
-  const walk = (mine: number) => {
+  const walk = (mine: number, f0 = f, at = (n: number): boolean => n <= mine) => {
     let s = newSeason(f0, cfg);
     while (!regularSeasonOver(s)) s = applyWeek(f0, s, weekJobs(f0, s).map((j) => ({ ...resultOf({ ...game(0), home: j.home, away: j.away, score: [7, 0] }), tape: emptyTape() })));
     const g = playoffJobs(f0, s, cfg), jobs: GameJob[] = [];
@@ -74,10 +75,10 @@ describe('a playoff game you play', () => {
       if (n.done) return { jobs, season: n.value };
       const j = n.value, film = { ...game(10).film!, teams: { [j.home]: { [pid]: line(10) } } };
       jobs.push(j);
-      n = g.next({ ...resultOf({ ...game(10), home: j.home, away: j.away, film }), ...(jobs.length <= mine ? {} : { tape: emptyTape() }) });
+      n = g.next({ ...resultOf({ ...game(10), home: j.home, away: j.away, film }), ...(at(jobs.length) ? {} : { tape: emptyTape() }) });
     }
   };
-  it('is watched by every later round, not by the rest of its own, and studied with the season', () => {
+  it('is watched by the rounds after it, not by the rest of its own, and studied with the season', () => {
     const { jobs, season } = walk(1), first = jobs[0]!, round = (j: GameJob): number => j.week!;
     expect(jobs.length).toBeGreaterThan(2);
     for (const j of jobs) expect(j.shown?.live?.[first.home]?.[first.away]?.[pid], `week ${round(j)}`).toBe(round(j) > round(first) ? 10 : undefined);
@@ -86,6 +87,15 @@ describe('a playoff game you play', () => {
     const last = jobs.at(-1)!, { shown: _s, ...ahead } = last;
     expect(sameGame(last, last, f0)).toBe(true);
     expect(sameGame(ahead, last, f0)).toBe(false);
+  });
+  it('in the second conference: his own later games and the final have watched it, once', () => {
+    const two = generateFranchise(11, { league: { conferences: 2, divisionsPerConference: 2, teamsPerDivision: 2 } }), one = walk(0, two).jobs, half = (one.length - 1) / 2;
+    const { jobs, season } = walk(0, two, (n) => n === half + 1), his = jobs[half]!, n = (j: GameJob): number => j.shown?.live?.[his.home]?.[his.away]?.[pid] ?? 0;
+    expect(his.week).toBe(jobs[0]!.week);
+    expect(jobs.slice(0, half + 1).map(n)).toEqual(Array(half + 1).fill(0));
+    expect(jobs.slice(half + 1).map(n)).toEqual(jobs.slice(half + 1).map((j) => (j.week! > his.week! ? 10 : 0)));
+    expect(n(jobs.at(-1)!)).toBe(10);
+    expect(season.tape!.live![his.home]![his.away]![pid]).toBe(10);
   });
   it('leaves a league nobody plays in alone', () => {
     const { jobs, season } = walk(0);

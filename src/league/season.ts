@@ -390,7 +390,9 @@ export function* playoffSteps(state: FranchiseState, s: LeagueSeason, cfg: Leagu
 export function* playoffJobs(state: FranchiseState, s: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): Generator<GameJob, LeagueSeason, GameResult> {
   const seeds = seedConferences(state, s, cfg), games: PlayoffGame[] = [], rounds = s.rounds;
   let round = 1, cur = s;
-  // Playoff games a person played, by round: on film for every game of a later round, and on the season's tape at the end.
+  // Playoff games a person played, by round: on film for the games of a later round that come after it
+  // (the brackets are walked one conference after the other, so not for the other conference's before his), and on the
+  // season's tape at the end.
   const shown: [number, Tape][] = [];
   const before = (r: number): { shown?: Tape } => { const l = shown.filter((x) => x[0] < r); return l.length ? { shown: l.map((x) => x[1]).reduce(mergeTape) } : {}; };
   function* runBracket(field: TeamId[], byes: number): Generator<GameJob, TeamId, GameResult> {

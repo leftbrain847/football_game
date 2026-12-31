@@ -76,7 +76,9 @@ it('how long a new play stays new', { timeout: 6_000_000 }, () => {
   for (let i = 0; pool.length < POOL && i < POOL * 6; i++) { const q = ideaFrom(passes, rand, DEFAULT_MUTATE_CONFIG, base); if (q && q.kind === 'pass') { const p = { ...q, id: `new.${i}`, name: `new ${i}` }; try { pool.push({ p, c: cell(p, T[1]!, { known: 0.5, jobs: 20, seeds: 12, salt: 5 }) }); } catch (e) { console.log('dropped', q.id, String(e).slice(0, 160));  } } }
   pool.sort((a, b) => b.c.yds - a.c.yds);
   console.log(`pool of ${pool.length}: best ${pool[0]!.c.yds.toFixed(1)}, median ${pool[Math.floor(pool.length / 2)]!.c.yds.toFixed(1)}, worst ${pool.at(-1)!.c.yds.toFixed(1)}`);
-  for (const known of [0, 0.5, 0.9]) console.log(`standard passes, known ${known}: ${(passes.map((p) => cell(p, T[1]!, { known, mastery: 1, jobs: 20, seeds: 20 })).reduce((a, c) => a + c.yds, 0) / passes.length).toFixed(2)}`);
+  const std = [0, 0.5, 0.9].map((known) => passes.map((p) => cell(p, T[1]!, { known, mastery: 1, jobs: 20, seeds: 20 }).yds)), mean = (a: number[]): string => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(2);
+  console.log(`standard passes, known 0 / 0.5 / 0.9: ${std.map(mean).join(' / ')}`);
+  passes.forEach((p, i) => console.log(`  ${p.id.padEnd(26)} ${std.map((a) => a[i]!.toFixed(1)).join(' / ')}`));
   const newest = pool.map((x) => ({ p: x.p, y: cell(x.p, T[1]!, { known: 0, jobs: 20, seeds: 12, salt: 5 }).yds })).sort((a, b) => b.y - a.y)[0]!;
   for (const [name, p] of [['REAL GAP', pool[0]!.p], ['BIGGEST THE FIRST TIME', newest.p], ['POOR', pool[Math.floor(pool.length * 0.85)]!.p]] as const) {
     if (process.env.ONLY && process.env.ONLY !== name) continue;
