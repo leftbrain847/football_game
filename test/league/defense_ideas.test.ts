@@ -16,6 +16,8 @@ import { emptyTape, type GameStaff, type Tape } from '../../src/league/match';
 import { staffsOf } from '../../src/league/season';
 import { seeded } from '../../src/teams';
 import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
+import { smallFranchise } from './fixtures';
+import { configOfSnapshot, snapshotOf } from '../../src/league/store/season_log';
 
 const base = DEFAULT_GAME_CONFIG, ref = packageSeats(base, 'nickel');
 const hit = (x: number, y: number, epa: number): HitSpot => ({ x, y, throws: 10, yards: 100, epa });
@@ -144,4 +146,19 @@ describe('in the league', () => {
     // The plays the staffs learned are the same either way: their draws are untouched.
     expect(Object.values(a.adapt.staffs).map((s) => s.book)).toEqual(Object.values(off.adapt.staffs).map((s) => s.book));
   }, 120_000);
+});
+
+describe('a saved season says how it stood', () => {
+  it('stated when taken now; one that says nothing is from before, and off', () => {
+    const w = adaptedWorld(), said = snapshotOf(w, TINY), { defenseIdeas, ...game } = said.config.game;
+    expect(DEFAULT_DEFENSE_IDEAS.enabled).toBe(true);
+    expect(defenseIdeas).toEqual(DEFAULT_DEFENSE_IDEAS);
+    expect(configOfSnapshot(said)).toBe(said.config);
+    expect(configOfSnapshot({ ...said, config: { ...said.config, game } }).game.defenseIdeas).toEqual({ ...DEFAULT_DEFENSE_IDEAS, enabled: false });
+  });
+
+  it('a league with no staffs films no throws for them', () => {
+    const f = smallFranchise(), [a, b] = f.league.teams;
+    expect(playGame(f, a!.id, b!.id, 7, { config: TINY.game }).tape.landings).toBeUndefined();
+  });
 });
