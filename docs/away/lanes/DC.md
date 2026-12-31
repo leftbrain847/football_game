@@ -10,3 +10,4 @@
 ## Questions
 
 - A new design starts at 25% of the calls it fits. Recommend keeping it; it is one number (`DEFAULT_DEFENSE_USE.fresh`).
+- 04:20 ET, 12-31 | J: "OK to change the two tests, then merge #717". `test/league/defense_evo.test.ts` now picks the design's card to have it on his call, and checks that a standard call plays without it.
