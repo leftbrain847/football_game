@@ -6,15 +6,15 @@
 import { ratesOf } from '../league/adapt/speed';
 import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../engine/src';
 import type { FranchiseState, TeamId } from '../franchise/types';
-import { usableCheckpoint } from '../league/store/rewind';
+import { filmNow } from '../league/myseason/played';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../league/config';
 import { leagueOf } from '../league/saved';
 import { ruledOf } from '../league/world';
 import { situationOf } from '../league/adapt/epa';
 import { withSeasonFilm } from '../league/adapt/learn';
 import { programLegal } from '../league/adapt/legality/view';
-import { playWeights, type Situation, type TeamStaff } from '../league/adapt/staff';
-import { liveFilmsOf, withLiveFilm, type LiveFilm } from '../league/livefilm';
+import { playWeights, type Belief, type Situation, type TeamStaff } from '../league/adapt/staff';
+import { liveFilmsOf, untaped, withLiveFilm, type LiveFilm } from '../league/livefilm';
 import { situationWords } from './coach_suggest';
 import { liveStaffOf } from './staff_calls';
 
@@ -62,8 +62,21 @@ export const simRules = (state: FranchiseState): GameConfig => deepMerge(DEFAULT
 
 /** What `state`'s film taught your coach since `before`, everything else as it stands; none in a league without staffs. */
 export function coachLearned(state: FranchiseState, me: TeamId, before: Films | undefined): LearnedCall[] {
-  const s = liveStaffOf(state, me, me)?.staff, tape = usableCheckpoint(state)?.season.tape;
+  const s = liveStaffOf(state, me, me)?.staff, tape = filmNow(state), year = state.clock.year, now = yourFilm(state, me);
   if (!s) return [];
-  const known = tape ? withSeasonFilm(s, tape, undefined, ratesOf(state)) : s, year = state.clock.year;
-  return callsMoved(withLiveFilm(known, before, year), withLiveFilm(known, yourFilm(state, me), year), simRules(state));
+  // Everything he knows today, a season game once: it is on the league's tape and in your film both.
+  const after = withLiveFilm(tape ? withSeasonFilm(s, tape, undefined, ratesOf(state)) : s, untaped(now), year);
+  return callsMoved(withoutFilm(after, since(before, now)), after, simRules(state));
+}
+
+/** The film `now` has over `before`, year by year. */
+function since(before: Films | undefined, now: Films | undefined): Pick<LiveFilm, 'plays' | 'defense'>[] {
+  const less = (a: Readonly<Record<string, Belief>>, b: Readonly<Record<string, Belief>> = {}): Record<string, Belief> => Object.fromEntries(Object.entries(a).map(([k, v]): [string, Belief] => [k, [v[0] - (b[k]?.[0] ?? 0), v[1] - (b[k]?.[1] ?? 0)]]));
+  return Object.entries(now ?? {}).map(([y, f]) => ({ plays: less(f.plays, before?.[y]?.plays), defense: less(f.defense, before?.[y]?.defense) }));
+}
+/** A staff as it was without that film. */
+function withoutFilm(staff: TeamStaff, films: readonly Pick<LiveFilm, 'plays' | 'defense'>[]): TeamStaff {
+  const beliefs = { ...staff.beliefs }, defense = { ...staff.defense };
+  for (const f of films) for (const [to, from] of [[beliefs, f.plays], [defense, f.defense]] as const) for (const [k, v] of Object.entries(from)) if (v[0]) { const o = to[k] ?? [0, 0]; to[k] = [Math.max(0, o[0] - v[0]), o[1] - v[1]]; }
+  return { ...staff, beliefs, defense };
 }

@@ -12,7 +12,7 @@ import { callFourth, callTry } from '../league/adapt/decisions';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, TRY_SITUATION, type BookEntry, type CounterMemo, type Situation, type TeamStaff } from '../league/adapt/staff';
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { leagueOf, worldOf } from '../league/saved';
-import { liveFilmsOf, withLiveFilm } from '../league/livefilm';
+import { liveFilmsOf, untaped, withLiveFilm } from '../league/livefilm';
 import type { EpModel } from '../league/adapt/epa';
 import type { WpModel } from '../league/adapt/wp';
 import { playSeed, type AiCaller, type GameState } from './session';
@@ -106,7 +106,10 @@ export function liveStaffOf(state: FranchiseState, you: TeamId, them: TeamId): L
 /** Your team's staff with your own snaps' film (src/league/livefilm.ts): what calls your plays in sims, and the Coach's suggestion. */
 export function yourCoachOf(state: FranchiseState, you: TeamId, them: TeamId): TeamStaff | null {
   const s = liveStaffOf(state, them, you);
-  return s ? withLiveFilm(s.staff, liveFilmsOf(state)?.[you], state.clock.year) : null;
+  if (!s) return null;
+  // His staff has studied the years behind it, your season games with them; this year's tape isn't in it yet.
+  const films = liveFilmsOf(state)?.[you], now = String(state.clock.year);
+  return withLiveFilm(s.staff, films && { ...untaped(films), ...(films[now] ? { [now]: films[now] } : {}) }, state.clock.year);
 }
 
 /** The league's expected-points model (its film), what a live game's snaps are measured with; none before a league has one. */
