@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PLAYOFF_WEEK, afterSeason, coachingOf, finishYear, newSeason, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startGame, startYear, withResults, type LeagueSeason, type LeagueWorld, type Tape } from '../../src/league';
-import { DEFAULT_ADAPT_CONFIG, mixAfter, mixInSeason, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, mixAfter, mixInSeason, studyFilm, withSeasonFilm } from '../../src/league/adapt/learn';
 import { NORMAL_RATES, PLAYOFFS, keepAt, rateAt, ratesOf, sideOfDecision, speedOf, stampSpeed, trimSpeed, type AdaptRates, type LeagueSpeed, type SpeedStamp } from '../../src/league/adapt/speed';
 import { familiarity, offenseView, type TeamStaff } from '../../src/league/adapt/staff';
 import { evolveSchemes } from '../../src/league/adapt/scheme';
@@ -174,7 +174,11 @@ describe('an offseason, the same season’s film at every speed', () => {
 
     expect(schemes(d.after)).toEqual(schemes(d.before));
     expect(defenseMoved(d.before.adapt!, d.after.adapt!)).toEqual({ scheme: 0, calls: 0, pack: 0 });
-    expect(books(d.after)).toEqual(books(n.after));
+    // A defense that is Off also keeps what it wants in a man, so its draft and cuts leave other rosters, and an offense
+    // tries its ideas with its own men (docs/decisions/adaptation_speed.md): the two learn here on the same rosters, Normal's.
+    const learned = (speed: LeagueSpeed, b: LeagueWorld): unknown => { const { adapt } = adaptOffseason(at(speed, n.after).franchise, b.adapt!, played().season.tape, played().season.year + 1, b.rules, ruledOf(b, SMALL).game, QUICK); return Object.fromEntries(Object.entries(adapt.staffs).map(([t, s]) => [t, s.book])); };
+    expect(learned({}, n.before)).toEqual(books(n.after));
+    expect(learned({ defense: 'off' }, d.before)).toEqual(books(n.after));
     expect(offenseMoved(d.before.adapt!, d.after.adapt!)).toEqual(offenseMoved(n.before.adapt!, n.after.adapt!));
   }, 60_000);
 
