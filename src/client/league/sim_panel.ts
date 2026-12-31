@@ -15,6 +15,10 @@ import { timeLeftWords } from './sim';
 import { followedLines } from '../tips/followed';
 import { tipBox } from '../tips/wait';
 import { learnWords } from './learn';
+import { decidesOf, summerWaits, type Simming } from '../../league/decide';
+import { seasonOver, summerReady } from '../../league/myseason';
+import { DECIDES_WORDS, simmingChoice } from '../franchise/decides';
+import { toast } from '../kit';
 import './league.css';
 
 export const SIM_PANEL_UI = {
@@ -29,6 +33,8 @@ export interface SimPanelOptions {
   host: SimHost;
   /** What changed over the seasons last simmed, until dismissed (./what_changed.ts); null: nothing to say. */
   changed?: () => HTMLElement | null;
+  /** Keep what several seasons in one go do with the summers' questions. */
+  decide?: (s: Simming) => void;
 }
 
 /** Stops the last panel made: one is on screen at a time. */
@@ -120,7 +126,8 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
     simBox.replaceChildren(
       el('div', { className: 'lg-sim-top' }, [el('span', { className: 'ui-kicker', text: nextUp() })]),
       el('div', { className: 'lg-sim-btns' }, SIM_PANEL_UI.runs.map((n, i) => el('button', { className: i ? 'ghost' : '', text: n === 1 ? 'Sim a season' : `${n} seasons`, onClick: () => start(n) }))),
-      el('p', { className: `ui-note${v.note ? ' lg-sim-said' : ''}`, text: v.note || 'Every game is played snap by snap. While the league sims, each staff runs its team, yours too: depth chart, draft, free agency and trades.' }),
+      el('p', { className: `ui-note${v.note ? ' lg-sim-said' : ''}`, text: v.note || (waits() ? 'Every game is played snap by snap.' : `Every game is played snap by snap. While the league sims, each staff runs its team, yours too: ${decidesOf(o.state()).who.depth === 'staff' ? 'depth chart, ' : ''}draft, free agency and trades.`) }),
+      ...(waits() && o.decide ? [el('div', { className: 'lg-sim-many' }, [el('b', { text: DECIDES_WORDS.many }), simmingChoice(decidesOf(o.state()), (s) => o.decide!(s))])] : []),
       ...(canWake() ? [wakeToggle()] : []),
     );
     // A run ended (or one before it, not yet dismissed): what changed over the seasons it simmed.
@@ -147,7 +154,14 @@ export function simPanel(o: SimPanelOptions): HTMLElement {
     b.setAttribute('aria-pressed', String(on));
     return b;
   };
-  const start = (n: number): void => { if (!job.start(o.host, n)) draw(); };
+  const waits = (): boolean => summerWaits(decidesOf(o.state()));
+  /** A run stops at every summer that waits for the person, unless he leaves those to his staff (./franchise/decides.ts). */
+  const start = (n: number): void => {
+    const s = o.state(), d = decidesOf(s), stop = waits() && d.simming === 'stop' ? { year: s.clock.year, team: d.team, draft: true, summers: true } : undefined;
+    // The season is over and its summer waits: that comes first.
+    if (stop && !summerReady(s).done && seasonOver(s) !== null) { toast('Your summer comes first: answer it above, or let your staff.', 'plain', 4000); return; }
+    if (!job.start(o.host, n, stop)) draw();
+  };
   // Heard while it's on the page; once it's gone, the next event lets it go.
   hush?.();
   const off = job.on(() => { if (simBox.isConnected) draw(); else off(); });

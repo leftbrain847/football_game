@@ -18,10 +18,12 @@
  * Logic lives in src/franchise/draft; this screen only calls it.
  */
 import {
-  availablePlayers, changePosition, roomListed, DEFAULT_DRAFT_CONFIG, DEFAULT_ROSTER_CONFIG, draftCuts, draftKnowledge, draftOf, finishDraft, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
+  availablePlayers, changePosition, roomListed, DEFAULT_DRAFT_CONFIG, DEFAULT_ROSTER_CONFIG, draftCuts, draftKnowledge, draftOf, fullName, isDraftDone, makePick, NEED_WORDS, needsLine, onTheClock, rankText, picksLeft, picksOf,
   simPicks, simRest, simRound, simToUserPick, suggestPick, teamNeeds, toggleWatch, watchlistOf, type FranchiseState, type PlayerId, type Position,
 } from '../../franchise';
 import { attributeColumns, buildTable, display, PRESETS, runView, sourceFromFranchise, type View, type ViewResult } from '../../franchise/explore';
+import { decidesOf, finishWith, firstCuts, type SummerMove } from '../../league/decide';
+import { askCuts } from './desk';
 import { canInterview, interview, interviewsNow } from '../../franchise/mind/interviews';
 import { wordsOf } from '../../franchise/mind/character';
 import { typeRead } from '../../league/mind/growth_type';
@@ -65,6 +67,7 @@ export const DRAFT_WORDS = {
   picks: (n: number): string => `${n} of your picks`,
   released: 'Released',
   practice: 'To the practice squad',
+  yours: (keep: number, over: number): string => `You keep ${keep} when the draft ends. ${over > 0 ? `With the picks you have now that is ${over} too many: you choose who goes.` : 'Nobody has to go yet.'}`,
   interviews: (left: number): string => `${left} interview${left === 1 ? '' : 's'} left`,
   interview: (left: number): string => `Interview (${left} left)`,
   interviewed: 'Interviewed ✓',
@@ -115,6 +118,8 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   const d0 = draftOf(state);
   if (!d0) { opts.onDone(state); return; }
   const me = state.userTeamId;
+  // Who decides, the draft on Me: his staff names nobody.
+  const suggests = decidesOf(state).who.draft !== 'me';
   const abbr = new Map(state.league.teams.map((t) => [t.id, t.abbreviation] as const));
   const nameOf = new Map(state.league.teams.map((t) => [t.id, teamName(t)] as const));
 
@@ -147,7 +152,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   /** What the open card steps through (to open it again after Move to…). */
   let cardList: () => ArrayLike<number> = () => shown;
   setFaceSource(state);
-  const restore = borrowExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, shopHim: undefined, moveTo });
+  const restore = borrowExploreHooks({ franchise: () => state, face: (p, size) => facePortrait(p.id, size), tradeFor: undefined, shopHim: undefined, signOrCut: undefined, moveTo });
   // Every way out of the room puts the hub's hooks back first.
   const o: DraftRoomOptions = {
     ...opts,
@@ -221,6 +226,20 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     return `#${no} ${abbr.get(teamId) ?? teamId} · ${p.position} ${p.firstName[0] ?? ''}. ${p.lastName}`;
   };
 
+  /** The last pick is in, and the draft is finished here (a new franchise's first): rosters, cuts, deals, then the hub. */
+  function ended(): void {
+    const end = (cuts?: readonly SummerMove[]): void => {
+      const done = contracted(finishWith(state, cuts)); // every man drafted gets his deal
+      status.textContent = 'Draft complete. Setting rosters…';
+      void o.save(done).catch(() => undefined).finally(() => o.onDone(done));
+    };
+    // Someone to cut, and cuts his to decide (docs/decisions/who_decides.md). Left for now, the file opens on the question again.
+    const ask = firstCuts(state);
+    if (ask) void o.save(state).catch(() => undefined);
+    if (ask) askCuts({ kicker: 'After the draft', onBack: o.onLeave, backLabel: 'Leave for now', staffRest: () => end(), restWords: 'Let my staff choose' }, ask, decidesOf(state).who.cut, end);
+    else end();
+  }
+
   /** Run a draft move: save it, then finish and leave when the last pick is in. */
   function act(move: (s: FranchiseState) => FranchiseState, label: string): void {
     if (busy) return;
@@ -239,9 +258,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
       busy = false;
       if (isDraftDone(draft()) && o.complete) { status.textContent = 'Draft complete.'; o.complete(state); return; }
       if (isDraftDone(draft())) {
-        const done = contracted(finishDraft(state)); // every man drafted gets his deal
-        status.textContent = 'Draft complete. Setting rosters…';
-        void o.save(done).catch(() => undefined).finally(() => o.onDone(done));
+        ended();
         return;
       }
       void o.save(state).catch((e: Error) => { note = e.message; drawStatus(); });
@@ -356,7 +373,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     const d = draft(), c = onTheClock(d)!, mine = c.teamId === me;
     const avail = new Set(availablePlayers(d));
     if (selected && !roomListed(d, me, rosterIds, showMine).has(selected)) selected = null;
-    if (!selected && mine) selected = suggestPick(state);
+    if (!selected && mine && suggests) selected = suggestPick(state);
     const p = selected ? state.players[selected] : undefined;
     if (!p) { selBox.replaceChildren(el('span', { className: 'muted', text: 'Tap a player for his card.' })); return; }
     const row = rowOf.get(p.id), ours = !avail.has(p.id);
@@ -366,7 +383,7 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     else if (!mine) draftBtn.title = 'Wait for your pick, or sim to it.';
     const txt = el('button', { className: 'dr-sel-txt', onClick: () => { if (row !== undefined) openPlayer(row, () => shown); } }, [
       el('b', { text: `${p.position} ${fullName(p)}` }),
-      el('span', { text: `${state.clock.year - p.birthYear} yrs · ${row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : ''}${mine && selected === suggestPick(state) ? ' · Suggested' : ''}` }),
+      el('span', { text: `${state.clock.year - p.birthYear} yrs · ${row !== undefined ? `Ovr ${display(table, 'ovr', row)} · Pot ${display(table, 'pot', row)}` : ''}${mine && suggests && selected === suggestPick(state) ? ' · Suggested' : ''}` }),
     ]);
     txt.setAttribute('aria-label', `${fullName(p)}: open his card`);
     selBox.replaceChildren(
@@ -435,7 +452,10 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
   /** Who goes when the draft ends, worked out by the draft's own cut (`draftCuts`). */
   function cutLines(): HTMLElement[] {
     if (!me || draft().kind !== 'rookie') return [];
-    const c = draftCuts(state, me), keep = DEFAULT_ROSTER_CONFIG.activeMax;
+    const keep = DEFAULT_ROSTER_CONFIG.activeMax;
+    // Cuts are his to make: his staff's list isn't what happens.
+    if (decidesOf(state).who.cut !== 'staff') return [el('p', { className: 'dr-tm-sum', text: DRAFT_WORDS.yours(keep, (state.rosters[me]?.active.length ?? 0) + picksOf(draft(), me).length - keep) })];
+    const c = draftCuts(state, me);
     // Your picks are counted, not named: which of them would go tells more than the league knows of them (known.ts).
     const picked = new Set(picksOf(draft(), me).map((p) => p.playerId));
     const names = (ids: readonly PlayerId[]): string => {
@@ -525,6 +545,8 @@ export function openDraftRoom(initial: FranchiseState, opts: DraftRoomOptions): 
     grid.root,
     el('footer', { className: 'xp-bar dr-bar' }, [selBox]),
   );
+  // Left at the cuts after the last pick: back to them.
+  if (isDraftDone(d0) && !o.complete) { ended(); return; }
   render(root);
   drawInterviews();
   apply(view);

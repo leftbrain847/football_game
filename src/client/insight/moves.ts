@@ -4,6 +4,7 @@
  * a team's section (its offense's moves against the league's) and a player's moves season by season. Every number
  * comes from src/league/insight/moves.ts (pure, tested); charts are src/client/viz's.
  */
+import { countOf } from '../../franchise/words';
 import { moveCareerLeaders, moveDecades, moveLabel, moveLeaders, movePeaks, moveSeries, moveSpan, MOVES_INSIGHT, playerMoves, type MoveBoard, type MoveScope } from '../../league/insight';
 import { chartBox } from '../viz/box';
 import { barList, lineChart } from '../viz/charts';
@@ -76,7 +77,7 @@ export function movesSpanSection(nav: Nav, from: number, to: number, scope: Move
   return section(title, [
     grid([
       kpi('Tackles broken by a move', int(s.won), { sub: `${two(s.games ? s.won / s.games : null)} a game${lg ? ` · league ${two(lg.games ? lg.won / lg.games : null)}` : ''}` }),
-      kpi('Win rate', pct(s.tries ? s.won / s.tries : null, 1), { sub: `${int(s.tries)} tries` }),
+      kpi('Win rate', pct(s.tries ? s.won / s.tries : null, 1), { sub: countOf(s.tries, 'try', 'tries') }),
     ], 'ins-kpis'),
     chartBox((w) => barList(kinds.map((k) => ({ key: k.move, label: k.label, value: k.perGame ?? 0, slot: MOVE_SLOTS[k.move] ?? 6, note: `${pct(k.rate)} of ${int(k.tries)}` })), w, { fmt: two, label: 'Tackles broken by each move a game' })),
     table([{ label: 'Move' }, { label: 'Tries', num: true }, { label: 'Broken', num: true }, { label: 'Win %', num: true }, { label: 'Yds after', num: true, wide: true }],
@@ -92,7 +93,7 @@ export function playerMovesSection(nav: Nav, rows: readonly { season: number; ro
   const kinds = MOVES_INSIGHT.kinds.map((m) => ({ m, t: ms.reduce((a, s) => a + (s.kinds.find((k) => k.move === m)?.tries ?? 0), 0), w: ms.reduce((a, s) => a + (s.kinds.find((k) => k.move === m)?.won ?? 0), 0) })).filter((k) => k.t);
   return section('Moves', [
     ...(tries ? [
-      grid([kpi('Tackles broken by a move', int(won), { sub: `career · ${int(tries)} tries` }), kpi('Win rate', pct(won / tries, 1), { sub: 'career' })], 'ins-kpis'),
+      grid([kpi('Tackles broken by a move', int(won), { sub: `career · ${countOf(tries, 'try', 'tries')}` }), kpi('Win rate', pct(won / tries, 1), { sub: 'career' })], 'ins-kpis'),
       table([{ label: 'Move' }, { label: 'Tries', num: true }, { label: 'Broken', num: true }, { label: 'Win %', num: true }], kinds.map((k) => ({ cells: [moveLabel(k.m), int(k.t), int(k.w), pct(k.w / k.t, 1)] })), 'Career'),
     ] : []),
     table([{ label: 'Season' }, ...(tries ? [{ label: 'Tries', num: true }, { label: 'Broken', num: true }, { label: 'Best move', wide: true }] : []), ...(beaten || stopped ? [{ label: 'Beaten', num: true }, { label: 'Stopped', num: true }] : [])],

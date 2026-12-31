@@ -39,7 +39,8 @@ regular season, `POST` for the playoffs. A playoff game's `week` is `PLAYOFF_WEE
 | `passing_2pt_conversions`, `rushing_2pt_conversions`, `receiving_2pt_conversions` | good two-point tries (XFL tries too) | play log: `twoPoint` rows | yes |
 | `fg_made`, `fg_att`, `fg_missed`, `fg_blocked`, `fg_long` | field goals; `fg_long` is the season's longest (line + 17 yards) | play log: kick rows' `kicker`, `KICK_FLAGS` | yes (unverified against the contract) |
 | `pat_made`, `pat_att`, `pat_missed`, `pat_blocked` | extra point kicks | play log: kick rows | yes (unverified) |
-| `punts`, `punt_yards` | punts and gross yards | play log: kick rows | ours |
+| `fg_att_0_29`, `fg_made_0_29`, … `_30_39`, `_40_49`, `_50` | field goals by distance | play log: kick rows | ours |
+| `punts`, `punt_yards`, `punt_long` | punts, gross yards, the longest | play log: kick rows | ours |
 | `age`, `games` (season only) | age in that season, games played | franchise, weeks | `games` yes |
 | `fantasy_points`, `fantasy_points_ppr` | worked out when read (`withFantasy`), never stored | the columns above | yes |
 

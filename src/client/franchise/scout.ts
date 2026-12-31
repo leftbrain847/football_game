@@ -1,7 +1,7 @@
 /**
  * Their staff on you, before a season game (docs/decisions/scout_report.md): your habits, counted from the snaps you
  * played, and beside each only what their defense does about it. A way in from this week's game on the Team page
- * (./season.ts), while `DEFAULT_SCOUT_CONFIG.enabled` is on. The counting is src/game/scout_report.ts; this is the page.
+ * (./season.ts), while `DEFAULT_SCOUT_CONFIG.enabled` is on (it is). The counting is src/game/scout_report.ts; this is the page.
  */
 import { ratesOf } from '../../league/adapt/speed';
 import './scout.css';
