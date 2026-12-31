@@ -269,7 +269,7 @@ describe('in a game and through a season', () => {
     // Set back before a game was played: nothing happened.
     expect(stampSpeed(s1, at({}).franchise)).toEqual({ week: 3 });
     // Between the last week and the playoffs, and once a champion is crowned (that season was played as it was).
-    const over = { week: 18, schedule: { weeks: 18 } };
+    const over: { week: number; schedule: { weeks: number }; speeds?: SpeedStamp[] } = { week: 18, schedule: { weeks: 18 } };
     expect(PLAYOFFS).toBe(PLAYOFF_WEEK);
     expect(stampSpeed(over, at({ offense: 'off' }).franchise)).toMatchObject({ speeds: [[PLAYOFFS, 'off', 'normal']] });
     // Changed again there: a round may have been played in between, so both are kept.
