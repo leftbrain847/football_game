@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- **PITCH, the d-pad's middle** (2026-12-31, [decision](../decisions/pitch_button.md)): `src/game/pitch_pad.ts` says who can take it (`pitchMen`), when it wakes after the snap and whether a tap is on it; a tap anywhere else while carrying does nothing. Drawn with `drawHike`.
 - **A swipe on open field turns the camera** (2026-12-31, [decision](../decisions/camera.md)): `openField` in `screen.ts` says what is open field, `swipeYaw` in `src/game/camera_dial.ts` how far it turns. The dial is off every layout (`CONTROLS_GONE`). Carrying, moves are the d-pad's alone: a flick on open field is the camera's.
 - **Hands on the camera** (2026-12-31, [decision](../decisions/camera.md)): sums in `src/game/camera_hands.ts`. In `screen.ts`: `camSet` is what your hands set over the picked view, `camShare` how much of it shows as it eases back, `setHold` its timer (the turn keeps its own, `camHold`), `camShows()` the framing drawn, `pair` the two fingers. Anything that reads the framing goes through `camShows()`. The dial's lock is `HOLD_LOCK` (Infinity): it never reaches storage, a view keeps `lock: true`.
 - **1, 2, 3** (`Hud.setViews`, `pressView`): the only corner buttons besides ❚❚ and the camera toggle; hidden from snap to whistle. Dev hook `__game.camView(i, save)`.
