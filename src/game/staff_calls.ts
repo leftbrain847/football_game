@@ -6,6 +6,7 @@
  * Quick play, the tutorial, the Daily Drive and a standard league have no staff here, and the engine's callers decide
  * as before. No difficulty layer is built here: only screen.ts builds one. Pure and seeded by the snap.
  */
+import { isNormal, ratesOf, type AdaptRates } from '../league/adapt/speed';
 import { callContext, type CallContext, type DeepPartial, type DefenseCall, type FourthDownCall, type GameConfig, type LayeredConfig, type ResolvedConfig } from '../../engine/src';
 import { callFourth, callTry } from '../league/adapt/decisions';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, TRY_SITUATION, type BookEntry, type CounterMemo, type Situation, type TeamStaff } from '../league/adapt/staff';
@@ -25,6 +26,8 @@ export interface LiveStaff {
   memo?: CounterMemo;
   /** The league's win-probability and expected-points models (src/league/adapt/wp.ts): fourth down by ΔWP once ready, as in its simmed games. */
   wp?: { model: WpModel; ep: EpModel };
+  /** How fast the league's two sides learn (src/league/adapt/speed.ts), when not Normal. */
+  rates?: AdaptRates;
 }
 
 /** The AI offense's call: the book entry, the engine play id, and the layer that runs it (as a league game compiles it). */
@@ -97,7 +100,7 @@ export function liveStaffOf(state: FranchiseState, you: TeamId, them: TeamId): L
   const saved = leagueOf(state);
   const adapt = saved ? saved.adapt : worldOf(state).adapt;
   const staff = adapt?.staffs[them];
-  return adapt && staff ? { staff, opponentMix: adapt.mix[you] ?? {}, ...(adapt.wp ? { wp: { model: adapt.wp, ep: adapt.ep } } : {}) } : null;
+  return adapt && staff ? { staff, opponentMix: adapt.mix[you] ?? {}, ...(adapt.wp ? { wp: { model: adapt.wp, ep: adapt.ep } } : {}), ...(isNormal(ratesOf(state)) ? {} : { rates: ratesOf(state) }) } : null;
 }
 
 /** Your team's staff with your own snaps' film (src/league/livefilm.ts): what calls your plays in sims, and the Coach's suggestion. */

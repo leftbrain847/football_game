@@ -11,6 +11,7 @@ import { storyOf } from '../../league/mind/story';
 import { moveProgress, progressWords } from '../../league/moved_snaps';
 import { hurtLine } from '../../league/myseason/hurt';
 import { leagueOf } from '../../league/saved';
+import { checkpointIn } from '../../league/store/rewind';
 import { graderSection } from '../nfldata/grade';
 import { teachingSection } from '../explore/teaching';
 import { facePortrait } from '../faces';
@@ -52,7 +53,7 @@ export function movesSection(l: StatLine): HTMLElement[] | null {
   if (!m.tries && !m.beaten && !m.stopped) return null;
   const out: HTMLElement[] = [];
   if (m.tries) {
-    out.push(el('p', { text: `${m.won} tackles broken by a move in ${m.tries} tries (${pct(m.rate)}).` }));
+    out.push(el('p', { text: `${count(m.won, 'tackle')} broken by a move in ${m.tries} ${m.tries === 1 ? 'try' : 'tries'}${m.rate === null ? '' : ` (${pct(m.rate)})`}.` }));
     out.push(dataTable({
       keep: 'moves',
       columns: [{ label: 'Move' }, { label: 'Tries', numeric: true }, { label: 'Broken', numeric: true, help: 'Tackles broken by this move' }, { label: 'Win %', numeric: true, format: (v) => (v === null || v === undefined ? '–' : `${v}%`) }],
@@ -112,6 +113,9 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
   const memory = memoryOf(state, id).reverse();
   // His simmed seasons (src/league): the league keeps every player's totals.
   const league = leagueOf(state)?.careers[id] ?? null;
+  // This season's games so far (its finished regular-season weeks): they join `league` only when the season is over.
+  const cp = checkpointIn(state), now = cp && cp.year === state.clock.year && (league?.last ?? 0) < cp.year ? cp.season.players[id] ?? null : null;
+  const spot = role?.pos ?? p.position, noKicks = spot === 'K' || spot === 'P' ? 'Kicks and punts aren’t counted on this page yet.' : null;
 
   const story = storyOf(state, id), habit = habitOf(state, id), lean = habit && habitWords(habit, p.position);
 
@@ -133,13 +137,16 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
     ...(league ? [graderSection(state, id)] : []),
     ...(move ? [section(`At ${move.position}`, el('p', { text: outlookLine(move) }), ...((m) => (m ? [el('p', { text: `${progressWords(m)}.` })] : []))(moveProgress(state, id, move.position)), ...(move.repsLeft > 0 && move.gaps.length ? [el('p', { className: 'muted', text: gapsLine(move) })] : []))] : []),
     // Games played from the hub (a player with only simmed seasons shows those instead).
-    ...(totals.games || !league ? [section('Career',
-      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : 'No games yet. Play one from Team.' }),
+    ...(now ? [section('This season',
+      el('p', { text: `${cp!.year} regular season: ${count(now.gp, 'game')}` }),
+      ...[...statWords(now.line), ...(noKicks ? [noKicks] : [])].map((t) => el('p', { className: 'muted', text: t })))] : []),
+    ...(totals.games || (!league && !now) ? [section(now || league ? 'Games you played or watched' : 'Career',
+      el('p', { text: totals.games ? `${totals.games} game${totals.games === 1 ? '' : 's'}${snaps ? ` · snaps ${snaps}` : ''}` : noKicks ?? 'No games yet. Play or sim one from Team.' }),
       ...statWords(totals.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
     ...(league ? [section('League seasons',
       el('p', { text: `${league.seasons} season${league.seasons === 1 ? '' : 's'} (${league.first === league.last ? league.first : `${league.first}–${league.last}`}) · ${league.gp} game${league.gp === 1 ? '' : 's'}` }),
       ...statWords(league.line).map((t) => el('p', { className: 'muted', text: t })))] : []),
-    ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games you played and simmed seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
+    ...((ms) => (ms ? [section('Moves', el('p', { className: 'muted', text: `Career: games you played and finished seasons. A win % needs ${MOVE_LINE_CONFIG.minTries} tries.` }), ...ms)] : []))(movesSection(addLines(league ? careerTotals(c, inLeagueCareers(state, leagueOf(state)?.history.at(-1)?.year)).line : totals.line, league?.line ?? {}))),
     ...(lean ? [section('Habit', el('p', { text: `${lean.head} ${lean.count}` }), ...(lean.came ? [el('p', { className: 'muted', text: lean.came })] : []))] : []),
     ...((t) => (t ? [t] : []))(teachingSection(state, id, 'cr-sec ui-card')),
     section('Memory', memory.length

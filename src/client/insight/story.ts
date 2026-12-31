@@ -78,7 +78,7 @@ export function story(nav: Nav): HTMLElement {
       el('b', { className: 'ins-decade-lead', text: d.families[0]?.label ?? '–' }),
       el('span', { className: 'ins-decade-line', text: `Runs ${pct(d.runShare)} · ${epa(d.epa)} a play · ${one(d.points)} pts a game` }),
       el('span', { className: 'ins-decade-line', text: d.champions[0] ? `Most titles: ${v.team(d.champions[0].team).name} (${d.champions[0].titles})` : 'No champion yet' }),
-      ...(d.rules.length ? [el('span', { className: 'ins-decade-rule', text: `${d.rules.length} rule change${d.rules.length > 1 ? 's' : ''}` })] : []),
+      ...(d.rules.length ? [el('span', { className: 'ins-decade-rule', text: `${d.rules.length} ${d.rules.every((c) => c.changes.length) ? 'rule ' : ''}change${d.rules.length > 1 ? 's' : ''}` })] : []),
     ]))),
   ], { note: 'Summed from each season on the fly.' });
 

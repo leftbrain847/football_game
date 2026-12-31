@@ -6,6 +6,7 @@
 import { executionOf } from '../../league/adapt/know';
 import type { BookEntry } from '../../league/adapt/staff';
 import { knowsLine } from '../league/play_standing';
+import { ratesOf } from '../../league/adapt/speed';
 import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine/src';
 import type { FranchiseState } from '../../franchise';
 import {
@@ -43,7 +44,7 @@ export const HOST_WORDS = {
   added: 'A copy is now in this franchise',
   full: 'This franchise can’t keep any more plays.',
   deviceHero: 'Kept on this device, no league needed. Quick games offer your legal plays, and any franchise can take a copy.',
-  franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it.',
+  franchiseHero: 'If it\'s legal, it goes in a playbook, yours or any team\'s, and the league finds out what it\'s worth. Staffs copy what works and grow their own plays from it, where offenses adapt.',
   devicePlayNote: 'Saved on this device as you draw. Quick games offer it in your play picker when it\'s legal under the rules you pick.',
   deviceDefenseLegal: 'Legal ✓',
   deviceDefenseNote: 'Saved on this device as you go. Any franchise can take a copy.',
@@ -129,7 +130,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
     const body = (): void => {
       const teams = [...s.league.teams].sort((a, b) => (a.id === mine ? -1 : b.id === mine ? 1 : teamName(a).localeCompare(teamName(b))));
       sh.body.replaceChildren(
-        el('p', { className: 'ui-note', text: 'Pick the teams whose staffs get it. Yours is first. They\'ll run it in simmed games; everyone sees it on film and can copy it. It stays yours.' }),
+        el('p', { className: 'ui-note', text: `Pick the teams whose staffs get it. Yours is first. They'll run it in simmed games${ratesOf(s).offense ? '; everyone sees it on film and can copy it' : ', and nobody copies it, since offenses don’t adapt in this league'}. It stays yours.` }),
         // The button first: thirty-odd team chips run off a phone screen.
         el('div', { className: 'dz-actions' }, [
           el('button', { text: picked.size ? `Put it in ${picked.size} playbook${picked.size === 1 ? '' : 's'}` : holding.size ? 'Take it out of every playbook' : 'Pick a team', onClick: () => {

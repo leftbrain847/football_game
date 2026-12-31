@@ -7,6 +7,7 @@
  * once). Careers: a finished game is recorded (box score, snaps, moments), and leaving the depth chart or accepting a
  * trade writes the moments those changes made. Followed players' latest moments show on Team.
  */
+import { ratesOf } from '../../league/adapt/speed';
 import {
   answerCall, careerOf, changedTeams, changePosition, fullName, isFollowed, latestMoment, noteRoleChanges, noteTrade, playerAsset, recordGame,
   toggleFollow, withCareer, withSlotOrders, type ChartSlot, type FranchiseState, type PackageId, type PlayerId, type TradeCall, type TradeSides,
@@ -34,6 +35,9 @@ import { facePortrait, setFaceSource } from '../faces';
 import { saveQueue } from './save_queue';
 import { openSaves, saveFranchise } from './store';
 import { careerPage } from './career';
+import { openBook } from './book';
+import { columnSection, storyPage } from './column';
+import { WRITER_NAME, writerBook, writerPage } from './writer_page';
 import { coachWords, numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
 import { callCard, openShopSheet } from './shop';
@@ -184,6 +188,21 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
     const draw = (): void => render(careerPage(state, id, { back, backLabel, following: follow.is(id), onFollow: () => { follow.toggle(id); draw(); } }));
     draw();
     window.scrollTo(0, 0);
+  };
+  /** What the writer has written of one man so far (./column.ts): from a name in the week's column. */
+  const story = (id: PlayerId, backTo: () => void): void => {
+    const desk = writerPage(state);
+    if (!desk) return;
+    // The way back is made once, on leaving where he was tapped; coming back here from another page draws this one again.
+    const back = returnTo(backTo);
+    const draw = (): void => render(storyPage(state, desk, id, { back, backLabel: 'Back', open: (x) => story(x, draw), player: state.players[id] ? () => player(id, draw, 'Back') : null }));
+    draw();
+    window.scrollTo(0, 0);
+  };
+  /** Everything the writer has printed, bound as a book (./book.ts). */
+  const writersBook = (): void => {
+    const book = writerBook(state);
+    if (book) openBook({ book, writer: WRITER_NAME, back: returnTo(home) });
   };
   const depth = (focus?: { slot: ChartSlot; pkg?: PackageId; playerId?: string; sheet?: boolean }, back: () => void = home): void => void (!waitForSim() && openDepthChart({
     // The chart your team plays now, your coach's in-season changes included, so an edit starts from it and counts.
@@ -501,7 +520,8 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   let filmRead = yourFilm(state, team.id);
   const learnedCard = (): HTMLElement | null => {
     const year = state.clock.year;
-    if (simming() || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
+    // Offenses that don't adapt learn nothing from what you play.
+    if (simming() || !ratesOf(state).offense || gamesIn(yourFilm(state, team.id), year) <= gamesIn(filmRead, year)) return null;
     return coachLearnedCard(coachLearned(state, team.id, filmRead), () => { filmRead = yourFilm(state, team.id); });
   };
 
@@ -515,6 +535,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
           el('button', { text: 'File', className: 'ghost fr-bar-btn', onClick: fileMenu }),
         ] }),
         top: () => [header(), challengeSection(state)],
+        column: () => columnSection(writerPage(state), (id) => story(id, home), writersBook),
         middle: () => [phone(), ...[learnedCard(), meetCoachCard(world, state, team.id)].filter((n): n is HTMLElement => !!n), el('div', { className: 'ui-grid fr-hub' }, [
           tile('Depth chart', 'Who starts where, in every package', () => depth()),
           tile('Exhibition', 'Any opponent, outside the season', play),

@@ -16,8 +16,8 @@ const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: {
 const MEN = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`o${i}`, { id: `p-o${i}` }])) as never;
 
 /** A game of real snaps as the screen plays them: lined up against the memory, then seen by it and written down. */
-function play(plays: readonly string[]): { game: ScoutGame; words: (string | null)[] } {
-  const m = new AdMemory(), snaps: ScoutSnap[] = [], words: (string | null)[] = [];
+function play(plays: readonly string[], rate = 1): { game: ScoutGame; words: (string | null)[] } {
+  const m = new AdMemory(undefined, undefined, rate), snaps: ScoutSnap[] = [], words: (string | null)[] = [];
   plays.forEach((id, i) => {
     const g = newGame(4000 + i, base), up = (defense?: DefenseCall, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(g, base, null, null, [LEARN, ...last], false, defense ? { defense } : {});
     const np = m.lineUp(up(), (n) => n, base, up), events: SimEvent[] = [];
@@ -45,6 +45,20 @@ describe('the scout report on you', () => {
       expect(call.acts).toBe(true);
       expect(call.does).toContain(`on ${said} of those ${game.snaps.length} snaps, from about your ${words.findIndex((w) => w !== null) + 1}`);
     }
+  });
+
+  it('in a league whose defenses adapt slowly it says when they’d have had you at that speed; in one where they don’t, that they do nothing', () => {
+    const slow = play(Array.from({ length: 24 }, () => 'power'), 0.5), off = play(Array.from({ length: 24 }, () => 'power'), 0);
+    const first = (ws: (string | null)[]): number => ws.findIndex((w) => w !== null);
+    expect(first(slow.words)).toBeGreaterThan(first(runs.words));
+    const call = scoutReport([slow.game], cfg, true, names, ON, true, 0.5)!.items.find((i) => i.id === 'call')!;
+    expect(call.does).toContain(`from about your ${first(slow.words) + 1}`);
+    expect(off.words.every((w) => w === null)).toBe(true);
+    const r = scoutReport([off.game], cfg, true, names, ON, true, 0)!;
+    expect(r.items.some((i) => i.acts)).toBe(false);
+    expect(r.notes).toEqual([SCOUT_WORDS.still]);
+    // Smarter defense switched off is still said as that.
+    expect(scoutReport([off.game], cfg, false, names, ON, true, 0)!.notes).toEqual([SCOUT_WORDS.off]);
   });
 
   it('counts your calls and throws from the snaps', () => {

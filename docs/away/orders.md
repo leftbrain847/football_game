@@ -1,5 +1,7 @@
 # Orders
 
+**PAUSED, 2026-12-30, 6:20 PT, by J: "Pause all sessions asap".** Every lane: push what you have to your branch, then stop. No new work, no merges, no new pull requests, no wake-ups, no reaction to checks. Nothing below applies until the guide removes this line on J's word.
+
 Read only from `origin/main` (from `origin/away_2026_12_30` until that merges). Only the guide edits this file.
 
 ## J's calls
