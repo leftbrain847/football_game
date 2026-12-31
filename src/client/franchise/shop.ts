@@ -20,7 +20,7 @@ export const SHOP_WORDS = {
   asking: (n: number, of: number) => `Calling around: ${n} of ${of} teams.`,
   found: (n: number) => (n === 0 ? 'Nobody has an offer for him.' : `${n === 1 ? 'One team has' : `${n} teams have`} an offer.`),
   pass: (n: number) => `${n === 1 ? 'One team passes' : `${n} teams pass`}`,
-  fits: 'Nothing they have adds up to his price.',
+  worth: 'He isn’t worth a roster spot to them.',
 };
 
 /** What sets this buyer apart, most telling first; every team that offers sees a use for him, so that comes last. */
@@ -28,6 +28,9 @@ const TELLING = ['need', 'scheme_fit', 'win_now', 'ceiling', 'age'];
 /** What every team knows about him alike (trade/terms.ts): said once, above them all. */
 const SHARED = ['paid', 'signed', 'drafted', 'hurt', 'deal_ends'];
 const whyHim = (reasons: readonly Reason[]): Reason | undefined => TELLING.flatMap((c) => reasons.find((r) => r.code === c) ?? [])[0] ?? reasons.find((r) => !SHARED.includes(r.code));
+
+/** Why a team passes: its own reason first; what they all know is already said on top. */
+const passWords = (why: readonly Reason[]): string => why.find((r) => r.effect === 'down' && !SHARED.includes(r.code))?.text ?? SHOP_WORDS.worth;
 
 export interface ShopSheetOptions { state: FranchiseState; playerId: string; host: HTMLElement; onAccept: TradeSheetOptions['onAccept'] }
 
@@ -66,7 +69,7 @@ export function openShopSheet(o: ShopSheetOptions): void {
     offers.replaceChildren(...shown.map(offerCard), ...(got.length > shown.length ? [button(`Show ${got.length - shown.length} more`, () => { all = true; draw(answers, true); }, 'quiet')] : []));
     passed.replaceChildren(...(no.length ? [el('details', { className: 'sh-pass' }, [
       el('summary', { text: SHOP_WORDS.pass(no.length) }),
-      el('ul', {}, no.map((a) => el('li', { text: `${nameOf(a.teamId)}: ${a.why.find((r) => r.effect === 'down')?.text ?? SHOP_WORDS.fits}` }))),
+      el('ul', {}, no.map((a) => el('li', { text: `${nameOf(a.teamId)}: ${passWords(a.why)}` }))),
     ])] : []));
   };
   /** Ask everyone, a few at a time so the page stays awake; a new question drops the one before it. */

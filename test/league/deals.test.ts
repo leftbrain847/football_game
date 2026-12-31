@@ -1,7 +1,7 @@
 /** What the season says about the person's trades (src/league/deals.ts): who is hurt, how much is left, where teams pick. */
 import { describe, expect, it } from 'vitest';
 import { answerCall, generateFranchise, shopHim, type FranchiseState } from '../../src/franchise';
-import { callNow, dealContext, DEFAULT_LEAGUE_SIM_CONFIG, dealTerms, franchiseOf, newSeason, weekNow, worldOf, type LeagueSeason } from '../../src/league';
+import { callNow, dealContext, DEFAULT_INJURY_CONFIG, DEFAULT_LEAGUE_SIM_CONFIG, dealTerms, franchiseOf, newSeason, weekNow, worldOf, type LeagueSeason } from '../../src/league';
 import { withContracts } from '../../src/franchise/contracts';
 import { emptyLedger, withMoves } from '../../src/league/transactions';
 import { CHECKPOINT_KEY, gameCheckOf, yearWorld } from '../../src/league/store/rewind';
@@ -30,6 +30,11 @@ describe('dealTerms', () => {
     expect(t.games(man)).toBe(8);
     expect(t.games(other)).toBe(0);
     expect(t.seasonLeft).toBeCloseTo(0.5, 1);
+  });
+
+  it('once the season is over only what the summer won’t heal counts', () => {
+    const over = at({ week: 18, champion: S.league.teams[8]!.id, injuries: [hurt(man, 17, 9), hurt(other, 17, DEFAULT_INJURY_CONFIG.offseasonWeeks + 4)] });
+    expect(dealTerms(over, me).hurt).toEqual({ [other]: 4 });
   });
 
   it('a team’s record moves where it picks; once the season is over it decides it, the champion last', () => {

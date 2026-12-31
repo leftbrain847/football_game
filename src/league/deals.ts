@@ -5,8 +5,9 @@
  */
 import { DEFAULT_DEAL_RULES, DEFAULT_TRADE_CONFIG, tradeContext, weekCall, type DealRules, type DealTerms, type TradeCall, type TradeContext } from '../franchise/trade';
 import type { FranchiseState, TeamId } from '../franchise/types';
-import { isOut } from './injury';
+import { DEFAULT_INJURY_CONFIG } from './config';
 import { seasonDraftOf } from './myseason';
+import { hurtNow } from './myseason/hurt';
 import { leagueOf } from './saved';
 import { rankTeams } from './season';
 import { checkpointIn } from './store/rewind';
@@ -16,9 +17,9 @@ import { atSeasonClock, sheetTradeModels } from './trade_rules';
 /** Everything known about a deal `user` might make now. */
 export function dealTerms(state: FranchiseState, user: TeamId, rules: DealRules = DEFAULT_DEAL_RULES): DealTerms {
   const year = state.clock.year, cp = checkpointIn(state), season = cp && cp.year === year ? cp.season : null, careers = leagueOf(state)?.careers ?? {};
-  const hurt: Record<string, number> = {};
-  if (season) for (const i of season.injuries) { if (isOut(i)) hurt[i.id] = i.left; else delete hurt[i.id]; }
-  else for (const p of Object.values(state.players)) if (p.injury && p.injury.weeksOut > 0) hurt[p.id] = p.injury.weeksOut;
+  // Who is out as every other screen says it; once the season is over, only what the summer won't have healed.
+  const hurt = Object.fromEntries([...hurtNow(state)].map(([id, h]) => [id, h.weeks]));
+  if (season?.champion) for (const i of season.injuries) { const left = i.left - DEFAULT_INJURY_CONFIG.offseasonWeeks; if (left > 0) hurt[i.id] = left; else delete hurt[i.id]; }
   const games = (id: string): number => season?.players[id]?.gp ?? 0, ledger = leagueOf(state)?.ledger;
   const signed = new Set((ledger ? transactionsOf(ledger, year) : []).filter((t) => t.kind === 'sign' && t.team === user && games(t.player) < rules.provenGames).map((t) => t.player));
   // Drafted in the summers the league still has on record (a league's founding players aren't: nobody passed on them).
