@@ -93,6 +93,8 @@ export interface SeasonScreenOptions {
 export interface SeasonFrame {
   bar: () => HTMLElement;
   top: () => (Node | null)[];
+  /** The writer's column (./column.ts), under this week's game; null: nothing written, or the writer is off. */
+  column?: () => Node | null;
   /** Sim whole seasons, and a run's progress and Stop (../league/sim_panel.ts). */
   sim: () => HTMLElement;
   /** Between this week and the schedule. */
@@ -129,7 +131,7 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
   const r = ratesOf(state);
-  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense) };
+  return { staff: withSeasonFilm(base.staff, season.tape, undefined, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense), ...(base.rates ? { rates: base.rates } : {}) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */
@@ -384,6 +386,11 @@ export function openSeason(o: SeasonScreenOptions): void {
     };
   }
 
+  /** The writer's column; a record of his that can't be read costs his column, never the page (it holds export and rewind). */
+  function writers(): Node | null {
+    try { return o.frame.column?.() ?? null; } catch (e) { console.warn('The writer’s column can’t be read', e); return null; }
+  }
+
   function draw(): void {
     unlisten?.();
     unlisten = null;
@@ -395,12 +402,13 @@ export function openSeason(o: SeasonScreenOptions): void {
       F.drawn?.();
       return;
     }
-    let season = seasonParts(v), week = weekKept(state), top = F.top();
+    let season = seasonParts(v), week = weekKept(state), top = F.top(), column = writers();
     const here = page(F.bar(), [
       ...top,
       season.stats,
       season.week,
       season.hurt,
+      column,
       ...F.middle(),
       F.sim(),
       season.schedule,
@@ -409,7 +417,7 @@ export function openSeason(o: SeasonScreenOptions): void {
     ], 'fr se');
     render(here);
     // While a run is on, the panel shows it; the page is drawn again when it starts and when it ends. Each week it
-    // saves is put in place: the banner, your record, this week's card, the schedule and the standings follow it,
+    // saves is put in place: the banner, your record, this week's card, the writer's column, the schedule and the standings follow it,
     // nothing else moves.
     unlisten = o.sim.on((e) => {
       if (!here.isConnected) { unlisten?.(); unlisten = null; return; }
@@ -430,6 +438,9 @@ export function openSeason(o: SeasonScreenOptions): void {
       for (const n of top) n?.parentNode?.removeChild(n);
       top = F.top();
       for (const n of top) if (n) season.stats.parentNode?.insertBefore(n, season.stats);
+      column?.parentNode?.removeChild(column);
+      column = writers();
+      if (column) season.week.parentNode?.insertBefore(column, season.hurt.nextSibling);
     });
     F.drawn?.();
   }
