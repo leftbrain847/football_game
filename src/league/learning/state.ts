@@ -16,11 +16,12 @@ import type { TeamStaff } from '../adapt/staff';
 import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
 import { newLearning, type LearningConfig } from './config';
+import type { MatrixMemory } from './matrix';
 
 /** The new system's memory: classic's shape, plus what its parts keep. A part adds its own optional field here and its name to `EXTRAS`. */
-export type LearningState = AdaptState;
+export type LearningState = AdaptState & { matrix?: MatrixMemory };
 /** The fields of `LearningState` the shared offseason doesn't know: carried from one year to the next as they are. */
-const EXTRAS: readonly (keyof LearningState)[] = [];
+const EXTRAS: readonly (keyof LearningState)[] = ['matrix'];
 
 /** What a play is, for a staff that thinks in kinds of play: its kind (../adapt/play_kinds.ts) and the men it sends out ("1-1-3": backs, tight ends, receivers). */
 export interface PlayFacts { kind: PlayKind; group: string }
@@ -28,8 +29,10 @@ export interface PlayFacts { kind: PlayKind; group: string }
 /** The new system as a season's staffs carry it (`Coaching.learning`, `TeamStaff.learning`): plain data, so a worker can be sent it. */
 export interface LearningNow {
   config: LearningConfig;
-  /** Every play in the league, by program id. */
+  /** Every play in the league, by program id. A summer's own new ideas aren't in it: `factsOf` the program. */
   plays: Readonly<Record<string, PlayFacts>>;
+  /** What the tries have shown (./matrix.ts), once there are any. */
+  matrix?: MatrixMemory;
 }
 
 export const groupOf = (receivers: readonly string[]): string => ['RB', 'TE', 'WR'].map((r) => receivers.filter((x) => x === r).length).join('-');
@@ -38,16 +41,16 @@ export const factsOf = (p: PlayProgram): PlayFacts => ({ kind: playKindOf(p), gr
 type Held = Pick<LeagueWorld, 'adapt' | 'adaptNew'> & { franchise: Pick<LeagueWorld['franchise'], 'extra'> };
 
 /** The memory making the league's calls: classic's, or the new system's when the league learns by it. Null: a standard league. */
-export const adaptInUse = (w: Held): AdaptState | null => (w.adapt && w.adaptNew && newLearning(w.franchise) ? w.adaptNew : w.adapt);
+export const adaptInUse = (w: Held): LearningState | null => (w.adapt && w.adaptNew && newLearning(w.franchise) ? w.adaptNew : w.adapt);
 
-/** The new system for a world's coming games; undefined in a classic or a standard league. */
-export function learningNow(w: Held): LearningNow | undefined {
-  const config = newLearning(w.franchise), a = adaptInUse(w);
+/** The new system for a world's coming games or summer (`a`: the memory it goes by); undefined in a classic or a standard league. */
+export function learningNow(w: Held, a: LearningState | null = adaptInUse(w)): LearningNow | undefined {
+  const config = newLearning(w.franchise);
   if (!config || !a) return undefined;
   const plays: Record<string, PlayFacts> = {};
   for (const l of Object.values(a.lore)) plays[l.program.id] = factsOf(l.program);
   for (const st of Object.values(a.staffs)) for (const e of st.book) plays[e.program.id] ??= factsOf(e.program);
-  return { config, plays };
+  return { config, plays, ...(a.matrix ? { matrix: a.matrix } : {}) };
 }
 
 /** A staff carrying the new system into a game or a summer; the staff itself without it. */
@@ -59,8 +62,16 @@ export const withoutLearning = (staffs: Record<TeamId, TeamStaff>): Record<TeamI
 
 /** A summer's result with what the new system's parts keep carried over from `was`. */
 export function withExtras(next: AdaptState, was: LearningState): LearningState {
-  const out = { ...next };
-  for (const k of EXTRAS) if (was[k] !== undefined && out[k] === undefined) (out as Record<string, unknown>)[k] = was[k];
+  const out: LearningState = { ...next };
+  for (const k of EXTRAS) if (was[k] !== undefined && out[k] === undefined) (out as unknown as Record<string, unknown>)[k] = was[k];
+  return out;
+}
+
+/** `now` with what the parts worked out in `done` (the same league, worked on while a person went on changing it: its books and film stay `now`'s). */
+export function withWorkedOut(now: LearningState | undefined, done: LearningState | undefined): LearningState | undefined {
+  if (!now || !done) return now ?? done;
+  const out: LearningState = { ...now };
+  for (const k of EXTRAS) if (done[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = done[k];
   return out;
 }
 

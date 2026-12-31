@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { afterSeason, coachingOf, newWorld, pendingJobs, playJob, resumeYear, ruledOf, startYear, withResults, type LeagueSeason, type LeagueWorld } from '../../src/league';
+import { afterSeason, coachingOf, newWorld, pendingJobs, playJob, resumeYear, ruledOf, staffsOf, startYear, withResults, type LeagueSeason, type LeagueWorld } from '../../src/league';
 import { DEFAULT_ADAPT_CONFIG, type AdaptState } from '../../src/league/adapt/learn';
 import { sideOfDecision } from '../../src/league/adapt/speed';
 import { DEFAULT_LEARNING, LEARNING_PARTS, fullLearning, learningOf, newLearning, trimLearning, type LeagueLearning } from '../../src/league/learning/config';
 import { stampLearning } from '../../src/league/learning/stamp';
-import { NEW_DECISIONS, adaptInUse, classicTape, learningNow } from '../../src/league/learning/state';
+import { NEW_DECISIONS, adaptInUse, classicTape, learningNow, withWorkedOut, type LearningState } from '../../src/league/learning/state';
 import { applySandbox, sandboxOf, tidySandbox } from '../../src/league/sandbox';
 import { franchiseOf, leagueOf, worldOf } from '../../src/league/saved';
 import { decodeSnapshot, encodeSnapshot } from '../../src/league/store/snapcodec';
 import { snapshotOf } from '../../src/league/store/season_log';
+import { liveStaffOf } from '../../src/game/staff_calls';
 import { SMALL as LEAGUE, smallFranchise } from './fixtures';
 import { quickLearn } from './quick_learn';
 
@@ -76,7 +77,7 @@ describe('classic', () => {
 });
 
 describe('new', () => {
-  it('with every part off it is classic, game for game and summer for summer', () => {
+  it('with every part off it is classic, through a summer and the season after', () => {
     const p = first(), classic = rest(p.w, p.season), bare = rest(learnBy(p.w, BARE), p.season);
     expect(bare.adaptNew).toEqual(classic.adapt);
     const a = play(classic), b = play(learnBy(bare, BARE));
@@ -91,6 +92,10 @@ describe('new', () => {
     expect(sent.coaching!.learning!.config).toMatchObject({ system: 'new', coaches: 0.5 });
     expect(Object.values(sent.coaching!.learning!.plays).every((f) => /^\d-\d-\d$/.test(f.group))).toBe(true);
     expect(playJob(sent, job)).toEqual(playJob(j.context, job));
+    // Both staffs of a simmed game carry it, and so does the staff you play against.
+    for (const g of staffsOf(sent.coaching, job.home, job.away, sent.film)!) expect(g.staff.learning?.config.coaches).toBe(0.5);
+    expect(liveStaffOf(franchiseOf(w, job.home), job.home, job.away)!.staff.learning?.config.coaches).toBe(0.5);
+    expect('learning' in liveStaffOf(franchiseOf(first().w, job.home), job.home, job.away)!.staff).toBe(false);
   });
 });
 
@@ -137,6 +142,13 @@ describe('switching back', () => {
     expect(back).toEqual(snap);
   });
 
+  it('what a part works out while you change your league joins it, and takes nothing back', () => {
+    const now = first().w.adapt!, done: LearningState = { ...now, mix: { gone: {} }, matrix: { v: 1 } };
+    expect(withWorkedOut(now, done)).toEqual({ ...now, matrix: { v: 1 } });
+    expect(withWorkedOut(undefined, done)).toBe(done);
+    expect(learningNow({ ...learnBy(first().w, { system: 'new' }), adaptNew: done })!.matrix).toEqual({ v: 1 });
+  });
+
   it('film only the new system keeps never reaches classic', () => {
     for (const d of NEW_DECISIONS) expect(sideOfDecision(`${d}@x|y`)).toBe('defense');
     const p = first(), tape = { ...p.season.tape, decisions: { ...p.season.tape.decisions, 'pkgmen@1-1-3-long|nickel': [50, 0, 0, 0, 0, 100] as [number, number, number, number, number, number] } };
@@ -144,5 +156,7 @@ describe('switching back', () => {
     const on = rest(learnBy(p.w, { system: 'new' }), { ...p.season, tape });
     expect(Object.values(on.adapt!.staffs).some((s) => Object.keys(s.decisions ?? {}).some((k) => k.startsWith('pkgmen')))).toBe(false);
     expect(Object.values(on.adaptNew!.staffs).every((s) => 'pkgmen@1-1-3-long|nickel' in (s.decisions ?? {}))).toBe(true);
+    // Some of the season on new, back on classic before a summer on it.
+    expect(rest(p.w, { ...p.season, tape }).adapt).toEqual(rest(p.w, p.season).adapt);
   });
 });

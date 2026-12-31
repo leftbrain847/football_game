@@ -329,7 +329,7 @@ export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEF
   if (!rulesToLearn(state, cfg)) return state;
   const w = yearWorld(state), started = yield* (epStarting(w, ruledOf(w, cfg).game, played) as Generator<EpLearning, LeagueWorld, unknown>);
   const world = yield* practicing(started, cfg, dealt);
-  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}) });
+  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}), ...(world.adaptNew ? { adaptNew: world.adaptNew } : {}) });
 }
 
 // --- going back -------------------------------------------------------------------------------------------------

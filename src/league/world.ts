@@ -479,7 +479,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
-    const learning = learningNow(w), year = season.year + 1;
+    const config = newLearning(w.franchise), year = season.year + 1;
     // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
     const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
     const summer = (was: AdaptState, tape: Tape, by: AdaptConfig, game: GameSimConfig, o: AdaptOffseasonOptions) => {
@@ -488,9 +488,9 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     };
     const memo = x.practice ? { practice: new Map(x.practice) } : {}, idle = idleStudy(acfg, ruled.game);
     // Two memories, one making the calls (./learning/state.ts): the other studies the same season and draws up nothing.
-    const kept: LearningState | undefined = learning ? w.adaptNew ?? w.adapt : w.adaptNew;
-    const old = learning ? summer(w.adapt, classicTape(season.tape), idle.acfg, idle.game, {}) : summer(w.adapt, w.adaptNew ? classicTape(season.tape) : season.tape, acfg, ruled.game, memo);
-    const readied = kept && learning?.config.matrix.enabled ? matrixSummer(kept, { world, tape: season.tape, year, game: ruled.game, config: learning.config }) : kept;
+    const kept: LearningState | undefined = config ? w.adaptNew ?? w.adapt : w.adaptNew;
+    const old = config ? summer(w.adapt, classicTape(season.tape), idle.acfg, idle.game, {}) : summer(w.adapt, classicTape(season.tape), acfg, ruled.game, memo);
+    const readied = kept && config?.matrix.enabled ? matrixSummer(kept, { world, tape: season.tape, year, game: ruled.game, config }) : kept, learning = learningNow(w, readied);
     const fresh = readied && (learning ? summer(readied, season.tape, acfg, ruled.game, { ...memo, learning }) : summer(readied, season.tape, idle.acfg, idle.game, {}));
     const { staffs, moves, ...a } = learning && fresh ? fresh : old;
     world = { ...world, adapt: { ...old.adapt, staffs: old.staffs }, ...(fresh && readied ? { adaptNew: withExtras({ ...fresh.adapt, staffs: fresh.staffs }, readied) } : {}) };
