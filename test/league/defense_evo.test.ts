@@ -1,0 +1,156 @@
+/**
+ * Defenses evolve the way offenses do (src/league/adapt/defense_evo.ts, defense_mutate.ts, defense_base.ts): a starting
+ * book, ideas crossed or edited from it, practice beside the parent on the same snaps, film that moves the calls,
+ * copying and the trim.
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_GAME_CONFIG } from '../../engine/src';
+import { BASE_DEFENSES } from '../../src/league/adapt/defense_base';
+import type { DefenseBookEntry } from '../../src/league/adapt/defense_book';
+import { decodeDefenseDesign, defenseLegalityOf, encodeDefenseDesign, isDefenseLegal, type DefenseDesign } from '../../src/league/adapt/defense_design';
+import { OWN, deepSeats, evoBookOf, evoCell, evoKey, evolveDefenses, facedPlays, pickDefense, practicePaired, startingBook, type EvoOffseason } from '../../src/league/adapt/defense_evo';
+import { DEFAULT_DEFENSE_EVO, type DefenseEvoConfig } from '../../src/league/adapt/defense_evo_config';
+import { crossDefenses, defenseIdeaFrom, defenseText, type IdeaField } from '../../src/league/adapt/defense_mutate';
+import { DEFAULT_EPA_CONFIG } from '../../src/league/adapt/epa';
+import { practicePrep } from '../../src/league/adapt/learn';
+import { baseBook } from '../../src/league/adapt/program';
+import { DEFAULT_CALLER_CONFIG, callKey, callOptions, type TeamStaff } from '../../src/league/adapt/staff';
+import { seeded } from '../../src/teams';
+import { TINY, adaptedWorld } from './stepper_fixtures';
+
+const base = DEFAULT_GAME_CONFIG, field: IdeaField = { seatsOf: (p) => deepSeats(base, p), base, hits: [] }, on: DefenseEvoConfig = { ...DEFAULT_DEFENSE_EVO, enabled: true };
+const parents = BASE_DEFENSES.map((b) => b.design), of = (id: string): DefenseDesign => parents.find((d) => d.id === id) ?? parents[0]!;
+const inPackage = (p: string): DefenseDesign[] => parents.filter((d) => d.packageId === p);
+
+describe('the starting book', () => {
+  it('is whole defenses, each legal, each its own, with every zone it names its own (so it can be turned over)', () => {
+    expect(new Set(parents.map((d) => d.id)).size).toBe(parents.length);
+    expect(new Set(parents.map(defenseText)).size).toBe(parents.length);
+    for (const d of parents) {
+      expect(defenseLegalityOf(d, base), d.id).toEqual([]);
+      expect(d.packageId && d.call, d.id).toBeTruthy();
+      for (const m of d.men) if (m.duty?.kind === 'cover') expect(Object.keys(d.areas ?? {}), d.id).toContain(m.duty.area);
+      expect(decodeDefenseDesign(encodeDefenseDesign(d))).toEqual({ design: d, problems: [] });
+    }
+  });
+  it('is what a staff calls from until it has a book of its own; the user\'s gifts are not in it', () => {
+    expect(evoBookOf({}).map((e) => e.design.id)).toEqual(parents.map((d) => d.id));
+    expect(evoBookOf({ defenseBook: [{ design: parents[0]!, since: 1, origin: 'user' }] })).toHaveLength(parents.length);
+    expect(evoBookOf({ defenseBook: [{ design: parents[0]!, since: 1, origin: 'base' }] })).toHaveLength(1);
+  });
+});
+
+describe('an idea', () => {
+  it('is legal, a new defense and the same from the same seed; every kind of edit turns up', () => {
+    const seen = { coverage: 0, blitzers: 0, comes: 0, lineDrops: 0, zone: 0, man: 0, front: 0 };
+    let made = 0;
+    for (let k = 0; k < 150; k++) {
+      const x = defenseIdeaFrom(parents, parents, `i${k}`, seeded(k), field, on.mutate);
+      expect(defenseIdeaFrom(parents, parents, `i${k}`, seeded(k), field, on.mutate)).toEqual(x);
+      if (!x) continue;
+      made++;
+      const { idea, from } = x, roles = deepSeats(base, idea.packageId!);
+      expect(isDefenseLegal(idea, base)).toBe(true);
+      expect(defenseText(idea)).not.toBe(defenseText(from));
+      expect(idea.packageId).toBe(from.packageId);
+      expect(decodeDefenseDesign(encodeDefenseDesign(idea)).design).toEqual(idea);
+      if (idea.call!.coverage !== from.call!.coverage) seen.coverage++;
+      if (idea.call!.blitzers !== from.call!.blitzers) seen.blitzers++;
+      idea.men.forEach((m, i) => {
+        const was = from.men[i]!, line = roles[i]!.role === 'DL', job = m.duty && m.duty.kind !== was.duty?.kind ? m.duty.kind : null;
+        if (job === 'pressure') seen.comes++;
+        if (job === 'cover') line ? seen.lineDrops++ : seen.zone++;
+        if (job === 'guard' || job === 'watch') seen.man++;
+        if (line && m.at && !was.at) seen.front++;
+      });
+    }
+    expect(made).toBeGreaterThan(100);
+    for (const [k, n] of Object.entries(seen)) expect(n, k).toBeGreaterThan(0);
+  });
+  it('crossed: one\'s front and rush, the other\'s coverage, whatever the packages', () => {
+    const front = { ...of('def.base.nickel_cover2'), packageId: 'nickel', call: { coverage: 'zone' as const, blitzers: 2 } }, seats = deepSeats(base, 'dime'), s = seats.find((x) => x.role === 'S')!, lb = seats.find((x) => x.role === 'LB')!;
+    const back: DefenseDesign = { v: 1, id: 'b', name: '', rev: 0, packageId: 'dime', call: { coverage: 'quarters', blitzers: 0 }, men: seats.map((x) => ({ at: x === s || x === lb ? { x: 4, y: 9 } : null, duty: x === s ? { kind: 'cover', area: 'here' } : null })), areas: { here: { x: 5, y: 12, deep: true } } };
+    const x = crossDefenses(front, back, field), mine = deepSeats(base, 'nickel'), first = mine.find((m) => m.role === 'S')!.seat;
+    expect(x.packageId).toBe('nickel');
+    expect(x.call).toEqual({ coverage: 'quarters', blitzers: 2 });
+    expect(x.men[first]!.at).toEqual({ x: 4, y: 9 });
+    expect(x.areas![(x.men[first]!.duty as { area: string }).area]).toEqual({ x: 5, y: 12, deep: true });
+    for (const m of mine.filter((q) => q.role === 'LB')) expect(x.men[m.seat]!.at).toEqual(front.men[m.seat]!.at);
+  });
+});
+
+describe('the call', () => {
+  const style = { runLean: 0, trust: 1, curiosity: 1, copycat: 1 }, sit = 'late-long', nickel = inPackage('nickel'), odds = new Map(callOptions({ style }, { distance: 10 }, base).map((o) => [callKey(o), o.w]));
+  const share = (decisions: TeamStaff['decisions'], book?: DefenseBookEntry[], cfg = on, packageId = 'nickel'): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (let i = 0; i < 400; i++) { const id = pickDefense({ style, ...(decisions ? { decisions } : {}), ...(book ? { defenseBook: book } : {}) }, { packageId }, sit, null, odds, (i + 0.5) / 400, () => true, cfg).entry?.design.id ?? OWN; out[id] = (out[id] ?? 0) + 1 / 400; }
+    return out;
+  };
+  it('with no film the book has its share of the snaps, on the package that was sent', () => {
+    const s = share(undefined);
+    expect(s[OWN]).toBeCloseTo(1 - on.call.share, 1);
+    for (const id of Object.keys(s)) if (id !== OWN) expect(nickel.map((d) => d.id)).toContain(id);
+    expect(share(undefined, undefined, { ...on, call: { ...on.call, share: 0 } })).toEqual({ [OWN]: expect.closeTo(1, 5) });
+  });
+  it('film of this situation moves it: beside the call as it is on the same snaps, not against zero', () => {
+    const id = nickel[0]!.id, cell = evoCell(sit, 'pass', 'nickel'), film = (d: number, o: number) => ({ [evoKey(cell, id)]: [80, d] as [number, number], [evoKey(cell, OWN)]: [400, o] as [number, number] });
+    const none = share(undefined)[id]!;
+    expect(share(film(-20, 0))[id]!).toBeGreaterThan(none * 1.5);
+    expect(share(film(20, 0))[id] ?? 0).toBeLessThan(none * 0.7);
+    // Third and long costs everyone: giving up what the call gives up is no mark against it.
+    expect(share(film(20, 100))[id]!).toBeCloseTo(none, 1);
+  });
+  it('what practice showed of an idea counts in the situation it was drawn for, and only there', () => {
+    const idea = (at: string): DefenseBookEntry => ({ design: { ...nickel[0]!, id: 'def.x' }, since: 1, origin: 'invented', turns: true, start: 0, drawn: { sit: at, gain: 0.2 } });
+    const has = (at: string): number => share(undefined, [...startingBook(0), idea(at)])['def.x']!;
+    expect(has(sit)).toBeGreaterThan(2 * has('early-long'));
+  });
+  it('is held to the defenses the league allows', () => {
+    expect(pickDefense({ style }, { packageId: 'nickel' }, sit, 0.5, odds, 0.99, () => false, on).entry).toBeNull();
+  });
+});
+
+describe('practice', () => {
+  it('a defense beside itself is nothing at all; one with its safeties sent home gives up more', () => {
+    const w = adaptedWorld(), prep = practicePrep(w.franchise, w.franchise.league.teams[0]!.id, {}, TINY.game), plays = facedPlays(baseBook().map((program) => ({ program, snaps: 1 })));
+    const faced = plays.map((p) => ({ sit: 'late-long', family: p.family, snaps: 1 })), f = { prep, faced, plays, ep: {}, ecfg: DEFAULT_EPA_CONFIG, mastery: 0.7, caller: DEFAULT_CALLER_CONFIG }, aim = { sit: 'late-long', family: plays.find((p) => p.program.kind === 'pass')!.family };
+    const parent = inPackage('nickel')[0]!, seats = deepSeats(base, 'nickel');
+    expect(practicePaired(f, aim, parent, { ...parent, id: 'same' }, 5, 0, 6, 0.5)).toEqual([6, 0, 0]);
+    const bare: DefenseDesign = { ...parent, id: 'bare', men: parent.men.map((m, i) => (['S', 'CB'].includes(seats[i]!.role) ? { at: null, duty: { kind: 'pressure' } } : m)) };
+    const [n, diff] = practicePaired(f, aim, bare, parent, 5, 0, 40, 0.5);
+    expect(n).toBe(40);
+    expect(diff / n).toBeGreaterThan(0.1);
+    // In two parts it is the same practice.
+    expect(practicePaired(f, aim, bare, parent, 5, 12, 40, 0.5, practicePaired(f, aim, bare, parent, 5, 0, 12, 0.5))).toEqual(practicePaired(f, aim, bare, parent, 5, 0, 40, 0.5));
+  }, 60_000);
+});
+
+describe('an offseason', () => {
+  const w = adaptedWorld(), team = w.franchise.league.teams[0]!.id, year = 5, book = startingBook(1), id = 'def.x.1.0', theirs: DefenseDesign = { ...inPackage('nickel')[0]!, id, call: { coverage: 'sink', blitzers: 1 } };
+  const cell = evoCell('early-long', 'pass', 'nickel'), film = (saved: number): TeamStaff['decisions'] => ({ [evoKey(cell, OWN)]: [500, 0], [evoKey(cell, id)]: [200, -200 * saved] });
+  const run = (more: Partial<EvoOffseason> = {}, staff: Partial<TeamStaff> = {}, cfg = on) => evolveDefenses({
+    staff: { ...w.adapt!.staffs[team]!, defenseBook: book, ...staff, style: { runLean: 0, trust: 1, curiosity: 0, copycat: 1, ...staff.style } }, prep: practicePrep(w.franchise, team, {}, TINY.game), faced: undefined, hits: [], plays: [],
+    lore: { [id]: { design: theirs, by: 'other', born: 1, died: null, teams: 1, peakTeams: 1, snaps: 200, turns: true, parent: 'p' } }, played: { other: { [id]: [200, 0, 0, 0, 0, 0] } }, leagueSnaps: 1000, year, seed: 3, ruleChange: false, ep: {}, ecfg: DEFAULT_EPA_CONFIG, mastery: 0.7, names: new Set(), ...more,
+  }, cfg);
+  it('copies what beats its own on film, with where it came from; not what doesn\'t, nor what few have run', () => {
+    const got = run({}, { decisions: film(0.4) });
+    expect(got.report.copied).toBe(1);
+    expect(got.book.at(-1)).toMatchObject({ origin: 'copied', from: 'other', parent: 'p', since: year, design: { id } });
+    expect(run({}, { decisions: film(-0.4) }).report.copied).toBe(0);
+    expect(run({ played: { other: { [id]: [5, 0, 0, 0, 0, 0] } } }, { decisions: film(0.4) }).report.copied).toBe(0);
+  });
+  it('trims the worst on film first, and leaves every package its last few', () => {
+    const full = { ...on, copy: { ...on.copy, max: 0 }, book: { max: book.length, keepPackage: 1 } }, extra: DefenseBookEntry = { design: theirs, since: 2, origin: 'invented', turns: true };
+    const bad = run({}, { defenseBook: [...book, extra], decisions: film(-0.4) }, full), good = run({}, { defenseBook: [...book, extra], decisions: film(0.4) }, full);
+    expect(bad.report.dropped).toBe(1);
+    expect(bad.book.map((e) => e.design.id)).not.toContain(id);
+    expect(good.book.map((e) => e.design.id)).toContain(id);
+    const left = run({}, { defenseBook: [...book, extra] }, { ...full, book: { max: 1, keepPackage: 1 } }).book.map((e) => e.design.packageId);
+    expect(new Set(left).size).toBe(left.length);
+    expect(left.length).toBe(new Set(parents.map((d) => d.packageId)).size);
+  });
+  it('a gift from the user is left alone', () => {
+    const gift: DefenseBookEntry = { design: { ...theirs, id: 'def.1' }, since: 1, origin: 'user' };
+    expect(run({}, { defenseBook: [gift, ...book] }).book[0]).toEqual(gift);
+  });
+});

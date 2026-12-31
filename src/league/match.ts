@@ -1292,6 +1292,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const weighed = DI.enabled && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
       const dd = def.defenseDesign ?? (weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
       if (dd && designAllowed(dd)) { designLayer = weighed?.entry?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer) designId = dd.id; }
+      // A whole defense (one with its own `call`) is what was played: the film, the log and the notes say so.
+      if (designLayer && dd?.call) dcall = { packageId: dd.packageId ?? dcall.packageId, ...dd.call };
       if (weighed?.chose) designO = designId ?? OWN_CALL;
       const famL = familiarityLayer(def.staff, playId, teams, base, fam);
       // How often its carriers lateral: the staff's call too (the league's dial the prior), a layer on this snap only.
