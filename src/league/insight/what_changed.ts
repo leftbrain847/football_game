@@ -149,15 +149,15 @@ export function whatChangedCard(rollups: readonly SeasonRollup[], lines: readonl
 
   // Rule changes in the span, with points a game either side.
   // Before is an average of several seasons: said so, with the last of them, or a league already on the rise reads as the rule's doing.
-  const before = (at: { from: number; to: number }, avg: number): string => {
+  const meant = (at: { from: number; to: number }): string => {
     const last = lines.find((l) => l.season === at.to)?.pointsPerGame;
-    return at.from === at.to || typeof last !== 'number' ? `${r1(avg)} before` : `averaged ${r1(avg)} over ${at.from}\u2013${at.to} (${r1(last)} in ${at.to})`;
+    return at.from === at.to || typeof last !== 'number' ? '' : ` Before is the average of ${at.from}\u2013${at.to}; ${at.to} alone was ${r1(last)}.`;
   };
   for (const c of ruleChanges(lines).filter((x) => x.season >= from && x.season <= to)) {
     const p = rulePage(rs, lines, c.season, undefined, vocab), pts = p?.rows.find((x) => x.id === 'points');
     const moved = pts && pts.before !== null && pts.after !== null ? pts.after - pts.before : null;
     add({ id: `rule:${c.season}`, score: r2(Math.max(cfg.rule.floor, moved === null ? 0 : Math.abs(moved) / cfg.rule.scale)), target: { k: 'rule', season: c.season },
-      text: `${c.season}'s rule change (${ruleChangeWords(c)})${moved === null ? '.' : `: points a game ${before(p!.before, pts!.before!)}, ${r1(pts!.after!)} after.`}` });
+      text: `${c.season}'s rule change (${ruleChangeWords(c)})${moved === null ? '.' : `: points a game ${r1(pts!.before!)} before, ${r1(pts!.after!)} after.${meant(p!.before)}`}` });
   }
 
   // The warehouse's own facts in the span (judged over every season, so a fade sees the reign before it).

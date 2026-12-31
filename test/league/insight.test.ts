@@ -92,7 +92,7 @@ describe('insight: what a league became', () => {
     const last = lines.find((l) => l.season === page.before.to)!.pointsPerGame!, pts = page.rows.find((x) => x.id === 'points')!;
     expect(page.before.to).toBeGreaterThan(page.before.from);
     expect(card.lines.find((l) => l.id === 'rule:2045')!.text)
-      .toContain(`points a game averaged ${pts.before!.toFixed(1)} over ${page.before.from}\u2013${page.before.to} (${last.toFixed(1)} in ${page.before.to}), ${pts.after!.toFixed(1)} after.`);
+      .toContain(`points a game ${pts.before!.toFixed(1)} before, ${pts.after!.toFixed(1)} after. Before is the average of ${page.before.from}\u2013${page.before.to}; ${page.before.to} alone was ${last.toFixed(1)}.`);
   });
 
   it('a team page and its identity, a rule page, a season', () => {
