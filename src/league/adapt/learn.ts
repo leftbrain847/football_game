@@ -38,6 +38,8 @@ import { programLegal } from './legality/view';
 import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, type PlayProgram } from './program';
 import { defenseBookOf, defenseOffseason, type DefenseBook, type DefenseLore } from './defense_book';
 import { DEFAULT_DEFENSE_IDEAS } from './defense_ideas';
+import { baseLore, evolveDefenses, facedPlays, forgetOthers, type FacedPlay } from './defense_evo';
+import { DEFAULT_DEFENSE_EVO } from './defense_evo_config';
 import { learnDefenses } from './defense_learn';
 import { DEFAULT_LANDING_CONFIG, hitSpots } from './landing';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
@@ -426,7 +428,7 @@ export interface OffseasonReport {
   /** Ideas dropped at the quick cut's screen, before full practice (only while the screen is on). */
   cut?: number;
   /** Defenses its staffs drew up: ideas tried, and those kept (only with `GameSimConfig.defenseIdeas` on). */
-  defenses?: { tried: number; kept: number };
+  defenses?: { tried: number; kept: number; /** With `GameSimConfig.defenseEvo` on: cut early in practice, copied, dropped. */ cut?: number; copied?: number; dropped?: number };
 }
 
 /**
@@ -518,6 +520,9 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const practice = (t: TeamId, program: PlayProgram, mastery: number, pseed: number, ep: EpModel): number => practiced(t, program, mastery, pseed, ep, 0, full, 0) / full;
   // The staffs' own defenses (./defense_learn.ts): off, no draw is made and nothing below moves.
   const DI = game.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, bornDefenses: Record<string, DefenseLore> = {};
+  // Whole defenses that evolve (./defense_evo.ts): the same, and it stands in for the ideas above.
+  const EVO = game.defenseEvo ?? DEFAULT_DEFENSE_EVO, evoLore = EVO.enabled ? { ...baseLore(year - 1, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules)), ...defenseBookOf(a).lore } : {}, defenseNames = new Set(Object.values(evoLore).map((l) => l.design.name));
+  let ran: FacedPlay[] | null = null;
   const only = o.teams ? new Set(o.teams) : null;
   const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
   for (const t of teamIds) {
@@ -599,7 +604,14 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       book = book.filter((e) => e !== worst);
       report.dropped++;
     }
-    if (DI.enabled && rd > 0) {
+    if (EVO.enabled && rd > 0) {
+      ran ??= facedPlays(Object.entries(tape.plays).flatMap(([pid, l]) => (a.lore[pid] && programLegal(a.lore[pid]!.program, legalBase) ? [{ program: a.lore[pid]!.program, snaps: l[0] }] : [])));
+      const d = evolveDefenses({ staff: st, prep: prepOf(t), faced: tape.faced?.[t], hits: hitSpots(tape.landings?.[t], game.landing ?? DEFAULT_LANDING_CONFIG), plays: ran, lore: evoLore, played: tape.defDesigns, leagueSnaps, year, seed, rate: rd, ruleChange: changed, ep, ecfg: cfg.epa, mastery: cfg.mastery.copied + (1 - cfg.mastery.copied) / 2, names: defenseNames, ...(memo ? { memo } : {}) }, EVO, cfg.caller);
+      st = forgetOthers({ ...st, defenseBook: d.book });
+      for (const l of d.born) bornDefenses[l.design.id] = l;
+      const r = (report.defenses ??= { tried: 0, kept: 0, cut: 0, copied: 0, dropped: 0 });
+      r.tried += d.report.tried; r.kept += d.report.kept; r.cut! += d.report.cut; r.copied! += d.report.copied; r.dropped! += d.report.dropped;
+    } else if (!EVO.enabled && DI.enabled && rd > 0) {
       const plays = Object.entries(tape.plays).flatMap(([pid, l]) => (a.lore[pid] && programLegal(a.lore[pid]!.program, legalBase) ? [{ program: a.lore[pid]!.program, snaps: l[0] }] : []));
       const d = learnDefenses({ staff: st, hits: hitSpots(tape.landings?.[t], game.landing ?? DEFAULT_LANDING_CONFIG), plays, prep: prepOf(t), ideas: ideasAt(rd), year, seed, ep, ecfg: cfg.epa, mastery: cfg.mastery.copied + (1 - cfg.mastery.copied) / 2, ...(memo ? { memo } : {}) }, DI, cfg.caller);
       if (d.book.length || st.defenseBook) st = { ...st, defenseBook: d.book };
@@ -624,7 +636,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const mix: AdaptState['mix'] = {};
   for (const [t, m] of Object.entries(tape.teams)) mix[t] = mixAfter(a.mix[t], Object.fromEntries(Object.entries(m).map(([k, l]) => [k, (l as TapeLine)[0]])), rd);
   // The defense book: designs on film are picked up (nothing happens for a league with no defense designs).
-  const shelf = defenseBookOf(a), held: AdaptState = Object.keys(bornDefenses).length ? { ...a, defenses: { ...shelf, lore: { ...shelf.lore, ...bornDefenses } } } : a;
+  const shelf = defenseBookOf(a), held: AdaptState = (EVO.enabled && rd > 0) || Object.keys(bornDefenses).length ? { ...a, defenses: { ...shelf, lore: { ...shelf.lore, ...evoLore, ...bornDefenses } } } : a;
   const dd = held.defenses ? defenseOffseason(held, staffs, tape, year, seed, teamIds, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), proof, cfg, undefined, rd) : null;
   return { adapt: { staffs: dd ? dd.staffs : staffs, lore, mix, ep, ...(wp ? { wp } : {}), ...(dd ? { defenses: dd.defenses } : {}), rulesKey, ...(epKey !== undefined ? { epKey } : {}) }, report };
 }
