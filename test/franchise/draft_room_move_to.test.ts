@@ -8,7 +8,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  carryRelists, changePosition, draftOf, generateFranchise, isRoleSlot, PACKAGE_IDS, PACKAGES, simToUserPick, startFranchise, teamChart,
+  carryRelists, changePosition, draftOf, generateFranchise, isRoleSlot, makePick, PACKAGE_IDS, PACKAGES, simToUserPick, startFranchise, teamChart,
   type ChartSlot, type FranchiseState, type PlayerId, type Position,
 } from '../../src/franchise';
 import { borrowExploreHooks, openDraftRoom } from '../../src/client/franchise/draft';
@@ -426,5 +426,12 @@ describe('interviews in the room (docs/decisions/who_he_is.md)', () => {
     runTimers();
     expect(top().textContent).toContain(`Drafted by ${abbrOf(full, ME)}`);
     expect(facts()).toContain(round);
+    // One with a round on his record, drafted by you before the room opened.
+    const old = draftOf(full)!.pool.map((id) => full.players[id]!).find((p) => (p.draft?.round ?? 0) >= 5 && !draftOf(full)!.picks.some((x) => x.playerId === p.id))!;
+    enter(makePick(full, old.id));
+    button(app, /^My team$/)!.click();
+    top().all().filter((n) => n.textContent.includes(`${old.lastName}Drafted`)).at(-1)!.click();
+    expect(top().textContent).toContain(`Drafted by ${abbrOf(full, ME)}`);
+    expect(facts()).toContain(`Rd${old.draft!.round}`);
   });
 });

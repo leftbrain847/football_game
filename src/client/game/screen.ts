@@ -2672,12 +2672,29 @@ export function runGame(
   }
 
   /**
+   * A league game's quarter mostly ends in the run-off to the next snap, which only the peek of that step knows: its
+   * card is asked for here, so it comes before the next quarter's first snap and not after it.
+   */
+  function leagueQuarterCard(): boolean {
+    const g = lg!, c = g.view().clock;
+    if (c.secondsLeft > c.playClock) return false;
+    const l = g.lineUp({}, leagueLayers), at = !l || isRefused(l) ? null : 'ov' in l ? l.peeked : l;
+    if (!at || at.kind === 'over') return false;
+    const was = game;
+    game = g.state(at);
+    if (quarterCardBefore(stage)) return true;
+    game = was;
+    return false;
+  }
+
+  /**
    * A league game, your next snap (not watching): lined up by the stepper (`LeagueGame.lineUp`: a peek, nothing taken)
    * with the sim's calls for now, and the picker (your ball) or the defense picker (theirs) over it. A kick or the end
    * of the game in the gap is a step with no snap of yours: taken and drawn as a watched step is (`leagueNext`).
    */
   function leagueYours(now = false): void {
     const g = lg!;
+    if (!now && leagueQuarterCard()) return;
     lgPlay = null;
     aiPlay = null;
     theirSnapAt = null;
