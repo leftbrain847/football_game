@@ -277,6 +277,12 @@
    "repo": "leftbrain847/football_game",
    "prefix": "co-",
    "done": false
+  },
+  {
+   "lane": "KS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ks-",
+   "done": false
   }
  ]
 }
