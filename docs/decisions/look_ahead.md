@@ -32,7 +32,7 @@ The rows under the first are worked out from it. Ten seasons is not reasonable o
 | | 1st | 2nd | 3rd |
 | --- | --- | --- | --- |
 | Points a team a game | 0.33 | 0.54 | 4.4 |
-| Runs, share of calls | 3.7 | 2.0 | 6.5 |
+| Runs, share of calls | 3.7 | 1.2 | 6.5 |
 | Yards a pass | 0.08 | 0.22 | 0.79 |
 | Yards a run | 0.16 | 0.18 | 0.32 |
 
