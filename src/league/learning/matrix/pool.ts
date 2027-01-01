@@ -1,6 +1,6 @@
 /**
  * What the matrix believes about a matchup it has seen a few times, or never: similar plays and calls are pooled. The
- * estimate is a sum of parts (what kind of play it is, who is on the field, the play itself, the package, the coverage,
+ * estimate is a sum of parts (what kind of play it is, who is on the field, the play itself, the coverage, the rushers,
  * and how those meet: `FACTORS`), each shrunk toward nothing by its own doubt, so a matchup nobody has tried reads as
  * the plays and calls most like it do. Fitted a part at a time against what the others leave. Pure; no randomness.
  */

@@ -1,7 +1,7 @@
-/** The value a call's film against a play is pulled toward: what was tried (./matrix.ts), else what it borrows (./borrow.ts), else classic's `mean`. */
+/** The value a call's film against a play is pulled toward: what was tried (./matrix/memory.ts), else what it borrows (./borrow.ts), else classic's `mean`. */
 import type { TeamStaff } from '../adapt/staff';
 import { borrowed } from './borrow';
-import { matrixValue } from './matrix';
+import { matrixValue } from './matrix/memory';
 
 export function matchupStart(staff: TeamStaff, call: string, pid: string, mean: number): number {
   const now = staff.learning;

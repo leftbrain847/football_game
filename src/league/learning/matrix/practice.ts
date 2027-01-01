@@ -43,7 +43,7 @@ export function packageAgainst(play: PlayProgram, base: GameConfig): string {
 
 /** Snap `i`'s down, distance and spot: they cycle, so every play gets the same ones. Coprime steps: no spot always meets one down. */
 export function matrixSetup(i: number, seed: number, spotX: number): PlaySetup {
-  const ytg = 20 + ((i * 17) % 60);
+  const ytg = 20 + ((i * 17) % 61);
   return { seed, down: 1 + (i % 3), distance: Math.min([10, 7, 4, 2][Math.floor(i / 3) % 4]!, ytg), yardsToGoal: ytg, spotX };
 }
 

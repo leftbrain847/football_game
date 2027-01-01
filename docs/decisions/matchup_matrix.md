@@ -8,11 +8,13 @@ Part of the new way of learning ([new_learning.md](new_learning.md)), off with i
 2. **An estimate** (`pool.ts`): a matchup's worth is a sum of parts (kind of play, its family, the men it sends out, the play, the coverage, the rushers, and how they meet), each believed only as far as its snaps go. A matchup nobody tried reads like the ones most like it.
 3. **What stands out** (`find.ts`): any one or two facts about a play ("two backs", "a pass"), alone or with one about the call, that did better than the other plays. It is tried again on 200 to 600 **fresh** snaps beside the other plays on the same calls, downs and luck, and is real only if those alone say so. Its worth is then taken off its snaps, so the next search finds what it doesn't explain. Nothing tells it what to look for.
 4. **An answer:** the two calls the estimate likes best against a real pattern, each tried on fresh snaps.
-5. **Memory:** old snaps count 0.8 as much each year; a real pattern stands 3 summers, then has to be found again; a changed rulebook drops everything.
+5. **Memory:** old snaps count 0.8 as much each year; a real pattern stands 3 summers, then has to be found again; a changed rulebook (the clock alone aside) drops everything, the table for the coming season too.
+
+The budget sees about one pattern through a summer: a try takes 1,200 snaps, and with about 90 plays or more a summer that still owes an answer tries none.
 
 ## Who sees it
 
-One matrix for the league, but a staff reads only plays it runs, has film of, or that are in the standard book (`mayRead`). `everything` (a sandbox option, off) opens all of it. `findingsFor(now, staff)` gives the findings a staff may act on.
+One matrix for the league, but a staff reads only plays it runs, has film of, or that are in the standard book (`mayRead`). Until each staff keeps its own film (lane NF), every staff has film of every play the league ran, so this hides little yet. `everything` (a sandbox option, off) opens all of it. `findingsFor(now, staff)` gives the findings a staff may act on.
 
 ## What was measured (2026-12-31)
 

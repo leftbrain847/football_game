@@ -19,7 +19,7 @@ export type PlaySnaps = (snaps: readonly Snap[]) => number[];
 /** Something that beats what defenses do, tried again on fresh snaps. */
 export interface Finding {
   pattern: Pattern;
-  /** The plays it was found on. */
+  /** The plays it was found on, that summer: one drawn up since is only known by the pattern (`sides`). */
   plays: string[];
   flagged: Gap;
   confirmed: Gap;

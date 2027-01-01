@@ -16,7 +16,7 @@ import type { TeamStaff } from '../adapt/staff';
 import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
 import { newLearning, type LearningConfig } from './config';
-import type { MatrixFilm, MatrixMemory } from './matrix';
+import { matrixNow, type MatrixFilm, type MatrixMemory } from './matrix';
 
 /** The new system's memory: classic's shape, plus what its parts keep. A part adds its own optional field here and its name to `EXTRAS`. */
 export type LearningState = AdaptState & { matrix?: MatrixMemory; matrixFilm?: MatrixFilm };
@@ -38,7 +38,7 @@ export interface LearningNow {
 export const groupOf = (receivers: readonly string[]): string => ['RB', 'TE', 'WR'].map((r) => receivers.filter((x) => x === r).length).join('-');
 export const factsOf = (p: PlayProgram): PlayFacts => ({ kind: playKindOf(p), group: groupOf(p.formation.receivers) });
 
-type Held = Pick<LeagueWorld, 'adapt' | 'adaptNew'> & { franchise: Pick<LeagueWorld['franchise'], 'extra'> };
+type Held = Pick<LeagueWorld, 'adapt' | 'adaptNew'> & { /** The league's rulebook now: what was tried under another isn't carried. Absent: taken as the same. */ rules?: LeagueWorld['rules'] } & { franchise: Pick<LeagueWorld['franchise'], 'extra'> };
 
 /** The memory making the league's calls: classic's, or the new system's when the league learns by it. Null: a standard league. */
 export const adaptInUse = (w: Held): LearningState | null => (w.adapt && w.adaptNew && newLearning(w.franchise) ? w.adaptNew : w.adapt);
@@ -50,7 +50,7 @@ export function learningNow(w: Held, a: LearningState | null = adaptInUse(w)): L
   const plays: Record<string, PlayFacts> = {};
   for (const l of Object.values(a.lore)) plays[l.program.id] = factsOf(l.program);
   for (const st of Object.values(a.staffs)) for (const e of st.book) plays[e.program.id] ??= factsOf(e.program);
-  return { config, plays, ...(a.matrix ? { matrix: a.matrix } : {}) };
+  return { config, plays, ...(a.matrix ? { matrix: w.rules ? matrixNow(a.matrix, JSON.stringify(w.rules)) : a.matrix } : {}) };
 }
 
 /** A staff carrying the new system into a game or a summer; the staff itself without it. */

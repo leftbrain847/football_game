@@ -13,35 +13,25 @@
  */
 import { DEFAULT_GAME_CONFIG, deepMerge } from '../../../engine/src';
 import { deriveSeed } from '../../franchise/seeds';
+import { refitEp, type EpModel } from '../adapt/epa';
+import { DEFAULT_ONE_EP, epRulesKey } from '../adapt/ep_table';
+import { DEFAULT_ADAPT_CONFIG, sameFootball } from '../adapt/learn';
 import { programLegal } from '../adapt/legality/view';
 import type { PlayProgram } from '../adapt/program';
-import { DEFAULT_CALLER_CONFIG, callKey, type TeamStaff } from '../adapt/staff';
+import { DEFAULT_CALLER_CONFIG, callKey } from '../adapt/staff';
 import type { GameSimConfig } from '../config';
 import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
 import type { LearningConfig } from './config';
 import { DEFAULT_MATRIX_CONFIG, type MatrixConfig } from './matrix/config';
+import type { MatrixMemory, MatrixTable } from './matrix/memory';
 import { worthIn, type Pool } from './matrix/pool';
 import { matrixPrep, matrixSnap } from './matrix/practice';
-import { runMatrix, type Finding, type PlaySnaps } from './matrix/run';
+import { runMatrix, type PlaySnaps } from './matrix/run';
 import { callOfKey, type Cell } from './matrix/table';
-import type { LearningNow, LearningState } from './state';
+import type { LearningState } from './state';
 
-/** What the tries keep for a season's staffs: plain data (it is saved, and sent to workers with every game). No `table`: nothing tried yet. */
-export interface MatrixMemory { v: 1; table?: MatrixTable }
-
-export interface MatrixTable {
-  year: number;
-  /**
-   * EPA a snap each call (`callKey`) allows each play, less what it allows the league's plays as often as they are run:
-   * rows by play, in `calls`' order. Over the call's own average, so it sits on any film's scale.
-   */
-  calls: string[];
-  plays: Record<string, number[]>;
-  findings: Finding[];
-  /** What the tries were made under: snaps this summer, the pairs of teams, how well plays were run and known. */
-  made: { snaps: number; weighed: number; lineups: string; mastery: number; familiarity: number };
-}
+export { findingsFor, matrixValue, mayRead, type MatrixMemory, type MatrixTable } from './matrix/memory';
 
 /** Every matchup's snaps so far, for next summer; the season never needs it, so it isn't on `LearningNow`. */
 export interface MatrixFilm {
@@ -53,7 +43,10 @@ export interface MatrixFilm {
   rows: number[];
 }
 
-const hundredths = (v: number): number => Math.round(v * 100);
+const hundredths = (v: number): number => Math.round(v * 100) || 0;
+
+/** The memory as a season under `rules` may use it: without its table once the game has changed (the clock alone aside), until the next summer's. */
+export const matrixNow = (m: MatrixMemory, rules: string): MatrixMemory => (!m.table || sameFootball(m.table.rules, rules) ? m : { v: 1 });
 
 export function packCells(cells: readonly Cell[], rules: string): MatrixFilm {
   const key = (c: Cell): string => callKey(c.call), plays = [...new Set(cells.map((c) => c.play.id))], calls = [...new Set(cells.map(key))], rows: number[] = [];
@@ -71,26 +64,19 @@ export function unpackCells(f: MatrixFilm, plays: ReadonlyMap<string, PlayProgra
   return out;
 }
 
-/** Does a staff know this play: it runs it, has film of it, or it is in the book everybody starts with? */
-export const mayRead = (now: Pick<LearningNow, 'config'>, staff: Pick<TeamStaff, 'book' | 'beliefs'>, pid: string): boolean =>
-  now.config.everything || pid.startsWith('base.') || (staff.beliefs[pid]?.[0] ?? 0) > 0 || staff.book.some((e) => e.program.id === pid);
-
-/** `mean`: what the call allows on this staff's film. */
-export function matrixValue(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pid: string, mean: number): number | null {
-  const m = now.matrix?.table, v = m?.plays[pid]?.[m.calls.indexOf(call)];
-  return v === undefined || !mayRead(now, staff, pid) ? null : mean + v;
-}
-
-/** What held up on fresh snaps about plays this staff knows: at least one of them, or there is nothing it could do with it. */
-export const findingsFor = (now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>): Finding[] =>
-  (now.matrix?.table?.findings ?? []).filter((f) => f.real && f.plays.some((pid) => mayRead(now, staff, pid)));
-
 /** Each play's row: its worth against a call less the league's plays' there, by how often they are run (`ran`: snaps). */
 export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: readonly string[], ran: (pid: string) => number): Record<string, number[]> {
   const rows = plays.map((p) => calls.map((c) => worthIn(pool, p, callOfKey(c)))), total = plays.reduce((a, p) => a + ran(p.id), 0);
   const level = calls.map((_, k) => plays.reduce((a, p, i) => a + rows[i]![k]! * (total > 0 ? ran(p.id) / total : 1 / plays.length), 0));
-  return Object.fromEntries(plays.map((p, i) => [p.id, rows[i]!.map((v, k) => Math.round((v - level[k]!) * 1000) / 1000)]));
+  return Object.fromEntries(plays.map((p, i) => [p.id, rows[i]!.map((v, k) => (Math.round((v - level[k]!) * 1000) || 0) / 1000)]));
 }
+
+/** What a spot on the field is worth this summer, as the staffs' own practice has it (`adaptOffseason`): refit from the season, and only from this game's film. */
+export const summerEp = (state: Pick<LearningState, 'ep' | 'epKey'>, tape: Tape, game: GameSimConfig): EpModel => {
+  if (!(game.oneEp ?? DEFAULT_ONE_EP).enabled) return state.ep;
+  const key = epRulesKey(game.engine);
+  return refitEp(state.epKey === key ? state.ep : {}, tape.epBy?.[key] ?? {}, DEFAULT_ADAPT_CONFIG.keep);
+};
 
 export interface MatrixSummer { world: LeagueWorld; tape: Tape; year: number; game: GameSimConfig; config: LearningConfig; /** How snaps are played: here, unless a host has them played elsewhere. */ play?: PlaySnaps }
 
@@ -100,12 +86,12 @@ export function matrixSummer(state: LearningState, x: MatrixSummer, cfg: MatrixC
   for (const st of Object.values(state.staffs)) for (const e of st.book) if (!byId.has(e.program.id) && programLegal(e.program, base)) byId.set(e.program.id, e.program);
   const plays = [...byId.keys()].sort().map((id) => byId.get(id)!);
   if (!plays.length) return state;
-  const film = state.matrixFilm?.rules === rules ? state.matrixFilm : undefined, seed = deriveSeed(world.franchise.seed, 'matrix', year), prep = matrixPrep(world.franchise, world.rules, game, cfg);
-  const play: PlaySnaps = x.play ?? ((snaps) => snaps.map((s) => matrixSnap(prep, s.play, s.call, seed, s.stage, s.i, state.ep, cfg)));
+  const film = state.matrixFilm && sameFootball(state.matrixFilm.rules, rules) ? state.matrixFilm : undefined, seed = deriveSeed(world.franchise.seed, 'matrix', year), prep = matrixPrep(world.franchise, world.rules, game, cfg), ep = summerEp(state, tape, game);
+  const play: PlaySnaps = x.play ?? ((snaps) => snaps.map((s) => matrixSnap(prep, s.play, s.call, seed, s.stage, s.i, ep, cfg)));
   const r = runMatrix({ plays, year, seed, use: tape.defense, maxBlitzers: DEFAULT_CALLER_CONFIG.maxBlitzers, ...(film ? { before: { cells: unpackCells(film, byId), findings: state.matrix?.table?.findings ?? [] } } : {}) }, play, cfg);
   const calls = [...new Set(r.cells.map((c) => callKey(c.call)))].sort();
   const table: MatrixTable = {
-    year, calls, plays: worthTable(r.pool, plays, calls, (pid) => tape.plays[pid]?.[0] ?? 0), findings: r.findings,
+    rules, year, calls, plays: worthTable(r.pool, plays, calls, (pid) => tape.plays[pid]?.[0] ?? 0), findings: r.findings,
     made: { snaps: r.snaps, weighed: r.weighed, lineups: prep.lineupId, mastery: cfg.mastery, familiarity: cfg.familiarity },
   };
   return { ...state, matrix: { v: 1, table }, matrixFilm: packCells(r.cells, rules) };

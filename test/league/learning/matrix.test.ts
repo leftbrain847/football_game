@@ -3,16 +3,21 @@
  * tried again on fresh snaps, and nothing is told what to look for.
  */
 import { describe, expect, it } from 'vitest';
-import { runPlay } from '../../../engine/src';
+import { deepMerge, runPlay, type GameConfig } from '../../../engine/src';
 import { generateFranchise } from '../../../src/franchise';
 import { hashNormal } from '../../../src/franchise/trade';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../../src/league/config';
+import { refitEp } from '../../../src/league/adapt/epa';
+import { epRulesKey } from '../../../src/league/adapt/ep_table';
+import { DEFAULT_ADAPT_CONFIG, newAdaptState } from '../../../src/league/adapt/learn';
+import { emptyTape } from '../../../src/league/match';
+import type { LeagueWorld } from '../../../src/league/world';
 import { worthOf } from '../../../src/league/adapt/practice_rep';
 import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
 import { callKey } from '../../../src/league/adapt/staff';
 import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
-import { findingsFor, matrixValue, packCells, unpackCells, worthTable } from '../../../src/league/learning/matrix';
-import { groupOf, type LearningNow } from '../../../src/league/learning/state';
+import { findingsFor, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
+import { groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
 import { allCalls, callAt, callShares } from '../../../src/league/learning/matrix/calls';
 import { DEFAULT_MATRIX_CONFIG as CFG } from '../../../src/league/learning/matrix/config';
 import { gapOf, nextFlag, patternId, searchOf } from '../../../src/league/learning/matrix/find';
@@ -146,7 +151,7 @@ describe('from one summer to the next', () => {
 describe('what a staff goes by', () => {
   const r = runMatrix(input(6), pretend(6, (s) => (isTwoBackPass(s.play) ? 0.6 : 0)), CFG), calls = [...new Set(r.cells.map((c) => callKey(c.call)))], two = `${pass.id}.two`;
   const table = worthTable(r.pool, plays, calls, () => 1), config = fullLearning({ system: 'new' });
-  const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { year: 1, calls, plays: table, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
+  const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { rules: '{}', year: 1, calls, plays: table, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
   const fresh = { book: [], beliefs: {} };
   it('is over the call\'s own average: across the plays, as they are run, it adds nothing', () => {
     calls.forEach((_, k) => expect(plays.reduce((a, p) => a + table[p.id]![k]!, 0)).toBeCloseTo(0, 1));
@@ -162,16 +167,47 @@ describe('what a staff goes by', () => {
     expect(matrixValue(m, fresh, calls[0]!, 'nobody has it', 0)).toBeNull();
     expect(matrixValue({ ...m, matrix: { v: 1 } }, fresh, calls[0]!, pass.id, 0)).toBeNull();
   });
-  it('only findings that held up, about a play it knows', () => {
-    const f = findingsFor(now({ everything: true }), fresh);
-    expect(f.length).toBeGreaterThan(0);
-    expect(f.every((x) => x.real)).toBe(true);
+  it('only findings that held up, about a play it knows, while the part is on', () => {
+    const t = now(), real = r.findings.find((f) => f.real)!, about = (plays: string[]): LearningNow => ({ ...t, matrix: { v: 1, table: { ...t.matrix!.table!, findings: [{ ...real, plays }, { ...real, real: false }] } } });
+    expect(findingsFor(about(['a.1.0']), fresh)).toEqual([]);
+    expect(findingsFor(about(['a.1.0']), { ...fresh, beliefs: { 'a.1.0': [3, 0] } })).toHaveLength(1);
+    const off = about(['a.1.0', pass.id]);
+    expect(findingsFor(off, fresh)).toHaveLength(1);
+    expect(findingsFor({ ...off, config: { ...config, matrix: { enabled: false } } }, fresh)).toEqual([]);
   });
   it('is kept small and comes back whole', () => {
     const back = unpackCells(JSON.parse(JSON.stringify(packCells(r.cells, 'k'))), new Map(plays.map((p) => [p.id, p])));
     expect(back.map((c) => [c.play.id, callKey(c.call), c.tries])).toEqual(r.cells.map((c) => [c.play.id, callKey(c.call), c.tries]));
     back.forEach((c, i) => expect(c.sum).toBeCloseTo(r.cells[i]!.sum, 1));
     expect(unpackCells(packCells(r.cells, 'k'), new Map([[pass.id, pass]])).every((c) => c.play.id === pass.id)).toBe(true);
+  });
+});
+
+describe('a league\'s summer', () => {
+  const franchise = generateFranchise(7), adapt = newAdaptState(franchise), small = { ...CFG, maxSnaps: 60 }, downs = { sport: { series: { downsPerSeries: 3 } } };
+  const game = (rules: object) => ({ ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, rules) });
+  // Snaps that never reach the engine, and how many a play had behind it.
+  const summer = (state: LearningState, year: number, rules: object = {}): LearningState => matrixSummer(state, { world: { franchise, rules } as unknown as LeagueWorld, tape: emptyTape(), year, game: game(rules), config: fullLearning({ system: 'new' }), play: pretend(year, () => 0) }, small);
+  const tries = (s: LearningState): number => { const f = s.matrixFilm!.rows; let n = 0; for (let i = 2; i < f.length; i += 5) n += f[i]!; return n; };
+  it('leaves what it was handed alone, and is the same from a save', () => {
+    const before = JSON.stringify(adapt), one = summer(adapt, 1);
+    expect(JSON.stringify(adapt)).toBe(before);
+    expect(one.matrix!.table!.made.snaps).toBeGreaterThan(0);
+    expect(JSON.parse(JSON.stringify(one.matrixFilm))).toEqual(one.matrixFilm);
+    expect(summer(JSON.parse(JSON.stringify(one)) as LearningState, 2).matrix).toEqual(summer(one, 2).matrix);
+  });
+  it('a league with no plays keeps what it had', () => { const none = { ...adapt, staffs: {} }; expect(summer(none, 1)).toBe(none); });
+  it('a changed rulebook drops what was tried, for the coming season and the next summer', () => {
+    const one = summer(adapt, 1), now = (rules: object) => learningNow({ adapt, adaptNew: one, rules, franchise: { extra: { sandbox: { learning: { system: 'new' } } } } })!.matrix;
+    expect(now({})!.table).toBeDefined();
+    expect(now(downs)!.table).toBeUndefined();
+    expect(tries(summer(one, 2, downs))).toBe(tries(summer(adapt, 2, downs)));
+    expect(tries(summer(one, 2))).toBeGreaterThan(tries(summer(adapt, 2)));
+  });
+  it('spots are worth what this game\'s film says: nothing is read from another game\'s', () => {
+    const g = game({}), key = epRulesKey(g.engine), ep = { spot: [100, 300] as [number, number] }, tape = { ...emptyTape(), epBy: { [key]: { spot: [50, 50] as [number, number] } } };
+    expect(summerEp({ ep, epKey: key }, tape, g)).toEqual(refitEp(ep, { spot: [50, 50] }, DEFAULT_ADAPT_CONFIG.keep));
+    expect(summerEp({ ep, epKey: 'another game' }, tape, g)).toEqual(refitEp({}, { spot: [50, 50] }, DEFAULT_ADAPT_CONFIG.keep));
   });
 });
 
