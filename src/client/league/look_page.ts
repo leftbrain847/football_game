@@ -8,6 +8,7 @@ import { changedShapes, trialPlan, type TrialPicks } from '../../league/rule_tri
 import { canLook, lookFrom, lookPlan, lookWords, LOOK_AHEAD, LOOK_LUCK, type LookResult, type LookRow, type LookSpan } from '../../league/look_ahead';
 import { ADAPT_SIDES } from '../../league/adapt/speed';
 import { SIDE_LABEL, SPEED_LABEL } from '../../league/adapt/speed_words';
+import { learningChanges } from '../../league/learning/words';
 import { COACH_PARAMS, measureText, sandboxOf, shapeArrivals, tidySandbox } from '../../league/sandbox';
 import { worldKey } from '../../league/store/chunks';
 import { familyLabel } from '../../league/insight';
@@ -107,7 +108,7 @@ export function lookWordsOf(state: FranchiseState, picks: TrialPicks): LookWords
   const all = picks.bodies === 'everyone' || picks.bodies === 'undo';
   const bodies = all ? trialBodies(plan, picks) : changedShapes(state, picks.sandbox).map((p) => (shapes[p] ? cap(shapedMen(p, shapes)) : `${p}s back to standard`));
   const arrival: Arrival = picks.bodies === 'everyone' || picks.bodies === 'undo' ? picks.bodies : { draft: shapeArrivals(state, shapes, !!picks.setup).draft };
-  return { changes: [...trialChanges(state, plan, picks), ...coaches, ...speed, ...practice], bodies, whose: !bodies.length ? null : arrival === 'undo' || (arrival === 'everyone' && !Object.keys(shapes).length) ? LOOK_WORDS.own : `${LOOK_WORDS.bodies} ${LOOK_WORDS.arrive(arrival)}` };
+  return { changes: [...trialChanges(state, plan, picks), ...coaches, ...speed, ...learningChanges(was.learning, next.learning), ...practice], bodies, whose: !bodies.length ? null : arrival === 'undo' || (arrival === 'everyone' && !Object.keys(shapes).length) ? LOOK_WORDS.own : `${LOOK_WORDS.bodies} ${LOOK_WORDS.arrive(arrival)}` };
 }
 
 export interface LookOffer {

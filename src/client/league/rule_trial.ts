@@ -6,6 +6,7 @@
  * the result (J, 2026-12-30). DOM only.
  */
 import { draftOf, type FranchiseState } from '../../franchise';
+import { learningChanges } from '../../league/learning/words';
 import { measureText, sandboxOf, shapeArrivals, tidySandbox, type ReshapeRow } from '../../league/sandbox';
 import { ruleChanges } from '../../league/rulebook';
 import { clearAt, DEFAULT_RULE_TRIAL, NO_GAMES, trialContext, trialJobs, trialLine, trialPlan, trialRows, trialWords, type RuleTrialConfig, type TrialGames, type TrialLine, type TrialPicks, type TrialPlan, type TrialRow, type TrialSide, type TrialSize } from '../../league/rule_trial';
@@ -196,10 +197,10 @@ export function trialBodies(plan: TrialPlan, picks: TrialPicks): string[] {
   });
 }
 
-/** What a trial can't show is picked too (coach styles, how fast each side adapts, practice time). */
+/** What a trial can't show is picked too (coach styles, how fast each side adapts, what it learns from, practice time). */
 const pickedApart = (state: FranchiseState, picks: TrialPicks): boolean => {
   const was = tidySandbox(sandboxOf(state)), next = tidySandbox(picks.sandbox);
-  return JSON.stringify(was.coaches ?? {}) !== JSON.stringify(next.coaches ?? {}) || JSON.stringify(was.speed ?? {}) !== JSON.stringify(next.speed ?? {}) || was.practiceSnaps !== next.practiceSnaps;
+  return JSON.stringify(was.coaches ?? {}) !== JSON.stringify(next.coaches ?? {}) || JSON.stringify(was.speed ?? {}) !== JSON.stringify(next.speed ?? {}) || learningChanges(was.learning, next.learning).length > 0 || was.practiceSnaps !== next.practiceSnaps;
 };
 
 /** The rows as they read: what clearly changed, then the rest in one line. */
