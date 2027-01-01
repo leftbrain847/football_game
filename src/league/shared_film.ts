@@ -26,6 +26,12 @@ export interface SharedFilmConfig {
    * `moves.ai.ev.record.priorTries`, the default). The league's average is what he starts from: see `lesson`.
    */
   oddsTries?: number;
+  /**
+   * How much of the `moveWon` lesson he is given, as `tries` is for the rest (the Players slider, ./learning/players.ts;
+   * absent: 1, all of it and no more). Under 1 he starts that share of the way from "as expected" to the league's
+   * average; over 1 he starts at the average and is surer of it, by as many of his doubt's tries again.
+   */
+  oddsWeight?: number;
 }
 
 /**
@@ -63,7 +69,7 @@ export function leagueFilm(records: Readonly<Record<PlayerId, Tendencies>>, grou
  * decision's league average by `priorTries`); the rest get nothing. Hundredths, whole numbers, like every record.
  * `moveWon` is taught differently: its zero already means "as expected", so what the league finds is where a man starts
  * from (his doubt pulls him to the league's average, not to none), itself doubted by the same number of tries. It adds
- * wins and no tries, since the tries are his doubt, which the engine already counts.
+ * wins and no tries, since the tries are his doubt, which the engine already counts (past `oddsWeight` 1 it adds tries too).
  */
 export function lesson(film: Tendencies | undefined, cfg: SharedFilmConfig = DEFAULT_SHARED_FILM): Tendencies {
   const out: Partial<Record<DecisionId, number[]>> = {};
@@ -73,8 +79,12 @@ export function lesson(film: Tendencies | undefined, cfg: SharedFilmConfig = DEF
     if (!rec || !rec.length) continue;
     if (d === 'moveWon') {
       const doubt = Math.max(0, cfg.oddsTries ?? DEFAULT_GAME_CONFIG.moves.ai.ev.record.priorTries);
-      const row = new Array<number>(2 * n).fill(0);
-      for (let i = 0; i < n; i++) { const k = Math.max(0, rec[2 * i] ?? 0); if (k >= cfg.minTries) row[2 * i + 1] = Math.round((doubt * (rec[2 * i + 1] ?? 0)) / (doubt + k)) || 0; }
+      const row = new Array<number>(2 * n).fill(0), weight = cfg.oddsWeight ?? 1, surer = Math.round(doubt * Math.max(0, weight - 1));
+      for (let i = 0; i < n; i++) {
+        const k = Math.max(0, rec[2 * i] ?? 0);
+        if (k < cfg.minTries) continue;
+        row[2 * i] = surer; row[2 * i + 1] = Math.round((weight * doubt * (rec[2 * i + 1] ?? 0)) / (doubt + k)) || 0;
+      }
       if (row.some((x) => x !== 0)) out[d] = row;
       continue;
     }

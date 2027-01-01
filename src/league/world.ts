@@ -16,7 +16,7 @@ import type { TraitState } from './usage/traits';
 import type { EpModel } from './adapt/epa';
 import { newLearning } from './learning/config';
 import { adaptInUse, classicTape, idleStudy, learningNow, withExtras, type LearningNow, type LearningState } from './learning/state';
-import { changeDue, changing } from './learning/change';
+import { changeDue, changeOn, changing, labStands } from './learning/change';
 import { matrixAhead, matrixSummer } from './learning/matrix';
 import { metBy, staleAt, teamTape } from './learning/film';
 import type { Tape } from './match';
@@ -285,7 +285,7 @@ export const usageConfigOf = (cfg: Pick<LeagueSimConfig, 'oneWorth'>, base: Usag
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
-  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(adaptInUse(w)!.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), ...(traitsOf(w) ? { traits: traitsOf(w) } : {}), ...(physicsTraitsOf(w) ? { physicsTraits: physicsTraitsOf(w) } : {}), franchise: w.franchise }, ucfg);
+  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(adaptInUse(w)!.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), ...(traitsOf(w) ? { traits: traitsOf(w) } : {}), ...(physicsTraitsOf(w) ? { physicsTraits: physicsTraitsOf(w) } : {}), ...(labStands(w) ? { franchise: w.franchise } : {}) }, ucfg);
 
 /**
  * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
@@ -347,9 +347,10 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const learned = learningNow(w, adaptInUse(w), ruledOf(w, cfg).game.engine);
   const carried = w.adapt ? leaguePrefs(adaptInUse(w)!.staffs, learned?.config.film.enabled ? (t) => teamTape(season.tape, t, learned, staleAt(acfg.keepOnRuleChange, ratesOf(w.franchise))) : season.tape, acfg.prefs, ratesOf(w.franchise).offense) : undefined;
   // One worth (`UsageConfig.oneWorth`): the film's points for a man go into his overall in the draft and free agency,
-  // so the same film's value multipliers (bodies, heights, ratings) are not also handed to them.
+  // so the same film's value multipliers (bodies, heights, ratings) are not also handed to them. Classic still hands them
+  // the ball carriers' own, so a carrier's weight counts twice; the new system doesn't.
   const one = !!model && model.seasons > 0 && model.cfg.oneWorth.enabled;
-  const prefs = carried && model && model.seasons > 0 && !one ? withFieldPrefs(carried, Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.bodyPrefs(t.id, cfg.game.weightBinLb)])), acfg.prefs) : carried;
+  const prefs = carried && model && model.seasons > 0 && !one ? withFieldPrefs(carried, Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, model.bodyPrefs(t.id, cfg.game.weightBinLb)])), acfg.prefs) : one && changeOn(w) ? undefined : carried;
   const year = season.year + 1;
   let f: FranchiseState = { ...w.franchise, clock: { year, phase: 'offseason', week: 0 } };
   // The offseason heals: most injuries are gone by camp; the longest carry into the new season.

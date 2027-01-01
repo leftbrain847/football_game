@@ -10,6 +10,7 @@
 - 19:51 ET written before the result: offenses read the tries too, next to defenses alone, two leagues of 10 seasons each. Offenses keep it unless points a game over seasons 8 to 10 rise by more than 3.5 (what the same league strays by luck).
 - 20:10 ET the guide's 19:35 order taken up: the look goes to the plays defenses face most, whole calls start from the tries too, and the mix is scored while the play has to be guessed.
 - 20:28 ET four leagues a row started: the new system with the matrix, and the same without it. Written before the result: the matrix stays as it is if points a game over seasons 8 to 10 are lower with it, on average over the four, by more than 3.5.
+- 21:14 ET the first two of the four: over seasons 8 to 10, 65 points a game with the matrix against 81 without, and 59 against 63.
 
 ## For the other lanes
 
