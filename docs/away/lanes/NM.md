@@ -38,18 +38,18 @@ The most-run new plays of both control leagues' last seasons against the opening
 
 | Points a snap (yards) | The defense hardly knows it | Knows it well |
 | --- | --- | --- |
-| Opening passes | 0.05 (6.0) | -0.03 (5.1) |
-| New plays | 0.56 (10.8) | 0.39 (8.8) |
+| Opening passes | 0.04 (5.9) | -0.03 (5.1) |
+| New plays | 0.57 (10.8) | 0.39 (8.8) |
 
-- **They are better plays, not just strangers.** Known well, they still gain about 3.7 yards more. Being new is worth about 0.17 points a snap more, on top of about 0.4.
-- **The package is not it.** Nickel or the base defense makes no real difference to them, though most of them split a back out wide and the league answers that with the base defense.
-- **The defense already has an answer to most of them.** Five new plays from each league against all 36 calls (12 coverages, 0 to 2 blitzers) in both packages. Against the standard mix of calls they earn 0.38 a snap; against the best call found for each, scored on fresh snaps, -0.11. That call differs by play: poach and sink most often, sometimes with a blitzer or two.
-- **In the league, staffs half find it.** In league 2027, poach was the most-called answer to the top new plays and still only 25 to 33% of calls. The versions with a blitzer had 2 to 26 snaps of film, in leagues that run these plays hundreds of times a season.
-- **Not tested:** later rosters, the staffs' own learned mix in place of the standard one, and a defense that has to guess which play is coming. A call that stops one play can lose to the next, so the league would not get all of that 0.49 back.
+- **They are better plays, not just strangers.** Known well, they still gain about 3.7 yards more. Being unfamiliar adds about 0.18 points a snap to them (0.07 to an opening pass), on top of about 0.4.
+- **The package is not it.** Nickel or the base defense makes no real difference to them (0.45 and 0.48 on average). 6 of the 14 split a back out wide, and the league tends to answer those with the base defense.
+- **The defense already has an answer to most of them.** Five new plays from each league against all 33 calls (11 coverages, 0 to 2 blitzers) in both packages. Against the standard mix of calls they earn 0.38 a snap; against the best call found for each, scored on fresh snaps, -0.12 (the opening passes: 0.02 and -0.19). That call differs by play: poach and sink most often, sometimes with a blitzer or two.
+- **In the league, staffs half find it.** On the league's film of the six most-run new plays, league 2027 answered with poach on 25 to 33% of snaps, its most or second most used call; league 11 on 7 to 15%. Poach with a blitzer or two has 0 to 14 snaps of film on any of them, out of 240 to 1,820, far too few to learn from when one snap swings about a point.
+- **Not tested:** later rosters, the staffs' own learned mix in place of the standard one, and a defense that has to guess which play is coming. A call that stops one play can lose to the next, so the league would not get all of that half point back.
 
 ## For the guide and the other lanes
 
-- **NX:** this is the case for the matrix: the answers exist and film is too thin to find them. Calls with one or two blitzers are where film is thinnest. The plays and calls are in `scratch/nm/plays/` on branch `nm-scoring_climb`.
+- **NX:** this is the case for the matrix: the answers exist and film is too thin to find them. Calls with one or two blitzers are where film is thinnest. The plays and calls tried are in `scratch/nm/plays/` on branch `nm-scoring_climb`.
 - **NP:** honest practice should cut lucky ideas, but the plays that drive the climb are truly good, so it may not slow scoring by itself (a guess; measured once it lands).
 - **ND:** seeing personnel better may not slow it either, since the package hardly matters to these plays. That fits the prototype, where it did not stop the climb.
 
