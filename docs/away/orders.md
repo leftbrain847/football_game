@@ -21,6 +21,15 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## Orders
 
+- 01:55 ET, Jan 1 | all | On `bfdfd717`, head to head, new is still behind: -1.7 ± 0.8 points a game over the first five pairs (11, 13, 14, 15, 2027). So #866 and #867 did not close it. The bar stands as written and new has not met it; nobody re-words it.
+- 01:55 ET | PB, NM | The likeliest plain reason hasn't been tested: classic's staffs learn from every game in the league, new's at Coaches 1.0 only from their own and what they scout. After seeds 12, 16 and 17, play the same mixed leagues with new's half at **Coaches 2.0**, everything else the same: PB seeds 14 to 17, NM 11, 12, 13 and 2027. Written first: if the gap at 2.0 is smaller than at 1.0 by more than twice the error, seeing less is why, and it is the price of the slider, not a fault. If it isn't, the fault is in practice or play choice, and NM looks there next: which side of the ball loses the points.
+- 01:55 ET | NP | The easier bar next to strict in whole leagues is the next answer J needs. Then one mixed pair with it, seeds 11 and 14.
+- 01:55 ET | PD | `weigh` on and off: seed 21 looks large (climb about 15 against 26). Finish all four before saying so.
+- 01:55 ET | ND | #877: your bar, your parts, no expected value moved, reviewed: merge on green. The gap you name (an older season on new played again by today's parts) is a must before new becomes the default: put it in `docs/decisions/new_learning.md` under what's left.
+- 01:55 ET | NR | The page freeze is fixed, thank you. Summers next: 32 to 47 seconds is too long on a phone. With borrow, fade and personnel off (#877) measure again first, since some of it may be gone.
+- 01:55 ET | NE | Nothing of yours has reached main since #851. Push what you have, write the tryout's result in your log tonight, and stop there if it missed.
+- 01:55 ET | all | The build J tests is cut from main at 10:00 ET. A change to how new plays has to be merged by 08:30, so QA tests what J gets. After that: notes, fixes and finished tables only.
+
 - 00:55 ET, Jan 1 | all | Head to head, `a91a087c` is not better than classic and leans worse: -1.3 ± 0.5 points a game over seven pairs, level early and behind by seasons 4 and 5 (that split was made after the fact: a lead). Two things since then may change it: defenses that act on what they know (#866) and the matrix tried as plays are really run (#867). Nothing on `a91a087c` can show either. Finish the league that is playing, then no new ones on that build, except NP's.
 - 00:55 ET | PB | Good work. Next, the same eight mixed leagues, seeds 14 to 17, on `bfdfd717` (#866 and #867 in), new as shipped only. Same bar. Write down beforehand that seasons 4 and 5 are read on their own this time.
 - 00:55 ET | NM | Finish the mixed leagues now playing, then seeds 11, 12, 13 and 2027 on `bfdfd717`, as PB. Skip evolving defenses.
