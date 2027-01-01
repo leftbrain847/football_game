@@ -1272,6 +1272,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
+    // The staff's play as it lines up (what a look is read against).
+    let playLayer: DeepPartial<LayeredConfig> = {};
     const pkgNote: { packageSituation?: string; packageMen?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
@@ -1297,6 +1299,20 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     // The look the offense's staff read at the line and what it did about it (null: it read none).
     let line: { look: string; from: string; to: string | null } | null = null;
     let personnelNow: ReturnType<typeof personnelOf> | null = null;
+    // The calls an adaptive offense thinks could be behind a look, by how often its film has them (the check at the line and the audibles).
+    const behind = (look: string, offenseLayer: DeepPartial<LayeredConfig>, setupNow: PlaySetup): Record<string, number> | null => {
+      const memo = offFilm(offense), sk = situationOf(sit, base);
+      // How each call on its film lines up against this formation, from here (the engine's own alignment, no disguise;
+      // the package is the men on the field, which it can count).
+      const against = resolver(base, offenseLayer);
+      const lookOf = (key: string): string | null => {
+        const plus = key.lastIndexOf('+'), coverage = key.slice(0, plus) as DefenseCall['coverage'], blitzers = Number(key.slice(plus + 1));
+        if (plus < 0 || !(COVERAGE_TYPES as readonly string[]).includes(coverage) || !Number.isInteger(blitzers)) return null;
+        return shownLook(linedUp(against(defenseLayer({ packageId: dcall.packageId, coverage, blitzers }), ...(flipLayer ? [flipLayer] : []), HONEST), setupNow), AO.check);
+      };
+      // The calls it expects: its season film, with this game's calls counted in when its offense reads the game (the in-game read's own switch).
+      return callsBehind(look, (aoOn ? tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IGO) : null) ?? memo.calls, lookOf);
+    };
     // The clock forced the play (a last play's deep shot, a run to burn the clock): not the caller's own choice. A
     // two-minute drill's play is still its own (the clock leans on the mix; it does not pick the play).
     let clockPicked = false;
@@ -1388,6 +1404,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
       // The sky goes on after the calls' own layers (`lined`: all of them but an override's, for the tired men's layer below).
       const layersOf = (call: typeof pcall, fam: DeepPartial<GameConfig>): ResolvedConfig => {
+        playLayer = call.layer;
         lined = [call.layer, defenseLayer(dcall), fam, ...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...wxL];
         return resolved(...lined, ...own);
       };
@@ -1399,16 +1416,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const memo = offFilm(offense), K = AO.check, reader = offViews![offense]!;
         personnelNow = personnelOf(pc, raw, offense, s);
         const setupNow = personnelNow.setup, look = shownLook(createPlay(pc, setupNow), K), called = pcall;
-        // How each call on its film lines up against this formation, from here (the engine's own alignment, no disguise;
-        // the package is the men on the field, which it can count).
-        const against = resolver(base, called.layer);
-        const lookOf = (key: string): string | null => {
-          const plus = key.lastIndexOf('+'), coverage = key.slice(0, plus) as DefenseCall['coverage'], blitzers = Number(key.slice(plus + 1));
-          if (plus < 0 || !(COVERAGE_TYPES as readonly string[]).includes(coverage) || !Number.isInteger(blitzers)) return null;
-          return shownLook(linedUp(against(defenseLayer({ packageId: dcall.packageId, coverage, blitzers }), ...(flipLayer ? [flipLayer] : []), HONEST), setupNow), K);
-        };
-        // The calls it expects: its season film, with this game's calls counted in when its offense reads the game (the in-game read's own switch).
-        const q = callsBehind(look, (aoOn ? tendencyNow(memo.calls, film[offense], SEEN_CALL, sk, IGO) : null) ?? memo.calls, lookOf);
+        const q = behind(look, called.layer, setupNow);
         if (q) {
           const edges = playEdges(reader, q, memo), book = offS.staff.book, i0 = book.indexOf(called.entry);
           // Film that says nothing of this look (a staff with none): nothing read, the call stands.
@@ -1474,7 +1482,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     }
     // The row's extra layers as JSON text, taken now: a layer object changed while a live step waits can't change the row.
     const extra = latLayer || flipLayer || leanLayer || designLayer || wxL.length || clockL || tired || own.length ? JSON.stringify([...(latLayer ? [latLayer] : []), ...(flipLayer ? [flipLayer] : []), ...(leanLayer ? [leanLayer] : []), ...(designLayer ? [designLayer] : []), ...wxL, ...(clockL ? [clockL] : []), ...(tired ? [tired] : []), ...own]) : null;
-    // The AI offense's audibles at the line (adaptive staffs only; a side the player calls never audibles): what it sees is the defense's call.
+    // The AI offense's audibles at the line (adaptive staffs only; a side the player calls never audibles): what it sees is where the defense's men stand, never its call.
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
     // A snap a person plays (his play, defense, inputs or layers, on either side) has no audibles: the screen draws that snap itself, from his calls.
@@ -1487,7 +1495,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       audible = audiblesOf(
         acfg,
         // A new play (`concept`) stands as designed: its carrier is the design's and nobody goes in motion off its mesh (a hot route still may).
-        { kind: prog.kind, call: dcall, hasMotion: motionsOf(prog).length > 0 || !!prog.concept, carrierNamed: carrierIdOf(prog) !== undefined || !!prog.concept, seed: s },
+        { kind: prog.kind, calls: () => (acfg.reads === 'call' ? { [callKey(dcall)]: 1 } : behind(shownLook(createPlay(pc, p.setup), AO.check), playLayer, p.setup)), hasMotion: motionsOf(prog).length > 0 || !!prog.concept, carrierNamed: carrierIdOf(prog) !== undefined || !!prog.concept, seed: s },
         () => ({ state: engine().state, config: engine().config, overall: (id) => p.onField[id]?.overall }),
         (c) => {
           if (lineChangeViolations(cur, c, base.formationRules, engine()).length) return false;

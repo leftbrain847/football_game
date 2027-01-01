@@ -1,12 +1,15 @@
 /**
- * AI audibles (Q9, A7, #241): at the line an adaptive staff's offense looks at the defense's call and may change what
+ * AI audibles (Q9, A7, #241): at the line an adaptive staff's offense looks at what the defense shows and may change what
  * it was about to run: a hot route against pressure, a man in motion against man coverage, the better back on a
  * designed run. Pure and seeded: each change is a side draw on the snap's seed (its own salt, so no play roll moves),
  * every number is in `AudibleConfig`, and the league's rules have the last word: the caller passes `legal`, which
  * `plan()` (match.ts) answers with `lineChangeViolations`, so an audible never lines up an illegal formation.
+ * With `reads` at `look` it never knows the call (J, 2027-01-01: "Hot routes shouldn't see the opposing defense"): it has the calls that line up
+ * the way this defense does, by how often they are made (./line.ts `callsBehind`), and acts as often as they are a blitz,
+ * or man. So a disguise fools it, and a look its film doesn't know gets no hot route and no motion.
  * Only the AI's offense audibles, on snaps nobody plays (match.ts). `enabled: false` is today's football bit for bit.
  */
-import { isReceiver, type DefenseCall, type PlayState, type PlayerInput, type ResolvedConfig } from '../../../engine/src';
+import { isReceiver, type PlayState, type PlayerInput, type ResolvedConfig } from '../../../engine/src';
 import { unit } from './staff';
 import { CARRIER_ROLES } from './program';
 import type { LineChange } from './legality/line_change';
@@ -14,10 +17,12 @@ import type { LineChange } from './legality/line_change';
 export interface AudibleConfig {
   /** Off: no staff audibles (every snap is the call as made). */
   enabled: boolean;
+  /** What it goes by: `look`, what the defense shows; `call`, the call itself, as ever. `call` until its re-pin. */
+  reads: 'look' | 'call';
   /** Salt of the first draw on the snap seed; each audible kind adds its own offset (hot +0, motion +1, carrier +2, which receiver +3), so no other draw moves. */
   salt: number;
   /**
-   * Hot route: seeing pressure (`minBlitzers` or more rushers sent beyond the line, or one of `coverages`), a pass
+   * Hot route: expecting pressure (`minBlitzers` or more rushers sent beyond the line, or one of `coverages`), a pass
    * play's deepest route (at least `minRouteYds` of depth, run by a man in `roles`) becomes `routeId`, with this chance.
    */
   hot: { chance: number; minBlitzers: number; coverages: string[]; roles: string[]; minRouteYds: number; routeId: string };
@@ -41,6 +46,7 @@ export interface AudibleConfig {
  */
 export const DEFAULT_AUDIBLE_CONFIG: AudibleConfig = {
   enabled: true,
+  reads: 'call',
   salt: 41,
   hot: { chance: 0.1, minBlitzers: 1, coverages: ['runBlitz'], roles: ['WR', 'TE'], minRouteYds: 12, routeId: 'slant' },
   motion: { chance: 0.04, coverages: ['man', 'cover1'], roles: ['RB'], motionIds: ['jet', 'shiftOut', 'orbit'] },
@@ -50,8 +56,8 @@ export const DEFAULT_AUDIBLE_CONFIG: AudibleConfig = {
 /** What the offense sees at the line. */
 export interface AudibleSight {
   kind: 'pass' | 'run';
-  /** The defense's look: its coverage and how many it sends. */
-  call: Pick<DefenseCall, 'coverage' | 'blitzers'>;
+  /** The calls the defense could be in, by what it shows, as shares summing to 1 (`callKey`: coverage and rushers); null: a look it doesn't know. Asked at most once, and only when a draw says to. */
+  calls: () => Readonly<Record<string, number>> | null;
   /** The design already has a man in motion. */
   hasMotion: boolean;
   /** The program names its carrier (a designed run for him: it stands). */
@@ -90,7 +96,15 @@ export function audiblesOf(cfg: AudibleConfig, sight: AudibleSight, look: () => 
   let l: AudibleLook | undefined;
   const seen = (): AudibleLook => (l ??= look());
   const draw = (k: number): number => unit(sight.seed, cfg.salt + k);
-  const { coverage, blitzers } = sight.call;
+  // How much of what it could be facing is `is`. The draw is under the chance first, so most snaps never ask.
+  let calls: Readonly<Record<string, number>> | null | undefined;
+  const share = (is: (coverage: string, blitzers: number) => boolean): number => {
+    if (calls === undefined) calls = sight.calls();
+    let x = 0;
+    for (const [k, w] of Object.entries(calls ?? {})) { const plus = k.lastIndexOf('+'); if (is(k.slice(0, plus), Number(k.slice(plus + 1)))) x += w; }
+    return x;
+  };
+  const acts = (k: number, chance: number, is: (coverage: string, blitzers: number) => boolean): boolean => draw(k) < chance && draw(k) < chance * share(is);
 
   // The better back carries (a designed run that names no carrier).
   if (sight.kind === 'run' && !sight.carrierNamed && draw(2) < cfg.carrier.chance) {
@@ -101,7 +115,7 @@ export function audiblesOf(cfg: AudibleConfig, sight: AudibleSight, look: () => 
   }
 
   // A man in motion against a man look (the design's own motion stands alone).
-  if (!sight.hasMotion && cfg.motion.coverages.includes(coverage) && cfg.motion.motionIds.length && draw(1) < cfg.motion.chance) {
+  if (!sight.hasMotion && cfg.motion.motionIds.length && acts(1, cfg.motion.chance, (coverage) => cfg.motion.coverages.includes(coverage))) {
     const men = seen().state.disks.filter((d) => d.side === 'offense' && isReceiver(d) && cfg.motion.roles.includes(d.role)).sort(byId);
     const ids = cfg.motion.motionIds;
     const start = Math.floor(draw(3) * men.length * ids.length);
@@ -112,7 +126,7 @@ export function audiblesOf(cfg: AudibleConfig, sight: AudibleSight, look: () => 
   }
 
   // A hot route against pressure: the deepest route becomes a quick one.
-  if (sight.kind === 'pass' && (blitzers >= cfg.hot.minBlitzers || cfg.hot.coverages.includes(coverage)) && draw(0) < cfg.hot.chance) {
+  if (sight.kind === 'pass' && acts(0, cfg.hot.chance, (coverage, blitzers) => blitzers >= cfg.hot.minBlitzers || cfg.hot.coverages.includes(coverage))) {
     const { state, config } = seen();
     const deep = state.disks
       .filter((d) => d.side === 'offense' && isReceiver(d) && cfg.hot.roles.includes(d.role) && d.routeId && d.routeId !== cfg.hot.routeId)
