@@ -45,4 +45,4 @@
 ## Questions for J
 
 1. In the new system defenses act harder on their film and offenses still act as classic does. Should offenses too? For: it wins them 1.8 ± 0.6 points a game, and new's offenses are what loses to classic. Against: it gives back about half of what defenses take off scoring (2.5 of 5.3 points a game). Recommendation: yes, since both sides of a team should use what they know, and scoring still ends up lower than with neither. Default taken: defenses only, until you say; it is one setting (`DEFAULT_WEIGH.offense`).
-2. Turn the matrix off inside the new system? It doesn't help and takes about half of a summer's wait. Recommendation: yes. Default taken: on, since turning it off changes what a test expects; the pull request is held.
+2. Turn the matrix off inside the new system? It doesn't help and is about a third of a summer's wait (37 seconds against 26 here). Recommendation: yes. Default taken: on, since turning it off changes what a test expects; the pull request is held.
