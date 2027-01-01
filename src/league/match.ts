@@ -101,7 +101,7 @@ import { familyOf } from './adapt/family';
 import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
 import { DEFAULT_DEFENSE_IDEAS, placedLayer } from './adapt/defense_ideas';
 import { evoIn } from './learning/defenses';
-import { OWN, callOf, evoCell, evoKey, evoMemo, evolved, facedKey, pickDefense, runShareOf, startingShare } from './adapt/defense_evo';
+import { OWN, callOf, evoCell, evoKey, evoMemo, facedKey, pickDefense, runShareOf, startingShare } from './adapt/defense_evo';
 import { playKindOf } from './adapt/play_kinds';
 import { DESIGN_DECISION, OWN_CALL, packageSeats, pickDesign } from './adapt/defense_learn';
 import { defenseDesignFor, setDesignFor, type DefenseBookEntry } from './adapt/defense_book';
@@ -896,8 +896,6 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, evoSets = [0, 1].map((k) => evoIn(cfgSim, o.staffs?.[k as Team].staff.learning)), evoBy = evoSets.map((e) => e.enabled && !!o.staffs), EVO = { ...(evoBy[1] && !evoBy[0] ? evoSets[1]! : evoSets[0]!), enabled: evoBy[0]! || evoBy[1]! }, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
   // Where defenses don't adapt (./adapt/speed.ts), a staff that never had such a book isn't given one: it calls as it did.
   const evos = [home, away].map((t, k) => evoMemo(!evoBy[k] ? undefined : o.staffs?.[k as Team].rates?.defense === 0 ? [] : startingShare(state.seed, t, base, 0, EVO)));
-  // A book from when they evolved, in a league where they no longer do: what is left is what a person gave, or copied.
-  const plainBooks = [0, 1].map((k) => { const st = o.staffs?.[k as Team].staff; return st && !evoBy[k] && st.defenseBook?.some(evolved) ? { defenseBook: st.defenseBook.filter((e) => !evolved(e)) } : st; });
   // How fast each side of the league learns (./adapt/speed.ts): a side that doesn't reads nothing of the game either, a
   // slower one needs more snaps of it to be moved as far, a faster one fewer.
   const RT = o.staffs?.[0].rates ?? NORMAL_RATES;
@@ -1375,7 +1373,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // With its own ideas on (./adapt/defense_learn.ts) the chooser weighs what the staff drew up against the call as it is.
       const called = theirs?.defense ? theirs.design ?? null : def.defenseDesign || evoFilm ? null : setDesignFor(def.staff, dcall, sit, s, designAllowed);
       const weighed = DI.enabled && !EVO.enabled && !theirs?.defense && !called && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
-      const dd = called ? called.design : theirs?.defense ? null : evoFilm ? evo?.design ?? null : def.defenseDesign ?? (weighed ? weighed.design : defenseDesignFor(plainBooks[defTeam]!, dcall));
+      const dd = called ? called.design : theirs?.defense ? null : evoFilm ? evo?.design ?? null : def.defenseDesign ?? (weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
       if (dd && designAllowed(dd)) { designLayer = (called ?? weighed?.entry ?? evo)?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer || evo) designId = dd.id; }
       if (theirs?.design && designId === theirs.design.design.id) used.push('design');
       // A whole defense (one with its own `call`) is what was played: the film, the log and the notes say so.

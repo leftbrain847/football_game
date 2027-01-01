@@ -31,7 +31,8 @@ A staff started from a blank sheet each year, moved one or two men near where th
 `LearningConfig.defenses` (`src/league/learning/defenses.ts`), **off**: the same defenses, only in a league on the new learning. #801 would turn them on for classic and stays held for J. Not the same as classic's setting:
 
 - **Its own film.** Ideas are tried against the plays this defense has faced, and a defense is copied once the staff has met it enough, by the coaches slider, as plays are.
-- **Two looks.** A good first practice (32 snaps beside its parent) earns 96 fresh ones, all against what it would face in that situation. Those alone decide, and are all it is believed by (`invent.confirm`).
+- **Two looks.** A good first practice (32 snaps beside its parent) earns 96 fresh ones, all against what it would face in that situation. Those alone decide, and are all it is believed by (`invent.confirm`), doubted, since having to pass still flatters what passed.
 - **Its own ways** (`call.byStyle`). The book had half the snaps whatever was in it, so a staff set on one coverage showed it 43% of the time instead of nearly always. Now the book is called as far as it has the kind of call that staff likes. This is why `ingame.test.ts` is red on #801.
 - **A defense handed to a game that the rules don't allow** leaves the staff its own book; before, it lost that too.
-- **Classic never sees any of it:** its memory gets no film of these defenses (`classicTape`), and with the switch off again a book that has them isn't played from (`evolved`).
+- **Classic never learns which defense it was** (`classicTape`). The snaps themselves were played, so its film has them under the coverage and rushers they showed. With the switch off again the books are kept and nobody plays from them.
+- **Not covered:** a team whose every game a person plays gets no ideas and copies nothing, since those games keep no film of defenses. A season doesn't say this part was on. If it ever ships on, a season saved before then must be told it was off (as `season_log.ts` does for `defenseEvo`).

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { afterSeason, coachingOf, newWorld, pendingJobs, playGame, playJob, ruledOf, staffsOf, startYear, withResults, type LeagueSeason, type LeagueWorld } from '../../../src/league';
+import { afterSeason, coachingOf, franchiseOf, newWorld, pendingJobs, playGame, playJob, practiceAhead, ruledOf, staffsOf, startYear, withResults, worldOf, type LeagueSeason, type LeagueWorld } from '../../../src/league';
 import { OWN, evolved, evoMemo, holdsUp, pickDefense, startingBook } from '../../../src/league/adapt/defense_evo';
 import { DEFAULT_DEFENSE_EVO } from '../../../src/league/adapt/defense_evo_config';
 import { newDefenseDesign } from '../../../src/league/adapt/defense_design';
 import { DEFAULT_ADAPT_CONFIG } from '../../../src/league/adapt/learn';
 import { callKey } from '../../../src/league/adapt/staff';
 import { DEFAULT_LEARNING, type LeagueLearning } from '../../../src/league/learning/config';
-import { NEW_DEFENSE_EVO, defensesEvolve, defensesSeen, evoIn } from '../../../src/league/learning/defenses';
+import { NEW_DEFENSE_EVO, defensesEvolve, defensesSeen, evoIn, playsFaced } from '../../../src/league/learning/defenses';
 import { classicTape, learningNow } from '../../../src/league/learning/state';
 import { applySandbox, sandboxOf } from '../../../src/league/sandbox';
 import { emptyTape } from '../../../src/league/match';
@@ -49,6 +49,7 @@ describe('a league with it on', { timeout: 180_000 }, () => {
   it('calls its own defenses, each team films its own, and every staff comes out of the summer with a book', () => {
     const { season, after } = year();
     expect(evoKeys(season.tape.decisions).some((k) => !k.endsWith(`|${OWN}`))).toBe(true);
+    for (const teams of Object.values(season.tape.own!)) for (const f of Object.values(teams)) expect(evoKeys(f.without.decisions).some((k) => !k.endsWith(`|${OWN}`))).toBe(true);
     for (const st of Object.values(after.adaptNew!.staffs)) expect(st.defenseBook!.filter(evolved).length).toBeGreaterThan(5);
     expect((after.history.at(-1)!.adapt as { defenses?: { tried: number } }).defenses!.tried).toBeGreaterThan(0);
   });
@@ -75,6 +76,20 @@ describe('a league with it on', { timeout: 180_000 }, () => {
     expect(game(learnBy(after, {})).tape.defDesigns).toBeUndefined();
   });
 
+  it('practice worked out ahead by other threads gives the same summer, and the save keeps the books', () => {
+    const { w, season, after } = year(), ruled = ruledOf(w, SMALL), ids = w.franchise.league.teams.map((t) => t.id);
+    const ahead = [ids.slice(0, 4), ids.slice(4)].flatMap((teams) => practiceAhead(w, season, ruled, teams, SMALL, undefined, QUICK));
+    expect(ahead.some(([k]) => k.startsWith('evo|'))).toBe(true);
+    expect(afterSeason(w, season, ruled, SMALL, undefined, QUICK, { practice: ahead })).toEqual(after);
+    expect(worldOf(JSON.parse(JSON.stringify(franchiseOf(after, null)))).adaptNew!.staffs).toEqual(JSON.parse(JSON.stringify(after.adaptNew!.staffs)));
+  });
+
+  it('a year on classic leaves the books as they were, to be played from once it is back on', () => {
+    const { after } = year(), p = play(learnBy(after, {})), back = learnBy(rest(p.w, p.season), ON), books = (x: LeagueWorld) => Object.values(x.adaptNew!.staffs).map((s) => s.defenseBook);
+    expect(p.season.tape.defDesigns).toBeUndefined();
+    expect(books(back)).toEqual(books(after));
+  });
+
   it('a defense handed to a game that the rules don\'t allow leaves the staff its own', () => {
     const { after } = year(), c = coachingOf(after, ruledOf(after, SMALL).game)!, [h, a] = after.franchise.league.teams.map((t) => t.id) as [string, string], s = staffsOf(c, h, a, emptyTape())!;
     const bad = newDefenseDesign('def.9'); bad.men[2] = { at: { x: 2, y: -3 }, duty: null };
@@ -84,6 +99,16 @@ describe('a league with it on', { timeout: 180_000 }, () => {
 });
 
 describe('what it does differently', () => {
+  it('practices against what its defense has faced, never its own offense; the rest of the league past 1 on the slider', () => {
+    const { w, season } = year(), me = w.franchise.league.teams[0]!.id, at = (coaches: number) => playsFaced(season.tape, me, { ...learningNow(w)!, config: { ...learningNow(w)!.config, coaches } });
+    const sum = (m: Record<string, number>): number => Object.values(m).reduce((a, b) => a + b, 0), faced = Object.values(season.tape.own!).reduce((n, t) => n + Object.values(t[me]!.without.plays).reduce((a, l) => a + l[0], 0), 0);
+    expect(sum(at(0))).toBe(faced);
+    expect(at(1)).toEqual(at(0));
+    expect(sum(at(1.5))).toBeGreaterThan(faced);
+    expect(sum(at(2))).toBeCloseTo(Object.values(season.tape.plays).reduce((a, l) => a + l[0], 0), 6);
+    expect(sum(playsFaced({ ...season.tape, own: undefined } as never, me, learningNow(w)!))).toBe(Object.values(season.tape.plays).reduce((a, l) => a + l[0], 0));
+  });
+
   it('counts the snaps of each defense on a staff\'s own film', () => {
     const l = (n: number): [number, number, number, number, number, number] => [n, 0, 0, 0, 0, 0], seen = defensesSeen({ decisions: { 'evo@a:run:nickel|def.x.1.0': l(4), 'evo@a:pass:nickel|def.x.1.0': l(3), 'evo@a:pass:nickel|own': l(9), 'package@a|def.x.1.0': l(50) } });
     expect([seen('def.x.1.0'), seen('own'), seen('def.y.1.0')]).toEqual([7, 9, 0]);
