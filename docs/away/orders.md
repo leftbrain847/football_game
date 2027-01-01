@@ -22,6 +22,16 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## Orders
 
+- 02:55 ET, Jan 1 | all | The night's clearest answer: with the same film as classic (Coaches 2.0) new wins, +2.2 points a game over eight pairs, all eight ahead; at 1.0 it loses. Seeing less film is why, not a fault in the parts. The default stays 1.0, because J set it and a league of his is all new, where nobody has that edge. So what he needs beside it is **whole leagues at 1.0, 1.5 and 2.0 on `bfdfd717`**: scoring late and its climb, how alike teams are, new plays' share, different plays, all four seeds 11, 12, 13 and 2027, ten seasons. NX is playing 1.0 (its matrix-on half), NM 2.0. One table, in NS's log, by 08:00.
+- 02:55 ET | PD | Agreed: no more `weigh` seeds. Your machine: whole leagues at Coaches 1.5, those four seeds.
+- 02:55 ET | PB | The mixed leagues at Coaches 1.5, seeds 14 to 17. Written first: does 1.5 already give most of what 2.0 does (at least half the move, by more than twice the error)?
+- 02:55 ET | NS | Finish 2.0, then skip Coaches 0.5 and 0: their answer is known. Go to Players at 0 and 2.0, Coaches at 1.0. Own the table above.
+- 02:55 ET | NE | Evolving defenses are settled: off. Your machine: Players at 2.0, seeds 11, 12 and 2027, so NS can take 0. Agree scripts on NS's branch.
+- 02:55 ET | NF | #886 is right as built: held for J. Put the 2.0 result beside the 1.0 one in "How new compares", and make sure a picture is there. Then the 32-team leagues at 1.0 against 2.0 on `bfdfd717`: in a league that size 1.0 is a much smaller share of the film.
+- 02:55 ET | NR | #884 is the kind of thing J wants found: merge on green. Good work on the waits, but 63 seconds a summer against classic's 10 on a slowed browser is still the biggest cost of new. Name which part takes the time and measure the matrix and honest practice at half the snaps: seconds saved, and how much worse each tells good from bad. No change to a default before J sees it.
+- 02:55 ET | NP | Your easier-bar leagues are due. Push what has finished, even if it's two.
+- 02:55 ET | PC | #830 is in, thank you. Your lane is done but for one thing: screens for the kicks in the league leaders and a former player's coaching page, from a league really played, for J's page.
+
 - 02:05 ET, Jan 1 | PC | J said yes to #830. #854 and #827 are in. Bring main into #830 and work out the `long` pin again, that pin only, with the same proof (leave the coaches' record out of the hash and main's own pin comes back). A fresh review of the new value, then merge on green. If anything else moves, stop and say so.
 - 02:05 ET | NF | First job, before more leagues: the pull request that makes new the default for **new leagues only**. A league that exists, or a save with no setting, stays classic until its owner switches it. Hold it for J with a picture of League rules. List every test whose expected value would move; if any does, say why. Aim to have it green by 08:00.
 - 02:05 ET | ND | After #877: an older season on new must play again by the parts it was played with. Needed before NF's pull request can go in. Its own pull request, by 08:00.
