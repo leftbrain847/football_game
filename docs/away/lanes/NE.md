@@ -16,6 +16,9 @@
 
 - 02:35 ET the league-wide tryout missed its bar: #885. Queue done.
 - 03:07 ET new order: Players at 2.0, three leagues. Done 03:40 ET, below.
+- 04:08 ET new order: 32 teams, seed 13, Coaches at 1.0 and 2.0. Done 04:48 ET, below.
+- 05:10 ET new order: the proposed setup against classic in one league. Done 05:57 ET, below.
+- 06:25 ET new order: a 32-team league on `nx-all_held`, in the app. Done 07:22 ET, below; one bug fixed.
 
 ## Why a defense that wins in practice didn't win in games
 
@@ -78,6 +81,50 @@ Lane NS's script and bar, build `bfdfd717`, Coaches at 1.0, 12 teams, 8 seasons,
 
 - **Nothing here argues for more than 1.0.** Scoring leans higher at 2.0 and no league scored less. Three leagues can't settle it.
 - Why defenses' calls would be less alike I don't know.
+
+## 32 teams, seed 13, Coaches at 1.0 and 2.0 (order of 03:55 ET; for lane NF's table)
+
+Lane NS's script, build `bfdfd717`, Players at 1.0, six seasons. Season lines: `scratch/ne/big/` on branch `ne-players_2`. One league each way, so a part of NF's answer and not one by itself.
+
+| Seasons 4-6 | Coaches 1.0 | Coaches 2.0 |
+| --- | --- | --- |
+| Points a game, seasons 1 to 6 | 40, 41, 44, 44, 48, 56 | 37, 39, 43, 46, 49, 50 |
+| Points a game, average of 4 to 6 | 49.6 | 48.4 |
+| Points a drive | 2.10 | 2.24 |
+| New plays' share of snaps | 35% | 43% |
+| Different plays in the league | 45 | 43 |
+| Teams' plays alike | 49% | 62% |
+| Teams' defensive calls alike | 47% | 84% |
+
+- **No gap in scoring here:** 1 point, where seed 2027 had about 15. Season 6 alone is 6 points apart; that is one season of one league.
+
+## The proposed setup against classic, in one league (order of 05:10 ET)
+
+New with the matrix off and offenses acting on their film too, the rest as shipped, Coaches and Players 1.0. Build `8a0030ee`, 12 teams, five seasons, half the teams on each, then the halves swapped. Lane NM's script and bar: better or worse means at least 1.5 points a game and more than twice the error. Offenses acting on their film isn't a league setting yet, so the script turns it on; no default changed. Checked first: with nobody on new the league is classic's, to the last number, over two seasons.
+
+| Seed | New against classic, points a game | The two halves |
+| --- | --- | --- |
+| 11 | +2.2 | -0.4, +4.8 |
+| 12 | -1.7 | -2.8, -0.7 |
+| 13 | +1.4 | +3.9, -1.2 |
+| 2027 | -1.1 | -1.9, -0.4 |
+| **Average** | **+0.2 ± 1.0** | 1,380 games, 48% won by new |
+
+- **No clear difference:** level with classic, by the bar. Lane ND's four seeds are the other half of the answer.
+- **Against new as shipped:** the same four seeds were -1.5 ± 1.0 in NM's leagues, on an older build (`bfdfd717`), so the two can't be set side by side. It points the right way and no more.
+- **Which side of the ball:** new's offenses score 1.0 ± 1.1 more, and its defenses allow 0.8 ± 0.6 more. Neither is shown.
+- **New plays** were 23 to 72% of snaps in seasons 4 and 5, with 27 to 46 different plays in a league. That is both halves' together, so it says nothing of new alone.
+- Scripts and season lines: branch `ne-proposed` (`mix_prop_a`, `mix_prop_b`; `scratch/ne/proposed/`).
+
+## A 32-team league on everything held, in the app (order of 06:25 ET)
+
+Branch `nx-all_held` at `567619f0`, phone size (390 by 844), 5-minute quarters, staff answering the summer questions. Done 07:22 ET.
+
+- **The new league started on New** without being asked, and stayed on it: both saved seasons say so.
+- **Two seasons played to the end,** the second with a house rule put in between (a juke and a broken tackle on one snap: 1 point). 180 and 303 seconds on this machine, summers included. The rule was in the save, and the staffs' practice under it showed on the team page. The third season's first week was simmed too.
+- **No error in the browser's log.** Save: 5.0 and 5.8 MB. Teams drew up 10 plays the first summer and 21 the second.
+- **One plain bug, on main too:** the League page showed the house rule as code. Fixed in the same pull request as this note. **The test branch doesn't have it:** take main in again before J's build is cut.
+- **Not looked at:** playing a game by hand, and switching back to Classic (lanes PC and QA).
 
 ## The two older branches
 

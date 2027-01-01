@@ -9,7 +9,7 @@ import { speedEditAfter, speedEdits, speedsAfter } from '../adapt/speed_words';
 import { isLearning, learnedAfter, learnedFirst, learningEdits } from '../learning/words';
 import { DEFAULT_INFLUENCE_CONFIG, epaPerPlay, findId, medianCarrierLb, query, ruleDiff, shareIn, successRate, whatChanged, yardsPerPlay, familyLifecycles, type Cube, type Dictionary, type Fact, type FamilyLifecycle, type Pointer, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { simVocabulary, type SeasonLine, type Vocabulary } from './source';
-import { RULEBOOK, ruleValue, ruleWords } from '../rulebook';
+import { houseRulesIn, RULEBOOK, ruleValue, ruleWords } from '../rulebook';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 
 /** The default words: this game's own (a real dataset passes its vocabulary). */
@@ -132,6 +132,11 @@ export function ruleEdits(before: DeepPartial<GameConfig>, after: DeepPartial<Ga
     const a = ruleValue(before, r), b = ruleValue(after, r);
     if (a !== b) out.push({ label: r.label, before: ruleWords(r, a), after: ruleWords(r, b) });
   }
+  // House rules one by one, as they read on the rules screen: they are saved as one list.
+  const was = houseRulesIn(before), is = houseRulesIn(after);
+  covered.add('customRules.list');
+  for (const w of is) if (!was.includes(w)) out.push({ label: 'House rule', before: 'none', after: w });
+  for (const w of was) if (!is.includes(w)) out.push({ label: 'House rule', before: w, after: 'dropped' });
   // A rule covers its paths and everything under them (a preset rule writes a whole object: the game clock).
   const isCovered = (path: string): boolean => [...covered].some((c) => path === c || path.startsWith(`${c}.`));
   for (const [path, x, y] of ruleDiff(before, after)) if (!isCovered(path)) out.push({ label: rulePathWords(path), before: ruleValueWords(x), after: ruleValueWords(y) });
@@ -148,8 +153,9 @@ export function ruleChanges(lines: readonly Pick<SeasonLine, 'season' | 'rules' 
   hs.forEach((h, i) => {
     const paced = [...speedEdits(h.speeds, speed), ...learningEdits(h.learning, learned)].map((e) => ({ label: e.label, before: e.before, after: speedEditAfter(e) }));
     speed = speedsAfter(h.speeds); learned = learnedAfter(h.learning);
-    const d = ruleDiff(i ? hs[i - 1]!.rules : {}, h.rules);
-    if (d.length || paced.length) out.push({ season: h.season, changes: d.map(([path, before, after]) => ({ path, before, after })), edits: [...ruleEdits((i ? hs[i - 1]!.rules : {}) as DeepPartial<GameConfig>, h.rules as DeepPartial<GameConfig>), ...paced] });
+    const d = ruleDiff(i ? hs[i - 1]!.rules : {}, h.rules), edits = [...ruleEdits((i ? hs[i - 1]!.rules : {}) as DeepPartial<GameConfig>, h.rules as DeepPartial<GameConfig>), ...paced];
+    // (A house rule written and left switched off changes what is saved and nothing in the game.)
+    if (edits.length) out.push({ season: h.season, changes: edits.length > paced.length ? d.map(([path, before, after]) => ({ path, before, after })) : [], edits });
   });
   return out;
 }

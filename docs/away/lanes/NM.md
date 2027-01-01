@@ -1,5 +1,34 @@
 # NM: why scoring climbs
 
+## For J: the answer, in one table (08:00 ET, January 1)
+
+Classic is today's game. "New as it ships" is the new learning as it stands on main. "The proposed setup" is new with the two held changes: the matrix off (#902) and offenses acting on their film as defenses do (#914). Eight leagues each, the same eight, twelve teams, ten seasons, both sliders at 1.0, one build (`8a0030ee`). Points are both teams' together.
+
+| | Classic | New as it ships | The proposed setup |
+| --- | --- | --- | --- |
+| Points a game, seasons 1 and 2 | 43 | 42 | 43 |
+| Points a game, seasons 8 to 10 | 66 | 59 | 61 |
+| **The climb** | **23** | **17** | **17** |
+| Climb less than classic's | | 7 ± 4 | 6 ± 3 |
+| Snaps from new plays, seasons 8 to 10 | 80% | 52% | 68% |
+| Different plays in the league after ten seasons | 55 | 38 | 37 |
+| Against classic teams in one league, points a game | | -1.3 ± 0.6 (on `bfdfd717`) | -0.2 ± 0.6 |
+
+1. **Scoring still climbs on all three.** Nothing built tonight stops it. The bar, written before any result, was 10 points less climb and more than twice the error; neither setup meets it.
+2. **New probably climbs somewhat less than classic.** On this build neither gap is quite twice its error. On the midnight build, with eight leagues as well, it was 7 ± 2. New ends lower in seven leagues of eight, the proposed setup in six.
+3. **The proposed setup is the better of the two new ones.** It scores and climbs about the same as new as it ships (2 ± 3 and 1 ± 2 apart), with more new plays on the field (68% of late snaps against 52%, a gap of 15 ± 4), and it plays level with classic where shipped new trailed. That last comparison is across two builds.
+4. **New costs variety:** about 37 different plays in a league after ten seasons against 55.
+5. **Why it climbs:** new plays. With none drawn up the climb all but stops (3 points), and they gain about 3.7 yards more a snap than the opening passes even against a defense that knows them. The defense has a call that stops most of them, a different one for different plays.
+
+Each league, points a game in seasons 8 to 10 (seeds 11, 12, 13, 14, 15, 16, 17, 2027):
+- Classic 62, 60, 61, 67, 63, 75, 61, 81
+- New as it ships 53, 42, 73, 57, 58, 67, 57, 62
+- The proposed setup 54, 57, 69, 65, 52, 60, 66, 62
+
+Whose leagues: classic NM; the proposed setup PL (11, 12, 13, 2027) and PD (14 to 17); new as it ships NM (11, 12, 13, 2027) and PD (14 to 17). PD played classic 14 to 17 too, and every number matched NM's. Head to head: NM and PB for shipped new, NE and ND for the proposed setup. How long summers take is in NR's log.
+
+## Log
+
 - 17:50 ET, 12-31 | ARMED NM: skills loaded, repo and push access confirmed, orders.md read, wake-ups every 30 minutes.
 - 17:51 ET | Item 1 started: 16 leagues, two at a time, on the machine this lane runs on. No game code is touched.
 - 19:10 ET | Two leagues a row done. Invention is what climbs. Early table below.
@@ -29,6 +58,42 @@
 
 - 03:28 ET | The four whole leagues at Coaches 2.0 are done: section below, raw lines in `scratch/nm/results_c2_bfdfd717` for NS's table.
 - 03:35 ET | Started: classic and new (Coaches 1.0) in four more whole leagues, seeds 14 to 17, ten seasons, `bfdfd717`. Four leagues a row left ± 4 on the number J reads first; eight will narrow it. **Written first:** the same bar as item 1, over all eight seeds, with NX's leagues at 1.0 for the first four.
+
+- 05:00 ET | Eight seeds of classic against new are in: the first table below. New climbs less for sure, and still climbs.
+- 05:15 ET | Started on `8a0030ee`: **new as it would be if J says yes to every recommendation standing now** (the matrix off, honest practice off, offenses acting on their film too), Coaches 1.0. Mixed leagues first, seeds 11, 12, 13 and 2027, five seasons; then the same four as whole leagues, ten seasons. Classic is the same there, to the last number, over two seasons. **Written first:** the same bars. Head to head: better or worse at 1.5 points a game and twice the error. Whole leagues: less climb than classic by 10 and twice the error is settled; and if it climbs more than new as shipped by over twice the error, that is the price of those yeses and gets said first.
+
+- 05:46 ET | The mixed leagues of "yes to everything" are done: table below. Its whole leagues are not played, because strict practice stays and the guide's proposed setup (05:10 ET) is a different one: matrix off, offenses acting, **practice strict**.
+- 05:56 ET | **Classic on `8a0030ee` is not the same league for ten seasons.** Seed 14 is the same through season 7 at least, seed 2027 through season 6, then it drifts (71 points a game against 75), most likely from former players taking coaching jobs (#830, a guess). So all eight classic leagues are being played again on `8a0030ee`, for PL's and PD's leagues to be set against. Results as they finish: `scratch/nm/results_classic_8a0030ee`.
+
+- 06:30 ET | For the 10:00 table, new **as it ships** is also played on `8a0030ee`, all eight seeds, after classic: borrowing, fading and personnel went off by default since `bfdfd717`, so the older leagues can't stand in for it. Then all three setups are on one build.
+
+- 08:00 ET | The one table for J is at the top of this file: classic, new as it ships and the proposed setup on one build, eight seeds each.
+
+## New with the matrix off, honest practice off and offenses acting on film (05:46 ET, `8a0030ee`)
+
+Against classic in one league, four seeds, both halves, five seasons, 1,373 games. Not the proposed setup: practice is off here.
+
+| Points a game, new less classic | 11 | 12 | 13 | 2027 | Average |
+| --- | --- | --- | --- | --- | --- |
+| This mix | -0.2 | -0.2 | -1.0 | -1.6 | **-0.8 ± 0.9** |
+| New as shipped on `bfdfd717`, same seeds | -4.5 | -0.3 | -1.6 | +0.4 | -1.5 ± 1.0 |
+
+- **No clear difference from classic,** and the error is too wide to call it better than new as shipped.
+- **It trades one side for the other.** Its offenses are 0.3 ± 0.5 behind classic's, where shipped new is 1.7 ± 0.9 behind on these seeds. Its defenses allow 0.4 ± 0.3 more than classic's, where shipped new allows 0.2 ± 0.5 less. By seasons 4 and 5 its offenses are behind again, 1.4 ± 0.4.
+
+## The same question on the midnight build (05:00 ET, `bfdfd717`, eight leagues a side)
+
+Classic and new, twelve teams, ten seasons, seeds 11 to 17 and 2027, Coaches and Players at 1.0. New's first four leagues are NX's, the other four this lane's. Classic plays the same on every build used.
+
+| | Seasons 1-2 | Seasons 8-10 | Climb | New plays' share, late | Different plays at the end |
+| --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 66 (59 to 83) | 24 (13 to 38) | 81% | 46 to 67 |
+| New | 41 | 58 (43 to 74) | 16 (6 to 34) | 52% | 24 to 46 |
+| Gap | | **9 ± 2 lower** | **7 ± 2 less** | | |
+
+- **New climbs less, and that is now sure. It does not settle.** The gap is four times its error, and the climb is smaller in seven leagues of eight. But the bar written first was 10 points, and it is 7. Scoring on new still rises about 16 points a game over ten seasons.
+- **Scoring ends lower in all eight,** by less than a point in one and up to 16 in another.
+- **The price is variety:** half the late snaps come from new plays against four fifths, and a league ends with about 33 different plays against 57.
 
 ## Whole leagues at Coaches 2.0 (03:28 ET, `bfdfd717`)
 
@@ -84,7 +149,7 @@ Head to head on `bfdfd717`, points a game for new less classic, error over leagu
 
 New's teams won 46% of all those games and 44% in seasons 4 and 5.
 
-## The number to read first: does scoring settle on new? (23:40 ET, `a91a087c`)
+## The same on an older build (23:40 ET, `a91a087c`, four leagues a side)
 
 Every part that was on main at 22:40 ET, defaults as shipped inside new: coaches 1.0, players 1.0, evolving defenses off. Four leagues, ten seasons each, against the same four on classic.
 

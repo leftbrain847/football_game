@@ -24,6 +24,11 @@ How much a man learns from **other people's** experience. His own always counts 
 - **Players:** `DEFAULT_SHARED_FILM.tries` times the slider (`learning/players.ts`). `moveWon`'s lesson (how often a move beats its odds) has no tries of its own, so there: under 1 a man starts that share of the way to the league's average; over 1 he starts at the average and is surer of it (`oddsWeight`). Doubling the wins instead would have had him believe twice what the league found.
 - Both are numbers in config. The range, the curve and the meaning of 1.0 may be tuned from measurements; the reason goes here.
 - A saved league with no setting is `classic`. A league made on the new-franchise screen starts on `new`, both sliders at 1.0 ("The default for new leagues", below).
+- **Measured (2026-12-31 and 2027-01-01, leagues of 12, three builds, `docs/away/lanes/NS.md`): both 1.0s stand, and the curve is as first written.**
+  - Coaches mostly sets how alike teams are: two teams share about 45% of their defensive calls at 1.0 and about 80% at 2.0. Scoring doesn't pick a setting, and no setting stops it climbing. At 0 nobody copies, so offenses learn less.
+  - In one league with classic staffs, New wins at 2.0 and loses at 1.0 (`docs/away/lanes/NM.md`): the film is the edge, and in an all-New league nobody has it.
+  - Players changes little that three or four leagues can show. A house rule that pays for a move works at every setting, 0 too: carriers work out its points by themselves.
+  - Leagues of 32: `docs/away/lanes/NF.md`.
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
 - **The screen** (League rules, Coaches tab, under adaptation speed; `src/client/sandbox/learning.ts`, words in `learning/words.ts`): Classic or New, a line on switching back, and on New both sliders in tenths with 1.0 marked. The line under a slider is worked out from the numbers the code uses, so a retuned curve changes the words too. The game has one look (dark), so there is no light version.
 - **On the record:** a season whose way of learning changed is marked like one whose speed or rules did: in the trends, the rulebook's list of changes and the almanac, with the week when it was during a season (`learningEdits`).
@@ -139,7 +144,49 @@ One summer in Chrome slowed four times, in seconds (four workers worked out from
 | The matrix's first look | 60 | 39 | With the rest of the matrix: 4.7 points a game off scoring where defenses act on what they know, 3.3 without it (each ± 0.7; lane NX) |
 | The matrix trying again what stood out | 29 | 29 | Gives ideas and answers; not measured on its own |
 
-If it has to be shorter on one thread, the cheapest thing to test first is `maxSnaps` for the matrix and `confirm` for practice, both plain settings.
+**Half the snaps, measured (2027-01-01, build `65b97be0c`; nothing changed by default).** Staffs practicing their ideas is the part that takes the time: about three fifths of the work in a league of 12 and three quarters in one of 32. Same browser, same two seasons, in seconds:
+
+| What runs on half | 12 teams, four workers | 12, one thread | 32 teams, four workers | 32, one thread |
+|---|---|---|---|---|
+| Nothing (as it ships) | 56 | 192 | 78 | 275 |
+| The matrix | 44 | 142 | 68 | 238 |
+| Honest practice | **37** | 119 | **56** | 197 |
+| Both | 29 | 93 | 47 | 166 |
+
+One run each; the first row was 63 and 78 before, so a few seconds either way is noise. Turning borrow, fade and personnel off (#877) saved nothing clear.
+
+How much worse each tells good from bad, in four aged leagues of 12 (seeds 11, 12, 13, 2027), with the bars written first:
+
+- **Honest practice clears its bar, just.** Of 240 ideas the staffs drew up, 193 were truly worse than the play they would replace; 0.3 in 100 of those were kept either way. Of the 27 truly better by 0.1 points a snap or more, full practice keeps 53 in 100 and half keeps 41: 76% as many, bar 75%, and with 27 ideas it could be anywhere from 69% to 82%. So half doesn't let bad plays in; it misses about one good one in four.
+- **Halving only practice's second look** (`confirm`) keeps 81% of the good ones (75% to 86%) for 27% fewer snaps. Not timed.
+- **The matrix fails its bar.** By its fourth summer its table agrees with the truth 0.57 on half against 0.64 (bar: within 0.05; short in three leagues of four). The calls it picks still save 94% as much (bar 90%), but that swings from 77% to 102% by league. And in a league of 32's first summer, half leaves no snaps to try again what stood out.
+
+**With the matrix off altogether** (#902, held for J), timed after those, one run each, four workers:
+
+| | 12 teams | 32 teams |
+|---|---|---|
+| As it ships | 53 | 88 |
+| Matrix off | 34 | 74 |
+| Matrix off and practice on half | **18** | **40** |
+| Classic, timed earlier | 10 | 36 |
+
+**If J wants shorter summers, practice at half is the one to take:** it saves 19 to 22 seconds of the wait and costs new plays, not bad ones. It is `look` and `confirm` in `DEFAULT_HONEST`. Not played in whole leagues, so what fewer new plays do to scoring there isn't known.
+
+**The proposed setup, timed (2027-01-01, build `8a0030ee`):** the matrix off and offenses acting on their film too, the rest as it ships. The same slowed browser, four workers worked out from each piece's own time, the average of two runs, in seconds:
+
+| The wait | Classic | New, as it ships | Proposed |
+|---|---|---|---|
+| A summer, 12 teams, ten years old | 10 | 58 | **36** |
+| A summer, 32 teams, its first | 34 | 87 | **62** |
+| A new league's first week, 12 teams | 28 | 55 | 56 |
+| A new league's first week, 32 teams | 39 | 75 | 73 |
+| The same before its first game, one thread, 12 / 32 teams | 83 / 84 | 177 / 213 | 185 / 209 |
+| An ordinary week, 12 teams, ten years old | 10 | not timed | 9 |
+
+- **The proposed setup takes about a third off new's summers** and nothing off its first week. Its summers are still about 3.5 times classic's for 12 teams and under twice for 32; what is left is honest practice.
+- **The first week is about twice classic's** because of the teams' trial of the game: 22 to 35 seconds, once, when a league is new or its rules change. Classic waits about 21 there too, to work out what points are worth.
+- **Weeks after that:** the same in the aged league. In new leagues' first three weeks games took longer on the proposed setup (4.6 seconds each against 3.8 for 32 teams, 4.0 against 3.7 for 12). They are other games, and why wasn't looked into.
+- Two runs of the same thing differed by up to 20%.
 
 ## An older season plays again by its own parts (2027-01-01, `src/league/learning/as_played.ts`)
 

@@ -7,11 +7,52 @@
 - 22:42 ET the guide's 21:35 order taken up: new with and without the matrix, build `a91a087c`. Bar written first, on branch `pl-matrix_runs`.
 - 01:26 ET, 01-01 four pairs in: on that build the matrix is not shown to help (below).
 - 01:33 ET the guide's 00:55 order, seen late: stopped on `a91a087c`. Seeds 41 to 44 again on `bfdfd717`, bar written first. Playing since 01:48.
+- 04:24 ET all four pairs in on `bfdfd717`: no help shown. It agrees with NX, who recommends the matrix off (#902, held for J). This lane is free again.
+- 04:29 ET #904 merged. 05:42 ET the guide's 05:10 order: the proposed setup as whole leagues on `8a0030ee`, seeds 11, 12, 13 and 2027, bar written first.
+- 07:16 ET my four are in, and PD's four: it misses the bar (below). Now playing new as it ships on the same build and seeds, for the 06:25 question.
 - Pictures for both are on branch `pl-pictures`, not for main.
+
+## Does scoring settle on the proposed setup? Not by the bar (07:20 ET, `8a0030ee`, eight leagues a side)
+
+What J would be saying yes to, played as one thing: new as on main, the matrix off, offenses acting on their film too, Coaches and Players at 1.0. Twelve teams, ten seasons. Seeds 11, 12, 13 and 2027 are mine, 14 to 17 PD's; classic is NM's, from the same seeds on the same build. Points are both teams' together; ± is one standard error.
+
+| | Seasons 1-2 | Seasons 8-10 | Climb | New plays' share, late | Different plays at the end |
+| --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 66 (60 to 81) | 23 (14 to 36) | 80% | 55 (49 to 65) |
+| Proposed | 43 | 61 (52 to 69) | 17 (8 to 24) | 68% | 37 (27 to 50) |
+| Classic less proposed | | 5.5 ± 3.4 | **6.0 ± 3.3** | 13 ± 5 | 18 ± 3 |
+
+Climb less than classic's, each seed (11, 12, 13, 2027, then 14 to 17): 15, 2, -10, 15, 7, 9, 14, -3.
+
+- **The bar was** at least 10 points less climb than classic, and more than twice the error. It is 6, and less than twice the error. So: not shown to settle. It leans the right way in six leagues of eight.
+- **Scoring still climbs,** about 17 points a game over ten seasons.
+- **The price in variety is real:** about 18 fewer different plays in the league at the end, in all eight.
+- My four alone: 5.3 ± 6.0. PD's alone: 6.8 ± 3.6.
+- **Against new as it ships today:** not answered here. The only such leagues finished are on another build, so they don't go beside these. Mine and PD's on this build are playing.
+- **For anyone setting this up by hand:** on this build `weigh.offense` is a constant, not a league setting. Given as a setting it is silently dropped. My script switches it on for the run and writes it on every season's line.
+
+## Does the matrix help? No sign of it, on the current build either (04:24 ET, `bfdfd717`)
+
+Whole leagues on new with #866 and #867 in, 12 teams, 10 seasons, seeds 41 to 44, each played twice: as shipped, and with only the matrix off. "Gap" is without less with, so over 0 speaks for the matrix; ± is one standard error.
+
+| | With the matrix | Without | Gap (each pair) | ± |
+| --- | --- | --- | --- | --- |
+| Points a game, seasons 8-10 | 60.7 | 60.7 | 0.0 (4.0, -0.1, -7.9, 4.1) | 2.8 |
+| Climb from seasons 1-2 | 17.8 | 19.2 | 1.4 (7.6, -0.2, -8.4, 6.7) | 3.7 |
+| Points a drive, seasons 8-10 | 2.75 | 2.61 | -0.14 (0.14, -0.33, -0.15, -0.21) | 0.10 |
+| New plays' share of snaps, seasons 8-10 | 65% | 63% | -2 (-6, -4, -10, 11) | 5 |
+| Different plays in the league, last summer | 40 | 42 | 2 (-10, 7, -2, 14) | 5 |
+| A summer, seconds (one core) | 70 | 51 | -19 (-19, -18, -20, -19) | 0.4 |
+
+- **The bar was** over 3.5 points a game lower with it, and more than twice the error. It came out level. Not shown, which is not "no effect": four pairs would miss anything under about 6 points.
+- **With NX's four on the same build** (11, 12, 13, 2027): 2.8 ± 2.3 points a game more with the matrix over the eight, where it was meant to be fewer. I took NX's numbers from its log and did not check that its script plays the same schedule as mine.
+- **What is sure is the wait:** about 19 seconds more a summer on this machine, in every pair.
+- **Variety is no reason to keep it:** new plays' share and different plays go either way.
+- **So I agree with NX's recommendation** to have it off inside new (#902).
 
 ## Does the matrix help? Not shown on the old build, four pairs (01:26 ET, `a91a087c`)
 
-**This build has neither #866 (defenses act on what they know) nor #867 (plays tried as they are really run), so it can't say whether the matrix helps today.** The same seeds are playing on `bfdfd717`, which has both.
+**This build has neither #866 (defenses act on what they know) nor #867 (plays tried as they are really run), so it can't say whether the matrix helps today.** The same seeds on `bfdfd717`, which has both, are above.
 
 Whole leagues on new, 12 teams, 10 seasons, seeds 41 to 44, each played twice: as shipped, and with only the matrix off. Points are both teams' together. "Gap" is without less with, so over 0 speaks for the matrix; ± is one standard error.
 
@@ -29,7 +70,7 @@ Whole leagues on new, 12 teams, 10 seasons, seeds 41 to 44, each played twice: a
 - **With NX's four** (1.5 lower with it, on an older build, so not one table) no set of four has cleared the bar.
 - **What it does cost** is time: about 20 seconds more a summer, in every pair.
 - **Both ways still climb,** 16 to 19 points a game over ten seasons. The matrix is not what makes new climb less than classic.
-- **Nothing to switch off on this alone:** NX's same-season test on the newer build does show help (4.7 ± 0.7 fewer points a game with the matrix, 3.3 ± 0.7 without). Long leagues on that build decide.
+- **Nothing to switch off on this alone:** NX's same-season test on the newer build does show help (4.7 ± 0.7 fewer points a game with the matrix, 3.3 ± 0.7 without). The long leagues on that build, above and NX's, don't bear it out.
 
 ## For the guide
 
