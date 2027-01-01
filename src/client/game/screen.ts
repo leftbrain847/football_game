@@ -245,6 +245,7 @@ import type { ScoutLevel } from '../../game/scout_report';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
+import { closest, CUE_GAP, GLANCES, KICK_CUE } from '../../game/glance';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -370,6 +371,7 @@ import { Sound } from './audio';
 import { BUILD_WORDS } from '../build_stamp';
 import { DEFAULT_DIAGRAM, defenseDiagram, playDiagram, routeLines, runArrow } from './diagram';
 import { Hud, type PickerCard } from './hud';
+import { glanceSvg } from './glance';
 import { twoThumbsSvg } from './thumbs';
 import { STAND_IN_KIT, type PlayerKit } from './players';
 import { loadRealPlayers } from './real_players';
@@ -1902,8 +1904,9 @@ export function runGame(
   let demoMs: number | null = null;
   let demoCaption = '';
   let ghostMs = 0;
-  // The lessons whose two-thumbs card has shown this run of the tutorial.
-  const thumbsSeen = new Set<number>();
+  // The lessons whose card has shown this run of the tutorial, and what a tap on the one that is up does.
+  const cardsSeen = new Set<number>();
+  let cardGo: (() => void) | null = null;
   // The coaching note: this snap's facts (src/game/coach.ts) and how open each receiver has been.
   const COACH = C.coach;
   let coachIn: CoachInput[] = [];
@@ -2077,7 +2080,7 @@ export function runGame(
         missed = !(k.kick.kind !== 'punt' && k.kick.good);
         ranIt = false;
         const W = tut!.config.words;
-        hud.showBanner(missed ? W.miss : W.pass, missed ? l.retry : '', missed ? 'bad' : 'good', tut!.config.verdictMs);
+        hud.showBanner(missed ? W.miss : W.pass, missed && !glancing() ? l.retry : '', missed ? 'bad' : 'good', tut!.config.verdictMs);
         if (!missed && hud.helpHighlighted) hud.clearHelpHighlight();
         whistledAt = performance.now();
         stage = { kind: 'result' };
@@ -2095,9 +2098,41 @@ export function runGame(
     callNow(l.playId);
     takeDefender(l.defend!);
     stage = advance(stage, { type: 'called' });
-    theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
+    const ready = (): void => {
+      theirSnapAt = theirSnapDue = performance.now() + theirCadenceMs();
+      hint(missed ? l.retry : say(l.hint));
+    };
+    theirSnapAt = null;
     hud.controls();
-    hint(missed ? l.retry : say(l.hint));
+    if (!lessonCard(l, ready)) ready();
+  }
+  /** A lesson is taught by its card and a few words in play (src/game/glance.ts): a thumb, and tap to throw. Else by the hint line. */
+  const glancing = (): boolean => !!tut && touchFirst && throwControl === 'tap';
+  /**
+   * A lesson's card over the held field, before its first try and after every miss (the deciding touch lit): one idea, and
+   * where the thumbs go. False when it has none to show now; else `go` runs when it is tapped away.
+   */
+  function lessonCard(l: LessonConfig, go: () => void): boolean {
+    if (!tut || !touchFirst || (cardsSeen.has(lessonIx) && !(missed && glancing()))) return false;
+    const card = GLANCES[l.id].card, W = tut.config.thumbs;
+    if (card ? !glancing() : !l.thumbs) return false;
+    cardsSeen.add(lessonIx);
+    cardGo = go;
+    if (card) hud.showThumbs({ title: missed ? tut.config.words.miss : l.title, line: card.line, more: '', go: W.go }, glanceSvg(card, controlsSide, missed), closeCard);
+    else {
+      const sides = thumbSides(landscape(), controlsSide);
+      hud.showThumbs({ title: missed ? tut.config.words.miss : W.title, line: missed ? W.again : thumbsLine(sides, W), more: missed ? '' : sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W, missed), closeCard);
+    }
+    // The card says it: no demo throws over the held field after it (the ghost thumb still taps along), and no line behind it.
+    if (glancing()) demoShown = true;
+    hint('');
+    return true;
+  }
+  function closeCard(): void {
+    hud.hideThumbs();
+    const go = cardGo;
+    cardGo = null;
+    go?.();
   }
   /** A lesson waiting for HIKE: no controls row, and its HIKE hint (`lessonHikeWords`). */
   function lessonPresnap(): void {
@@ -2186,8 +2221,9 @@ export function runGame(
   let lessonHint = '';
   function hint(text: string): void {
     if (tut) {
-      lessonHint = text;
-      return hud.setHint(text, true);
+      // At a glance: the card, then a few words beside what they are about (`drawCue`), never a paragraph over the field.
+      lessonHint = glancing() ? '' : text;
+      return hud.setHint(lessonHint, true);
     }
     if (watching) return hud.setHint('');
     hud.setHint(newHere(yours()) ? text : '');
@@ -2905,25 +2941,21 @@ export function runGame(
       repEnter();
     } else if (s.kind === 'call' && tut && lesson()?.kick) {
       hud.hideThumbs();
-      showLessonKick(lesson()!);
+      const l = lesson()!;
+      if (!lessonCard(l, () => showLessonKick(l))) showLessonKick(l);
     } else if (s.kind === 'call' && tut && lesson()?.defend) {
       hud.hideThumbs();
       lessonDefense(lesson()!);
     } else if (s.kind === 'call' && tut) {
-      // A lesson: its play is called and snapped at once, so the field is live from the start. A lesson with the
-      // two-thumbs card (the run) shows it first, on touch, once a run of the tutorial: a tap on it snaps the play.
+      // A lesson: its play is called and snapped at once, so the field is live from the start. On touch its card comes
+      // first (`lessonCard`): a tap on it snaps the play, or leaves you to tap HIKE where the lesson teaches it.
       hud.hideThumbs();
       newSnap();
       call(lesson()?.playId ?? '');
       hud.controls();
       const l = lesson();
-      if (l?.thumbs && touchFirst && !thumbsSeen.has(lessonIx)) {
-        thumbsSeen.add(lessonIx);
-        const sides = thumbSides(landscape(), controlsSide);
-        const W = tut.config.thumbs;
-        hud.showThumbs({ title: W.title, line: thumbsLine(sides, W), more: sideWords(W.more, controlsSide), go: W.go }, twoThumbsSvg(sides, W), () => snapNow());
-        // The card snaps the play, so nothing behind it says HIKE.
-        hint('');
+      if (l && lessonCard(l, () => (lessonWaitsForHike(l, throwControl) ? lessonPresnap() : snapNow()))) {
+        // Up until it is tapped.
       } else if (l && (lessonWaitsForHike(l, throwControl) || (l.thumbs && missed && touchFirst))) {
         // The run again after a miss waits too: it used to snap itself over and over, thumbs down or not.
         // With the flick, a throwing lesson waits for HIKE (the real snap): the lesson teaches it.
@@ -3490,7 +3522,7 @@ export function runGame(
     ranIt = verdict === 'qbRun';
     attempted = true;
     const W = tut.config.words;
-    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? (throwControl === 'tap' ? W.qbRunDetailTap : throwControl === 'flick' ? W.qbRunDetailFlick : W.qbRunDetail) : lessonWords(l, throwControl).retry, passed ? 'good' : 'bad', tut.config.verdictMs);
+    hud.showBanner(passed ? W.pass : ranIt ? W.qbRun : verdict === 'covered' ? W.covered : W.miss, passed ? '' : ranIt ? (throwControl === 'tap' ? W.qbRunDetailTap : throwControl === 'flick' ? W.qbRunDetailFlick : W.qbRunDetail) : glancing() ? '' : lessonWords(l, throwControl).retry, passed ? 'good' : 'bad', tut.config.verdictMs);
     if (passed) venue.stadium.cheer(1);
     if (passed && hud.helpHighlighted) hud.clearHelpHighlight();
     // The coaching note (a QB run has its own words in the banner).
@@ -4272,7 +4304,7 @@ export function runGame(
             onClick: () => {
               lessonIx = 0;
               missed = false;
-              thumbsSeen.clear();
+              cardsSeen.clear();
               enter({ kind: 'call' });
             },
           }),
@@ -4286,11 +4318,8 @@ export function runGame(
     if (!tut) return;
     if (sheetAt !== null) return closeSheet();
     const W = tut.config.words;
-    // Skip over the two-thumbs card: the card goes (Keep going snaps the play as the card would have).
-    if (hud.thumbsOpen) {
-      hud.hideThumbs();
-      snapNow();
-    }
+    // Skip over a lesson's card: the card goes, as a tap on it would have it.
+    if (hud.thumbsOpen) closeCard();
     blur();
     sheetAt = hold();
     const pick = (choice: SkipChoice) => () => {
@@ -4859,6 +4888,7 @@ export function runGame(
     drawTags(w, h, alpha);
     drawOptionCue(w, h, alpha);
     drawGhost(w, h, dtS);
+    drawCue();
   }
 
   /** What a tired man's bar keeps off (`FieldPlay.drawEnergy`): the catch dots, the stick, the pad and the throw stick, while they show. */
@@ -5060,6 +5090,28 @@ export function runGame(
     return spot ? { spot, dot: snapToDot(spot, g.qb, dots.curr, snapRule()) } : null;
   }
 
+  /** A lesson's few words in play, beside the man, the dot or the control they are about (src/game/glance.ts). */
+  function drawCue(): void {
+    const l = lesson(), up = stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'theirs';
+    const c = l && glancing() && up && !paused() && !hud.thumbsOpen ? GLANCES[l.id].cue({ play: curr, config: cfg(), lesson: l }) : null;
+    if (!c) return hud.cue(null);
+    const { w, h } = viewport(), a = c.at, pad = padCentre(), dial = dialCentre();
+    const padTop = pad.y - SWIPE.labelPx - SWIPE.labelTallPx / 2, dialTop = dial.y - PL.radiusPx.run - CUE_GAP.steerPx;
+    if ('pad' in a) return hud.cue({ text: c.text, at: { x: pad.x, y: padTop }, gap: CUE_GAP.control, bottom: h });
+    if ('stick' in a) return hud.cue({ text: c.text, at: { x: dial.x, y: dialTop }, gap: CUE_GAP.control, bottom: h });
+    const dot = 'dot' in a ? dots.curr.find((d) => d.receiverId === a.dot) : undefined;
+    const me = 'nearest' in a ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
+    const him = me ? closest(curr, me)?.id : 'man' in a ? a.man : 'dot' in a ? a.dot : undefined;
+    const at = dot ? field.screenAt(venue.camera, dot.at, w, h) : him ? receiverScreen(him) : null;
+    hud.cue(at ? { text: c.text, at, gap: dot ? CUE_GAP.dot : CUE_GAP.man, bottom: Math.min(padTop, dialTop) - 8 } : null);
+  }
+
+  /** The kick lesson's words, beside the gold on its meter. */
+  function kickCue(): void {
+    const { w, h } = viewport(), gold = paused() ? null : kick.gold(w, h);
+    hud.cue(gold ? { text: gold.swinging ? KICK_CUE.go : KICK_CUE.hold, at: gold.at, gap: CUE_GAP.control, bottom: h } : null);
+  }
+
   /** The ghost thumb: the demo throws while they play, then (a ghost lesson, until your first attempt) the live ghost. */
   function drawGhost(w: number, h: number, dtS: number): void {
     const DEMO = demoC();
@@ -5108,6 +5160,7 @@ export function runGame(
       if (paused()) kick.cancel();
       if (!paused()) playOn();
       if (!replay.open) kick.frame(now, paused() ? 0 : dtS * gameSpeed);
+      if (glancing()) kickCue();
       raf = requestAnimationFrame(frame);
       return;
     }
@@ -6063,12 +6116,11 @@ export function runGame(
       }
       return;
     }
-    // The two-thumbs card: Enter, Space or Esc does what a tap on it does (snaps the play).
+    // A lesson's card: Enter, Space or Esc does what a tap on it does.
     if (hud.thumbsOpen) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
         e.preventDefault();
-        hud.hideThumbs();
-        snapNow();
+        closeCard();
       }
       return;
     }
