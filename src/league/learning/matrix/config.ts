@@ -87,9 +87,8 @@ export interface FindConfig {
  * interceptions most of it, so 200 snaps place a pattern within 0.14 and 600 within 0.08.
  *
  * `inGames` was measured by holding each summer's table against the season after it, in leagues on classic where no staff
- * had read it (18 seasons, each tried twice): a play's own worth came true 0.34 to 0.48 as much as practice said, since
- * staffs run and defenses study what works; a call's edge against a play 1.14 to 1.37 times over, since the estimate is
- * careful; a call's worth overall 0.74 to 0.92.
+ * had read it (18 seasons, each tried twice): a play's own worth came true 0.40 to 0.57 as much as practice said, since
+ * staffs run and defenses study what works; a call's edge against a play 0.82 to 0.98; a call's worth overall 0.59 to 0.76.
  * Which package is out there made no difference that could be measured, so the call is its coverage and rushers alone.
  */
 export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
