@@ -2,7 +2,7 @@
 
 J, 2026-12-30, on "Older players teach the young ones": "Some pass down more than others based on traits? This should also lead to players becoming good coaches. [...] let's get this live and add the above changes".
 
-Behind `LeagueSimConfig.coaching` (`DEFAULT_COACHING_CONFIG`, **off as shipped**; it needs teaching on, [passing it down](passing_it_down.md)). The rule is `src/league/mind/coaching.ts`, every number in that config.
+Behind `LeagueSimConfig.coaching` (`DEFAULT_COACHING_CONFIG`, **on**; it needs teaching on, [passing it down](passing_it_down.md)). The rule is `src/league/mind/coaching.ts`, every number in that config.
 
 - **Where they come from.** A man who taught enough stays as coach of his position. That was there already, and ended after four offseasons. Now the best go on: to run a side of the ball, then a team. A kicker or punter has no side, so he doesn't.
 - **On what.** Every season goes on his record: the overall points he taught, how good his group was and how his side of the ball did (points scored, or allowed), the last two against the other teams. That is his mark, 40, 30 and 30 parts. He needs three seasons and a mark of 0.6 to run a side; then three seasons in which his sides stood above 65% of the other teams, on average, to run a team.
