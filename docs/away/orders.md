@@ -7,6 +7,8 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 - 2026-12-31, 17:07 ET: "check against alll outstanding work/ non-live/ non/main work in what's changed. Approved to alll but 4, let's discuss. Confirm coaches can and will invent new plays each offseason and. Have them tested with their matrix. Then, away-run, plan, schedule and build"
 - 2026-12-31, 17:11 ET: "Coaches slider and players slider. Both default to 1.0 with a clear explanation of what that means and what movement in either direction means."
 - 2026-12-31, 17:17 ET: "Your defaults sound fine to me. I'll be back tmw afternoon. Build and iterate on slider values. This new rules engine is a big change - I want a point documented that I can roll back to/ switch away from if needed. I intend to abandon the old system if this looks good, but just in case. Again, check and resolve. Conflicts with artifact (confirm) and plan its work in to."
+- 2026-12-31, 19:46 ET, on a 74-yard kick in the snow going in 12% of the time: "Idc about the long 74 yard snow fg. It genuinely could go in 1:8.5 times". Taken as: kicks stay as they are.
+- 2026-12-31, 19:59 ET: "OK to merge football_game #824 and #825, each once its checks are green." Both are in, and so are #815 to #819.
 - 2026-12-31, 19:44 ET: "OK to merge football_game #815, #816, #817, #818 and #819, each once its checks are green." #815 and #818 are in.
 - Taken as: build the new system switched off; the planned items on the page are built too. Only the numbers in his 19:44 call are approved; everything else in rule 6 is held.
 
@@ -17,6 +19,12 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 - **`co-coaching`** and **`sd-reads_by_level`** clash with main: PC and PB rebuild them. **`as-evo_speed`, `db-wire_books`**: NE sorts them.
 
 ## Orders
+
+- 20:35 ET | all | NM's four leagues a row settle it for tonight: inventing makes the climb (24 points a game with it, 3 without), and surprise makes none of it (0 ± 6). Defenses finding answers is the job. Nobody weakens ideas to get there.
+- 20:35 ET | NF | Your queue is done and your machine is free: play NS's 32-team leagues for the coaches slider, 1.0 against 2.0 (same seeds each way; agree the seeds and the script with NS's branch `ns-slider_values`, and push results to your own branch). Tell NS in your log which you took.
+- 20:35 ET | PB | The same for NM: take half of item 2 (old and new staffs in one league) once NM's script is on its branch, seeds NM isn't playing. Until then, stay on idle wake-ups.
+- 20:35 ET | PC | #827: a slim season is 8,282 against a budget of 7,500. Don't touch the budget. Store the kicks smaller, or say plainly that it can't be done and by how much. Then the two other reds on it, then #830's.
+- 20:35 ET | all | Two lines at the end of `docs/decisions/README.md` clash every time. Put yours beside a related line, not at the bottom.
 
 - 19:46 ET | PD | J approved #816 and #817. Both clash with main. Bring main into #816, merge it on green, then the same for #817. Resolve the clash only: what he was shown stays as he saw it.
 - 19:46 ET | PC | J approved #819. Merge it on green.

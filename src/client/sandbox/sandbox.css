@@ -148,4 +148,15 @@
 .sb-speed-row { display: flex; flex-direction: column; gap: var(--sp-2); }
 .sb-speed .ds-seg-note { min-height: calc(2 * var(--lh-snug) * var(--fs-sm)); color: var(--c-ink-2); }
 .sb-speed .sb-note { margin: 0; }
+/* What they learn from: Classic or New, and New's two sliders (learning.ts). The longest line fits, so moving a slider never moves the page. */
+.sb-learn-sliders { display: flex; flex-direction: column; gap: var(--sp-5); }
+.sb-learn-sliders:empty { display: none; }
+.sb-learn .sb-range { margin: 0; }
+.sb-learn-marks { display: flex; justify-content: space-between; align-items: flex-end; margin-top: calc(-1 * var(--sp-2)); color: var(--c-ink-3); font-size: var(--fs-xs); }
+.sb-learn-marks .std { color: var(--c-ink); font-weight: var(--fw-semi); }
+.sb-learn-marks .std::before { content: ''; display: block; width: 2px; height: 8px; margin: -6px auto 2px; background: var(--c-ink-2); }
+.sb-learn-now { margin: 0; min-height: calc(3 * var(--lh-snug) * var(--fs-sm)); line-height: var(--lh-snug); font-size: var(--fs-sm); color: var(--c-ink); }
+.sb-learn-moves { margin: 0; padding-left: var(--sp-4); font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--c-ink-2); }
+.sb-learn .sb-reset { align-self: flex-start; min-height: var(--tap); }
+.sb-learn .sb-reset:disabled { visibility: hidden; }
 .sb-coaches-h { margin: var(--sp-6) 0 var(--sp-2); }

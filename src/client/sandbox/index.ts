@@ -9,6 +9,8 @@ import { checkpointIn } from '../../league/store/rewind';
 import { speedOf, trimSpeed } from '../../league/adapt/speed';
 import { SPEED_WHEN } from '../../league/adapt/speed_words';
 import { speedCard } from './speed';
+import { fullLearning, trimLearning } from '../../league/learning/config';
+import { learningCard } from './learning';
 import { markRoute } from '../shell/shell';
 import {
   customRuleWords, type CustomRule,
@@ -82,7 +84,8 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** The bar at the foot of the page: what waits to be applied, or what the league plays under now. `rulebook`: its bent rulebook rules. */
 export function applyBarWords(dirty: boolean, n: number, rulebook: number): string {
-  if (dirty) return `${n} change${n === 1 ? '' : 's'} not applied yet`;
+  // Something put back to the standard game is a change too, and leaves nothing to count.
+  if (dirty) return !n ? 'Changes not applied yet' : `${n} change${n === 1 ? '' : 's'} not applied yet`;
   if (n) return `${n} change${n === 1 ? '' : 's'} in effect${rulebook ? `, and ${rulebook} in the rulebook` : ''}`;
   return rulebook ? `${rulebook} rulebook change${rulebook === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game';
 }
@@ -159,7 +162,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   }
   function changeCount(): number {
     const t = tidySandbox(draft);
-    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.speed ?? {}).length + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + (t.practiceSnaps ? 1 : 0) + Object.keys(book).length;
+    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.speed ?? {}).length + (t.learning?.system ? Object.keys(t.learning).length : 0) + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + (t.practiceSnaps ? 1 : 0) + Object.keys(book).length;
   }
 
   async function applyNow(): Promise<void> {
@@ -441,6 +444,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
     const cp = ctx.setup ? null : checkpointIn(st), underWay = !!cp && cp.year === st.clock.year && cp.week > 0;
     return el('div', { className: 'sb-coaches' }, [
       section({ title: 'How fast the league adapts' }, [speedCard(() => draft.speed, (side, v) => edit((s) => { s.speed = trimSpeed({ ...s.speed, [side]: v }); }), { setup: !!ctx.setup, was: speedOf(st), underWay })]),
+      section({ title: 'What they learn from' }, [learningCard(() => fullLearning(draft.learning), (change) => edit((s) => { s.learning = trimLearning({ ...s.learning, ...change }); }), st.league.teams.length)]),
       el('h2', { className: 'sb-coaches-h', text: 'The coaches' }),
       el('p', { className: 'sb-lede', text: SPEED_WHEN.dials }),
       el('p', { className: 'sb-lede', text: 'How the league’s staffs innovate and learn. Each staff draws its own value from these, and keeps its place: a bold staff stays bolder than the rest when you reshape them.' }),
