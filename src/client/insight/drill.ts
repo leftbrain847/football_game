@@ -6,7 +6,7 @@
  */
 import { countOf } from '../../franchise/words';
 import { speedEdits, speedsAfter } from '../../league/adapt/speed_words';
-import { isLearning, learnedAfter, learningEdits } from '../../league/learning/words';
+import { isLearning, learnedAfter, learnedFirst, learningEdits } from '../../league/learning/words';
 import {
   compare, decadesOf, erasOf, familyDetail, familyPage, ruleChangeWords, ruleChanges, rulePage, seasonInsight, shareStream,
   situationWords, snapFacts, snapFilm, teamDetail, teamPage, ruleEdits, type Era, type RuleChange,
@@ -159,7 +159,7 @@ function seasonRules(nav: Nav, season: number): HTMLElement | null {
   const lines = nav.src.seasonLines(), line = lines.find((l) => l.season === season);
   const change = ruleChanges(lines).find((c) => c.season === season);
   const [offense, defense] = speedsAfter(line?.speeds);
-  const inForce = line ? [...ruleEdits({}, line.rules as DeepPartial<GameConfig>), ...speedEdits([[1, offense, defense]]), ...learningEdits([[1, ...learnedAfter(line.learning)]])] : [];
+  const inForce = line ? [...ruleEdits({}, line.rules as DeepPartial<GameConfig>), ...speedEdits([[1, offense, defense]]), ...learningEdits([[1, ...learnedAfter(line.learning)]], learnedFirst(lines.reduce((a, l) => (l.season < a.season ? l : a)).learning))] : [];
   if (!change && !inForce.length) return null;
   return section('Rules', [
     ...(change ? [el('button', { className: 'ins-snapline', onClick: () => nav.go({ k: 'rule', season }) }, [el('b', { text: `Changed this season: ${ruleChangeWords(change)}` }), el('span', { text: 'Before and after' }), el('span', { className: 'ins-chev', text: '›' })])] : []),

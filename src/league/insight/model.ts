@@ -6,7 +6,7 @@
  * number is counted from the record; words come only from those numbers. Pure.
  */
 import { speedEditAfter, speedEdits, speedsAfter } from '../adapt/speed_words';
-import { isLearning, learnedAfter, learningEdits } from '../learning/words';
+import { isLearning, learnedAfter, learnedFirst, learningEdits } from '../learning/words';
 import { DEFAULT_INFLUENCE_CONFIG, epaPerPlay, findId, medianCarrierLb, query, ruleDiff, shareIn, successRate, whatChanged, yardsPerPlay, familyLifecycles, type Cube, type Dictionary, type Fact, type FamilyLifecycle, type Pointer, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { simVocabulary, type SeasonLine, type Vocabulary } from './source';
 import { houseRulesIn, RULEBOOK, ruleValue, ruleWords } from '../rulebook';
@@ -149,7 +149,7 @@ export const ruleChangeWords = (c: RuleChange, arrow = true): string => c.edits.
 /** Seasons whose rules, how fast a side adapts, or what it learns from, differ from the season before (the first season counts if it isn't standard). */
 export function ruleChanges(lines: readonly Pick<SeasonLine, 'season' | 'rules' | 'speeds' | 'learning'>[]): RuleChange[] {
   const hs = [...lines].sort((a, b) => a.season - b.season), out: RuleChange[] = [];
-  let speed = speedsAfter(undefined), learned = learnedAfter(undefined);
+  let speed = speedsAfter(undefined), learned = learnedFirst(hs[0]?.learning);
   hs.forEach((h, i) => {
     const paced = [...speedEdits(h.speeds, speed), ...learningEdits(h.learning, learned)].map((e) => ({ label: e.label, before: e.before, after: speedEditAfter(e) }));
     speed = speedsAfter(h.speeds); learned = learnedAfter(h.learning);

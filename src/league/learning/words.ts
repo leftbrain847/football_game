@@ -51,10 +51,19 @@ export const SLIDER_MOVES: Record<LearningSlider, { lower: string; standard: str
   players: { lower: 'Lower: each man finds out for himself.', standard: '1.0: his position’s lessons, as on Classic.', higher: 'Higher: what pays for one spreads to everyone at his position.' },
 };
 
-/** The setting as lines for a list of what's bent. Classic says nothing. */
-export function learningLines(s: unknown): string[] {
+/** The setting as lines for a list of what's bent from the league's standard (`standard`: the system it was made on, ./made_on.ts; its sliders at 1.0). */
+export function learningLines(s: unknown, standard: LearningSystem = 'classic'): string[] {
   const l = fullLearning(s);
-  return l.system === 'new' ? [`New learning: coaches ${sliderText(l.coaches)}, players ${sliderText(l.players)}`] : [];
+  if (l.system === standard && (l.system === 'classic' || !slidersMoved(l))) return [];
+  if (l.system === 'classic') return ['Classic learning'];
+  return [`New learning: coaches ${sliderText(l.coaches)}, players ${sliderText(l.players)}`];
+}
+/** How many of the sliders are off 1.0. */
+const slidersMoved = (l: Record<LearningSlider, number>): number => LEARNING_SLIDERS.filter((x) => l[x] !== DEFAULT_LEARNING[x]).length;
+/** How many things the setting changes from the league's standard: the system, and on New each slider off 1.0. */
+export function learningCount(s: unknown, standard: LearningSystem = 'classic'): number {
+  const l = fullLearning(s);
+  return (l.system === standard ? 0 : 1) + (l.system === 'new' ? slidersMoved(l) : 0);
 }
 
 const LEARNING_LABEL = 'Learning';
@@ -80,6 +89,8 @@ export function learningChanges(was: unknown, next: unknown): string[] {
 
 /** What the league learned by when a season ended (./stamp.ts). A season with no record was on Classic throughout. */
 export const learnedAfter = (stamps: readonly LearningStamp[] | undefined): Learned => { const l = stamps?.at(-1); return l ? [l[1], l[2], l[3]] : CLASSIC; };
+/** What a league's first season has to be a change from: the system it started on, its sliders at 1.0. Starting on New is no change. */
+export const learnedFirst = (stamps: readonly LearningStamp[] | undefined): Learned => { const l = stamps?.[0]; return l && l[0] <= 1 ? [l[1], CLASSIC[1], CLASSIC[2]] : CLASSIC; };
 /** Each change of it in a season, against how the one before ended (`before`), in the order they were made (as `speedEdits`, ../adapt/speed_words.ts). */
 export function learningEdits(stamps: readonly LearningStamp[] | undefined, before: Learned = CLASSIC): LearningEdit[] {
   const out: LearningEdit[] = [];

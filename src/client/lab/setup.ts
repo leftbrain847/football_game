@@ -21,6 +21,7 @@ import { setFaceSource } from '../faces';
 import { runGame } from '../game/screen';
 import { labPair } from './run';
 import { openLabReport } from './report';
+import { withLearningOf } from '../../league/learning/made_on';
 import { rulesSummary, setupChanges } from './rules_summary';
 import { followedLines } from '../tips/followed';
 import { tipBox } from '../tips/wait';
@@ -50,7 +51,9 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
   let sandbox: SandboxSettings = sandboxOf(initial), book: Record<string, RuleValue> = {};
   let state = initial, busy = false, reshaped = false;
   const drafts = !!draftOf(initial), W = drafts ? SETUP_WORDS.draft : SETUP_WORDS.preseason;
-  const bent = (): boolean => rulesKey(setupRules(state)) !== rulesKey({}) || Object.keys(tidySandbox(sandbox)).length > 0;
+  // Classic or New learning is no rule to study or set back: the lab plays no league, and his pick stays through "Standard rules".
+  const bent = (): boolean => rulesKey(setupRules(state)) !== rulesKey({}) || Object.keys(tidySandbox({ ...sandbox, learning: undefined })).length > 0;
+  const plain = (): FranchiseState => withLearningOf(initial, sandbox.learning);
   /** When the bodies set here show up, for the Rules card ('' with every shape at the standard). */
   const bodiesWhen = (): string => {
     const shapes = tidySandbox(sandbox).players ?? {}, first = arrivalWords(shapeArrivals(initial, shapes, true), shapes);
@@ -78,7 +81,7 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
     const toDraft = button(W.go, () => void go(), 'primary');
     const standard = button('Standard rules', () => {
       if (bent() && !confirm(W.skip)) return;
-      void (async () => { await o.save(initial); o.onDone(initial); })();
+      void (async () => { const s = plain(); await o.save(s); o.onDone(s); })();
     }, 'quiet');
     async function go(): Promise<void> {
       if (busy) return;
@@ -86,7 +89,7 @@ export function openLeagueSetup(initial: FranchiseState, o: SetupOptions): void 
       toDraft.disabled = true;
       try {
         let next = state;
-        if (!bent()) next = withPosPrefs(withLab(initial, null), undefined);
+        if (!bent()) next = withPosPrefs(withLab(plain(), null), undefined);
         // The lab informs the staffs' draft boards: with no draft on there is nobody to tell.
         else if (drafts && !labIsCurrent(state)) next = await study(status, bar, waiting);
         await o.save(next);
