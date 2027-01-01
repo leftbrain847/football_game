@@ -261,7 +261,7 @@ export function draftCuts(state: FranchiseState, teamId: TeamId, cfg: DraftConfi
 
 /**
  * End the draft (every pick made): drafted players join their teams (active roster, then the practice squad), a
- * rookie gets his draft record and a free jersey number, teams over the limits cut down, every team gets an auto
+ * rookie gets his draft record (in a full draft, `Player.startup`) and a free jersey number, teams over the limits cut down, every team gets an auto
  * depth chart, and the clock moves to the preseason. The draft is cleared from the save. `trim`: sees each team's roster (a fresh
  * copy it may change) with its picks on it, before it is cut down (the person's own cuts: src/league/decide).
  */
@@ -271,6 +271,7 @@ export function finishDraft(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
   if (!isDraftDone(d)) throw new Error('the draft is not over');
   const players = { ...state.players }, rosters: FranchiseState['rosters'] = {};
   for (const [id, r] of Object.entries(state.rosters)) rosters[id] = { ...r, active: [...r.active], practice: [...r.practice], reserve: [...r.reserve] };
+  if (d.kind === 'full') for (const id of d.pool) players[id] = { ...players[id]!, startup: null }; // until a team below took him
   const s: FranchiseState = { ...state, players, rosters };
   for (const t of state.league.teams) {
     const r = rosters[t.id]!, mine = picksOf(d, t.id);
@@ -280,7 +281,7 @@ export function finishDraft(state: FranchiseState, cfg: DraftConfig = DEFAULT_DR
       const p = players[pick.playerId]!;
       let jersey = p.jersey;
       if (jerseys.has(jersey)) jersey = pickJersey(rand, p.position, jerseys); else jerseys.add(jersey);
-      players[pick.playerId] = { ...p, jersey, ...(d.kind === 'rookie' ? { draft: { year: d.year, round: pick.round, pick: pick.no, teamId: t.id } } : {}) };
+      players[pick.playerId] = { ...p, jersey, [d.kind === 'rookie' ? 'draft' : 'startup']: { year: d.year, round: pick.round, pick: pick.no, teamId: t.id } };
       if (d.kind === 'rookie' || r.active.length < fcfg.roster.activeMax) r.active.push(pick.playerId);
       else if (r.practice.length < fcfg.roster.practiceMax) r.practice.push(pick.playerId);
     }

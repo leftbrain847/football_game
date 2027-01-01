@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Two ways of learning (`src/league/learning/`, off: `classic`; 2026-12-31, [decision](../decisions/new_learning.md)): read "How it is built" there before touching `learn.ts`, `staff.ts`, `season.ts`, `world.ts` or `match.ts`. Whoever reads the league's staffs, plays or mixes for the calls asks `adaptInUse(world)` (a franchise file: `adaptNow(state)`, `saved.ts`), not `world.adapt` (classic's alone). A change a person makes to a team's book goes in both memories (`inBothMemories`).
 - Kicking stats (`GameSimConfig.kickStats`, off until its re-pin PR, 2026-12-30, [decision](../decisions/kicking_stats.md)): `boxKick` in `match.ts`; `PlayerSeason.kicked`, `CareerTotals.field`, `kicksSince` in `history.ts`. A new reader of `careers` that can move a roster must leave out kick-only games as `yearsHere` (`field`) and `dealTerms` (`kicked`) do.
 - On a played return `match.ts` hands the whole chart to the kick units, not a package, and rests nobody (`kickUnitsOn`, 2026-12-28).
 - `src/league/`
@@ -36,6 +37,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `GameRun.fourthDown` (`match.ts`, 2026-12-30): what the staff with the ball would do on fourth down and the odds it weighed, for a screen to ask a person; no step reads it ([decision](../decisions/your_fourth_down.md)).
 
 - How well a play is known is told from `adapt/know.ts` (play page, designer, picker, 2026-12-30, [decision](../decisions/play_knowledge.md)); `GameRun.knows` is what a league snap reads, yours included at every difficulty (`filmOnTop`, game_screen area).
+- `SnapOverride.person` (2026-12-31): a step or peek a person plays, before his inputs are known. `personOn` and `personPlays` in `match.ts` read it; it is never reported in `StepResult.override`.
 - **The games you play are film** (2026-12-30, [decision](../decisions/they_adjust.md)): `PlayedGame.film` goes on the season's tape through `resultOf`, with who faced what (`Tape.live`). `readyFor` (season.ts) gives a defense what it faced and what its next opponent showed; `TeamStaff.watched` keeps it over seasons. A playoff game you play rides on the later rounds' jobs (`GameJob.shown`), since other playoff games leave no film. Gotcha: your own coach has your season games from the tape, so `LiveFilm.taped` marks them and `untaped` leaves them out.
 - Your play spreads (`insight/spread.ts`, `insight/play_changes.ts`, on since 2026-12-31 in `spread_config.ts`): the story of a play the user drew ([decision](../decisions/your_play_spreads.md)). `giveDesign` keeps who it was given to only with the switch on. Its screen is "Where it went" at the top of a drawn play's page (`src/client/league/spread.ts`, behind the same switch).
 
