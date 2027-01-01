@@ -18,7 +18,8 @@ const lookOf = (playId: string) => {
   const v = presnapView(config, createPlay(config, { seed: 3, down: 2, distance: 8, yardsToGoal: 55 }), callInputs(playId));
   return { state: v.state, config: v.config, overall: (id: string) => (id === 'o4' ? 90 : 70) };
 };
-const sight = (o: Partial<AudibleSight> = {}): AudibleSight => ({ kind: 'pass', call: { coverage: 'zone', blitzers: 1 }, hasMotion: false, carrierNamed: false, seed: 17, ...o });
+/** A look only one call lines up as (`call`), unless `calls` says what it could be. */
+const sight = ({ call = { coverage: 'zone', blitzers: 1 }, ...o }: Partial<AudibleSight> & { call?: { coverage: string; blitzers: number } } = {}): AudibleSight => ({ kind: 'pass', calls: () => ({ [`${call.coverage}+${call.blitzers}`]: 1 }), hasMotion: false, carrierNamed: false, seed: 17, ...o });
 const sure = (o: Partial<AudibleConfig> = {}): AudibleConfig => ({
   ...DEFAULT_AUDIBLE_CONFIG,
   hot: { ...DEFAULT_AUDIBLE_CONFIG.hot, chance: 1 }, motion: { ...DEFAULT_AUDIBLE_CONFIG.motion, chance: 1 }, carrier: { ...DEFAULT_AUDIBLE_CONFIG.carrier, chance: 1 }, ...o,
@@ -86,6 +87,26 @@ describe('audiblesOf: what the offense changes by what it sees', () => {
     expect(c.carrierId).toBe(backs[1]);
     expect(audiblesOf(sure(), sight({ kind: 'run', call: { coverage: 'zone', blitzers: 0 } }), () => ({ ...two, overall: (id) => (id === backs[1] ? 71 : 70) }), yes)).toBeNull();
     expect(audiblesOf(sure(), sight({ kind: 'run', call: { coverage: 'zone', blitzers: 0 }, carrierNamed: true }), () => ({ ...two, overall: better }), yes)).toBeNull();
+  });
+});
+
+describe('the look, never the call (J, 2027-01-01: "Hot routes shouldn\'t see the opposing defense")', () => {
+  const look = lookOf('fourVerticals'), hot = sure({ hot: { ...DEFAULT_AUDIBLE_CONFIG.hot, chance: 1 }, motion: { ...DEFAULT_AUDIBLE_CONFIG.motion, chance: 0 } });
+  const share = (calls: Record<string, number> | null): number => Array.from({ length: 1000 }, (_, i) => audiblesOf(hot, { ...sight({ seed: i * 7919 + 1 }), calls: () => calls }, () => look, yes)).filter(Boolean).length / 1000;
+  it('goes hot as often as the look is a blitz', () => {
+    expect(share({ 'zone+1': 0.3, 'zone+0': 0.7 })).toBeGreaterThan(0.24);
+    expect(share({ 'zone+1': 0.3, 'zone+0': 0.7 })).toBeLessThan(0.36);
+    expect(share({ 'zone+0': 1 })).toBe(0);
+    expect(share({ 'zone+1': 1 })).toBe(1);
+  });
+  it('does nothing about a look it doesn\'t know', () => { expect(share(null)).toBe(0); });
+  it('works out the look at most once, and only when a draw says to', () => {
+    let asked = 0;
+    const s = { ...sight(), calls: () => { asked++; return { 'man+1': 1 }; } };
+    audiblesOf(sure(), s, () => look, yes);
+    expect(asked).toBe(1);
+    audiblesOf({ ...sure(), hot: { ...DEFAULT_AUDIBLE_CONFIG.hot, chance: 0 }, motion: { ...DEFAULT_AUDIBLE_CONFIG.motion, chance: 0 } }, s, () => look, yes);
+    expect(asked).toBe(1);
   });
 });
 
