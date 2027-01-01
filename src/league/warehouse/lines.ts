@@ -126,7 +126,7 @@ const statsOf = (line: StatLine | undefined, logged?: Partial<Record<LogColumn, 
   ...Object.fromEntries(STAT_FIELDS.map((f) => [f.col, line?.[f.from] ?? 0])),
   ...Object.fromEntries(LOG_FIELDS.map((f) => [f.col, logged?.[f.col] ?? 0])),
 }) as StatColumns;
-export const lineOfStats = (s: Partial<StatColumns>): StatLine => { const l: StatLine = {}; for (const f of STAT_FIELDS) if (s[f.col]) l[f.from] = s[f.col]; return l; };
+export const lineOfStats = (s: Partial<StatColumns>): StatLine => { const l: StatLine = {}; for (const f of STAT_FIELDS) if (s[f.col]) l[f.from] = s[f.col]; for (const [k, c] of Object.entries(KICK_COLUMNS) as [StatKey, keyof StatColumns][]) if (s[c]) l[k] = s[c]; return l; };
 
 const KIND = { twoPoint: PLAY_KINDS.indexOf('twoPoint'), punt: PLAY_KINDS.indexOf('punt'), fieldGoal: PLAY_KINDS.indexOf('fieldGoal'), extraPoint: PLAY_KINDS.indexOf('extraPoint') };
 const FUMBLE_LOST = SERIES_OUTCOMES.indexOf('fumbleLost'), PASS = PLAY_TYPES.indexOf('pass');

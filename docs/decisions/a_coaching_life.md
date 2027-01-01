@@ -2,7 +2,7 @@
 
 J, 2026-12-30, on "Older players teach the young ones": "Some pass down more than others based on traits? This should also lead to players becoming good coaches. [...] let's get this live and add the above changes".
 
-Behind `LeagueSimConfig.coaching` (`DEFAULT_COACHING_CONFIG`, **off as shipped**; it needs teaching on, [passing it down](passing_it_down.md)). The rule is `src/league/mind/coaching.ts`, every number in that config.
+Behind `LeagueSimConfig.coaching` (`DEFAULT_COACHING_CONFIG`, **on**; it needs teaching on, [passing it down](passing_it_down.md)). The rule is `src/league/mind/coaching.ts`, every number in that config.
 
 - **Where they come from.** A man who taught enough stays as coach of his position. That was there already, and ended after four offseasons. Now the best go on: to run a side of the ball, then a team. A kicker or punter has no side, so he doesn't.
 - **On what.** Every season goes on his record: the overall points he taught, how good his group was and how his side of the ball did (points scored, or allowed), the last two against the other teams. That is his mark, 40, 30 and 30 parts. He needs three seasons and a mark of 0.6 to run a side; then three seasons in which his sides stood above 65% of the other teams, on average, to run a team.
@@ -32,4 +32,4 @@ Behind `LeagueSimConfig.coaching` (`DEFAULT_COACHING_CONFIG`, **off as shipped**
 - **Staffs grow more alike, slowly:** the spread in how much they run falls from 5.7 in 100 to 5.4 by year 10, 4.6 by year 20 and 3.9 by year 30 (without it, it stays at 5.7). The five styles of defense are all still there. New men bring an average of the staffs they knew. To watch if J finds the league samey.
 - **They take over bad teams:** a former player's win share as head coach, when it ends, is 0.40.
 - **Teams are about as even** (spread in overall 0.92 against 0.89 ± 0.01), and a save grows by about 61 KB after 30 years.
-- **Not measured yet:** real football with it on (`test/realism/coaching_played.tune.ts`).
+- **Real football, 2026-12-31** (`test/realism/coaching_played.tune.ts`): the same four leagues' next season after 25 such years, every snap played, 27 to 31 of the 96 jobs held by former players. With it on, points a team a game moved by +0.1 ± 0.3, the share of runs by -2 ± 1.4 in 100 (two leagues ran less, two the same), and how evenly teams won not at all (spread of wins -0.1 ± 0.4 in 100). Nothing here is told from luck with four leagues.

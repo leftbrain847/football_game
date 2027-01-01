@@ -22,6 +22,7 @@ import { fingerprint, parityGames, returnsGame, type ParityGame } from './steppe
  * And once more for jumping as a rating (J, 2026-12-25, docs/decisions/jumping.md): every result hash stands (no game changed); every log hash moved, because each player's ratings in the log have one more entry and the log carries the new `PLAY_LOG.engineVersion`.
  * And once more for Rules reach everyone switched on (J approved 2026-12-25, docs/decisions/rules_reach_everyone.md): the hurdle reads jumping, house-rule points count in a snap's value, the shared record and rating value are on. Results moved for standard 3, the xfl + house rule game and the five adaptive games; every log hash moved (the new `PLAY_LOG.engineVersion`).
  * And once more for the Next gameplay features in every league game (J, 2026-12-25, docs/decisions/next_gameplay.md): the one fixture on the league's default config (`standard full length`) plays a different game; every other result hash stands; every log hash moved with the engine version stamp.
+ * And once more for kicks on the line of the man who kicked them (J, 2026-12-30, docs/decisions/kicking_stats.md): every result hash moved by the kicking entries in the box alone, every log hash by the new `PLAY_LOG.engineVersion` stamp alone. With those entries taken out and the old stamp put back, all 24 are the values before.
  */
 const EXPECTED: Record<string, [string, string]> = {
   // Switch everything on, second pass (J, 2026-12-26 and 2026-12-27; docs/decisions/switch_on_2.md): the end of a half, checks at
@@ -55,19 +56,19 @@ const EXPECTED: Record<string, [string, string]> = {
   // and logs: the league they are played in is simmed for a year first, and a team there was behind in overtime and punted
   // (`fourthDown.overtimeLastBall`). The other two fixes move none. The seven standard ones stand, logs too. Ablation = that
   // default off returns every one.
-  'standard 1': ['0bffff4d8b4fbc75:8635', '1439542e7171996c:32229'],
-  'standard 2': ['198fe9850d69ab52:8991', '23040c10c822590c:32067'],
-  'standard 3': ['fbf0e24144b9fdde:9280', 'a4f7535245e66cff:31948'],
-  'standard full length': ['e3b2442f358505ab:17150', '7b7118c547324cae:104650'],
-  'standard overtime': ['98dda496cd3a2f7f:12529', '25cf5dfe1f80c124:39481'],
+  'standard 1': ['a5c5c13bff98e328:8757', 'f00abf867eaabea2:32229'],
+  'standard 2': ['88ed5e4eae65e617:9060', 'd2b8cc30b90b6121:32067'],
+  'standard 3': ['0ab13ac8a9fce9ae:9336', '5fecc30ed09eef97:31948'],
+  'standard full length': ['fc672bb5a7bfb4c8:17364', 'bfbf13352d900b1e:104650'],
+  'standard overtime': ['d1d0b6eb6d892731:12691', '7c3df7f6c7be14aa:39481'],
   // New with the `return` kind of play (2026-12-29): kicks run back, stated on.
-  'standard kicks run back': ['1d2fef0060215cea:13034', 'f47afc5e4c79c771:55313'],
-  'standard xfl + house rule': ['2a12566a72d9820e:12486', 'e49511de75796a30:41030'],
-  'adaptive 0': ['126232a2c3d187c7:13670', '2b17ab861c3071a5:41811'],
-  'adaptive 1': ['86e3da68a0e3e365:14204', 'c4a12fa4669758a8:42897'],
-  'adaptive 2': ['b8331153c651db44:17079', 'fe98174fc221097a:49410'],
-  'adaptive 3': ['cad3cf9b6487208c:13094', 'd3a55343a65365e2:41233'],
-  'adaptive injuries + rotation': ['c9ca077f09de9c4e:22857', '063544ca92896eae:57689'],
+  'standard kicks run back': ['b8050a2f1531cd77:13225', 'da03ad8247021e12:55313'],
+  'standard xfl + house rule': ['9066f4473a5f7b81:12560', 'f0a3a47ee6fea1b4:41030'],
+  'adaptive 0': ['1c4f76d63ab6db75:13723', 'd07bfcfe43dae343:41811'],
+  'adaptive 1': ['450b2d631941a342:14310', '7d1fdb20c89b8b3a:42897'],
+  'adaptive 2': ['16d7f2e9d8d17fde:17154', '3c53d097e3e939f1:49410'],
+  'adaptive 3': ['4d9b6ef17beb3798:13131', '927e86232c14cead:41233'],
+  'adaptive injuries + rotation': ['eb69245d18e3f084:22975', '31ac3fea9a535562:57689'],
 };
 
 const games = [...parityGames(), returnsGame()];

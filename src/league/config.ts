@@ -30,9 +30,9 @@ export const DEFAULT_CONDITIONS_CONFIG: LoopFeatureConfig = { enabled: true };
 export const DEFAULT_KICKING_CONFIG: LoopFeatureConfig = { enabled: true };
 /**
  * Kicks go on the box score of the man who kicked them (`tallyKick`), so seasons, careers, leaders and the hall count them.
- * It only writes down what happened: no score, play or roster moves with it (docs/decisions/kicking_stats.md). Off until its re-pin.
+ * It only writes down what happened: no score, play or roster moves with it (docs/decisions/kicking_stats.md).
  */
-export const DEFAULT_KICK_STATS: LoopFeatureConfig = { enabled: false };
+export const DEFAULT_KICK_STATS: LoopFeatureConfig = { enabled: true };
 
 export interface GameSimConfig {
   /** Conditions in every league game (match.ts). Absent: `DEFAULT_CONDITIONS_CONFIG` (on as shipped since 2026-12-27). Also needs the engine's `next.wx.enabled`. */
@@ -279,7 +279,7 @@ export interface LeagueSimConfig {
   /**
    * The best of those coaches go on to run a side of the ball, then a team, and bring their football along
    * (./mind/coaching.ts, docs/decisions/a_coaching_life.md); it needs `mentor` on. Absent: `DEFAULT_COACHING_CONFIG`
-   * (off as shipped). A season snapshot states it when it is on; one that does not is played again with it off.
+   * (on as shipped). A season snapshot states it when it is on; one that does not is played again with it off.
    */
   coaching?: CoachingConfig;
   /**

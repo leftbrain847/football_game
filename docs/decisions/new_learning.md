@@ -41,8 +41,9 @@ How much a man learns from **other people's** experience. His own always counts 
 
 - **The setting:** `extra.sandbox.learning`, beside the speeds, only what differs from `DEFAULT_LEARNING` (`src/league/learning/config.ts`). Each season's record says what it was learned by, from which week (`stamp.ts`).
 - **Two memories:** `LeagueWorld.adapt` is classic's, `LeagueWorld.adaptNew` the new system's (`state.ts`). `new` starts from what classic knew. `adaptInUse(world)` is the one making the calls.
-- **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes, and copies among the plays it knows. It draws up nothing, since that would cost every summer's practice twice for plays nobody runs. So a league back on classic has its film whole, but not the plays it might have invented meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
+- **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes. Its playbooks wait exactly as they were: it draws up, copies and drops nothing (since 2027-01-01; until then it copied, and three seasons on `new` had replaced 42 plays in 24 of 32 teams' classic books). So a league back on classic has its film whole and the plays it left with, but not what it might have invented or copied meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
 - **How it travels:** `learningNow(world)` once a season, on `Coaching.learning`, then on each staff (`TeamStaff.learning`), so games, workers and the summer have it without another argument. It is never saved. Classic: absent.
+- **On by default inside `new`:** honest practice, own film, the matrix, acting on what is known (`weigh`) and working out a change. Off: borrowing, fading and personnel ([missed their bar](what_defenses_see.md)) and defenses that evolve.
 - **The hooks**, one file a part, each giving back classic's answer until its lane fills it in:
 
 | File | Asked | By |
@@ -54,7 +55,7 @@ How much a man learns from **other people's** experience. His own always counts 
 | `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop ([honest_practice.md](honest_practice.md)) | `adaptOffseason` |
 | `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
 | `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
-| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (the only part that ships off) | `startGame`, `adaptOffseason` |
+| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (ships off) | `startGame`, `adaptOffseason` |
 | `film.ts` `ownCamera`, `teamTape` | who was on the field, and what each staff makes of it | `match.ts`, `studyFilm`, `staffBefore` |
 
 - **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
@@ -115,3 +116,64 @@ Both clear the bar. In the league that pays for runs, teams with a trial ran on 
 
 **Bodies under a changed rulebook: tried, not built.** The same finished play can be valued in both games (four downs or three) and the nudged pairs compared as for a house rule. At 2,000 snaps twice, three downs showed nothing above luck in a first league, while a league that had changed nothing came within a hair of trusting "better backs all round" (3.5 standard errors, the bar is 4): what points are worth is itself measured with error, and that error lets general worth in. Staffs must never learn that, so changed downs and scoring say nothing about bodies.
 
+## How long a summer takes (lane NR, 2027-01-01)
+
+Nearly all of it is real snaps, played one at a time: staffs trying ideas and the league trying its plays against calls. Nothing else in it takes a second.
+
+**Made shorter with every result the same:** the app's workers split a summer by team, all ahead of the last step, and that step then played the matrix's later snaps alone while the rest waited. Now each worker lays the summer out once and takes small pieces as it comes free: the matrix's first look, the snaps it asks for next, then one staff's ideas at a time (`shareSummer`, `summerBench`). The league comes out the same to the last character, whatever the workers. Classic's sharing is as it was.
+
+One summer in Chrome slowed four times, in seconds (four workers worked out from each piece's own time on one; two seasons, one aged ten years and one a league's first; build `9ab5cd87`):
+
+| League | New, four workers, before | Now | Classic, four workers | New, one thread | Classic, one thread |
+|---|---|---|---|---|---|
+| 12 teams, ten years old | 107 | **63** | 10 | 215 | 28 |
+| 32 teams, its first summer | 107 | **78** | 36 | 271 | 111 |
+
+**One thread is no faster.** A phone with two cores has one worker, and so has every test run. There the only ways left are a faster engine, which [has been worked through already](season_speed.md), or fewer snaps, which changes results.
+
+**What each part costs, and what it has been shown to earn** (one thread, slowed, of the 215 and 271 above):
+
+| Part | 12 teams | 32 teams | Earns |
+|---|---|---|---|
+| Honest practice of ideas | 104 | 205 | No clear effect on the scoring climb on `a91a087c` (2.9 ± 1.6 points), and fewer different plays ([honest_practice.md](honest_practice.md)) |
+| The matrix's first look | 60 | 39 | With the rest of the matrix: 4.7 points a game off scoring where defenses act on what they know, 3.3 without it (each ± 0.7; lane NX) |
+| The matrix trying again what stood out | 29 | 29 | Gives ideas and answers; not measured on its own |
+
+**Half the snaps, measured (2027-01-01, build `65b97be0c`; nothing changed by default).** Staffs practicing their ideas is the part that takes the time: about three fifths of the work in a league of 12 and three quarters in one of 32. Same browser, same two seasons, in seconds:
+
+| What runs on half | 12 teams, four workers | 12, one thread | 32 teams, four workers | 32, one thread |
+|---|---|---|---|---|
+| Nothing (as it ships) | 56 | 192 | 78 | 275 |
+| The matrix | 44 | 142 | 68 | 238 |
+| Honest practice | **37** | 119 | **56** | 197 |
+| Both | 29 | 93 | 47 | 166 |
+
+One run each; the first row was 63 and 78 before, so a few seconds either way is noise. Turning borrow, fade and personnel off (#877) saved nothing clear.
+
+How much worse each tells good from bad, in four aged leagues of 12 (seeds 11, 12, 13, 2027), with the bars written first:
+
+- **Honest practice clears its bar, just.** Of 240 ideas the staffs drew up, 193 were truly worse than the play they would replace; 0.3 in 100 of those were kept either way. Of the 27 truly better by 0.1 points a snap or more, full practice keeps 53 in 100 and half keeps 41: 76% as many, bar 75%, and with 27 ideas it could be anywhere from 69% to 82%. So half doesn't let bad plays in; it misses about one good one in four.
+- **Halving only practice's second look** (`confirm`) keeps 81% of the good ones (75% to 86%) for 27% fewer snaps. Not timed.
+- **The matrix fails its bar.** By its fourth summer its table agrees with the truth 0.57 on half against 0.64 (bar: within 0.05; short in three leagues of four). The calls it picks still save 94% as much (bar 90%), but that swings from 77% to 102% by league. And in a league of 32's first summer, half leaves no snaps to try again what stood out.
+
+**With the matrix off altogether** (#902, held for J), timed after those, one run each, four workers:
+
+| | 12 teams | 32 teams |
+|---|---|---|
+| As it ships | 53 | 88 |
+| Matrix off | 34 | 74 |
+| Matrix off and practice on half | **18** | **40** |
+| Classic, timed earlier | 10 | 36 |
+
+**If J wants shorter summers, practice at half is the one to take:** it saves 19 to 22 seconds of the wait and costs new plays, not bad ones. It is `look` and `confirm` in `DEFAULT_HONEST`. Not played in whole leagues, so what fewer new plays do to scoring there isn't known.
+
+## An older season plays again by its own parts (2027-01-01, `src/league/learning/as_played.ts`)
+
+- **Why:** a league saves only what it changed (`{ system: 'new' }`), so which parts are on is today's word. Once that moves (#866, #877), an older season made again would have been other games.
+- **Kept:** the stored start of every season on `new` says all its parts (`SeasonSnapshot.learning`). Classic says nothing: it has none.
+- **Read:** playing a season again, Make again, and going back to a week inside one all start from `worldOfSnapshot` or `asPlayed`. A part made since is off for a season from before it.
+- **A new file started from an older season** has its weeks up to there as they were, then goes on by today's parts, as it does with every other switch. The league's own setting never changes.
+- **Not covered: numbers inside a part** (say, how hard `weigh` leans). They aren't saved, as no number in a staff's head is, in classic either. Make again compares results and refuses rather than store other games. So once leagues play on `new`, a change that must leave old seasons playable is a new part or a switch, not a new number.
+- **A year half one way, half the other** (an update in the middle of it, or a file started from a week of an older season and played on) can't be made again: Make again refuses it, as it does any season changed part-way.
+- **A start that was thinned away** is reached by playing on from the nearest one kept, by that one's parts. With an update in between, Make again sees the results differ and refuses. A new file started there has nothing to check against, so its league may differ from the one you had; the same is true of every other switch.
+- Starts stored before this (no live build had `new`) are played by today's parts.

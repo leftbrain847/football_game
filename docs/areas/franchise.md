@@ -14,6 +14,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - Career page (`src/client/franchise/career.ts`, 2026-12-30, [decision](../decisions/player_card_parts.md)): his background line, his Habit (league area's `habitOf`), and his rookie face beside today's from 32 (`CAREER_UI.thenAndNow`).
 
 - Who decides (`src/client/franchise/decides.ts`) and the summer's questions (`desk.ts`; `goOn` in `season.ts` asks the next one), 2026-12-30, [decision](../decisions/who_decides.md). Look at them with `dev/decides.html`. New franchises get their settings in `screen.ts` (`withNewDecides`).
+- Deals ending opens through `dealsWhenReady` (`deals.ts`, 2027-01-01): once the season is over its answers are the real summer's, so anything the league has to learn first is learned with `learnFirst`, never inside the sheet (it froze the page for the whole practice). A new screen that runs the summer does the same. `dev/decides.html?changed` shows it.
 - A prospect's story lines (`scouting/prospects.ts`) are read again years later by the league area's `storyOf`: a change to the draws or the words there changes men already in a league.
 - `rareBodyOf` (`outliers.ts`, 2026-12-30) names a man's rare body as he is today. The player card shows it after his first season.
 - The saves list says the week a part-played season is at (`SlotEntry.next`, written with each save; 2026-12-30): the file's own clock stays in preseason until the season is over.

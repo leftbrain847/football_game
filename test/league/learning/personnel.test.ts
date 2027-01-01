@@ -12,7 +12,7 @@ const base = deepMerge(DEFAULT_GAME_CONFIG, {}), sit = { down: 1, distance: 10, 
 const show = (receiverRoles: ('WR' | 'TE' | 'RB')[]): DeepPartial<LayeredConfig> => ({ formation: { receiverRoles } });
 /** As many receivers, different backs. */
 const oneBack = show(['WR', 'WR', 'TE', 'TE', 'RB']), twoBacks = show(['WR', 'WR', 'TE', 'RB', 'RB']);
-const staff = (decisions: Record<string, Belief>, l?: LeagueLearning): TeamStaff => ({ teamId: 't', style: { runLean: 0, trust: 1, curiosity: 0, copycat: 0 }, book: [], beliefs: {}, defense: {}, decisions, ...(l ? { learning: { config: fullLearning({ system: 'new', ...l }), plays: {} } } : {}) });
+const staff = (decisions: Record<string, Belief>, l?: LeagueLearning): TeamStaff => ({ teamId: 't', style: { runLean: 0, trust: 1, curiosity: 0, copycat: 0 }, book: [], beliefs: {}, defense: {}, decisions, ...(l ? { learning: { config: fullLearning({ system: 'new', personnel: { enabled: true }, ...l }), plays: {} } } : {}) });
 type Note = NonNullable<Parameters<typeof callCounter>[9]>;
 const note = (st: TeamStaff, off: DeepPartial<LayeredConfig>): Note => { const n: Note = {}; callCounter(st, sit, base, off, {}, 1, undefined, undefined, undefined, n); return n; };
 const share = (st: TeamStaff, off: DeepPartial<LayeredConfig>, pkg: string): number => { let n = 0; for (let s = 0; s < 400; s++) if (callCounter(st, sit, base, off, {}, s * 7919).packageId === pkg) n++; return n / 400; };
