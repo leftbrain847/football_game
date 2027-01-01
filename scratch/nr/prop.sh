@@ -1,0 +1,1 @@
+for rep in 1 2; do for s in s12 s32; do for what in summer start; do for sys in $([ $rep = 1 ] && echo classic new proposed || echo proposed new classic); do node proposed_phone.mjs prop.js $s.gz 4 $what $sys 4; done; done; done; for sys in classic proposed; do node proposed_phone.mjs prop.js s12.gz 4 aged $sys 4; done; done

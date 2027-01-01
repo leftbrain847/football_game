@@ -1,0 +1,28 @@
+s12.gz classic summer 4 wait 10 s, teams 34, end 0, b74652e9
+s12.gz new summer 4 wait 59 s, look 51, next 0, tries 28, teams 115, end 1, 3f93e2e
+s12.gz proposed summer 4 wait 37 s, teams 122, end 1, ddb8cac5
+s12.gz classic start 4 first week 28.6 s = points 21.5 (24 games) + trial 0.0 (0 games) + between 0.0 + week; one thread 84 before it; weeks 7.1 (6 games, 3.73 each), 8.2 (6 games, 4.07 each), 7.9 (6 games, 3.57 each)
+s12.gz new start 4 first week 55.4 s = points 21.2 (24 games) + trial 25.8 (24 games) + between 0.1 + week; one thread 179 before it; weeks 8.3 (6 games, 4.10 each), 8.4 (6 games, 4.16 each), 8.3 (6 games, 4.67 each)
+s12.gz proposed start 4 first week 61.0 s = points 23.7 (24 games) + trial 28.8 (24 games) + between 0.1 + week; one thread 203 before it; weeks 8.5 (6 games, 4.35 each), 9.4 (6 games, 4.35 each), 7.8 (6 games, 4.01 each)
+s32.gz classic summer 4 wait 27 s, teams 107, end 0, ae18aa4b
+s32.gz new summer 4 wait 88 s, look 39, next 0, tries 29, teams 238, end 1, cc1cec84
+s32.gz proposed summer 4 wait 61 s, teams 222, end 1, cb0fabf3
+s32.gz classic start 4 first week 36.3 s = points 19.9 (24 games) + trial 0.0 (0 games) + between 0.3 + week; one thread 78 before it; weeks 16.0 (16 games, 3.84 each), 14.6 (16 games, 3.38 each), 17.5 (16 games, 4.11 each)
+s32.gz new start 4 first week 70.7 s = points 22.2 (24 games) + trial 30.8 (32 games) + between 0.6 + week; one thread 204 before it; weeks 17.1 (16 games, 4.04 each), 17.5 (16 games, 4.11 each), 17.1 (16 games, 3.88 each)
+s32.gz proposed start 4 first week 73.2 s = points 21.2 (24 games) + trial 33.5 (32 games) + between 0.5 + week; one thread 211 before it; weeks 17.9 (16 games, 4.17 each), 19.7 (16 games, 4.68 each), 23.2 (16 games, 5.03 each)
+s12.gz classic aged 4 first week 10.4 s = points 0.0 (0 games) + trial 0.0 (0 games) + between 0.0 + week; one thread 0 before it; weeks 10.4 (6 games, 5.36 each), 11.1 (6 games, 5.69 each), 9.4 (6 games, 4.76 each)
+s12.gz proposed aged 4 first week 9.6 s = points 0.0 (0 games) + trial 0.0 (0 games) + between 0.0 + week; one thread 0 before it; weeks 9.6 (6 games, 4.99 each), 9.3 (6 games, 4.66 each), 10.0 (6 games, 4.78 each)
+s12.gz proposed summer 4 wait 34 s, teams 115, end 0, ddb8cac5
+s12.gz new summer 4 wait 56 s, look 48, next 0, tries 30, teams 112, end 1, 3f93e2e
+s12.gz classic summer 4 wait 9 s, teams 32, end 0, b74652e9
+s12.gz proposed start 4 first week 51.9 s = points 21.6 (24 games) + trial 22.1 (24 games) + between 0.1 + week; one thread 166 before it; weeks 8.1 (6 games, 4.11 each), 8.1 (6 games, 3.97 each), 6.6 (6 games, 3.41 each)
+s12.gz new start 4 first week 54.7 s = points 21.0 (24 games) + trial 25.5 (24 games) + between 0.1 + week; one thread 175 before it; weeks 8.1 (6 games, 4.09 each), 7.6 (6 games, 3.80 each), 8.0 (6 games, 3.60 each)
+s12.gz classic start 4 first week 27.6 s = points 21.2 (24 games) + trial 0.0 (0 games) + between 0.0 + week; one thread 81 before it; weeks 6.4 (6 games, 3.43 each), 8.1 (6 games, 4.03 each), 6.7 (6 games, 3.06 each)
+s32.gz proposed summer 4 wait 63 s, teams 228, end 1, cb0fabf3
+s32.gz new summer 4 wait 85 s, look 42, next 0, tries 30, teams 226, end 1, cc1cec84
+s32.gz classic summer 4 wait 27 s, teams 103, end 0, ae18aa4b
+s32.gz proposed start 4 first week 72.6 s = points 22.1 (24 games) + trial 31.3 (32 games) + between 0.6 + week; one thread 206 before it; weeks 18.7 (16 games, 4.16 each), 20.1 (16 games, 4.67 each), 22.6 (16 games, 4.85 each)
+s32.gz new start 4 first week 78.7 s = points 21.8 (24 games) + trial 35.3 (32 games) + between 0.6 + week; one thread 222 before it; weeks 21.0 (16 games, 4.96 each), 20.3 (16 games, 4.74 each), 18.2 (16 games, 4.16 each)
+s32.gz classic start 4 first week 41.2 s = points 24.3 (24 games) + trial 0.0 (0 games) + between 0.3 + week; one thread 89 before it; weeks 16.7 (16 games, 3.95 each), 14.3 (16 games, 3.30 each), 18.0 (16 games, 4.21 each)
+s12.gz classic aged 4 first week 9.2 s = points 0.0 (0 games) + trial 0.0 (0 games) + between 0.0 + week; one thread 0 before it; weeks 9.1 (6 games, 4.77 each), 9.4 (6 games, 4.58 each), 8.2 (6 games, 4.25 each)
+s12.gz proposed aged 4 first week 8.9 s = points 0.0 (0 games) + trial 0.0 (0 games) + between 0.0 + week; one thread 0 before it; weeks 8.8 (6 games, 4.62 each), 7.9 (6 games, 3.96 each), 8.4 (6 games, 4.14 each)
