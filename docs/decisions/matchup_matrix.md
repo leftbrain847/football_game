@@ -29,4 +29,4 @@ Two 12-team leagues played 10 seasons on classic (seeds 2027 and 11), then the m
 
 ## What it costs
 
-At most 3,000 snaps a summer (`maxSnaps`), 55% of them for the look at every play. On one core: 15 to 20 seconds here, 12 to 15 in the browser, 52 to 66 in the browser slowed four times. The league's save grows by about 35 KB and each game's input by about 17 KB at 58 plays.
+At most 3,000 snaps a summer (`maxSnaps`), 55% of them for the look at every play. On one core: 15 to 20 seconds here, 12 to 15 in the browser, 52 to 66 in the browser slowed four times. The look at every play, about half of it, is shared out over the threads that already practice ahead for the staffs (`matrixAhead`, called by `practiceAhead`); what stands out is only known once that is in, so the rest runs on one. The league's save grows by about 35 KB and each game's input by about 17 KB at 58 plays.
