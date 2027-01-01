@@ -4,6 +4,7 @@ Read this before working in this area; update it in every PR that changes the ar
 
 ## Owns
 - Two ways of learning (`src/league/learning/`, off: `classic`; 2026-12-31, [decision](../decisions/new_learning.md)): read "How it is built" there before touching `learn.ts`, `staff.ts`, `season.ts`, `world.ts` or `match.ts`. Whoever reads the league's staffs, plays or mixes for the calls asks `adaptInUse(world)` (a franchise file: `adaptNow(state)`, `saved.ts`), not `world.adapt` (classic's alone). A change a person makes to a team's book goes in both memories (`inBothMemories`).
+- The matchup matrix (`learning/matrix.ts`, `learning/matrix/`, off with the new learning; 2026-12-31, [decision](../decisions/matchup_matrix.md)): `matrixSummer` tries plays against calls, `matrixValue` is what defenses start from, `findingsFor` what a staff may act on. A new part of the estimate is a `Factor`, a new fact for the finder goes in `playFacts` or `callFacts` (`matrix/table.ts`). `matrixFilm` is next summer's, never sent to a game.
 - Kicking stats (`GameSimConfig.kickStats`, off until its re-pin PR, 2026-12-30, [decision](../decisions/kicking_stats.md)): `boxKick` in `match.ts`; `PlayerSeason.kicked`, `CareerTotals.field`, `kicksSince` in `history.ts`. A new reader of `careers` that can move a roster must leave out kick-only games as `yearsHere` (`field`) and `dealTerms` (`kicked`) do.
 - On a played return `match.ts` hands the whole chart to the kick units, not a package, and rests nobody (`kickUnitsOn`, 2026-12-28).
 - `src/league/`
