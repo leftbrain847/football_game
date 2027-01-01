@@ -67,7 +67,7 @@ The same eight leagues, new as shipped. Both readings were fixed before a game w
 
 - **By the guide's rule, seeing less film is why new trails at 1.0.** The change is about six times its error. So it is the price of the slider, not a fault in practice or play choice.
 - **By NM's bar, new at 2.0 is better than classic**: more than 1.5 points a game and more than twice the error, counted by pair or by league (± 0.8).
-- **It loses on both sides of the ball at 1.0, and gains on both at 2.0.** Seasons 4 and 5, all games, all eight pairs: new's teams score 24.9 and allow 26.0 at 1.0; 25.9 and 24.6 at 2.0. My earlier line that the gap was "mostly offense" came from my four pairs; with all eight it is both.
+- **Which side of the ball** (seasons 4 and 5, all games, all eight pairs; corrected 02:55 ET, an earlier version misread its own numbers). At 1.0 the gap is new's offense: it scores 24.9 against classic's 27.7, and allows about the same, 26.0 against 26.6. At 2.0 its offense has nearly caught up, 25.9 against 26.6, and its defense is the better one, 24.6 allowed against 28.0. These are all games, so each half's own games against itself are in them too.
 - **So my guess was wrong.** I had put it on new's thinner books. At 2.0 my leagues' new teams still hold fewer different new plays than classic's (13 against 16), and they win anyway.
 - **What it doesn't say:** that 2.0 is the right default. In a mixed league new's half plays against staffs who see everything; in a league all on 1.0 nobody has that edge. How scoring climbs and how alike books get at 2.0 is NS's table. For one player switching his whole league to new, 1.0 is fair to every team in it.
 
