@@ -9,11 +9,10 @@ import { DEFAULT_ADAPT_CONFIG, type AdaptConfig, type AdaptState } from './adapt
 import { withContracts } from '../franchise/contracts';
 import { newLearning } from './learning/config';
 import { adaptInUse, learningNow, type LearningNow } from './learning/state';
-import { DEFAULT_COACHING_CONFIG } from './mind/coaching';
 import { newWorld, ruledOf, type LeagueWorld } from './world';
 
 /** What the save holds: the world without its franchise (the save's own franchise is it). */
-export type LeagueSave = Omit<LeagueWorld, 'franchise' | 'mine'>;
+export type LeagueSave = Omit<LeagueWorld, 'franchise'>;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -32,10 +31,8 @@ const bare = (state: FranchiseState): FranchiseState => ({ ...state, extra: { ..
  */
 export function worldOf(state: FranchiseState, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   const saved = leagueOf(state);
-  // Whose staff is the person's own: said only where something reads it (mind/coaching.ts).
-  const mine = DEFAULT_COACHING_CONFIG.enabled && state.userTeamId ? { mine: state.userTeamId } : {};
-  if (!saved) return { ...newWorld(bare(state), { adaptive: true }, acfg), ...mine };
-  return { ...saved, franchise: { ...bare(contracted(state)), userTeamId: null }, ...mine };
+  if (!saved) return newWorld(bare(state), { adaptive: true }, acfg);
+  return { ...saved, franchise: { ...bare(contracted(state)), userTeamId: null } };
 }
 
 /**
@@ -53,7 +50,7 @@ export function contracted(state: FranchiseState): FranchiseState {
 
 /** Back into the franchise: the world's franchise (aged, drafted, traded), the user's team, and the league in `extra`. */
 export function franchiseOf(world: LeagueWorld, userTeamId: TeamId | null): FranchiseState {
-  const { franchise, mine: _mine, ...league } = world;
+  const { franchise, ...league } = world;
   return { ...franchise, userTeamId, extra: { ...franchise.extra, league } };
 }
 
@@ -64,7 +61,7 @@ export const withLeague = (state: FranchiseState, league: LeagueSave): Franchise
 export function leagueFor(state: FranchiseState, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueSave {
   const saved = leagueOf(state);
   if (saved) return saved;
-  const { franchise: _f, mine: _mine, ...league } = worldOf(state, acfg);
+  const { franchise: _f, ...league } = worldOf(state, acfg);
   return league;
 }
 
