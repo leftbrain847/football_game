@@ -30,7 +30,7 @@ import { DEFAULT_EPA_CONFIG, rulePoints, type EpModel } from './adapt/epa';
 import type { LeagueSimConfig } from './config';
 import type { PreparedSnap } from './match';
 import { physicsKey, unbender } from './physics_change';
-import { trialGame, type TrialGame, type TrialWas } from './learning/trial';
+import { matrixTries, trialGame, type TrialGame, type TrialTries, type TrialWas } from './learning/trial';
 import { gameFranchise, newSeason, startJob, withFilm, type Coaching, type GameContext } from './season';
 import { outcomeOf, playedOut, valueOf, type Series } from './snap_replay';
 import { ATTRIBUTE_KEYS, featuresOf, isBodyKey, type AttributeKey } from './usage/attributes';
@@ -158,8 +158,8 @@ export type Practiced = 'rules' | 'physics';
  * do not depend on each other: only how many of their snaps count does (`practicingTraits` adds them up in order).
  */
 export interface PracticeJob {
-  /** `trial`: a whole game under a changed league's rules, not a practice of anyone's attributes (./learning/trial.ts). */
-  what: Practiced | 'trial';
+  /** `trial`: a whole game under a changed league's rules, not a practice of anyone's attributes (./learning/trial.ts); `matrix`: its plays tried against calls, after it. */
+  what: Practiced | 'trial' | 'matrix';
   home: TeamId; away: TeamId;
   /** What every seed of the practice starts from (`practiceSeed`), and the game's place in its run. */
   seed: number; key: string; year: number; half: number; g: number;
@@ -167,16 +167,19 @@ export interface PracticeJob {
   plain?: DeepPartial<GameConfig>;
   /** A trial: the game as it was before the change. Absent: nothing changed. */
   was?: TrialWas;
+  /** `matrix`: the snaps to play. */
+  tries?: TrialTries;
   cfg: Pick<Config, 'step' | 'hitDraws' | 'snapsPerGame'>;
 }
 /** One of its snaps, replayed: the kind of play, whether the rules ruled on it as called, and its pairs. */
-export interface PracticeSnap { kind: string; hit: boolean; pairs: (Pair | null)[]; /** A trial's game, with its last. */ trial?: TrialGame }
+export interface PracticeSnap { kind: string; hit: boolean; pairs: (Pair | null)[]; /** A trial's game, with its last. */ trial?: TrialGame; /** What each of a `matrix` job's snaps was worth, in order. */ tries?: number[] }
 
 const practiceSeed = (j: Pick<PracticeJob, 'seed' | 'key' | 'year' | 'half'>, ...x: (string | number)[]): number => deriveSeed(j.seed, 'traits', j.key, j.year, j.half, ...x);
 
 /** A practice game's snaps, one at a time, each played and replayed as it is asked for. */
 export function* practiceGame(ctx: GameContext, job: PracticeJob): Generator<PracticeSnap, void, void> {
   if (job.what === 'trial') { yield* trialGame(ctx, job); return; }
+  if (job.what === 'matrix') { yield* matrixTries(ctx, job); return; }
   const { cfg, g, what } = job, ep = ctx.coaching?.ep ?? {};
   const worth = what === 'rules' ? houseWorth(ep) : physicsWorth(ep, unbender(ctx.game.engine ?? {}, job.plain ?? {}));
   const game = startJob(ctx, { home: job.home, away: job.away, seed: practiceSeed(job, 'game', g), injuries: [] });
