@@ -1,0 +1,19 @@
+# NR: league start and rule changes
+
+- 20:01 ET armed; away-run and ship-pr loaded; push access confirmed; no orders for NR.
+- 20:20 ET a small shape edit no longer resets learning: #837, merged 20:33 ET.
+- 20:30 ET the lab's values expire and a ball carrier's weight counts once: #843, merged 21:01 ET.
+- 20:38 ET a new or changed league tries itself out before its first game: built, being tested.
+- 20:46 ET **the bar for the trial, written before seeds 5 to 8 are played:** in a league's first season half the teams have their trial film and half don't, then the halves swap. It stays if the teams do at least 1 point a game better with it than without (points for less against, same team, same league), by more than twice the standard error over leagues. Seeds 1 to 4 were a first look, before this was written: they say about +2 to +6, and don't count.
+- 21:00 ET independent review of the trial failed it on one real bug: a side set to Off still moved its memory after a rule change. Fixed, with three smaller findings (a few identical snaps were believed, a changed field width put the old replay off centre, a second change in a season dropped the first trial's film).
+- 21:28 ET the trial clears its bar on fresh seeds: +2.5 points a game (error 0.9) in a standard league, +6.3 (error 2.4) in one that pays for runs. Third pull request.
+- 21:28 ET what changed downs do to the worth of bodies: measured, not built. It finds nothing above luck, and could let general worth in.
+- 21:28 ET **next test, bar written first:** the same half-and-half at a rule change in a league two seasons old (seeds 11 to 14, runs pay). Same bar: at least 1 point a game, and more than twice the error.
+
+## For the guide
+
+- The contract sheet in a franchise (`src/client/franchise/deals.ts`) works out a season's start on the page itself, with no progress and nothing saved. After a rule change that freezes the page for as long as the teams' practice takes; on `new` a trial adds to it. It was there before this lane. `learnFirst`, as the draft room has it, is the fix: a PB item.
+
+## Questions for J
+
+None yet.

@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { DECISIONS, shrunkEpaEdges, type Tendencies } from '../../engine/src';
 import { ownWins } from '../../engine/src/sim/aiMoves';
-import { newWorld, pendingJobs, playJob, startYear, withResults, type LeagueWorld } from '../../src/league';
+import { newWorld, pendingJobs, playJob, startYear } from '../../src/league';
 import { fullLearning } from '../../src/league/learning/config';
+import { learningNow } from '../../src/league/learning/state';
 import { playersFilm } from '../../src/league/learning/players';
 import { applySandbox, sandboxOf } from '../../src/league/sandbox';
 import { withFilm } from '../../src/league/season';
 import { DEFAULT_SHARED_FILM, withLeagueFilm } from '../../src/league/shared_film';
 import { SMALL, smallFranchise } from './fixtures';
+import { quickLearn } from './quick_learn';
 
 /** The Players slider (src/league/learning/players.ts, docs/decisions/new_learning.md): the league's lesson, times the setting; a man's own tries always whole. */
 
+const QUICK = quickLearn(SMALL);
 const HURDLE = DECISIONS.move.indexOf('hurdle'), TRUCK = DECISIONS.moveWon.indexOf('truck');
 const at = (players: number) => playersFilm({ config: fullLearning({ system: 'new', players }) }, { ...DEFAULT_SHARED_FILM, oddsTries: 250 });
 const move = (plain: number, n: number, e: number): Tendencies => { const r = new Array<number>(2 * DECISIONS.move.length).fill(0); r[0] = plain; r[2 * HURDLE] = n; r[2 * HURDLE + 1] = e; return { move: r }; };
@@ -50,10 +53,13 @@ describe('the Players slider', () => {
   });
 
   it('reaches a league\'s games: at 1 they are classic\'s, at 0 a man plays on his own record', () => {
-    const fresh = newWorld(smallFranchise(11), { adaptive: true });
-    const learn = (players?: number): LeagueWorld => (players === undefined ? fresh : applySandbox(fresh, { ...sandboxOf(fresh.franchise), learning: { system: 'new', players } }));
-    const j = startYear(fresh, SMALL), { season } = withResults(j, pendingJobs(j).map((x) => playJob(j.context, x)));
-    const records = (players?: number) => withFilm(startYear(learn(players), SMALL).context, season).tendencies!;
+    const fresh = newWorld(smallFranchise(11), { adaptive: true }), { context, ...j } = startYear(fresh, QUICK);
+    // One game's decisions are film enough. That the setting travels with the coaching is learning_switch.test.ts's.
+    const season = { ...j.season, learned: playJob(context, pendingJobs({ ...j, context })[0]!).learned! };
+    const records = (players?: number) => {
+      const learning = players === undefined ? undefined : learningNow(applySandbox(fresh, { ...sandboxOf(fresh.franchise), learning: { system: 'new', players } }))!;
+      return withFilm({ ...context, coaching: { ...context.coaching!, ...(learning ? { learning } : {}) } }, season).tendencies!;
+    };
     expect(records(1)).toEqual(records());
     expect(records(0)).toEqual(season.learned);
     const tries = (r: ReturnType<typeof records>): number => Object.values(r).reduce((a, t) => a + (t.move ?? []).reduce((b, x, i) => b + (i % 2 ? 0 : x), 0), 0);

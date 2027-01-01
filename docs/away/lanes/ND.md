@@ -1,0 +1,26 @@
+# ND: what defenses see
+
+- 19:50 ET, 12-31 | ARMED ND: away-run and ship-pr loaded, repo and push access confirmed, orders.md read, NF's hooks on main (#810).
+- 19:55 ET | 1d first, as ordered. Two 12-team leagues aged 7 seasons on classic to judge by.
+- 20:49 ET | 1d: the plain version (borrow raw film by kind) was no better than classic. Measured over each play's own average it is nearer the truth, and its calls allow less, in all four leagues, two of which it was not set on.
+- 21:08 ET | 1d in leagues, 24 seasons: no difference that shows (+0.04 ± 0.37 points a game). Kept by the rule below. Numbers: `docs/decisions/what_defenses_see.md`.
+- 21:31 ET | 1d merged (#850).
+- 21:33 ET | 1c: last season counted for at most 50 snaps guesses a team's next game nearly twice as well as classic. In leagues, 24 seasons: -0.20 ± 0.21 points a game, not shown. Kept by the rule below.
+- 21:57 ET | 1c merged (#856). 1d again in leagues, with the matrix on, 24 seasons: -0.62 ± 0.34 points a game, leaning right, not shown.
+- 22:16 ET | 1b in leagues, 24 seasons: -0.43 ± 0.54, not shown, and the package hardly matters whoever is on the field. In because J decided it, and no harm shows. That is the last of ND's three.
+
+## For the guide and the other lanes
+
+- None of ND's three stops the climb by itself: each is worth half a point a game or less, where inventing adds 24 (#840). The gap to the truth is 0.03 to 0.10 EPA a snap in most of these leagues, and the matrix closes more of it than borrowing does.
+- NM, NS: half the defenses on a part, half off, in one league: `scratch/nd/half.ts` and `build_half.mjs` on branch `nd-scratch` (about a minute a season on one core).
+
+## How 1d is judged, written down before any result
+
+- **The truth:** in each aged league, its 30 most-run plays against all 33 calls, 160 snaps a matchup, on that league's rosters.
+- **The film:** made from that truth plus luck, as many snaps as the league really has of each matchup, and a sixth of that (a staff's own games only).
+- **Kept** when, in both leagues and at both amounts of film, its guess at a matchup is nearer the truth than classic's and the calls it leads to allow less.
+- **In leagues (1d, 1c and 1b alike, written at 20:50 ET before any result):** four leagues (seeds 21 to 24), three more seasons each, half the defenses with the part and half without, then the halves swapped: 24 seasons. The difference in points allowed a game, with its error from the spread between seasons. "Shown" is more than twice the error. Under that it is kept only if the film says it is nearer the truth and the leagues don't say it is worse by more than twice the error.
+
+## Questions for J
+
+None yet.

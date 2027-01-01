@@ -6,6 +6,7 @@
  * the rules it was played under, each stretch of a season changed part-way through too (`SeasonSummary.eras`). Pure.
  */
 import { speedEdits, speedsAfter } from './adapt/speed_words';
+import { learnedAfter, learningEdits } from './learning/words';
 import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig } from '../../engine/src';
 import { customRuleWords, type CustomRule } from '../../engine/src';
 import type { SeasonSummary } from './history';
@@ -244,9 +245,9 @@ export interface RulesLogEntry { year: number; week?: number; changes: RuleChang
  * game), and each stretch of a season whose rules changed during it. `next` (the rulebook in effect now, not yet on a
  * season's record) adds an entry for its year when it differs.
  */
-export function rulesLog(history: readonly Pick<SeasonSummary, 'year' | 'rules' | 'eras' | 'speeds'>[], next?: { year: number; rules: DeepPartial<GameConfig> }): RulesLogEntry[] {
+export function rulesLog(history: readonly Pick<SeasonSummary, 'year' | 'rules' | 'eras' | 'speeds' | 'learning'>[], next?: { year: number; rules: DeepPartial<GameConfig> }): RulesLogEntry[] {
   const out: RulesLogEntry[] = [];
-  let prev: DeepPartial<GameConfig> = {}, speed = speedsAfter(undefined);
+  let prev: DeepPartial<GameConfig> = {}, speed = speedsAfter(undefined), learned = learnedAfter(undefined);
   for (const h of history) {
     const at = out.length;
     // A season whose rules changed during it: each stretch against the one before.
@@ -255,13 +256,13 @@ export function rulesLog(history: readonly Pick<SeasonSummary, 'year' | 'rules' 
       if (changes.length) out.push({ year: h.year, ...(e.week > 1 ? { week: e.week } : {}), changes });
       prev = e.rules;
     }
-    // How fast a side adapts, changed: with the season's other changes of that week, or on its own.
-    for (const e of speedEdits(h.speeds, speed)) {
+    // How fast a side adapts or what the league learns from, changed: with the season's other changes of that week, or on its own.
+    for (const e of [...speedEdits(h.speeds, speed).map((x) => ({ ...x, id: `speed.${x.side}` })), ...learningEdits(h.learning, learned).map((x) => ({ ...x, id: 'learning' }))]) {
       const week = e.week > 1 ? { week: e.week } : {}, own = out.slice(at).find((x) => x.week === week.week);
-      const change: RuleChange = { rule: { id: `speed.${e.side}`, group: 'Coaches', label: e.label, help: '', kind: 'set', paths: [], choices: [] }, from: e.before, to: e.after, text: `${e.label}: ${e.before} → ${e.after}` };
+      const change: RuleChange = { rule: { id: e.id, group: 'Coaches', label: e.label, help: '', kind: 'set', paths: [], choices: [] }, from: e.before, to: e.after, text: `${e.label}: ${e.before} → ${e.after}` };
       if (own) own.changes.push(change); else out.push({ year: h.year, ...week, changes: [change] });
     }
-    speed = speedsAfter(h.speeds);
+    speed = speedsAfter(h.speeds); learned = learnedAfter(h.learning);
   }
   if (next) {
     const changes = ruleChanges(prev, next.rules);

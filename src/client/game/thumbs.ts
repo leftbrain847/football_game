@@ -41,8 +41,8 @@ function thumbShape(side: ThumbSide): SvgNode {
   ]);
 }
 
-/** The drawing for this layout (`thumbSides`): the flick panel on the flick thumb's side, the dial on the other. */
-export function twoThumbsSvg(sides: { steer: ThumbSide; flick: ThumbSide }, c: TwoThumbsConfig = DEFAULT_TWO_THUMBS): SvgNode {
+/** The drawing for this layout (`thumbSides`): the flick panel on the flick thumb's side, the dial on the other. `lit` (after a miss): the flicks glow, the dial goes quiet. */
+export function twoThumbsSvg(sides: { steer: ThumbSide; flick: ThumbSide }, c: TwoThumbsConfig = DEFAULT_TWO_THUMBS, lit = false): SvgNode {
   const V = THUMBS_VIEW;
   const fx = sides.flick === 'left' ? 0 : V.w - V.flickW;
   const sx = sides.flick === 'left' ? V.flickW : 0;
@@ -75,7 +75,7 @@ export function twoThumbsSvg(sides: { steer: ThumbSide; flick: ThumbSide }, c: T
     ]);
   });
 
-  return h('svg', { class: `two-thumbs flick-${sides.flick}`, viewBox: `0 0 ${V.w} ${V.h}`, role: 'img', 'aria-label': 'Two thumbs: one steers on the dial, the other flicks a move' }, [
+  return h('svg', { class: `two-thumbs flick-${sides.flick}${lit ? ' lit' : ''}`, viewBox: `0 0 ${V.w} ${V.h}`, role: 'img', 'aria-label': 'Two thumbs: one steers on the dial, the other flicks a move' }, [
     h('line', { class: 'tt-divider', x1: sx === 0 ? steerW : V.flickW, y1: 24, x2: sx === 0 ? steerW : V.flickW, y2: V.h - 24 }),
     // The dial and the steering thumb: the knob and the thumb wander round it together.
     t('text', { class: 'tt-label tt-steer-label', x: dial.x, y: dial.y - 64, 'text-anchor': 'middle' }, c.steer),

@@ -123,6 +123,12 @@ export function shapeBodyLimits(shape: PlayerShape | undefined): { heightIn: [nu
   return out;
 }
 
+/** Does a shape allow anyone heavier or lighter than the league's players can be without one? */
+export function bodiesPastStandard(shape: PlayerShape | undefined): boolean {
+  const std = shapeBodyLimits({}).weightLb, b = shapeBodyLimits(shape).weightLb;
+  return b[0] < std[0] || b[1] > std[1];
+}
+
 /** One player moved into the shape (unchanged when his position has nothing set). */
 export function reshapePlayer(p: Player, shape: PlayerShape): Player {
   const ms = shape[p.position];

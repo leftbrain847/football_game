@@ -51,9 +51,9 @@ function linkFrom(state: PlayState, m: CarrierMoves | undefined, config: Resolve
   return a;
 }
 
-/** When the next move can start, ms (its own hop and shove aside, `linkDone`). */
+/** When the next move can start, ms (its own hop, shove and way round aside, `linkDone`). */
 const linkMs = (a: NonNullable<CarrierMoves['active']>, config: ResolvedConfig): number => a.startMs + config.next.bc.chain.fromShare * config.moves.moves[a.kind].durationMs;
-const linkDone = (state: PlayState, a: NonNullable<CarrierMoves['active']>, config: ResolvedConfig): boolean => state.timeMs >= linkMs(a, config) && !a.hop && !a.shove;
+const linkDone = (state: PlayState, a: NonNullable<CarrierMoves['active']>, config: ResolvedConfig): boolean => state.timeMs >= linkMs(a, config) && !a.hop && !a.shove && !a.push && !a.round;
 
 /** Hook for `canMove`: a different contact move may be pressed now (it waits up to `bufferMs` for the first to finish). */
 export function canChain(state: PlayState, m: CarrierMoves, kind: MoveKind | undefined, config: ResolvedConfig): boolean {

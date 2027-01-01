@@ -8,7 +8,7 @@
  * season before the span (or its first season when there is none). Facts are counted, never invented. Pure.
  */
 import { epaPerPlay, medianCarrierLb, shareIn, whatChanged, type Fact, type SeasonRollup } from '../warehouse';
-import { leaderOf, ruleChangeWords, ruleChanges, rulePage, runShare, factWords } from './model';
+import { leaderOf, changeKind, ruleChangeWords, ruleChanges, rulePage, runShare, factWords } from './model';
 import type { SeasonLine, Vocabulary } from './source';
 
 export const WHAT_CHANGED_CONFIG = {
@@ -157,7 +157,7 @@ export function whatChangedCard(rollups: readonly SeasonRollup[], lines: readonl
     const p = rulePage(rs, lines, c.season, undefined, vocab), pts = p?.rows.find((x) => x.id === 'points');
     const moved = pts && pts.before !== null && pts.after !== null ? pts.after - pts.before : null;
     add({ id: `rule:${c.season}`, score: r2(Math.max(cfg.rule.floor, moved === null ? 0 : Math.abs(moved) / cfg.rule.scale)), target: { k: 'rule', season: c.season },
-      text: `${c.season}'s ${c.changes.length ? 'rule change' : 'change of speed'} (${ruleChangeWords(c)})${moved === null ? '.' : `: points a game ${r1(pts!.before!)} before, ${r1(pts!.after!)} after.${meant(p!.before)}`}` });
+      text: `${c.season}'s ${changeKind(c)} (${ruleChangeWords(c)})${moved === null ? '.' : `: points a game ${r1(pts!.before!)} before, ${r1(pts!.after!)} after.${meant(p!.before)}`}` });
   }
 
   // The warehouse's own facts in the span (judged over every season, so a fade sees the reign before it).

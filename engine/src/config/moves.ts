@@ -134,6 +134,24 @@ export interface ContactConfig { enabled: boolean }
 
 export const DEFAULT_CONTACT: ContactConfig = { enabled: true };
 
+/**
+ * `moves.touch`: a move that beats its man lands when the two men touch, and moves him as fast as a hit would (`sim/touch.ts`).
+ * Left out (every game and every league), a shove lands at the end of the tackler's arms, about 5 feet away, and all in
+ * one tick; a spin has no room of its own, so the carrier runs through the edge of the man he spun off. It changes no
+ * odds. Only the lessons and drills set it (`DRILL_TOUCH`, src/game/tutorial.ts).
+ */
+export interface TouchConfig {
+  /** Two men touch when their bodies are this close, yards (`contactYds` is bodies overlapping shoulder to shoulder). */
+  gapYds: number;
+  /** A shove takes this long, ms. */
+  shoveMs: number;
+  /** A spin carries him this far to the side of the man, centre to centre, yards. */
+  roundYds: number;
+  /** At most this far across in all, yards, and this fast, yd/s. */
+  roundMaxYds: number;
+  roundYps: number;
+}
+
 export interface MovesConfig {
   /** Off: move inputs are ignored. */
   enabled: boolean;
@@ -148,6 +166,8 @@ export interface MovesConfig {
   giveWay: MoveKind[];
   /** What a move at contact physically is (`ContactConfig`; on since 2026-12-28, with `ai.ev`). */
   contact: ContactConfig;
+  /** A beaten man is hit when the two touch, and a spin goes round him (`TouchConfig`). Left out: neither. Lessons and drills only. */
+  touch?: TouchConfig;
   moves: Record<MoveKind, MoveSpec>;
   /**
    * Pace (J, 2026-12-05): a person's carrier may run below his full speed, by his own choice. Both parts only touch a
