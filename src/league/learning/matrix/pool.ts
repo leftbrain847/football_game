@@ -45,7 +45,7 @@ export function fitPool(cells: readonly Cell[], cfg: Pick<MatrixConfig, 'doubt' 
 }
 
 /** What is known of a play nobody has tried, from what sort of play it is alone: every part but its own. */
-export const SORT_FACTORS: readonly Factor[] = ['kind', 'personnel', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers'];
+export const SORT_FACTORS: readonly Factor[] = ['kind', 'personnel', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers', 'men_coverage', 'men_rushers'];
 
 /** What a snap of this play against this call is worth, as far as the matrix knows. A part never seen adds nothing. `of`: the parts to go by. */
 export function worthIn(pool: Pool, play: PlayProgram, call: MatrixCall, of: readonly Factor[] = FACTORS): number {

@@ -5,7 +5,7 @@
  */
 
 /** What the pooled estimate is a sum of: each says which snaps share it. In the order they are fitted. */
-export const FACTORS = ['kind', 'family', 'personnel', 'play', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers', 'play_call'] as const;
+export const FACTORS = ['kind', 'family', 'personnel', 'play', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers', 'men_coverage', 'men_rushers', 'play_coverage', 'play_rushers', 'play_call'] as const;
 export type Factor = (typeof FACTORS)[number];
 
 export interface MatrixConfig {
@@ -24,9 +24,9 @@ export interface MatrixConfig {
   stands: number;
   /** Share of the first look's calls drawn evenly from every call; the rest as often as staffs make them. */
   evenCalls: number;
-  /** Held fixed for every play, so a matchup is about the play and not about who has run it longest (0 to 1). */
+  /** How well a play is run, and known by defenses, when the league can't say (0 to 1); otherwise each play's own (`Polish`). */
   mastery: number;
-  /** How well every defense knows every play. 0.5 is the engine's own reactions, untouched. */
+  /** 0.5 is the engine's own reactions, untouched. */
   familiarity: number;
   /** How many pairs of teams take the snaps in turn: the same pairs for every play. */
   lineups: number;
@@ -95,7 +95,7 @@ export interface FindConfig {
 export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
   maxSnaps: 3000, lookShare: 0.55, looks: 40, again: 15, byUse: 0.7, keep: 0.8, stands: 3, evenCalls: 0.5,
   mastery: 0.6, familiarity: 0.5, lineups: 4,
-  doubt: { kind: 120, family: 120, personnel: 120, play: 120, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, play_call: 200 },
+  doubt: { kind: 120, family: 120, personnel: 120, play: 120, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, men_coverage: 200, men_rushers: 200, play_coverage: 150, play_rushers: 150, play_call: 200 },
   sweeps: 12, inGames: { play: 0.4, matchup: 1.25, call: 0.8 }, filmWorth: 60, offense: false,
   find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 1.8, callErrors: 3, most: 8, overlap: 0.5, confirm: 200, confirmMost: 600, goOnErrors: 1, confirmGap: 0.05, confirmErrors: 2, answers: 2, answerSnaps: 150 },
 };

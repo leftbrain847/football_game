@@ -1,7 +1,7 @@
 /**
  * Snaps for the matrix: any play against any defensive call, with everything else held still. The same pairs of teams,
- * downs and distances and luck for every play; the offense runs each as well as the next (`mastery`) and the defense
- * knows each as well as the next (`familiarity`). Pure and seeded.
+ * downs and distances and luck for every play; each is run as well as the league runs it and known as well as defenses
+ * know it (`Polish`), the same on all its snaps. Pure and seeded.
  */
 import { DEFAULT_GAME_CONFIG, deepMerge, defenseLayer, resolveConfig, startSeries, type DeepPartial, type GameConfig, type PlaySetup, type ResolvedConfig } from '../../../../engine/src';
 import { lineupFor, matchLineups, withPersonnel } from '../../../franchise';
@@ -14,6 +14,9 @@ import { callInputs, carrierIdOf, compileProgram, motionsOf, type PlayProgram } 
 import { familiarityLayerOf } from '../../adapt/staff';
 import type { MatrixConfig } from './config';
 import type { MatrixCall } from './table';
+
+/** How well a play is run, and how well defenses know it (0 to 1). */
+export interface Polish { mastery: number; familiarity: number }
 
 export interface MatrixPrep {
   base: GameConfig;
@@ -48,19 +51,19 @@ export function matrixSetup(i: number, seed: number, spotX: number): PlaySetup {
 }
 
 /** Snap `i` of `stage` laid out: `stage` keeps the snaps that score a pattern apart from the ones that found it. */
-export function matrixRep(prep: MatrixPrep, play: PlayProgram, call: MatrixCall, seed: number, stage: string, i: number, cfg: Pick<MatrixConfig, 'mastery' | 'familiarity'>): Rep | null {
+export function matrixRep(prep: MatrixPrep, play: PlayProgram, call: MatrixCall, seed: number, stage: string, i: number, at: Polish): Rep | null {
   const pair = prep.pairs[i % Math.max(1, prep.pairs.length)];
   if (!pair) return null;
   const s = deriveSeed(seed, 'matrix', stage, i), setup = matrixSetup(i, s, prep.spotX);
-  const known = cfg.familiarity === 0.5 ? {} : familiarityLayerOf(cfg.familiarity, prep.base);
-  const config = resolveConfig(prep.base, compileProgram(play, cfg.mastery, s ^ 0x2545f491), defenseLayer({ ...call, packageId: packageAgainst(play, prep.base) }), known);
+  const known = at.familiarity === 0.5 ? {} : familiarityLayerOf(at.familiarity, prep.base);
+  const config = resolveConfig(prep.base, compileProgram(play, at.mastery, s ^ 0x2545f491), defenseLayer({ ...call, packageId: packageAgainst(play, prep.base) }), known);
   const pkg = config.formation.defensePackageId;
   const p = withPersonnel(config, setup, lineupFor(pair[0], 'offense', setup, pkg), lineupFor(pair[1], 'defense', setup, pkg));
   return { drive: prep.rc, config, setup: p.setup, inputs: callInputs(play.id, carrierIdOf(play), motionsOf(play)) };
 }
 
 /** Plays the snap; what it was worth to the offense. */
-export function matrixSnap(prep: MatrixPrep, play: PlayProgram, call: MatrixCall, seed: number, stage: string, i: number, ep: EpModel, cfg: Pick<MatrixConfig, 'mastery' | 'familiarity'>, epa?: EpaConfig): number {
-  const rep = matrixRep(prep, play, call, seed, stage, i, cfg);
+export function matrixSnap(prep: MatrixPrep, play: PlayProgram, call: MatrixCall, seed: number, stage: string, i: number, ep: EpModel, at: Polish, epa?: EpaConfig): number {
+  const rep = matrixRep(prep, play, call, seed, stage, i, at);
   return rep ? repEpa(rep, ep, epa) : 0;
 }
