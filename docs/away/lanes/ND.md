@@ -6,7 +6,13 @@
 - 21:08 ET | 1d in leagues, 24 seasons: no difference that shows (+0.04 ± 0.37 points a game). Kept by the rule below. Numbers: `docs/decisions/what_defenses_see.md`.
 - 21:31 ET | 1d merged (#850).
 - 21:33 ET | 1c: last season counted for at most 50 snaps guesses a team's next game nearly twice as well as classic. In leagues, 24 seasons: -0.20 ± 0.21 points a game, not shown. Kept by the rule below.
-- 1b is built; its leagues are playing.
+- 21:57 ET | 1c merged (#856). 1d again in leagues, with the matrix on, 24 seasons: -0.62 ± 0.34 points a game, leaning right, not shown.
+- 22:16 ET | 1b in leagues, 24 seasons: -0.43 ± 0.54, not shown, and the package hardly matters whoever is on the field. In because J decided it, and no harm shows. That is the last of ND's three.
+
+## For the guide and the other lanes
+
+- None of ND's three stops the climb by itself: each is worth half a point a game or less, where inventing adds 24 (#840). The gap to the truth is 0.03 to 0.10 EPA a snap in most of these leagues, and the matrix closes more of it than borrowing does.
+- NM, NS: half the defenses on a part, half off, in one league: `scratch/nd/half.ts` and `build_half.mjs` on branch `nd-scratch` (about a minute a season on one core).
 
 ## How 1d is judged, written down before any result
 

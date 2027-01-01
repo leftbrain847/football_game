@@ -37,6 +37,8 @@ export interface MatrixInput {
   year: number;
   seed: number;
   use?: CallUse;
+  /** Snaps of each play in the season just played. Absent: all alike. */
+  ran?: (pid: string) => number;
   /** Most extra rushers a staff sends (`CallerConfig.maxBlitzers`). */
   maxBlitzers: number;
   /** What earlier summers saw and found, under these same rules. */
@@ -54,11 +56,16 @@ export interface MatrixResult {
   snaps: number;
 }
 
-/** The first look's snaps: a new play's `looks`, one seen before `again`, all cut alike when they don't fit their share of the summer. */
+/**
+ * The first look's snaps. A new play brings `looks` to it, one seen before `again`, all cut alike when they don't fit their
+ * share of the summer; then `byUse` of them go to the plays defenses face most, which is where a right answer is worth most.
+ */
 export function firstLook(x: MatrixInput, cfg: MatrixConfig): Snap[] {
   const calls = allCalls(x.maxBlitzers), shares = callShares(calls, x.use ?? {}, cfg.evenCalls), seen = new Set(x.before?.cells.map((c) => c.play.id));
-  const want = x.plays.map((p) => (seen.has(p.id) ? cfg.again : cfg.looks)), total = want.reduce((a, b) => a + b, 0), room = cfg.maxSnaps * cfg.lookShare, cut = total > room ? room / total : 1;
-  return x.plays.flatMap((play, k) => Array.from({ length: Math.floor(want[k]! * cut) }, (_, i): Snap => ({ play, call: callAt(`${play.id}.${x.year}`, i, calls, shares, x.seed), stage: `look ${x.year}`, i })));
+  const want = x.plays.map((p) => (seen.has(p.id) ? cfg.again : cfg.looks)), total = want.reduce((a, b) => a + b, 0), size = Math.min(total, cfg.maxSnaps * cfg.lookShare);
+  const ran = x.plays.map((p) => x.ran?.(p.id) ?? 0), all = ran.reduce((a, b) => a + b, 0), by = all > 0 ? cfg.byUse : 0;
+  const each = want.map((w, k) => Math.floor(size * (((1 - by) * w) / total + (all > 0 ? (by * ran[k]!) / all : 0)) + 1e-9));
+  return x.plays.flatMap((play, k) => Array.from({ length: each[k]! }, (_, i): Snap => ({ play, call: callAt(`${play.id}.${x.year}`, i, calls, shares, x.seed), stage: `look ${x.year}`, i })));
 }
 
 /** Snaps `from` to `to` of these plays in turn against these calls: with the same `stage` and `calls`, any plays meet the same calls, downs and luck. */

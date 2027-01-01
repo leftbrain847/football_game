@@ -56,12 +56,12 @@ export function borrowMemo(now: Pick<LearningNow, 'plays'>, defense: Readonly<Re
   return { all: level, plays, over };
 }
 
-/** What the play makes plus what the call does to every play: a matchup before anything about the two together. */
-export const usualOf = (memo: BorrowMemo, call: string, pid: string, cfg: BorrowConfig = DEFAULT_BORROW): number => (memo.plays.get(pid) ?? memo.all) + shrink(memo.over.get(call), 0, cfg.callSnaps);
+/** What the play makes plus what the call does to every play: a matchup before anything about the two together. `does`: what the call is taken to do before any film of it (./matchup.ts). */
+export const usualOf = (memo: BorrowMemo, call: string, pid: string, cfg: BorrowConfig = DEFAULT_BORROW, does = 0): number => (memo.plays.get(pid) ?? memo.all) + shrink(memo.over.get(call), does, cfg.callSnaps);
 
 /** EPA a snap `call` is taken to allow `pid` before its own film is added. Called for every call and play once a game: keep it cheap. */
-export function borrowed(now: Pick<LearningNow, 'plays'>, defense: Readonly<Record<string, Belief>>, call: string, pid: string, memo: BorrowMemo, cfg: BorrowConfig = DEFAULT_BORROW): number {
-  const level = memo.plays.get(pid) ?? memo.all, f = now.plays[pid], usual = usualOf(memo, call, pid, cfg);
+export function borrowed(now: Pick<LearningNow, 'plays'>, defense: Readonly<Record<string, Belief>>, call: string, pid: string, memo: BorrowMemo, cfg: BorrowConfig = DEFAULT_BORROW, does = 0): number {
+  const level = memo.plays.get(pid) ?? memo.all, f = now.plays[pid], usual = usualOf(memo, call, pid, cfg, does);
   if (!f) return usual;
   const film = defense[`${call}|${pid}`], n = film?.[0] ?? 0, epa = film ? film[1] - n * level : 0, kind = `${call}|${f.kind}`;
   const others = (k: string): Belief => { const b = memo.over.get(k); return b ? [Math.max(0, b[0] - n), b[1] - epa] : [0, 0]; };

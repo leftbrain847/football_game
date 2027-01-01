@@ -23,6 +23,8 @@ Over the matrix's tries, the two averages did better than the call's raw one in 
 
 **In leagues it doesn't show.** Half the defenses with it, half without, then swapped, matrix off, each team on its own film: 4 leagues, 24 seasons. Points allowed a game +0.04 ± 0.37, EPA a snap -0.001 ± 0.006. So it is kept for being nearer the truth, not for winning games: a gain of 0.01 a snap is about half a point a game, too small for 24 seasons to see. It will not stop scoring from climbing by itself.
 
+The same with the matrix on (24 more seasons): -0.62 ± 0.34 points a game, -0.005 ± 0.006 EPA a snap. It leans the right way and still isn't shown.
+
 ## Last year's calls fade (`fade`, 2026-12-31, `src/league/learning/fade.ts`)
 
 - **Before:** what a defense expects of an opponent was last season's snaps, whole, plus this season's. A team runs about 65 snaps a game, so its old habits outweighed its new ones most of the year.
@@ -33,3 +35,15 @@ Over the matrix's tries, the two averages did better than the call's raw one in 
 
 - **Guessing a team's next game** from what came before, in 4 leagues (seeds 21 to 24), 2 seasons each, 864 team games. The miss is the squared gap between the shares expected and the shares he then called, added up over his plays: classic 0.065, this season alone 0.039, last season worth 25, 50, 75, 100 or 150 snaps: 0.035, 0.035, 0.036, 0.037, 0.041. In every league 50 is at or near the best, and the same by how surprising each call was. Fading it in other shapes (halved at so many snaps) did no better. The same leagues set the number and score it; the curve is flat enough round 50 for that not to matter much.
 - **In leagues it leans the right way and isn't shown.** Half the defenses with it, half without, then swapped: 24 seasons. Points allowed a game -0.20 ± 0.21, EPA a snap -0.003 ± 0.005. Kept because the guess is nearly twice as good.
+
+## The package goes by the men shown (`personnel`, 2026-12-31, `src/league/learning/personnel.ts`)
+
+- **Before:** which package answers an offense was learned by its wide receivers and the distance. One back and two looked the same.
+- **Now** it is learned by backs, tight ends and receivers ("2-1-2") and the distance, as its own film (`pkgmen@…`). Classic's film of the same choice is still kept. The coordinator's map is where every staff starts, and nothing is written down about which package answers which men: personnel is something a defense learns from, never a fixed response.
+- Each group of men starts with no film of its own, so a league's first weeks with it lean on the coordinator's map again.
+
+### What was measured
+
+- **In leagues it isn't shown.** Half the defenses with it, half without, then swapped: 24 seasons, points allowed a game -0.43 ± 0.54, EPA a snap -0.009 ± 0.009, and the leagues disagree (+1.2, +0.5, -1.3, -2.1).
+- **Nor is it nearer the truth, as far as could be told.** Each league's 45 most-run plays against all three packages, 120 snaps each: for most groups of men the packages are within luck of each other, and nothing says backs and ends change the answer beyond what the receivers already say. Nearly all snaps come from one back, one end and three receivers, where old and new are almost the same.
+- It is in because J decided defenses should see personnel, and it does no harm that shows. It should matter more in a league whose offenses really do change their men; that is untested.

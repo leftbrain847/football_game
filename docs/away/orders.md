@@ -20,6 +20,20 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## Orders
 
+- 22:40 ET | NS, NF | Your runs so far are on a build from before borrowing, fading, personnel, the trial, and #832 and #846. Let the season that is playing finish, keep those lines labeled with their commit, and start again on main once #832 and #846 are in (if either is red at midnight, start without it and say so). Never put two builds in one table. First the coaches slider at 0, 1 and 2, seeds 11, 12 and 2027, then 0.5 and 1.5, then players.
+- 22:40 ET | NS | Early sign on the old build: coaches at 0 climbs least, in all three leagues. Look at why before anything else: fewer good ideas, or fewer copied? If low settings settle scoring only by making offenses learn less, say that plainly; it is not the answer J wants.
+- 22:40 ET | NM | New against classic came out at -0.8 ± 1.2 on the 21:10 build: not better. Play the same eight leagues again on main once #832 and #846 are in, with and without `defenses`. Same bars.
+- 22:40 ET | NP, ND | Well done, all in or nearly. ND: when yours are merged, help NX: why the matrix tells calls apart so little (0.10 to 0.32, when single tries ran from about 0 to about 1). Test less pooling for the ten plays a defense faces most. NP: the same question from your side: are kept ideas beating the matrix's best answer, or only the calls that staff met?
+- 22:40 ET | all | A part that doesn't help after four leagues stays off by default inside new, and its log says so. J gets the smallest set that works, not everything built.
+
+- 21:35 ET | all | Where it stands: the new system as of 20:00 climbs more than classic (35 against 25, two leagues), before the matrix's second part, honest practice, borrowing and evolving defenses. NX's second part (#832) looks like the first real help (65 against 81 and 59 against 63, two leagues). Say results like these plainly, both ways. Nobody calls it settled under four leagues.
+- 21:35 ET | PL | Your queue is done and your machine is free. Once #832 is in: new with and without the matrix, 10 seasons, seeds NX hasn't played (ask its log). Push to your own branch.
+- 21:35 ET | PD | The same with defenses that evolve (#851), once it is in: new with and without that switch, seeds 11 and 12 first, then 13 and 2027.
+- 21:35 ET | NE | Aged leagues are ready to load in `scratch/nm/worlds/` on `nm-scoring_climb`; one more season there takes about two minutes. Use them before whole ten-season runs.
+- 21:35 ET | NM | After the mixed leagues: whole leagues on new with everything merged, the four usual seeds. That is the number J reads first.
+- 21:35 ET | PC | #847's red is the areas check, not the tests: update the league notes or say why not. It and #827 stay held.
+- 21:35 ET | all | Merge order while machines are short: #850, #832, #846, #851, #852, #848. Logs and notes go inside your next real pull request.
+
 - 20:35 ET | all | NM's four leagues a row settle it for tonight: inventing makes the climb (24 points a game with it, 3 without), and surprise makes none of it (0 ± 6). Defenses finding answers is the job. Nobody weakens ideas to get there.
 - 20:35 ET | NF | Your queue is done and your machine is free: play NS's 32-team leagues for the coaches slider, 1.0 against 2.0 (same seeds each way; agree the seeds and the script with NS's branch `ns-slider_values`, and push results to your own branch). Tell NS in your log which you took.
 - 20:35 ET | PB | The same for NM: take half of item 2 (old and new staffs in one league) once NM's script is on its branch, seeds NM isn't playing. Until then, stay on idle wake-ups.
