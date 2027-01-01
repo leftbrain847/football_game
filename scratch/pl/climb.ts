@@ -44,6 +44,8 @@ const ARMS = {
   defense_off: { defense: 'off' },
   not_learning: { adaptive: false },
   new: { learning: { system: 'new' } },
+  // What J would be saying yes to (the guide's 05:10 order): new as shipped, the matrix off, offenses acting on their film too.
+  proposed: { learning: { system: 'new', matrix: { enabled: false }, weigh: { offense: true } } },
   new_no_matrix: { learning: { system: 'new', matrix: { enabled: false } } },
   new_evolve: { learning: { system: 'new', defenses: { enabled: true } } },
   // Half the teams learn by the new system and half by classic, then the same league with the halves swapped.

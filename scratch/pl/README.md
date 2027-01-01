@@ -19,3 +19,11 @@ Play: `node scratch/pl/bundle.mjs <out>.mjs`, then `node <out>.mjs <arm> <seed> 
 - **Leagues:** seeds 41 to 44 again, each with and without the matrix, 10 seasons. Same script, same bar: over 3.5 points a game lower with it over seasons 8 to 10, and more than twice the error.
 - **Beside it, as the guide asked:** new plays' share of snaps and different plays in the league. Fewer points bought with fewer plays is not a win.
 - **With NX's four** (11, 12, 13, 2027, same build, same bar) the eight may be read together, since build and settings are the same. Whether NX's script plays the same schedule is checked first. Each four is also shown alone.
+
+## Third round: the proposed setup (the guide's 05:10 order, written before any of these leagues was played)
+
+- **The setup** is what J would be saying yes to: new as on main, the matrix off, offenses acting on their film too (`weigh.offense`), Coaches and Players at 1.0. Set through the league's own settings (arm `proposed`); no default is changed.
+- **Build:** `8a0030ee` for every league. Results in `results/`.
+- **Leagues:** seeds 11, 12, 13 and 2027, 12 teams, 10 seasons, NM's script. PD plays 14 to 17 the same way. Compared with NM's classic leagues from the same seeds, once NM has shown one classic season is the same on this build as on `bfdfd717`; if it isn't, with NM's new classic leagues. Never with lines from two builds that differ.
+- **The bar (NM's):** scoring settles if the climb (points a game, seasons 8 to 10 less seasons 1 and 2) is at least 10 points less than classic's on average, and more than twice the standard error. At least 10 but wobblier is "maybe"; under 10 is "not shown".
+- **Beside it:** new plays' share of snaps and different plays in the league. A lower climb bought with fewer plays is not a win.
