@@ -19,3 +19,11 @@ The same eight leagues on `bfdfd717` with new's half at Coaches 2.0 (every leagu
 The guide's rule: if the gap to classic is smaller at 2.0 than at 1.0 by more than twice the error, seeing less film is why new trails. If not, the fault is elsewhere.
 How I work it out: for each seed, the pair's margin at 2.0 less the same pair's at 1.0; the error is the standard error of those changes over the seeds (my four, then eight with NM's). The first reading is all five seasons. Seasons 4 and 5 alone is the second.
 Shown beside it: each half's points scored and allowed, new plays' share, and the different new plays in each half's books.
+
+## Fourth set: Coaches 1.5, written down before any of it was played (2027-01-01, 02:55 ET)
+
+The same eight leagues on `bfdfd717`, seeds 14 to 17, new's half at Coaches 1.5: arms `mix_c15_a` and `mix_c15_b`.
+The guide's question: does 1.5 already give most of what 2.0 does, at least half the move, by more than twice the error?
+How I work it out, all five seasons: each pair's margin at 1.5 less the same pair's at 1.0. On these four seeds 2.0 moved the pairs +3.1, so half is 1.55.
+"Yes" needs both: the average move is at least 1.55, and it is more than twice its standard error over the four pairs. Seasons 4 and 5 are the second reading (half of +4.7 is 2.35).
+Four pairs only, so a "no" may just be too few.
