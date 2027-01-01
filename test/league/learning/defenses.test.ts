@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { afterSeason, coachingOf, franchiseOf, newWorld, pendingJobs, playGame, playJob, practiceAhead, ruledOf, staffsOf, startYear, withResults, worldOf, type LeagueSeason, type LeagueWorld } from '../../../src/league';
-import { OWN, evolved, evoMemo, holdsUp, pickDefense, startingBook } from '../../../src/league/adapt/defense_evo';
+import { OWN, evolved, evoMemo, pickDefense, startingBook } from '../../../src/league/adapt/defense_evo';
 import { DEFAULT_DEFENSE_EVO } from '../../../src/league/adapt/defense_evo_config';
 import { newDefenseDesign } from '../../../src/league/adapt/defense_design';
 import { DEFAULT_ADAPT_CONFIG } from '../../../src/league/adapt/learn';
 import { callKey } from '../../../src/league/adapt/staff';
 import { DEFAULT_LEARNING, type LeagueLearning } from '../../../src/league/learning/config';
-import { NEW_DEFENSE_EVO, defensesEvolve, defensesSeen, evoIn, playsFaced } from '../../../src/league/learning/defenses';
+import { NEW_DEFENSE_EVO, defensesEvolve, defensesSeen, evoIn } from '../../../src/league/learning/defenses';
+import { DEFAULT_TRYOUTS } from '../../../src/league/learning/tryouts';
 import { classicTape, learningNow } from '../../../src/league/learning/state';
 import { applySandbox, sandboxOf } from '../../../src/league/sandbox';
 import { emptyTape } from '../../../src/league/match';
@@ -17,6 +18,8 @@ import { quickLearn } from '../quick_learn';
 
 // Classic's own setting is said, not left to its default: what is tested is the new system's switch beside a classic without.
 const QUIET = quickLearn(LEAGUE), SMALL = { ...QUIET, game: { ...QUIET.game, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: false } } }, ON: LeagueLearning = { system: 'new', defenses: { enabled: true } };
+// A tryout of a few ideas and snaps (the real one is most of a minute).
+NEW_DEFENSE_EVO.tryouts = { ...DEFAULT_TRYOUTS, ideasEach: 3, ideas: 16, rounds: [{ snaps: 6, share: 1 }, { snaps: 12, share: 0.3 }] };
 // Tiny practice, and a bar most ideas clear: what is tested is where things go, not which are good.
 const QUICK = { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, maxIdeas: 1, snaps: 6, screen: { ...DEFAULT_ADAPT_CONFIG.invent.screen, snaps: 0 } } };
 const learnBy = (w: LeagueWorld, learning: LeagueLearning): LeagueWorld => applySandbox(w, { ...sandboxOf(w.franchise), learning });
@@ -100,29 +103,9 @@ describe('a league with it on', { timeout: 180_000 }, () => {
 });
 
 describe('what it does differently', () => {
-  it('practices against what its defense has faced, never its own offense; the rest of the league past 1 on the slider', () => {
-    const { w, season } = year(), me = w.franchise.league.teams[0]!.id, at = (coaches: number) => playsFaced(season.tape, me, { ...learningNow(w)!, config: { ...learningNow(w)!.config, coaches } });
-    const sum = (m: Record<string, number>): number => Object.values(m).reduce((a, b) => a + b, 0), faced = Object.values(season.tape.own!).reduce((n, t) => n + Object.values(t[me]!.without.plays).reduce((a, l) => a + l[0], 0), 0);
-    expect(sum(at(0))).toBe(faced);
-    expect(at(1)).toEqual(at(0));
-    expect(sum(at(1.5))).toBeGreaterThan(faced);
-    expect(sum(at(2))).toBeCloseTo(Object.values(season.tape.plays).reduce((a, l) => a + l[0], 0), 6);
-    expect(sum(playsFaced({ ...season.tape, own: undefined } as never, me, learningNow(w)!))).toBe(Object.values(season.tape.plays).reduce((a, l) => a + l[0], 0));
-  });
-
   it('counts the snaps of each defense on a staff\'s own film', () => {
     const l = (n: number): [number, number, number, number, number, number] => [n, 0, 0, 0, 0, 0], seen = defensesSeen({ decisions: { 'evo@a:run:nickel|def.x.1.0': l(4), 'evo@a:pass:nickel|def.x.1.0': l(3), 'evo@a:pass:nickel|own': l(9), 'package@a|def.x.1.0': l(50) } });
     expect([seen('def.x.1.0'), seen('own'), seen('def.y.1.0')]).toEqual([7, 9, 0]);
-  });
-
-  it('a second look holds only by what its own snaps show, and how sure they are', () => {
-    const bar = { keepMargin: 0.05, errors: 1 };
-    expect(holdsUp([100, -20, 100], bar)).toBe(true);
-    expect(holdsUp([100, -3, 100], bar)).toBe(false);
-    // As far ahead, but one in a few snaps did it.
-    expect(holdsUp([10, -2, 100], bar)).toBe(false);
-    // The very same defense: no difference, so never.
-    expect(holdsUp([100, 0, 0], bar)).toBe(false);
   });
 
   it('a staff set on one coverage keeps calling it: its book is called as far as it has the like', () => {

@@ -294,12 +294,6 @@ export function practicePaired(f: PracticeField, aim: Aim, idea: DefenseDesign, 
   return [n, diff, sq];
 }
 
-/** Did an idea do on fresh snaps what its first look promised? */
-export function holdsUp([n, diff, sq]: Readonly<Paired>, c: Pick<DefenseEvoConfig['invent']['confirm'], 'keepMargin' | 'errors'>): boolean {
-  const saves = -diff / n, error = n > 1 ? Math.sqrt(Math.max(0, sq - (diff * diff) / n) / (n - 1) / n) : Infinity;
-  return saves >= c.keepMargin && saves >= c.errors * error;
-}
-
 // --- The offseason ------------------------------------------------------------------------------------------------------
 
 export interface EvoOffseason {
@@ -322,9 +316,6 @@ export interface EvoOffseason {
   ep: EpModel;
   ecfg: EpaConfig;
   mastery: number;
-  /** Snaps of a defense this staff has seen, and how many it needs to copy one. Absent: the league's (`played`), and the league's bar. */
-  seen?: (id: string) => number;
-  proof?: number;
   /** Names already used in the league; a new defense's is added. */
   names: Set<string>;
   memo?: PracticeMemo;
@@ -347,9 +338,9 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
   const best = (xs: readonly DefenseBookEntry[]): DefenseBookEntry[] => [...xs].sort((x, y) => worth(y.design.id) - worth(x.design.id) || (x.design.id < y.design.id ? -1 : 1));
 
   // Copy: a defense with the film to prove it that beats this staff's own middle one.
-  const snapsOf = p.seen ?? ((id: string): number => Object.values(p.played ?? {}).reduce((n, m) => n + (m[id]?.[0] ?? 0), 0));
+  const snapsOf = (id: string): number => Object.values(p.played ?? {}).reduce((n, m) => n + (m[id]?.[0] ?? 0), 0);
   const ranked = best(book), middle = ranked.length ? worth(ranked[Math.floor(ranked.length / 2)]!.design.id) : 0, have = new Set(book.map((e) => e.design.id));
-  const copycat = staff.style.copycat * p.rate, eager = Math.max(1, copycat), proof = p.proof ?? Math.max(cfg.copy.minProof, cfg.copy.proofShare * p.leagueSnaps) / eager, most = Math.round(cfg.copy.max * eager);
+  const copycat = staff.style.copycat * p.rate, eager = Math.max(1, copycat), proof = Math.max(cfg.copy.minProof, cfg.copy.proofShare * p.leagueSnaps) / eager, most = Math.round(cfg.copy.max * eager);
   const wanted = Object.entries(p.lore).filter(([id, l]) => !l.user && whole(l.design) && !have.has(id) && snapsOf(id) >= proof && worth(id) > middle + cfg.copy.margin && legal(l.design))
     .sort(([x], [y]) => worth(y) - worth(x) || (x < y ? -1 : 1));
   for (const [id, l] of wanted) {
@@ -377,10 +368,10 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (!made || known.has(defenseText(made.idea))) continue;
     report.tried++;
     const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.playKind}|${defenseText(made.idea)}|${defenseText(made.from)}`;
-    const practiced = (from: number, to: number, into: Paired, fresh = false): Paired => {
-      const k = `${key}|${fresh ? 'fresh ' : ''}${from}-${to}`, hit = p.memo?.get(`${k}|n`);
+    const practiced = (from: number, to: number, into: Paired): Paired => {
+      const k = `${key}|${from}-${to}`, hit = p.memo?.get(`${k}|n`);
       if (hit !== undefined) return [hit, p.memo!.get(`${k}|d`)!, p.memo!.get(`${k}|q`)!];
-      const x = practicePaired(f, aim, made.idea, made.from, fresh ? deriveSeed(pseed, 'fresh') : pseed, from, to, fresh ? 0 : cfg.invent.aimedShare, into);
+      const x = practicePaired(f, aim, made.idea, made.from, pseed, from, to, cfg.invent.aimedShare, into);
       p.memo?.set(`${k}|n`, x[0]).set(`${k}|d`, x[1]).set(`${k}|q`, x[2]);
       return x;
     };
@@ -389,12 +380,9 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (screen) { x = practiced(0, screen, x); if (!x[0] || x[1] / x[0] > cfg.invent.screen.margin - cfg.invent.keepMargin) { report.cut++; continue; } }
     x = practiced(screen, full, x);
     if (!x[0] || x[1] / x[0] > -cfg.invent.keepMargin) continue;
-    // The first look had to be good for it to get here: where there is a second, only that one counts.
-    const again = cfg.invent.confirm;
-    if (again.snaps > 0) { x = practiced(0, again.snaps, [0, 0, 0], true); if (!x[0] || !holdsUp(x, again)) continue; }
     // Believed to add to its call what its parent adds to its own, and in its own situation a little more: what practice showed, well doubted (`doubtSnaps`).
     const was = book.find((e) => e.design.id === made.from.id)!, worthNow = r3(addsOn(film, was.design, edges, was.start ?? 0, cfg.call, was.drawn));
-    const drawn = { sit: aim.sit, gain: r3((was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, again.snaps > 0 ? again.doubtSnaps : cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
+    const drawn = { sit: aim.sit, gain: r3((was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
     p.names.add(design.name);
     known.add(defenseText(design));
     start.set(id, { d: design, start: worthNow });
