@@ -16,6 +16,7 @@ import { trimSpeed } from '../../src/league/adapt/speed';
 import { DEFAULT_FAMILIARITY } from '../../src/league/adapt/staff';
 import { COL, PROGRAM_ORIGINS, SLOTS, callOfKey, outcomeOf, PLAY_KINDS } from '../../src/league/playlog';
 import { withSandbox } from '../../src/league/sandbox';
+import { DEFAULT_WEIGH } from '../../src/league/learning/weigh';
 
 type Year = ReturnType<typeof startYear>;
 /**
@@ -45,7 +46,7 @@ const ARMS = {
   not_learning: { adaptive: false },
   new: { learning: { system: 'new' } },
   // What J would be saying yes to (the guide's 05:10 order): new as shipped, the matrix off, offenses acting on their film too.
-  proposed: { learning: { system: 'new', matrix: { enabled: false }, weigh: { offense: true } } },
+  proposed: { learning: { system: 'new', matrix: { enabled: false } }, weighOffense: true },
   new_no_matrix: { learning: { system: 'new', matrix: { enabled: false } } },
   new_evolve: { learning: { system: 'new', defenses: { enabled: true } } },
   // Half the teams learn by the new system and half by classic, then the same league with the halves swapped.
@@ -55,13 +56,15 @@ const ARMS = {
   mix_none: { learning: { system: 'new' }, half: -1 },
   mix_all: { learning: { system: 'new' }, half: 9 },
 } as const;
-type Arm = { recognition?: boolean; offense?: string; defense?: string; invent?: boolean; copy?: boolean; adaptive?: boolean; learning?: Record<string, unknown>; half?: number };
+type Arm = { recognition?: boolean; offense?: string; defense?: string; invent?: boolean; copy?: boolean; adaptive?: boolean; learning?: Record<string, unknown>; half?: number; weighOffense?: boolean };
 
 const armId = process.argv[2]!, arm = (ARMS as Record<string, Arm>)[armId], seed = Number(process.argv[3]), seasons = Number(process.argv[4]), out = process.argv[5]!;
 if (!arm) throw new Error(`no arm ${armId}`);
 if (arm.recognition === false) DEFAULT_FAMILIARITY.enabled = false;
 if (arm.invent === false) DEFAULT_ADAPT_CONFIG.invent.maxIdeas = 0;
 if (arm.copy === false) DEFAULT_ADAPT_CONFIG.copy.max = 0;
+// A constant of the build, not a league setting, on `8a0030ee`: switched on for the whole run, as lanes PD and NE do.
+if (arm.weighOffense) DEFAULT_WEIGH.offense = true;
 
 const D = DEFAULT_LEAGUE_SIM_CONFIG;
 const cfg: LeagueSimConfig = { ...D, calendar: { ...D.calendar, regularSeasonWeeks: 11 }, schedule: { ...D.schedule, gamesPerSeason: 10, byeWindow: { first: 3, last: 9 } }, playoffs: { ...D.playoffs, perConference: 4, byes: 0 } };
@@ -142,7 +145,7 @@ for (let y = done + 1; y <= seasons; y++) {
   const h = w.history.at(-1)!, top = Object.entries(plays).sort((a, b) => b[1][0] - a[1][0]).slice(0, 8), tidy = (m: Record<string, number[]>): Record<string, number[]> => Object.fromEntries(Object.entries(m).sort((a, b) => b[1][0]! - a[1][0]!).map(([k, l]) => [k, l.map((v) => round(v, 1))]));
   const newer = (byOrigin['invented']?.[0] ?? 0) + (byOrigin['copied']?.[0] ?? 0);
   const line = {
-    arm: armId, seed, y, games: s.games, ppg: round(s.pts / s.games, 2), ppd: round(s.pts / s.drives, 3), drives: round(s.drives / s.games, 2), snaps: round(s.snaps / s.games, 1), yps: round(s.yards / s.snaps, 3), epa: round(s.epa / s.snaps),
+    arm: armId, seed, y, weighOffense: DEFAULT_WEIGH.offense, learning: JSON.stringify((w.franchise.extra?.['sandbox'] as { learning?: unknown } | undefined)?.learning ?? null), games: s.games, ppg: round(s.pts / s.games, 2), ppd: round(s.pts / s.drives, 3), drives: round(s.drives / s.games, 2), snaps: round(s.snaps / s.games, 1), yps: round(s.yards / s.snaps, 3), epa: round(s.epa / s.snaps),
     big: round(s.big / s.snaps), td: round(s.td / s.games, 2), turnovers: round(s.turnovers / s.games, 2), run: round(s.runs / s.snaps), throws: round(s.throws / s.snaps), newShare: round(newer / s.snaps), topShare: round(top[0]![1][0] / s.snaps), known: round(s.fam / s.snaps), mastery: round(s.mastery / s.snaps),
     byOrigin: tidy(byOrigin), families: tidy(families), packs, famBins: tidy(famBins), top: top.map(([id, l]) => ({ id, n: l[0], yds: round(l[1] / l[0], 2), epa: round(l[2] / l[0], 3), parent: before?.lore[id]?.parent, program: id.startsWith('base.') ? undefined : before?.lore[id]?.program, teams: before?.lore[id]?.teams, packs: tidy(playPacks[id] ?? {}) })),
     adapt: h.adapt ? { tried: h.adapt.tried, invented: h.adapt.invented, copied: h.adapt.copied, dropped: h.adapt.dropped, books: h.adapt.books } : null, archetypes: h.archetypes, gamesS: round((t1 - t0) / 1000, 0), summerS: round((Date.now() - t1) / 1000, 1), ...(newTeams ? { cross, all } : {}),

@@ -22,7 +22,7 @@ Play: `node scratch/pl/bundle.mjs <out>.mjs`, then `node <out>.mjs <arm> <seed> 
 
 ## Third round: the proposed setup (the guide's 05:10 order, written before any of these leagues was played)
 
-- **The setup** is what J would be saying yes to: new as on main, the matrix off, offenses acting on their film too (`weigh.offense`), Coaches and Players at 1.0. Set through the league's own settings (arm `proposed`); no default is changed.
+- **The setup** is what J would be saying yes to: new as on main, the matrix off, offenses acting on their film too (`weigh.offense`), Coaches and Players at 1.0. `matrix` is the league's own setting. `weigh.offense` is a constant of this build, not a setting (given as one it is silently dropped), so the script turns it on for the run, as PD's and NE's do. Each season's line says both. No game code is edited (arm `proposed`).
 - **Build:** `8a0030ee` for every league. Results in `results/`.
 - **Leagues:** seeds 11, 12, 13 and 2027, 12 teams, 10 seasons, NM's script. PD plays 14 to 17 the same way. Compared with NM's classic leagues from the same seeds, once NM has shown one classic season is the same on this build as on `bfdfd717`; if it isn't, with NM's new classic leagues. Never with lines from two builds that differ.
 - **The bar (NM's):** scoring settles if the climb (points a game, seasons 8 to 10 less seasons 1 and 2) is at least 10 points less than classic's on average, and more than twice the standard error. At least 10 but wobblier is "maybe"; under 10 is "not shown".
