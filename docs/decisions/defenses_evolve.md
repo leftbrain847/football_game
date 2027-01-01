@@ -25,3 +25,13 @@ A staff started from a blank sheet each year, moved one or two men near where th
 - **Copying, the trim, lineage.** A defense with enough film that beats a staff's own middle one may be copied; past 20 the worst on film goes, never a package's last two; a defense keeps its parent, what it was crossed with, what it was for, who drew it up, and how many teams run it (`DefenseLore`).
 - **The user's choices win.** A design the user gave a team is played as ever, on the packages it fits, and never weighed; a person's own call is his, with his own design for that package on it and nothing of the staff's; the staff's own defenses don't count against the room for his. A copy of his design in another team's book is weighed with the rest.
 - **Film is honest about coverage.** A design with its own `call` is filmed and logged as the coverage it played, not the call it stood in for.
+
+## In the new system (lane NE, 2026-12-31)
+
+`LearningConfig.defenses` (`src/league/learning/defenses.ts`), **off**: the same defenses, only in a league on the new learning. #801 would turn them on for classic and stays held for J. Not the same as classic's setting:
+
+- **Its own film.** Ideas are tried against the plays this defense has faced, and a defense is copied once the staff has met it enough, by the coaches slider, as plays are.
+- **Two looks.** A good first practice (32 snaps beside its parent) earns 96 fresh ones, all against what it would face in that situation. Those alone decide, and are all it is believed by (`invent.confirm`).
+- **Its own ways** (`call.byStyle`). The book had half the snaps whatever was in it, so a staff set on one coverage showed it 43% of the time instead of nearly always. Now the book is called as far as it has the kind of call that staff likes. This is why `ingame.test.ts` is red on #801.
+- **A defense handed to a game that the rules don't allow** leaves the staff its own book; before, it lost that too.
+- **Classic never sees any of it:** its memory gets no film of these defenses (`classicTape`), and with the switch off again a book that has them isn't played from (`evolved`).

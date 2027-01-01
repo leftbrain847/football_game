@@ -26,6 +26,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/faces/plan` (used by franchise, game_screen)
 - `src/client/insight` (used by franchise, league)
 - The designers say when a design is used (`playbookWords` in `src/client/designer/host.ts`; `usedWords` in `designer/defense_use.ts`), and a defense's page sets it: how often, package, down, yards to go, each tap kept at once (2026-12-30, [decision](../decisions/your_defenses.md)).
+- In a league whose defenses evolve, a copied design with no coverage of its own is weighed, not always played: `wordsNow` in `designer/host.ts` says so (2026-12-31).
 - `src/client/nav/keep` (used by franchise, league)
 - `src/client/plays/source` (used by franchise, league)
 - `src/client/plays/store` (used by franchise, league)

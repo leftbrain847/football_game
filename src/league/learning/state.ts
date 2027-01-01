@@ -8,7 +8,7 @@
 import type { TeamId } from '../../franchise/types';
 import type { GameSimConfig } from '../config';
 import { DEFAULT_DEFENSE_IDEAS } from '../adapt/defense_ideas';
-import { DEFAULT_DEFENSE_EVO } from '../adapt/defense_evo_config';
+import { DEFAULT_DEFENSE_EVO, EVO_DECISION } from '../adapt/defense_evo_config';
 import { sameFootball, type AdaptConfig, type AdaptState } from '../adapt/learn';
 import { playKindOf, type PlayKind } from '../adapt/play_kinds';
 import type { PlayProgram } from '../adapt/program';
@@ -94,10 +94,13 @@ export const idleStudy = (acfg: AdaptConfig, game: GameSimConfig): { acfg: Adapt
 
 /** Decisions only the new system keeps film of (`<decision>@…`): classic never reads them, so its memory never holds them. */
 export const NEW_DECISIONS: readonly string[] = ['pkgmen'];
-const isNew = (k: string): boolean => NEW_DECISIONS.some((d) => k.startsWith(`${d}@`));
 
-/** A season's film as classic would have it: without what only the new system films. The tape itself when there is none. */
-export function classicTape(tape: Tape): Tape {
+/**
+ * A season's film as classic would have it: without what only the new system films. The tape itself when there is none.
+ * `evolves`: classic's own defenses evolve too (`GameSimConfig.defenseEvo`), so film of defenses is its as well.
+ */
+export function classicTape(tape: Tape, evolves = DEFAULT_DEFENSE_EVO.enabled): Tape {
+  const only = evolves ? NEW_DECISIONS : [...NEW_DECISIONS, EVO_DECISION], isNew = (k: string): boolean => only.some((d) => k.startsWith(`${d}@`));
   if (!tape.decisions || !Object.keys(tape.decisions).some(isNew)) return tape;
   return { ...tape, decisions: Object.fromEntries(Object.entries(tape.decisions).filter(([k]) => !isNew(k))) };
 }
