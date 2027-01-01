@@ -6,17 +6,21 @@ import { describe, expect, it } from 'vitest';
 import { deepMerge, DEFAULT_GAME_CONFIG } from '../../../engine/src';
 import { hashNormal } from '../../../src/franchise/trade';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../../src/league/config';
-import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, practicePrep, type AdaptConfig, type AdaptState, type PracticeMemo } from '../../../src/league/adapt/learn';
-import { emptyTape, type Tape } from '../../../src/league/match';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, practicePrep, studyFilm, type AdaptConfig, type AdaptState, type PracticeMemo } from '../../../src/league/adapt/learn';
+import { emptyTape, type Tape, type TapeLine } from '../../../src/league/match';
 import { baseBook } from '../../../src/league/adapt/program';
-import { withSandbox } from '../../../src/league/sandbox';
-import type { LearningConfig } from '../../../src/league/learning/config';
+import { newWorld, type LeagueWorld } from '../../../src/league';
+import { applySandbox, withSandbox } from '../../../src/league/sandbox';
+import { newLearning, type LearningConfig } from '../../../src/league/learning/config';
 import { allCalls, callAt } from '../../../src/league/learning/matrix/calls';
 import { callKey } from '../../../src/league/adapt/staff';
 import { matrixSnap } from '../../../src/league/learning/matrix/practice';
 import { DEFAULT_HONEST, metCalls, practiceIdea, practiceSnaps, type Trial } from '../../../src/league/learning/practice';
+import { matrixSummer } from '../../../src/league/learning/matrix';
+import { DEFAULT_MATRIX_CONFIG } from '../../../src/league/learning/matrix/config';
 import { gapOf } from '../../../src/league/learning/matrix/find';
-import { groupOf, learningNow, type LearningNow } from '../../../src/league/learning/state';
+import { ownCamera } from '../../../src/league/learning/film';
+import { groupOf, learningNow, withLearning, type LearningNow, type LearningState } from '../../../src/league/learning/state';
 import { smallFranchise } from '../fixtures';
 
 const C = DEFAULT_ADAPT_CONFIG, game = DEFAULT_LEAGUE_SIM_CONFIG.game, calls = allCalls(C.caller.maxBlitzers), base = deepMerge(DEFAULT_GAME_CONFIG, game.engine);
@@ -31,9 +35,9 @@ describe('the defense an idea is tried against', () => {
   const two = { ...pass, id: 'two', formation: { ...pass.formation, receivers: ['WR', 'WR', 'TE', 'RB', 'RB'] as typeof pass.formation.receivers } }, a = fresh(), now = { plays: { ...learn().plays, two: { kind: learn().plays[pass.id]!.kind, group: groupOf(two.formation.receivers) } } };
   const at = (shares: number[], k: string): number => shares[calls.findIndex((c) => callKey(c) === k)]!;
 
-  it('is what this staff has met with those men on the field', () => {
+  it('without film by team, is the staff\'s film of those men on the field', () => {
     const staff = { ...Object.values(a.staffs)[0]!, defense: { [`cover3+0|${pass.id}`]: [900, 0] as [number, number], 'man+2|two': [300, 0] as [number, number], 'man+2@1-10-mid': [5000, 0] as [number, number] } };
-    const met = (g: string): number[] => metCalls(now, staff, g, calls, base, C);
+    const met = (g: string): number[] => metCalls(now, staff, {}, g, calls, base, C);
     const mine = met(groupOf(two.formation.receivers)), other = met(groupOf(pass.formation.receivers));
     for (const s of [mine, other]) expect(s.reduce((x, y) => x + y, 0)).toBeCloseTo(1, 9);
     expect(at(mine, 'man+2')).toBeGreaterThan(0.85);
@@ -41,11 +45,25 @@ describe('the defense an idea is tried against', () => {
     // Men it has never sent out: what it has met with anyone.
     expect(at(met('3-2-0'), 'cover3+0')).toBeCloseTo(0.75, 9);
     // Its offense's own film of the calls it meets, when it keeps one.
-    expect(at(metCalls(now, { ...staff, callFilm: { 'trap+1|two': [50, 0] } }, groupOf(two.formation.receivers), calls, base, C), 'trap+1')).toBe(1);
+    expect(at(metCalls(now, { ...staff, callFilm: { 'trap+1|two': [50, 0] } }, {}, groupOf(two.formation.receivers), calls, base, C), 'trap+1')).toBe(1);
+  });
+
+  it('is what its own offense was called against, whatever its defense calls and wherever the slider is', () => {
+    const [me, them] = f.league.teams.map((t) => t.id) as [string, string], cam = ownCamera(me, them, game.engine), line = (n: number): TapeLine => [n, 0, 0, 0, 0, 0];
+    // They sit in cover 3; this team's own defense blitzes all day, more often than it is on offense.
+    cam.snap(me, 'matchups', `cover3+0|${pass.id}`, line(60));
+    cam.snap(them, 'matchups', `man+2|${pass.id}`, line(90));
+    const tape: Tape = { ...emptyTape(), own: cam.tape, matchups: { [`cover3+0|${pass.id}`]: line(60), [`man+2|${pass.id}`]: line(90) } };
+    for (const coaches of [0, 1, 2]) {
+      const by = learn({ coaches }), staff = studyFilm(f.seed, 2, withLearning(fresh().staffs[me]!, by), tape, C.keep, C);
+      // At 1 and up its film of the calls holds both sides of its games.
+      if (coaches) expect(staff.defense[`man+2|${pass.id}`]![0]).toBeGreaterThan(0);
+      expect(at(metCalls(by, staff, tape, groupOf(pass.formation.receivers), calls, base, C), 'cover3+0')).toBe(1);
+    }
   });
 
   it('is the coordinator\'s own odds before there is any film', () => {
-    const s = metCalls(now, Object.values(a.staffs)[0]!, '1-1-3', calls, base, C);
+    const s = metCalls(now, Object.values(a.staffs)[0]!, {}, '1-1-3', calls, base, C);
     expect(s.reduce((x, y) => x + y, 0)).toBeCloseTo(1, 9);
     expect(Math.max(...s)).toBeGreaterThan(0.1);
   });
@@ -72,7 +90,7 @@ describe('a practice', () => {
 
   it('a play beside itself is exactly level: both take the very same snaps', () => {
     const t = f.league.teams[0]!.id, p = practicePrep(f, t, {}, game), field = { base: p.base, rc: p.rc, pairs: [p.lineups!], lineupId: t, spotX: base.sport.field.widthYds / 2 };
-    const side = { program: pass, mastery: 0.5, calls: metCalls(learn(), fresh().staffs[t]!, groupOf(pass.formation.receivers), calls, base, C) };
+    const side = { program: pass, mastery: 0.5, calls: metCalls(learn(), fresh().staffs[t]!, {}, groupOf(pass.formation.receivers), calls, base, C) };
     const a = practiceSnaps(field, side, calls, 3, 'look', 0, 12, {}, C), b = practiceSnaps(field, { ...side, program: { ...pass, id: 'again' } }, calls, 3, 'look', 0, 12, {}, C);
     expect(gapOf(a, b)).toMatchObject({ gap: 0, error: 0 });
     // The fresh snaps are other ones.
@@ -91,11 +109,11 @@ describe('a summer', () => {
   });
 
   it('a kept play\'s film is its fresh snaps and nothing else', () => {
-    // No bar at all: whatever isn't cut at the first look is kept.
+    // No margin to beat: what is clearly behind on the fresh snaps still goes.
     const easy: AdaptConfig = { ...QUICK, invent: { ...QUICK.invent, keepMargin: -50 } }, before = fresh(), was = structuredClone(before), memo: PracticeMemo = new Map();
     const r = summer({ cfg: easy, a: before, practice: memo });
     expect(before).toEqual(was);
-    expect(r.report.tried).toBeGreaterThan(r.report.invented + (r.report.cut ?? 0) - 1);
+    expect(r.report.tried).toBeGreaterThanOrEqual(r.report.invented + (r.report.cut ?? 0));
     const kept = Object.values(r.adapt.staffs).flatMap((s) => s.book.filter((e) => e.origin === 'invented').map((e) => ({ s, e })));
     expect(kept.length).toBe(r.report.invented);
     expect(kept.length).toBeGreaterThan(0);
@@ -115,6 +133,21 @@ describe('a summer', () => {
     expect(summer({ cfg, practice: memo })).toEqual(straight);
     // Nothing was left to practice.
     expect(memo.size).toBe(new Set(entries.map(([k]) => k)).size);
+  });
+
+  it('threads that haven\'t this summer\'s matrix work on the same ideas as the summer that has', () => {
+    const w0 = applySandbox(newWorld(f, { adaptive: true }), { learning: { system: 'new' } }), rules = JSON.stringify(w0.rules), gap = { gap: 0.4, error: 0.05, tries: 600 };
+    // A finding from a summer ago, which the matrix carries on.
+    const was: LearningState = { ...w0.adapt!, matrix: { v: 1, table: { rules, year: 1, calls: [], plays: {}, findings: [{ pattern: { play: ['run'], call: [] }, plays: [], flagged: gap, confirmed: gap, real: true, answer: null, year: 1 }], made: { snaps: 0, weighed: 0, lineups: '', mastery: 0.6, familiarity: 0.5 } } }, matrixFilm: { rules, plays: [], calls: [], rows: [] } };
+    const w: LeagueWorld = { ...w0, adaptNew: was }, now = matrixSummer(was, { world: w, tape: emptyTape(), year: 2, game, config: newLearning(w.franchise)! }, { ...DEFAULT_MATRIX_CONFIG, maxSnaps: 60 });
+    expect(now.matrix!.table!.year).toBe(2);
+    expect(now.matrix!.table!.findings.map((x) => x.year)).toEqual([1]);
+    const memo: PracticeMemo = new Map();
+    summer({ a: was, learning: learningNow(w, was)!, practice: memo });
+    const ahead = memo.size, real = summer({ a: now, learning: learningNow(w, now)!, practice: memo });
+    expect(ahead).toBeGreaterThan(0);
+    expect(memo.size).toBe(ahead);
+    expect(real).toEqual(summer({ a: now, learning: learningNow(w, now)! }));
   });
 
   it('what stood out in the matrix gives ideas, from the summer after it was found', () => {

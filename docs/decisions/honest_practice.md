@@ -10,7 +10,7 @@ Classic tries an idea on 32 snaps and keeps it if it beats the staff's best play
 
 1. **Ideas:** as many as classic tries (1 to 4 a staff, more after a rule change), and never none while the offense is learning. One that can't be lined up is drawn again.
 2. **Half of them start from what stood out in the matrix** ([matchup_matrix.md](matchup_matrix.md)), when something has and the staff runs such a play. Only from the summer after it was found: the threads that practice ahead don't have this summer's tries, and would work on other ideas.
-3. **The defense** is drawn from the calls this staff's offense has met with the same backs, tight ends and receivers on the field, leaning on all it has met while that film is thin (`metCalls`).
+3. **The defense** is drawn from what this staff's own offense was called against this season, in its own games, with the same backs, tight ends and receivers on the field, leaning on all it met while that is thin (`metCalls`). The same at every setting of the coaches slider. A season nobody filmed by team (played on classic) has only the league's calls to go by.
 4. **The yardstick** (its best play of the kind) takes the same downs, spots and luck. The difference is judged, snap by snap.
 5. **First look,** 32 snaps. An idea more than 0.1 behind is cut.
 6. **Fresh snaps,** 160, given up halfway if it is behind. These alone decide: at least 0.1 ahead and at least 1.5 standard errors.
@@ -18,17 +18,20 @@ Classic tries an idea on 32 snaps and keeps it if it beats the staff's best play
 
 ## What was measured (2026-12-31)
 
-179 ideas from five summers of two 12-team leagues, each tried 200 to 300 snaps beside its yardstick, then both ways of judging replayed on those snaps. "True" worth is an estimate from those snaps, and the replay leaves out the halfway stop.
+Ideas from two 12-team leagues' summers, each tried 200 to 300 snaps beside its yardstick, then both ways of judging replayed on those snaps. The sizes were set on 179 ideas (summers 1 to 3) and then checked on 95 the choice never saw (summer 4 of both). "True" worth is an estimate from those snaps.
 
 | | Classic's test | Honest practice |
 | --- | --- | --- |
-| Keeps an idea no better than its yardstick | 31% | 4% |
-| Keeps one better by 0.2, by 0.4 | 66%, 87% | 56%, 91% |
-| Of what it keeps, really worse than the yardstick | 30% | 4% |
-| What it keeps is better by, on average | 0.12 | 0.26 |
+| Keeps an idea no better than its yardstick (first set, unseen set) | 32%, 34% | 4%, 4% |
+| Keeps one better by 0.2 | 65%, 62% | 53%, 45% |
+| Keeps one better by 0.4 | 86%, 83% | 91%, 87% |
+| Of what it keeps, really worse than the yardstick | 30%, 52% | 4%, 10% |
+| Keeps, of 100 ideas | 26, 18 | 14, 5 |
 
-- **Most ideas are bad:** 0.16 worse than the best play on average. About 3 in 10 measured better.
-- **Playing the same snaps hardly helps** (the difference swings 1.5, against 1.6 for two plays apart), so the surety comes from more snaps.
-- **What it costs:** practice for a 12-team summer took 24 to 55 seconds on one core, against 13 to 14 before (three summers). It is shared over the host's threads like classic's.
-- **How many are kept:** 16 of 102 ideas in those three summers, against 14 by classic's test on the same leagues.
+- **Most ideas are bad,** and more so as a league ages: 0.16 worse than the best play on average in the first set, 0.29 in the unseen one. So honest practice keeps fewer as the years go by. Small gains (under 0.2) are the ones it misses.
+- **A kept play's film still leans a little lucky:** the snaps that decide are also the film, so it reads roughly 0.05 to 0.08 better than it is (simulated). Classic's leans much more.
+- **Playing the same snaps hardly helps** (the difference swings about 1.5, one play's snap about 1.1), so the surety comes from more snaps.
+- **What it costs:** practice for a 12-team summer took 25 to 54 seconds on one core, against 13 to 14 before (three summers). It is shared over the host's threads like classic's.
+- **How many are kept:** 19 of 102 ideas in those three summers, against 14 by classic's test.
+- These leagues were played on classic, so the ideas met the league's calls, not each team's own.
 - It isn't meant to slow scoring: what climbs is good new plays (lane NM), and this keeps those.

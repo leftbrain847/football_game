@@ -3,8 +3,9 @@
  * inventing for one staff's summer. Classic judges an idea on 32 snaps, which is mostly luck, and keeps that lucky score
  * as film. Here:
  *
- * - **The defense is the one this staff has met.** Each snap's coverage and rushers come from its film of plays with the
- *   idea's own backs, tight ends and receivers (`metCalls`), not from the engine's default caller.
+ * - **The defense is the one this staff has met.** Each snap's coverage and rushers are drawn from what its own offense was
+ *   called against this season with the idea's backs, tight ends and receivers out there (`metCalls`), at every setting
+ *   of the coaches slider; not from the engine's default caller, nor from what its own defense calls.
  * - **The yardstick takes the same snaps.** The best play of its kind in the book: same downs, spots and luck, and the
  *   calls its own personnel meets. What is judged is the difference, snap by snap.
  * - **A good first look earns a second one.** An idea that isn't beaten at the first look is tried on fresh snaps, and
@@ -24,7 +25,7 @@ import { ideaFrom, type MutateConfig } from '../adapt/mutate';
 import { playName } from '../adapt/names';
 import type { PlayProgram } from '../adapt/program';
 import { ratesOf } from '../adapt/speed';
-import { callKey, callOptions, offenseView, type BookEntry, type TeamStaff } from '../adapt/staff';
+import { bookMean, callKey, callOptions, offenseView, scoreOf, type BookEntry, type TeamStaff } from '../adapt/staff';
 import type { GameSimConfig } from '../config';
 import type { Tape } from '../match';
 import { allCalls, callAt } from './matrix/calls';
@@ -76,14 +77,22 @@ export interface InventInput {
   lore: Record<string, PlayLore>; names: Set<string>; report: OffseasonReport;
 }
 
+/** Snaps of each call against each play (`<call>|<play>`) that a team's offense has met this season, in its own games. Null: none were filmed by team (a season played on classic, or with each team's own film off). */
+export function metFilm(tape: Pick<Tape, 'own'>, team: TeamId): Record<string, number> | null {
+  const out: Record<string, number> = {};
+  for (const teams of Object.values(tape.own ?? {})) for (const [k, [n]] of Object.entries(teams[team]?.ball.matchups ?? {})) out[k] = (out[k] ?? 0) + n;
+  return Object.keys(out).length ? out : null;
+}
+
 /**
- * How often this staff's offense has met each of `calls` when it sent out these men: its film of plays with that
- * personnel, leaning on its film of every play while there is little of it. No film at all: the coordinator's own odds
- * on first down. Shares, in `calls`' order.
+ * How often this staff's offense has met each of `calls` when it sent out these men: `metFilm` of plays with that
+ * personnel, leaning on all of it while there is little of that. Nothing filmed by team: the staff's own film of the calls,
+ * which is then the league's. No film at all: the coordinator's own odds on first down. Shares, in `calls`' order.
  */
-export function metCalls(now: Pick<LearningNow, 'plays'>, staff: TeamStaff, group: string, calls: readonly MatrixCall[], base: GameConfig, cfg: Pick<AdaptConfig, 'caller'>, doubt: number = DEFAULT_HONEST.groupDoubt): number[] {
+export function metCalls(now: Pick<LearningNow, 'plays'>, staff: TeamStaff, tape: Pick<Tape, 'own'>, group: string, calls: readonly MatrixCall[], base: GameConfig, cfg: Pick<AdaptConfig, 'caller'>, doubt: number = DEFAULT_HONEST.groupDoubt): number[] {
   const at = new Map(calls.map((c, i) => [callKey(c), i])), mine = calls.map(() => 0), all = calls.map(() => 0);
-  for (const [k, [n]] of Object.entries(offenseView(staff).defense)) {
+  const film = metFilm(tape, staff.teamId) ?? Object.fromEntries(Object.entries(offenseView(staff).defense).map(([k, b]) => [k, b[0]]));
+  for (const [k, n] of Object.entries(film)) {
     const bar = k.indexOf('|'), i = bar < 0 ? undefined : at.get(k.slice(0, bar));
     if (i === undefined || !(n > 0)) continue;
     all[i]! += n;
@@ -124,8 +133,10 @@ export function practiceIdea(trial: (stage: 'look' | 'confirm', practices: numbe
 const scaled = (m: MutateConfig, k: number | undefined): MutateConfig => (k === undefined ? m : { ...m, maxEdits: Math.max(1, Math.round(m.maxEdits * k)), bendYds: m.bendYds * k });
 
 export function inventNew(now: LearningNow, x: InventInput, H: HonestConfig = DEFAULT_HONEST): { staff: TeamStaff; book: BookEntry[] } | null {
-  const { team, year, cfg, base, score, lore, names, report } = x, I = cfg.invent;
+  const { team, year, cfg, base, lore, names, report } = x, I = cfg.invent;
   let { staff, book } = x;
+  // As `x.score`, but of the staff as it goes: a play just kept is ranked by the film it earned.
+  const mean = bookMean(x.staff, cfg.caller), score = (pid: string): number => scoreOf(staff, pid, null, cfg.caller, mean);
   // Every staff draws up something every summer, however little it likes to; one whose offense isn't learning doesn't.
   const rates = ratesOf(x.state), ideas = rates.offense > 0 && I.maxIdeas > 0 ? Math.max(1, x.ideas) : 0;
   if (!ideas) return { staff, book };
@@ -134,7 +145,7 @@ export function inventNew(now: LearningNow, x: InventInput, H: HonestConfig = DE
   const trier = (program: PlayProgram, mastery: number): Trier => {
     const g = groupOf(program.formation.receivers);
     let c = met.get(g);
-    if (!c) met.set(g, (c = metCalls(now, staff, g, calls, base, cfg, H.groupDoubt)));
+    if (!c) met.set(g, (c = metCalls(now, x.staff, x.tape, g, calls, base, cfg, H.groupDoubt)));
     return { program, mastery, calls: c };
   };
   // Each play's snaps of each stage so far: a yardstick's serve every idea measured against it.
@@ -154,7 +165,7 @@ export function inventNew(now: LearningNow, x: InventInput, H: HonestConfig = DE
   // What stood out by last summer and still stands. This summer's tries are left for the next: the threads that
   // practice ahead haven't got them, and would work on other ideas.
   const found = findingsFor(now, staff).filter((f) => f.year < year && year - f.year < DEFAULT_MATRIX_CONFIG.stands && f.confirmed.gap > 0);
-  // The best play of a kind the staff had when the summer began (the best of any, when it has none).
+  // The best play of a kind the staff had before it drew anything up, this summer's copies among them (the best of any, when it has none).
   const ranked = [...x.book].sort((a, b) => score(b.program.id) - score(a.program.id)), yards = (kind: 'run' | 'pass'): BookEntry | undefined => ranked.find((e) => e.program.kind === kind) ?? ranked[0];
   const mutate = scaled(cfg.mutate, staff.style.mutation);
   for (let i = 0; i < ideas; i++) {
