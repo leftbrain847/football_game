@@ -93,3 +93,14 @@ A league on `new` tries itself out before its next game when it is new, when its
 - **Bodies and attributes:** what a house rule or a change of physics did to them is still the teams' practice (`trait_practice.ts`), the same for both systems. Changed downs or scoring are not practiced for bodies.
 - **Workers:** a trial's games are dealt out like the teams' practice, and end in the same league either way. The page says "Teams are trying the game out before the season".
 
+**Does it help?** In a 12-team league's first season half the teams had their trial film and half didn't, then the halves swapped (`coaches` 1, full-length quarters, 10 games a team). Points a game better off with it, same team in the same league, net of points against; the bar (1 point, and twice the standard error) was on file before these seeds were played:
+
+| League | Seeds 5 to 8 | Average | Standard error |
+|---|---|---|---|
+| Standard rules | 4.3, 2.9, 0.0, 2.7 | **+2.5** | 0.9 |
+| Two points for a run of five yards | 8.4, 11.2, -0.2, 5.7 | **+6.3** | 2.4 |
+
+Both clear the bar. In the league that pays for runs, teams with a trial ran on 90% of plays in the first three weeks; those without on 63 to 68%. Four leagues a row is not many, and both halves play the same season, so it says a team with a trial beats one without, not that the league scores more.
+
+**Bodies under a changed rulebook: tried, not built.** The same finished play can be valued in both games (four downs or three) and the nudged pairs compared as for a house rule. At 2,000 snaps twice, three downs showed nothing above luck in a first league, while a league that had changed nothing came within a hair of trusting "better backs all round" (3.5 standard errors, the bar is 4): what points are worth is itself measured with error, and that error lets general worth in. Staffs must never learn that, so changed downs and scoring say nothing about bodies.
+
