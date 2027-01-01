@@ -54,6 +54,8 @@
 
   In this league it climbs 37 points from season 1 to seasons 8 to 10, classic 29. One league each, so it can't say which is higher, but it gives no sign that scoring settles at 32 teams on either.
 - 07:14 ET **the testing branch: `nx-all_held` at `567619f08`.** Main at `5978f9725` with #886, #902, #907 and #914 in. Typecheck and build pass; the learning tests pass (18 files, 164 tests). The full suite hasn't run on it: that only runs on a pull request, and this branch never gets one. For testing only.
+- 09:36 ET the full test suite, all 12 shards, run by hand on `567619f08`: every shard green, 7,226 tests passed. The branch has moved twice since (`d015fd862`), and that one has not had the full suite.
+- 09:36 ET my queue is done. #902 and #914 are green, merge with main without a clash, and wait for J; he has had one push about both. I look in every hour and keep them mergeable.
 
 ## For the guide
 
