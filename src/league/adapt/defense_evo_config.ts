@@ -79,6 +79,8 @@ export interface DefenseEvoConfig {
     priorSnaps: number;
     /** The same for its record in one situation against one kind of play. */
     sitPriorSnaps: number;
+    /** Snaps of a tryout (`DefenseBookEntry.tried`) before it counts as much as what film says. */
+    triedPriorSnaps: number;
     /** How hard its film pulls (the chooser's `perEpa`, ./choose.ts, × the staff's trust), and the share of calls film never moves (`explore`). */
     perEpa: number;
     explore: number;
@@ -91,5 +93,5 @@ export const DEFAULT_DEFENSE_EVO: DefenseEvoConfig = {
   mutate: { crossChance: 0.35, maxEdits: 3, parentShare: 0.5, minParents: 4, weights: { coverage: 1, blitz: 1, zone: 1, man: 1, fit: 1 }, moveYds: { across: 6, depth: 6 } },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2 },
   book: { startShare: 0.5, max: 20, keepPackage: 2 },
-  call: { share: 0.5, offMoment: 0.25, byStyle: false, goalLineYds: 3, priorSnaps: 60, sitPriorSnaps: 20, perEpa: 10, explore: 0.08 },
+  call: { share: 0.5, offMoment: 0.25, byStyle: false, goalLineYds: 3, priorSnaps: 60, sitPriorSnaps: 20, triedPriorSnaps: 60, perEpa: 10, explore: 0.08 },
 };

@@ -49,6 +49,8 @@ export interface DefenseBookEntry {
   start?: number;
   /** The situation it was drawn for, and what practice there said it saves beyond its parent (EPA a snap). */
   drawn?: { sit: string; gain: number };
+  /** What a tryout showed, by situation: snaps, and the points a snap it gave up less than the staff's own calls on the same ones (../learning/tryouts.ts). */
+  tried?: Record<string, [snaps: number, saved: number]>;
 }
 
 /** When a staff plays a design (its package says which calls it fits), and how often. */

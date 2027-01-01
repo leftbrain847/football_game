@@ -192,7 +192,8 @@ export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' |
     if (w === undefined) memo.adds.set(id, (w = addsOn(film, e.design, edges, e.start ?? 0, c, e.drawn)));
     // What practice showed counts only where it was shown.
     const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
-    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * (heldTo(film, e.design, cell, c) - edge) - b[1]], first, c.sitPriorSnaps); }, here);
+    const known = cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * (heldTo(film, e.design, cell, c) - edge) - b[1]], first, c.sitPriorSnaps); }, here), tried = e.tried?.[sit];
+    return tried ? shrink([tried[0], tried[0] * tried[1]], known, c.triedPriorSnaps) : known;
   });
   // One of the starting defenses is called less where it isn't meant for (./defense_base.ts `answers`): film decides from there.
   // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does; a design with no
@@ -244,7 +245,9 @@ export interface PracticeField { prep: PracticePrep; faced: readonly { sit: stri
  * Practice snap `i` of an aim: the situation, and a play as the league runs it: of the kind it is aimed at for
  * `aimedShare` of them, else of any kind this defense faced there, as often as it did. Null: nothing to run.
  */
-export function practiceSnap(f: PracticeField, aim: Aim, seed: number, i: number, aimedShare: number): ((d: DefenseDesign) => Rep) | null {
+export const practiceSnap = (f: PracticeField, aim: Aim, seed: number, i: number, aimedShare: number): ((d: DefenseDesign | DefenseCall) => Rep) | null => facedSnap(f, aim, seed, i, aimedShare)?.rep ?? null;
+/** The same snap, with its down and the offense's settings for whoever calls something against it. */
+export function facedSnap(f: PracticeField, aim: Aim, seed: number, i: number, aimedShare: number): { rep: (d: DefenseDesign | DefenseCall) => Rep; setup: { seed: number; down: number; distance: number; yardsToGoal: number }; offense: DeepPartial<LayeredConfig> } | null {
   const { base, rc, lineups } = f.prep;
   if (!lineups) return null;
   const s = deriveSeed(seed, i), r = seeded(s), sit = spotIn(aim.sit, base, r), u = r();
@@ -255,15 +258,17 @@ export function practiceSnap(f: PracticeField, aim: Aim, seed: number, i: number
   const pool = f.plays.filter((p) => p.playKind === playKind);
   if (!pool.length) return null;
   const { program } = pool[pickIndex(pool.map((p) => p.snaps), r())]!, layer = compileProgram(program, f.mastery, s ^ 0x2545f491, f.caller.mastery), setup = { seed: s, ...sit };
-  return (d) => {
+  const rep = (d: DefenseDesign | DefenseCall): Rep => {
     const config = playedWith(base, layer, d, setup);
     const men = withPersonnel(config, setup, lineupFor(lineups[0], 'offense', setup, d.packageId!), lineupFor(lineups[1], 'defense', setup, d.packageId!));
     return { drive: rc, config, setup: men.setup, inputs: callInputs(program.id, carrierIdOf(program), motionsOf(program)) };
   };
+  return { rep, setup, offense: layer };
 }
 
 /** The snap's settings with a whole defense on it, turned to the side the offense is strong on. */
-function playedWith(base: GameConfig, offense: DeepPartial<LayeredConfig>, d: DefenseDesign, setup: { seed: number; down: number; distance: number; yardsToGoal: number }) {
+function playedWith(base: GameConfig, offense: DeepPartial<LayeredConfig>, d: DefenseDesign | DefenseCall, setup: { seed: number; down: number; distance: number; yardsToGoal: number }) {
+  if (!('men' in d)) return resolveConfig(base, offense, defenseLayer(d));
   const call = defenseLayer(callOf(d)), plain = resolveConfig(base, offense, call), on = placedLayer(d, deepSeats(base, d.packageId!), createPlay(plain, setup));
   return on ? resolveConfig(base, offense, call, on as DeepPartial<LayeredConfig>) : plain;
 }
