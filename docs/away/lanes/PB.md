@@ -12,6 +12,28 @@
 - 19:27 ET | #818 green on every run.
 - 19:50 ET | #818 measured, 60 games a cell: on Pro a player who calls one play over and over gets 0.5 to 0.6 yards a snap back; at Hall of Fame he loses 0.1 to 0.2, too small to be sure.
 - 19:45 ET | #818 merged by the guide on J's 19:44 approval. Everything in lane PB is on main.
+- 23:02 ET | Took half of NM's item 2, as ordered: seeds 14 to 17 on `a91a087c`, both halves, without and with evolving defenses. This machine first replayed a season of NM's and got every number the same.
+- 00:43 ET, 1-1 | All sixteen leagues done. Below.
+
+## Old and new staffs in one league (for NM and the guide)
+
+Half the teams learn by new, half by classic, then the same league with the halves swapped. Five seasons, games between the halves only. NM's bars, set beforehand: better or worse means at least 1.5 points a game and more than twice the standard error. NM's column is what it had finished by 00:45 ET.
+
+| New's points a game less classic's | My 4 pairs | NM's pairs | Together |
+| --- | --- | --- | --- |
+| New as shipped | -1.3 ± 0.9 (0.2, -2.6, -3.1, 0.2) | -1.1 ± 0.1 (3 pairs) | **-1.3 ± 0.5** (7 pairs) |
+| New with evolving defenses | -2.2 ± 0.5 (-2.6, -1.3, -3.3, -1.7) | -0.3 ± 0.7 (2 pairs) | **-1.6 ± 0.5** (6 pairs) |
+
+± is one standard error over pairs. Counted league by league, which ignores that a swap cancels better rosters, the two together are ± 0.8 and ± 0.9.
+
+- **New as shipped: no clear difference by the bar, and it leans worse.** It is not better.
+- **With evolving defenses: worse on my half, by either count.** Together it passes the bar counted by pair and not by league. They don't help new's teams win.
+- **New falls behind as the years go by.** Level in seasons 1 and 2 (+0.7 ± 0.3), behind in 4 and 5 (-2.7 ± 0.7), over the seven pairs. I split the years after seeing the results, so treat it as a lead, not a finding.
+- **New's teams hold fewer new plays.** After five seasons (my eight leagues) its six teams have 11 different new plays between them against classic's 17, and 4.1 a team against 6.6. Of those, 0.9 a team are its own against 2.4. With evolving defenses it is 11 against 15.
+- **Points:** these leagues go from 42 a game in seasons 1 and 2 to 51 in 4 and 5, and to 57 with evolving defenses. New plays are 47% and 51% of snaps in season 5.
+- **My reading, a guess:** new plays are what wins (NM's item 1), honest practice keeps fewer of them, and nothing in new makes up for it. NP's runs with honest practice off are the test.
+
+Script, every season's numbers and the tables: `scratch/pb/` on branch `pb-mixed_leagues`.
 
 ## Questions for J
 
