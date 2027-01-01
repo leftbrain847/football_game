@@ -24,6 +24,8 @@ import { personFace } from './looks';
 import type { FigureInput, PlayerFigure, PlayerKit, PlayerOptions, TeamLook } from './players';
 import type { FigureDetail } from '../../game/figure_detail';
 import type { FigureBody } from '../../franchise/bridge';
+import { newBallArm, stepBallArm } from '../../game/ball_arm';
+import { createBallHold, type HeldBall } from './ball_hold';
 import { LEAN_WARM } from '../../game/warm';
 import { movedAction } from '../../game/next/mo_move';
 import { inHands, swayRate, workAction } from '../../game/next/mo_acts';
@@ -43,11 +45,21 @@ export const ENGINE_KIT_UI = {
   getUp: GET_UP,
   /** The bone the ball sits in when a contact takes the carrier off his feet, by the arm that has it (the carry tucks it left). */
   ballBone: { left: 'LeftHand', right: 'RightHand' },
+  /** Bodies drawn at least this big hold the ball in the arm (`ball_hold.ts`); on a smaller one a full-size ball doesn't fit, so it stays at the carry's spot. */
+  holdFromScale: 0.75,
+  /** How fast the arm comes to the ball or lets go of it, s. */
+  holdS: 0.12,
   /** The game's positions in 3d_engine's POSITION_BODY names where they differ (the rest pass as they are). */
   positionAlias: { OT: 'T', OG: 'G' } as Record<string, string>,
 };
 
 const BZ_MEASURES = bzMeasures(BODY_MEASURES);
+
+/** The motion library with the carry's own arm taken out of its actions: `ball_hold.ts` bends the arm round the ball instead. */
+export function freeArms<L extends { table: { actions: Record<string, any> } }>(lib: L): L {
+  const actions = Object.fromEntries(Object.entries(lib.table.actions).map(([n, a]) => [n, a?.ik && (n in FOOTBALL_BALL_HAND || n.endsWith('_carry')) ? { ...a, ik: undefined } : a]));
+  return { ...lib, table: { ...lib.table, actions } };
+}
 
 /**
  * A figure's body (3d_engine's `bodyOf`): with measures, his own position's build moved by his height (overall scale)
@@ -108,6 +120,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
   // Next gameplay's Movement: the football work set, baked over the library the first time a man needs it.
   let work: typeof lib | null = null;
   const workLib = (): typeof lib => (work ??= withFootballWork(lib, (assets as { skeleton: unknown }).skeleton, { bakeInto, keyedClip, mirrorKeyed }));
+  // The same two for a man who holds the ball in his arm.
+  const free = new Map<unknown, typeof lib>();
+  const freed = (l: typeof lib): typeof lib => free.get(l) ?? (free.set(l, freeArms(l)), free.get(l)!);
   // Which gear is sewn: body, outfit shape and level, as 3d_engine caches it.
   const sewn = new Set<string>();
   /** The measured bodies sewn, by level and outfit shape: what a man whose own isn't yet can borrow. */
@@ -163,8 +178,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     // The motion measures his hips' height in the world, scale and all, and `size` then scales it again: a body far from
     // its type's height would float or sink by that much (a 7'0" receiver stood 0.17 m up). With every body size on he is
     // measured at scale 1; off, everyone stays as he has always been drawn.
+    const holds = body.scale >= ENGINE_KIT_UI.holdFromScale;
     if (opts.everySize) size.scale.setScalar(1);
-    const motion = createMotion(fig, opts.movement ? workLib() : lib, { facing: false, ...(sized && body.scale < BZ_DRAW.plantFromScale ? { plant: false } : {}) });
+    const motion = createMotion(fig, holds ? freed(opts.movement ? workLib() : lib) : opts.movement ? workLib() : lib, { facing: false, ...(sized && body.scale < BZ_DRAW.plantFromScale ? { plant: false } : {}) });
     size.scale.setScalar(body.scale);
     const stride = (mps: number): number => (sized ? strideMps(mps, body.scale) : mps / body.scale);
     const gaze = opts.movement ? createGaze(fig.skeleton) : null;
@@ -197,6 +213,15 @@ export async function loadEngineKit(): Promise<PlayerKit> {
     let tucked = 1;
     // Next gameplay's Movement: how far the ball has gone to his carrying hand (0 the carry's spot, 1 the hand), for a cut or a stop that swings it.
     let swung = 0;
+    // The ball held to his ribs, arm and all: which arm, how much of the way there, and where it is this frame.
+    // (His uniform is outside his body wherever the ball can touch, so where he wears one it alone is watched.)
+    const drawn = (): any[] => {
+      const skins = (fig.levels?.[fig.level ?? 0] ?? []).filter((m: any) => m.isSkinnedMesh && m !== fig.meshes?.eyes), worn = skins.filter((m: any) => /_gear$/.test(m.name));
+      return worn.length ? worn : skins;
+    };
+    const holder = holds ? createBallHold({ skeleton: fig.skeleton, meshes: drawn, twoBoneIK: twoBoneIK as never }) : null;
+    let lastBall = { radiusM: 0.088, halfLengthM: 0.15 };
+    let ballArm = newBallArm(), holding = 0, inArm: HeldBall | null = null;
     const handsAt = new THREE.Vector3(), otherHand = new THREE.Vector3();
     return {
       root,
@@ -221,11 +246,19 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
         else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         playing = f ? `${f.action} (forced)` : r.pick.action;
+        // (Let go of, it stays that arm's until the arm has come away.)
+        if (input.ball) ballArm = stepBallArm(ballArm, f ? f.action : loop, input.nearMan ?? null, dtS);
+        else if (holding <= 0) ballArm = newBallArm();
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
-        ballSide = ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
+        ballSide = holder ? ballArm.side : ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         // A catch's finish has it in his hands at once (it arrived there); a passer brings it up to his chest.
         tucked = acts && inHands(loop, act) ? (act?.over ? 0 : Math.max(0, tucked - dtS / cfg.catchTuckS)) : tuckStep(tucked, f ? f.action : act && loop === act.name && act.over ? loop : r.pick.action, dtS, cfg.catchTuckS);
         swung = Math.min(1, Math.max(0, swung + (act && !act.over && loop.endsWith('_carry') ? dtS : -dtS) / cfg.ballSwapS));
+        // Laid out for the line it is in his hand, not his arm.
+        const inTheArm = !!input.ball && !st.tripped;
+        holding = Math.min(1, Math.max(0, holding + ((inTheArm ? 1 : -1) * dtS) / ENGINE_KIT_UI.holdS));
+        if (input.ball) lastBall = input.ball;
+        holder?.release();
         gaze?.release();
         steps?.release();
         motion.update(dtS);
@@ -233,6 +266,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         // Too far off to see a face turn, he keeps his clip's head.
         if (gaze && (fig.level ?? 0) < 2) gaze.look(f ? null : (mv?.look ?? null), dtS);
         if (girth !== 1) widen();
+        inArm = holder && holding > 0 ? holder.hold(ballArm.side, tuckEase(holding) * tuckEase(tucked), lastBall) : null;
       },
       // The field picks his level from how big he is drawn (src/game/figure_detail.ts), not 3d_engine's metres from the eye.
       detail: {
@@ -265,13 +299,14 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       throwHand: () => (hands.right ? hands.right.getWorldPosition(handAt) : null),
       ballSide: () => ballSide,
       playing: () => playing,
+      held: () => (inArm ? { ...inArm, share: tuckEase(tucked), grip: tuckEase(holding) } : null),
       caught() {
         // Winding up: it is in his throwing hand.
         if (playing === 'throw' && hands.right) return { at: hands.right.getWorldPosition(handsAt), tucked: 0 };
         // Laid out for the line (next gameplay), it is out in his ball hand, not tucked at a standing man's ribs.
         const out = !!st.tripped;
         if (out && hands.left && hands.right) return { at: (ballSide < 0 ? hands.right : hands.left).getWorldPosition(handsAt), tucked: 0 };
-        if (swung > 0 && tucked >= 1) {
+        if (!holder && swung > 0 && tucked >= 1) {
           const hand = ballSide < 0 ? hands.right : hands.left;
           return hand ? { at: hand.getWorldPosition(handsAt), tucked: 1 - tuckEase(swung) } : null;
         }
