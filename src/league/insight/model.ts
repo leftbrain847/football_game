@@ -6,6 +6,7 @@
  * number is counted from the record; words come only from those numbers. Pure.
  */
 import { speedEditAfter, speedEdits, speedsAfter } from '../adapt/speed_words';
+import { isLearning, learnedAfter, learningEdits } from '../learning/words';
 import { DEFAULT_INFLUENCE_CONFIG, epaPerPlay, findId, medianCarrierLb, query, ruleDiff, shareIn, successRate, whatChanged, yardsPerPlay, familyLifecycles, type Cube, type Dictionary, type Fact, type FamilyLifecycle, type Pointer, type SeasonIndex, type SeasonRollup } from '../warehouse';
 import { simVocabulary, type SeasonLine, type Vocabulary } from './source';
 import { RULEBOOK, ruleValue, ruleWords } from '../rulebook';
@@ -140,18 +141,21 @@ export function ruleEdits(before: DeepPartial<GameConfig>, after: DeepPartial<Ga
 /** A rule change in one line: "Downs: 4 → 3 · Truck power: Standard → 1.5×". */
 export const ruleChangeWords = (c: RuleChange, arrow = true): string => c.edits.map((e) => (arrow ? `${e.label}: ${e.before} → ${e.after}` : `${e.label} ${e.after}`)).join(' · ');
 
-/** Seasons whose rules, or how fast a side adapts, differ from the season before (the first season counts if it isn't standard). */
-export function ruleChanges(lines: readonly Pick<SeasonLine, 'season' | 'rules' | 'speeds'>[]): RuleChange[] {
+/** Seasons whose rules, how fast a side adapts, or what it learns from, differ from the season before (the first season counts if it isn't standard). */
+export function ruleChanges(lines: readonly Pick<SeasonLine, 'season' | 'rules' | 'speeds' | 'learning'>[]): RuleChange[] {
   const hs = [...lines].sort((a, b) => a.season - b.season), out: RuleChange[] = [];
-  let speed = speedsAfter(undefined);
+  let speed = speedsAfter(undefined), learned = learnedAfter(undefined);
   hs.forEach((h, i) => {
-    const paced = speedEdits(h.speeds, speed).map((e) => ({ label: e.label, before: e.before, after: speedEditAfter(e) }));
-    speed = speedsAfter(h.speeds);
+    const paced = [...speedEdits(h.speeds, speed), ...learningEdits(h.learning, learned)].map((e) => ({ label: e.label, before: e.before, after: speedEditAfter(e) }));
+    speed = speedsAfter(h.speeds); learned = learnedAfter(h.learning);
     const d = ruleDiff(i ? hs[i - 1]!.rules : {}, h.rules);
     if (d.length || paced.length) out.push({ season: h.season, changes: d.map(([path, before, after]) => ({ path, before, after })), edits: [...ruleEdits((i ? hs[i - 1]!.rules : {}) as DeepPartial<GameConfig>, h.rules as DeepPartial<GameConfig>), ...paced] });
   });
   return out;
 }
+
+/** What kind of change it was, in a sentence: "2029's rule change". */
+export const changeKind = (c: RuleChange): string => (c.changes.length ? 'rule change' : c.edits.some((e) => isLearning(e.label)) ? 'change of learning' : 'change of speed');
 
 /** A rule path in words: "specialTeams.tries.mode" → "Tries mode". */
 export function rulePathWords(path: string): string {

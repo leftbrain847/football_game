@@ -4,6 +4,7 @@
  * src/client/league only lay these out.
  */
 import { speedEdits, speedsAfter, weekFrom } from './adapt/speed_words';
+import { learnedAfter, learningEdits } from './learning/words';
 import { teamsRan } from './film';
 import { memoryOf, type MemoryLine } from '../franchise/career/memory';
 import type { StatKey } from '../franchise/career/stats';
@@ -209,6 +210,7 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
   }
   if (i > 0 && JSON.stringify(src.history[i - 1]!.rules) !== JSON.stringify(h.rules)) out.push('New rules were in force this season.');
   for (const e of speedEdits(h.speeds, speedsAfter(src.history[i - 1]?.speeds))) out.push(`${e.week > 1 ? `${weekFrom(e.week).replace(/^./, (c) => c.toUpperCase())}, the` : 'The'} league’s ${e.side}s ${{ Off: i > 0 || e.week > 1 ? 'stopped adapting' : 'did not adapt', Slow: 'adapted slowly', Normal: 'adapted as usual again', Fast: 'adapted fast' }[e.after]}.`);
+  for (const e of learningEdits(h.learning, learnedAfter(src.history[i - 1]?.learning))) out.push(`${e.week > 1 ? `${weekFrom(e.week).replace(/^./, (c) => c.toUpperCase())}, ` : ''}${e.week > 1 ? e.label.replace(/^./, (c) => c.toLowerCase()) : e.label}: ${e.before} → ${e.after}.`);
   const mv = moveNote(h.tape.moves);
   if (mv) out.push(mv);
   const a = h.adapt;
