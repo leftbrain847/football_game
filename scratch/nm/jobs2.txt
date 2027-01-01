@@ -1,0 +1,16 @@
+no_copying 2027 10
+no_copying 11 10
+no_copying 12 10
+no_copying 13 10
+control 14 10
+no_recognition 14 10
+no_invention 14 10
+control 15 10
+no_recognition 15 10
+no_invention 15 10
+control 16 10
+no_recognition 16 10
+no_invention 16 10
+control 17 10
+no_recognition 17 10
+no_invention 17 10

@@ -22,6 +22,7 @@ const ARMS = {
   no_recognition: { recognition: false },
   offense_off: { offense: 'off' },
   no_invention: { invent: false },
+  no_copying: { copy: false },
   no_invent_no_copy: { invent: false, copy: false },
   defense_off: { defense: 'off' },
   not_learning: { adaptive: false },
