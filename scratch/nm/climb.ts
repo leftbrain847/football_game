@@ -44,6 +44,7 @@ const ARMS = {
   defense_off: { defense: 'off' },
   not_learning: { adaptive: false },
   new: { learning: { system: 'new' } },
+  new_c2: { learning: { system: 'new', coaches: 2 } },
   new_evolve: { learning: { system: 'new', defenses: { enabled: true } } },
   // Half the teams learn by the new system and half by classic, then the same league with the halves swapped.
   mix_a: { learning: { system: 'new' }, half: 0 },
