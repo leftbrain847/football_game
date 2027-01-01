@@ -1,12 +1,12 @@
 /** Pitch (src/game/pitch_pad.ts) on the real screen: the d-pad's middle and nowhere else, only for a man who can take it, never off a double tap on HIKE. */
 import { describe, expect, it } from 'vitest';
-import type { PlayerInput, PlayState } from '../../engine/src';
+import { isReceiver, type PlayerInput, type PlayState } from '../../engine/src';
 import { DEFAULT_PITCH_PAD as P, onPitch, pitchMen, pitchTo } from '../../src/game/pitch_pad';
 import { config, hooks, key, lineUp, places, press, rec, wait } from './tap_screen_harness';
 
 const laterals = () => (rec.sent as PlayerInput[]).filter((i): i is Extract<PlayerInput, { type: 'lateral' }> => i.type === 'lateral');
 const middle = () => places().moves;
-const tap = async (at: { x: number; y: number }): Promise<void> => { const f = press(at); await wait(40); f.up(); };
+const tap = async (at: { x: number; y: number }, type: 'touch' | 'mouse' = 'touch'): Promise<void> => { const f = press(at, { type }); await wait(40); f.up(); };
 
 /** A run, hiked and handed off, on to the first moment `pitchMen` has at least `n` men. */
 async function carrying(n = 1): Promise<string[]> {
@@ -30,14 +30,22 @@ describe('Pitch, the middle of the d-pad', () => {
     expect(laterals().map((i) => i.receiverId)).toEqual([men[0]]);
   });
 
+  it('a mouse click there is a pitch too, and does not send him running to it', async () => {
+    const men = await carrying();
+    const steers = (rec.sent as PlayerInput[]).filter((i) => i.type === 'steer').length;
+    await tap(middle(), 'mouse');
+    await wait(400);
+    expect(laterals().map((i) => i.receiverId)).toEqual([men[0]]);
+    expect((rec.sent as PlayerInput[]).filter((i) => i.type === 'steer')).toHaveLength(steers);
+  });
+
   it('two taps go to the next man', async () => {
     const men = await carrying(2);
     await tap(middle());
     await wait(60);
     await tap(middle());
     await wait(400);
-    expect(laterals()).toHaveLength(1);
-    expect(laterals()[0]!.receiverId).not.toBe(men[0]);
+    expect(laterals().map((i) => i.receiverId)).toEqual([men[1]]);
   });
 
   it('a tap anywhere else pitches nothing: the pad\'s arms, open field, the other side', async () => {
@@ -51,19 +59,28 @@ describe('Pitch, the middle of the d-pad', () => {
     expect(laterals()).toEqual([]);
   });
 
-  it('a double tap on HIKE never pitches, however the second one falls', async () => {
-    for (const gap of [30, 90, 180, 300, 450]) {
-      rec.sent.length = 0;
-      rec.sent.length = 0;
-  await lineUp(390, 844, 'run');
-      await tap(middle());
-      await wait(gap);
-      await tap(middle());
-      await wait(1500);
-      expect((rec.sent as PlayerInput[]).some((i) => i.type === 'snap'), `${gap} ms`).toBe(true);
-      expect(laterals(), `${gap} ms`).toEqual([]);
-      rec.leave?.();
-    }
+  it('a double tap on HIKE never pitches, even with the ball handed off and a man right behind the runner; later, the same tap does', async () => {
+    rec.sent.length = 0;
+    await lineUp(390, 844, 'run');
+    await tap(middle());
+    const hiked = performance.now();
+    for (let i = 0; i < 60 && !hooks.play().yac; i++) await wait(16);
+    /** Put a receiver where he could take it, as no play in the book does this early. */
+    const offer = (): string[] => {
+      const s = hooks.play(), has = s.disks.find((d) => d.id === s.yac!.carrierId)!, man = s.disks.find((d) => isReceiver(d) && d.id !== has.id)!;
+      Object.assign(man.pos, { x: has.pos.x + 3, y: has.pos.y - 3 });
+      return pitchMen(s, config());
+    };
+    expect(offer().length).toBeGreaterThan(0);
+    expect(performance.now() - hiked).toBeLessThan(P.quietMs - 50);
+    await tap(middle());
+    for (let i = 0; i < 20; i++) { offer(); await wait(16); }
+    expect(laterals()).toEqual([]);
+    while (performance.now() - hiked < P.quietMs + 60) await wait(16);
+    expect(offer().length).toBeGreaterThan(0);
+    await tap(middle());
+    for (let i = 0; i < 20 && hooks.play().yac; i++) { offer(); await wait(16); }
+    expect(laterals()).toHaveLength(1);
   });
 });
 
@@ -77,6 +94,8 @@ describe('who can take it', () => {
     expect(pitchMen(put(P.maxYds, -3), cfg)).toEqual([]);
     expect(pitchMen({ ...put(3, -2), yac: null }, cfg)).toEqual([]);
     expect(pitchMen({ ...put(3, -2), phase: 'resolved' }, cfg)).toEqual([]);
+    // A quarterback still deciding on an option: the engine refuses it, so it isn't offered.
+    expect(pitchMen({ ...put(3, -2), option: { stage: 'ride', decidedMs: null } } as unknown as PlayState, cfg)).toEqual([]);
   });
   it('the last man takes any further taps; none, nobody', () => {
     expect([1, 2, 3].map((n) => pitchTo(['a', 'b'], n))).toEqual(['a', 'b', 'b']);

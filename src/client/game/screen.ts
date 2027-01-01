@@ -3465,7 +3465,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun || cfg().clockPlays.call ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · middle of the d-pad: tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
+      hint(drillRun || cfg().clockPlays.call ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · when PITCH shows, tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -5526,7 +5526,8 @@ export function runGame(
         const r = stickStep(stick, stickAt(p, now), now, MV.stick);
         stick = r.state;
         stickMoves(r.moves);
-      } else if (e.pointerType === 'mouse') {
+      } else if (e.pointerType === 'mouse' && !(onPitch({ ...p, at: now }, padCentre(), ballSnappedAt, PITCH) && pitchNow().length > 0)) {
+        // (A click on PITCH is a pitch, as a tap is; held anywhere else, he runs there.)
         mouseSteer = fieldAt(p);
       }
       return;

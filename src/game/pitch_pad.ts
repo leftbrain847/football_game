@@ -2,7 +2,7 @@
  * Pitch, in the middle of the d-pad (J's "What changed today", 2026-12-31): the only place a tap laterals, there only
  * while a teammate can take it. One tap is the nearest man, two the next (`lateralOrder`). Pure.
  */
-import type { PlayState, ResolvedConfig, Vec } from '../../engine/src';
+import { lateral, noPitch, noWidePitch, type PlayState, type ResolvedConfig, type Vec } from '../../engine/src';
 import { lateralOrder } from './controls';
 import { DEFAULT_FLICK_THROW } from './flick_throw';
 
@@ -18,14 +18,18 @@ export interface PitchPadConfig {
 
 export const DEFAULT_PITCH_PAD: PitchPadConfig = { maxYds: 12, quietMs: 700, radiusPx: DEFAULT_FLICK_THROW.hike.padR, label: 'PITCH' };
 
-/** Who can take a pitch now, nearest first: a runner has it, laterals are on, and the man is level or behind and near enough. */
+/**
+ * Who can take a pitch now, nearest first: near enough, and the engine would let it go to him this tick (a runner has it,
+ * laterals are on, the man is level or behind, no quarterback sliding or still showing an option). What it would refuse
+ * is never offered.
+ */
 export function pitchMen(s: PlayState, config: ResolvedConfig, c: PitchPadConfig = DEFAULT_PITCH_PAD): string[] {
-  if (s.phase !== 'live' || s.ball.status !== 'held' || !config.yac.lateral.enabled) return [];
+  if (s.phase !== 'live' || s.ball.status !== 'held' || noPitch(s, config) || noWidePitch(s, config)) return [];
   const has = s.disks.find((d) => d.id === s.yac?.carrierId);
   if (!has) return [];
   return lateralOrder(s, config).filter((id) => {
     const d = s.disks.find((x) => x.id === id)!;
-    return Math.hypot(d.pos.x - has.pos.x, d.pos.y - has.pos.y) <= c.maxYds;
+    return Math.hypot(d.pos.x - has.pos.x, d.pos.y - has.pos.y) <= c.maxYds && lateral(s, id, config) !== s;
   });
 }
 
