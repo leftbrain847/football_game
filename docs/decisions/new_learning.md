@@ -51,7 +51,7 @@ How much a man learns from **other people's** experience. His own always counts 
 | `matchup.ts`: `matrix.ts` `matrixValue`, then `borrow.ts` `borrowed` ([what it does](what_defenses_see.md)) | the value a thin matchup starts from | `callCounter` |
 | `matrix.ts` `matrixSummer` | a summer's tries, before the staffs' own; kept in `LearningState.matrix`, read from `LearningNow.matrix` | `afterSeason` |
 | `fade.ts` `fadedMix` ([what it does](what_defenses_see.md)) | what a defense expects in season | `mixInSeason` |
-| `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop | `adaptOffseason` |
+| `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop ([honest_practice.md](honest_practice.md)) | `adaptOffseason` |
 | `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
 | `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
 | `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (the only part that ships off) | `startGame`, `adaptOffseason` |

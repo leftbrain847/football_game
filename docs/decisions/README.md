@@ -31,6 +31,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Run realism (test)](run_realism_test.md): ;
 - [Double teams hold their side](double_teams_hold_their_side.md): the second man in a block (most often a puller who doubles) was placed beside the first on the side opposite the one he stood on (`trenchTic
 - [How well a play is known](play_knowledge.md): Surprise to Solved and "your team knows this play", on the play's page, in the designer and in the picker (`src/league/adapt/know.ts`); a run is never run badly for being new.
+- [Honest practice of new plays](honest_practice.md): a staff's ideas are tried against the calls it has met, beside its best play on the same snaps, and only fresh snaps decide and count as film; part of the new learning, off; what it keeps and costs.
 - [They adjust](they_adjust.md): defenses learn from the games you play: on the league's film, most by the one that faced it, more by your next opponent, within the game too; yards a play by how often they've seen it, and how much is surprise.
 - [The writer's opinions](writer_takes.md): `src/league/writer/takes.ts` makes takes from facts, settles them by later facts, and owns up in the words that were printed.
 - [XFL try](xfl_try.md): `specialTeams.tries.mode` = `kick` (extra point or two, standard) or `xfl` (no kick: 1 from the 2, 2 from the 5, 3 from the 10, the engine's
