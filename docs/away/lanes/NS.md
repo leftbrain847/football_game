@@ -16,6 +16,26 @@
 - **Counted:** points a game and a drive (first two seasons, last three); how alike teams' plays and calls are (the share of snaps two teams' mixes have in common); how many teams run a new play in its first season and two seasons on; how spread out win shares and margins are.
 - **The bar:** two settings differ when the gap between leagues from the same seed is more than twice its standard error and at least: 5 points a game, 5 points of alikeness, 5% of teams on a new play, or 2 points of win share. Smaller is "not shown". Three leagues a row can only show big differences.
 
+## Coaches 1.0 against 2.0 on `a91a087c0` (00:15 ET)
+
+Everything merged by 22:37 ET: borrowing, fading, personnel, the trial, honest practice, the aimed matrix. 12 teams, 8 seasons, seeds 11, 12 and 2027. The gap is against 1.0 from the same seeds, ± its standard error.
+
+| Seasons 6-8 | Coaches 1.0 | Coaches 2.0 | Gap |
+| --- | --- | --- | --- |
+| Points a game | 56 | 58 | +2 ± 4, not shown |
+| Points a drive | 2.56 | 2.61 | +0.04 ± 0.13, not shown |
+| New plays' share of snaps | 48% | 54% | +6 ± 7, not shown |
+| Different new plays in use | 11 | 12 | |
+| Teams' plays alike | 52% | 68% | +17 ± 5 |
+| Teams' defensive calls alike | 58% | 79% | +22 ± 2 |
+| A new play he drew up, and a copied one, points a snap | 0.22, 0.24 | 0.23, 0.23 | |
+
+- **1.0 is no longer the worst of both.** On the 20:00 build it scored 8 a game more than 2.0. Here there is no gap to speak of: a new play earns the same at either. Three leagues a row can hide a gap of 5 or so.
+- **What the slider still does is how alike teams are.** At 2.0 two teams share two thirds of their play mix and four fifths of their defensive calls.
+- **So far that speaks for 1.0:** the same scoring, and teams that differ more.
+- **Fewer new plays at every setting:** about 2 kept a summer, 11 or 12 in use late. On the 20:00 build it was 5 and about 28. That is honest practice (#846), not the slider, and part of any lower scoring on this build is that.
+- **Still playing:** the last Coaches 0 league (two of three done: 47 a game, nobody copies, 82% of snaps on opening plays), then 0.5 and 1.5, then Players. #866 and #867 came in since; 1.0 against 2.0 is checked once more on the last build of the night.
+
 ## The Coaches slider on the 20:00 build (finished; not to be mixed with what follows)
 
 Main as of 20:00 ET plus the Players slider: each team's own film and the first matrix, before borrowing, fading, personnel, honest practice and the aimed matrix. Three 12-team leagues a row, 8 seasons. Each gap is against 1.0 from the same seeds, ± its standard error.
