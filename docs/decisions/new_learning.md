@@ -167,6 +167,22 @@ How much worse each tells good from bad, in four aged leagues of 12 (seeds 11, 1
 
 **If J wants shorter summers, practice at half is the one to take:** it saves 19 to 22 seconds of the wait and costs new plays, not bad ones. It is `look` and `confirm` in `DEFAULT_HONEST`. Not played in whole leagues, so what fewer new plays do to scoring there isn't known.
 
+**The proposed setup, timed (2027-01-01, build `8a0030ee`):** the matrix off and offenses acting on their film too, the rest as it ships. The same slowed browser, four workers worked out from each piece's own time, the average of two runs, in seconds:
+
+| The wait | Classic | New, as it ships | Proposed |
+|---|---|---|---|
+| A summer, 12 teams, ten years old | 10 | 58 | **36** |
+| A summer, 32 teams, its first | 34 | 87 | **62** |
+| A new league's first week, 12 teams | 28 | 55 | 56 |
+| A new league's first week, 32 teams | 39 | 75 | 73 |
+| The same before its first game, one thread, 12 / 32 teams | 83 / 84 | 177 / 213 | 185 / 209 |
+| An ordinary week, 12 teams, ten years old | 10 | not timed | 9 |
+
+- **The proposed setup takes about a third off new's summers** and nothing off its first week. Its summers are still about 3.5 times classic's for 12 teams and under twice for 32; what is left is honest practice.
+- **The first week is about twice classic's** because of the teams' trial of the game: 22 to 35 seconds, once, when a league is new or its rules change. Classic waits about 21 there too, to work out what points are worth.
+- **Weeks after that:** the same in the aged league. In new leagues' first three weeks games took longer on the proposed setup (4.6 seconds each against 3.8 for 32 teams, 4.0 against 3.7 for 12). They are other games, and why wasn't looked into.
+- Two runs of the same thing differed by up to 20%.
+
 ## An older season plays again by its own parts (2027-01-01, `src/league/learning/as_played.ts`)
 
 - **Why:** a league saves only what it changed (`{ system: 'new' }`), so which parts are on is today's word. Once that moves (#866, #877), an older season made again would have been other games.
