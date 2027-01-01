@@ -4,13 +4,16 @@ Read this before working in this area; update it in every PR that changes the ar
 
 ## Owns
 - Two ways of learning (`src/league/learning/`, off: `classic`; 2026-12-31, [decision](../decisions/new_learning.md)): read "How it is built" there before touching `learn.ts`, `staff.ts`, `season.ts`, `world.ts` or `match.ts`. Whoever reads the league's staffs, plays or mixes for the calls asks `adaptInUse(world)` (a franchise file: `adaptNow(state)`, `saved.ts`), not `world.adapt` (classic's alone). A change a person makes to a team's book goes in both memories (`inBothMemories`).
+- The matchup matrix (`learning/matrix.ts`, `learning/matrix/`, off with the new learning; 2026-12-31, [decision](../decisions/matchup_matrix.md)): `matrixSummer` tries plays against calls, `matrixValue` is what defenses start from, `findingsFor` what a staff may act on. A new part of the estimate is a `Factor`, a new fact for the finder goes in `playFacts` or `callFacts` (`matrix/table.ts`). `matrixFilm` is next summer's, never sent to a game.
 - Kicking stats (`GameSimConfig.kickStats`, off until its re-pin PR, 2026-12-30, [decision](../decisions/kicking_stats.md)): `boxKick` in `match.ts`; `PlayerSeason.kicked`, `CareerTotals.field`, `kicksSince` in `history.ts`. A new reader of `careers` that can move a roster must leave out kick-only games as `yearsHere` (`field`) and `dealTerms` (`kicked`) do.
 - On a played return `match.ts` hands the whole chart to the kick units, not a package, and rests nobody (`kickUnitsOn`, 2026-12-28).
 - `src/league/`
 - `src/client/league/`
 - `sims/`
+- People boards (`insight/people.ts`): a group marked `anyone` lists whoever did it, whatever his position (a quarterback who kicks); 2026-12-31.
 
 - Who decides (`src/league/decide/`, 2026-12-30, [decision](../decisions/who_decides.md)): the person's settings (`extra.decides`) and his word in each summer step. `freeAgency`, `aiTrades`, `capCuts` and `runDraft` take a `Hand`; without one they are as they were. A new way for a staff to move one of the person's men must go through `mayStaff`. `summerNext` (`myseason/waits.ts`) is the next question.
+- Former players who coach (`mind/coaching.ts` the rule, `mind/coaching_words.ts` the words; `LeagueSimConfig.coaching`, off, 2026-12-30, [decision](../decisions/a_coaching_life.md)): run in `offseason` after `withCoaches`; the styles move in `afterSeason` once the old staff has studied its season, so practice worked out ahead still fits. The writer may use `coachingNews`. A new coach's football goes into both learning systems' memories (`adapt`, `adaptNew`). Next: the switch-on, held for J.
 - Player card parts (2026-12-30, [decision](../decisions/player_card_parts.md)): `mind/story.ts` (`storyOf`: his background line, worked out again from the seed through `classOf`, never saved), `mind/habits.ts` (`habitOf`: what he leans on against his position, from `tendencies`).
 - Rare bodies in draft classes (`LeagueSimConfig.freaks`, on; `addScoutingClass`, 2026-12-30, [decision](../decisions/rare_bodies.md)).
 - `nextInSeason` (`src/league/myseason/view.ts`) says what a part-played season has next: the week, the playoffs, or that it is over (screens said "week 19 next" once it was; 2026-12-30).
