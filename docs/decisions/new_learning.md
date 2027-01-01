@@ -21,7 +21,7 @@ How much a man learns from **other people's** experience. His own always counts 
 
 - **Coaches, 0 to 1:** the other side of their own games counts by the slider's value.
 - **Coaches, 1 to 2:** other teams' games count by `w = (G^(c-1) - 1) / (G - 1)`, with `G` the league's games over the team's own. So 1.5 is halfway by feel in any size of league (4 times the film of 1.0 in a 32-team league), where a straight line would give 2.5 times by 1.1.
-- **Players:** `DEFAULT_SHARED_FILM.tries` times the slider; `moveWon`'s lesson scales the same way.
+- **Players:** `DEFAULT_SHARED_FILM.tries` times the slider (`learning/players.ts`). `moveWon`'s lesson (how often a move beats its odds) has no tries of its own, so there: under 1 a man starts that share of the way to the league's average; over 1 he starts at the average and is surer of it (`oddsWeight`). Doubling the wins instead would have had him believe twice what the league found.
 - Both are numbers in config. The range, the curve and the meaning of 1.0 may be tuned from measurements; the reason goes here.
 - A saved league with no setting is `classic`. New leagues too, until J switches the default.
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
@@ -75,3 +75,8 @@ How much a man learns from **other people's** experience. His own always counts 
 
 - **A small shape edit is no new game.** Any saved player shape widened the engine's count of pounds (`body.maxUnits` 3 to 5), even for five more pounds or a speed change, and that made every staff drop most of its film and relearn what points are worth. With `new`, it is written only when a shape lets someone be lighter than 150 lb or heavier than 380 lb (`leagueEngine`, `src/league/sandbox/index.ts`).
 - **Switching systems never changes the game.** A league that already plays with the wider count keeps it on `new`, and one that started without it keeps going without it on classic. Otherwise the switch itself would have cost both memories their film.
+## What a man is worth, read once (lane NR, 2026-12-31)
+
+- **The rules lab's values expire.** A new league's staffs start from the lab's values of each position, a guess from before anyone played. Classic reads them for good, whatever the rules become. With `new` they are read until there is a season of film, and only under the rules the lab was run on (`labStands`, `learning/change.ts`).
+- **A ball carrier's weight counts once.** Classic gives a carrier's weight a draft and free agency multiplier from the league's carries, beside the same film's points in his worth. With `new` only his worth counts, like every other position.
+- **Measured first** (two 8-team leagues, 5-minute quarters, four summers each, every summer run both ways): the multiplier moved a carrier's value by 7% on average and up to its 25% cap, while in his worth, which has a bar for noise, no weight of back had cleared it yet. So mostly it was noise counted once, not a true reading counted twice. Taking it out moves the average drafted carrier 0 to 8 picks, and the backs drafted weigh the same to 2 lb.
