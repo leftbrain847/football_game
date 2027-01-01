@@ -86,6 +86,17 @@ The most-run new plays of both control leagues' last seasons against the opening
 - **Whole leagues on new:** ten seasons, the four seeds above against their controls. **Scoring settles** if they climb at least 10 points a game less than the controls, by more than twice the standard error: the same bar as item 1.
 - **How the mixing is done:** each summer is worked out once by each system, and every team keeps the staff its own system made. Rosters follow classic's summer for everyone, so only the coaching differs. With nobody on new, the mixed league is the classic league to the last number (checked over two seasons); with everybody on new, its first season is the new league's.
 
+### Old and new in one league, at `a91a087c`: still no clear difference
+
+Every part in, same way of playing it. Three seeds, both halves each, 1,048 and 1,040 games between the halves.
+
+| New's points a game less classic's | 11 | 13 | 2027 | Average | New's teams won |
+| --- | --- | --- | --- | --- | --- |
+| New as shipped | -1.1 | -1.2 | -1.0 | **-1.1 ± 0.9** | 48% |
+| New with evolving defenses | -1.2 | -1.0 | +0.4 | **-0.6 ± 1.8** | 48% |
+
+± is over the six leagues, as written beforehand. Lane PB played four more seeds on the same build and puts the two halves together in its own log: -1.3 ± 0.5 as shipped, over seven pairs. New does not beat classic on this build.
+
 ### Old and new in one league, at `51f4eca8`: no clear difference
 
 In new: each team's own film, the matrix, the players slider, lab values expiring. Not yet: practice, personnel, borrowing, fading, the trial. Games between a new team and a classic one only; points a game for new less against.
