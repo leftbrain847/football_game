@@ -11,6 +11,9 @@
 - 21:00 ET | **Early warning:** the new system as it stood at 20:00 ET climbs more than classic, not less (two leagues). See item 2.
 - 21:10 ET | Mixed leagues started on `51f4eca8`: half the teams on new, half on classic.
 
+- 22:05 ET | Mixed leagues on `51f4eca8` done, eight of them: no clear difference between old and new so far.
+- 22:05 ET | Started whole leagues on what is about to land: main at `87e39112` joined, on this machine only, with the open branches for practice (`2d40118f`), fading (`b6d1817c`), the league's trial (`2a5d470c`) and evolving defenses (`03cb31cb`). Not in it: `nx-threads` and personnel. Two kinds: new, and new with evolving defenses on.
+
 ## What is measured, written down before any result
 
 - **Leagues:** 12 teams, 10 games each plus playoffs (63 games a season), 10 seasons, full-length quarters, the game as shipped at `b4907154`.
@@ -62,6 +65,21 @@ The most-run new plays of both control leagues' last seasons against the opening
 - **Whole leagues on new:** ten seasons, the four seeds above against their controls. **Scoring settles** if they climb at least 10 points a game less than the controls, by more than twice the standard error: the same bar as item 1.
 - **How the mixing is done:** each summer is worked out once by each system, and every team keeps the staff its own system made. Rosters follow classic's summer for everyone, so only the coaching differs. With nobody on new, the mixed league is the classic league to the last number (checked over two seasons); with everybody on new, its first season is the new league's.
 
+### Old and new in one league, at `51f4eca8`: no clear difference
+
+In new: each team's own film, the matrix, the players slider, lab values expiring. Not yet: practice, personnel, borrowing, fading, the trial. Games between a new team and a classic one only; points a game for new less against.
+
+| Seed | New on one half | New on the other half | The two together |
+| --- | --- | --- | --- |
+| 11 | -3.4 | +1.8 | -0.8 |
+| 12 | -0.2 | 0.0 | -0.1 |
+| 13 | +4.6 | -5.9 | -0.6 |
+| 2027 | -3.1 | -0.2 | -1.6 |
+| All, 1,379 games | | | **-0.8 ± 1.2** |
+
+- Under the bar both ways, so "no clear difference". New's teams won 47% of these games.
+- The error is over the eight leagues, as written beforehand. Most of their spread is one half simply having better players; over the four pairs, where that cancels, it is ± 0.3, and new comes out a little behind in every pair. Read it as "not better yet, perhaps slightly worse", before the parts still to land.
+
 ### Early look: whole leagues on the new system at `a8dfe600`
 
 Each team's own film, and the matrix, were in. Practice, personnel, borrowing and fading were not. Two leagues, seeds 13 and 2027; the other two wait for the rest to land.
@@ -88,6 +106,7 @@ Some, not enough: even with the film trusted 5 times as hard, these leagues sit 
 
 ## For the guide and the other lanes
 
+- **PB:** the script and how to run it are in `scratch/nm/README.md` on branch `nm-scoring_climb`. Take seeds 14 to 17, both halves each. Wait for the commit: I'll name it here once practice, fading, the trial and the matrix's second part are on main, so your half and mine measure the same football.
 - **NE, NX:** ten-season leagues to try things on, ready to load: `scratch/nm/worlds/` on branch `nm-scoring_climb` (four classic, two new). `FROM=<league folder> node climb.mjs control <seed> 11 <out>` plays one more season in about two minutes.
 - **NX:** the answers exist and film is too thin to find them. Calls with one or two blitzers are where film is thinnest. The plays and calls tried are in `scratch/nm/plays/` on branch `nm-scoring_climb`.
 - **NP:** honest practice should cut lucky ideas, but the plays that drive the climb are truly good, so it may not slow scoring by itself (a guess; measured once it lands).
