@@ -19,7 +19,7 @@ for (const t of w.franchise.league.teams.map((x: { id: string }) => x.id)) {
   const st = studyFilm(w.franchise.seed, year, withLearning(w.adapt!.staffs[t]!, now), s.season.tape, C.keep, C), bm = bookMean(st, C.caller), score = (p: string): number => scoreOf(st, p, null, C.caller, bm);
   const prep = practicePrep(w.franchise, t, w.rules, game), base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), w.rules), field = { base: prep.base, rc: prep.rc, pairs: [prep.lineups!], lineupId: t, spotX: base.sport.field.widthYds / 2 };
   const ranked = [...st.book].sort((a, b) => score(b.program.id) - score(a.program.id)), parents = ranked.slice(0, Math.max(4, Math.ceil(ranked.length / 2))).map((e) => e.program);
-  const tr = (program: any, mastery: number): Trier => ({ program, mastery, calls: metCalls(now, st, groupOf(program.formation.receivers), calls, base, C) });
+  const tr = (program: any, mastery: number): Trier => ({ program, mastery, calls: metCalls(now, st, s.season.tape, groupOf(program.formation.receivers), calls, base, C) });
   const Y: Record<string, number[]> = {};
   for (let i = 0; i < K; i++) {
     const rand = seeded(deriveSeed(77, 'study', year, t, i)), m = ideaFrom(parents, rand, C.mutate, base);
