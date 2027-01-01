@@ -209,12 +209,12 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
 
 /**
  * The season's film without who played where (`Tape.usage`), the win-probability samples (`Tape.wp`) or the side record
- * (`Tape.sides`), the defense designs' snaps (`Tape.defDesigns`) or where throws came down (`Tape.landings`, `Tape.faced`): the staffs read the first two once, after the season, and the defense reads the side record only
+ * (`Tape.sides`), the defense designs' snaps (`Tape.defDesigns`) where throws came down (`Tape.landings`, `Tape.faced`) or each team's own film (`Tape.own`): the staffs read the first two once, after the season, and the defense reads the side record only
  * within its own season (`staffsOf`); the history keeps the rest.
  */
 function withoutUsage(t: Tape): Tape {
-  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.live && !t.epBy) return t;
-  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, live: _v, epBy: _e, ...rest } = t;
+  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.live && !t.epBy && !t.own) return t;
+  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, live: _v, epBy: _e, own: _o, ...rest } = t;
   // Which of its own defenses each staff played (./adapt/defense_evo.ts) is read once too, after the season.
   return t.faced && rest.decisions ? { ...rest, decisions: Object.fromEntries(Object.entries(rest.decisions).filter(([k]) => !k.startsWith(`${EVO_DECISION}@`))) } : rest;
 }

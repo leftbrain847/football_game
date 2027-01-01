@@ -3,10 +3,15 @@
 - 17:56 ET | ARMED PB: away-run and ship-pr loaded, push access confirmed, orders.md read, next wake-up 18:27.
 - 17:57 ET | Item 1 reproduced: on All-Pro, with no call of your own, 11 of 23 snaps in one game and 17 of 35 from the away seat were recorded differently from the snap shown, all of them plays they had run before.
 - 18:17 ET | Item 1 fixed (`pb-repeat_snap`), 551 related tests pass, no expectation moved.
-- 18:36 ET | #811 merged: item 1.
-- 18:40 ET | Item 3, words. "He in one line, its in the next": a team's staff page (League, a team) said "Its coach as he stands now"; it now says "their" for the team throughout. EPA is explained under the rules lab's first number and on What pays. The staff report's opening line was out of date since #737; fixed.
-- 18:40 ET | Item 3, the kick: looked, not changed (below).
-- Item 2: rebuilt on today's main as `pb-reads_by_level`, being measured. It changes how hard defenses play you, so it will be held.
+- 18:28 ET | #811 merged: item 1.
+- 18:30 ET | Item 3, words. "He in one line, its in the next": a team's staff page (League, a team) said "Its coach as he stands now"; it now says "their" for the team throughout. EPA is explained under the rules lab's first number and on What pays. The staff report's opening line was out of date since #737; fixed.
+- 18:30 ET | Item 3, the kick: looked, not changed (below).
+- 18:36 ET | #813 merged: item 3, the words.
+- 18:55 ET | Item 2 is #818, HELD: it changes how hard defenses play you on every level but All-Pro. Two fresh reviews failed it first; all fixed. Pictures are in this lane's chat.
+- 19:00 ET | #818 went red: on Pro, the default, the same run all quarter was no longer noticed, which the quarter report's test asks for. Pro was too soft; made firmer. The test is as it was.
+- 19:27 ET | #818 green on every run.
+- 19:50 ET | #818 measured, 60 games a cell: on Pro a player who calls one play over and over gets 0.5 to 0.6 yards a snap back; at Hall of Fame he loses 0.1 to 0.2, too small to be sure.
+- 19:45 ET | #818 merged by the guide on J's 19:44 approval. Everything in lane PB is on main.
 
 ## Questions for J
 

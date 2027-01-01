@@ -59,9 +59,9 @@ export function withFieldPrefs(carriers: Record<TeamId, Record<string, number>>,
   return out;
 }
 
-/** Every staff's preferences, for the draft and free agency. */
-export function leaguePrefs(staffs: Record<TeamId, TeamStaff>, tape: Tape | null, cfg: PrefsConfig = DEFAULT_PREFS_CONFIG, rate = 1): Record<TeamId, Record<string, number>> {
+/** Every staff's preferences, for the draft and free agency. `tape`: the season's film, or each team's own (../learning/film.ts). */
+export function leaguePrefs(staffs: Record<TeamId, TeamStaff>, tape: Tape | null | ((team: TeamId) => Tape), cfg: PrefsConfig = DEFAULT_PREFS_CONFIG, rate = 1): Record<TeamId, Record<string, number>> {
   const out: Record<TeamId, Record<string, number>> = {};
-  for (const [t, st] of Object.entries(staffs)) out[t] = prefsOf(st, tape, cfg, rate);
+  for (const [t, st] of Object.entries(staffs)) out[t] = prefsOf(st, typeof tape === 'function' ? tape(t) : tape, cfg, rate);
   return out;
 }

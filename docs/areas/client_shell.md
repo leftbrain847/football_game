@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- Roster › Players › Stats: pick kickers or punters and the columns are their kicks (`KICK_COLUMNS`, `KICK_VIEW` in `src/client/roster/config.ts`), read from the season's kept lines or, live, from its play log (`kicksOf` in `data.ts`), never the grader. 2026-12-31.
 - Career leaders list the four kicking boards when anyone has kicked (`ROSTER_UI.leaderStats` counts how many of the almanac's boards show, 2026-12-30).
 - `src/client/`
 - `src/app.ts`
@@ -11,6 +12,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - The Players tab's sample men come from `sampleClass` (`src/league/sandbox/samples.ts`), never from a real class (2026-12-30).
 - The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 - League rules › Coaches opens with how fast each side of the league adapts (`src/client/sandbox/speed.ts`, words in `src/league/adapt/speed_words.ts`, 2026-12-30, [decision](../decisions/adaptation_speed.md)); each line fits two rows at 390 px so the Apply bar never covers it. Anything that says what a coach does passes the league's rates to `coachTraits`.
+- The player card and the career page say where a man was drafted, or that nobody did (`draftedLine`, `src/franchise/draft/drafted.ts`, 2026-12-31, [decision](../decisions/draft_records.md)).
 - The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
 ## Contract with other areas
@@ -43,7 +45,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - A retired man's coaching (2026-12-30, [decision](../decisions/a_coaching_life.md)): `coachedLines`, `staffList` and `openCoach` in `src/client/franchise/coach.ts`; every hall page, the Roster team page and the coach you face use them. `dev/coaches.html` shows them.
 - `facePortrait(id, size, { rookie: true })` (2026-12-30): a man as he was in his first season, in his drafting team's colours.
 - The design system's stat tiles (`ds/components.css`) lay out as written again: the drive strip's stylesheet had the same names and is on every page (2026-12-30, `test/client/drive_story_css.test.ts`). Its `ds-title` and `ds-kicker` still reach page headings.
-- Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots.
+- Settings and the game's ⚙ sheet share `levelWords` (`src/client/difficulty.ts`, 2026-12-30): each level's line, then its sizes on your ball, the other way when you defend, and the guide dots. `readWords` adds how fast and how hard they read your habits (2026-12-31, worked out from their own reading by `sitsAfter`).
 - A screen that saves reads the franchise through its host at the time (`o.state()`), never the copy it was drawn from. Roster's What pays (2026-12-30) measured and saved from Roster's copy, which undid anything changed since.
 - `test/client/sim_pool.test.ts` has a pool whose worker answers with an error (its stand-in, `standIn`, breaks through `onerror` instead): use it for what a thrown job does (2026-12-30).
 - **House rules, three formats on trial** (J, 2026-12-29, [decision](../decisions/house_rules_formats.md)): the tab has a switch, Sentence, Chain or Idea. `src/client/sandbox/index.ts` stays the one shared page and owns the draft, the practice snaps and saving; a format (`formats/<id>/`, listed in `formats/index.ts`, the interface in `formats/types.ts`) only draws the rules and changes them in place. **Dropping one:** delete its folder, `test/client/house_rule_<id>.test.ts` and its line in `FORMATS`, and take it out of `house_rule_formats.test.ts`. Its CSS is all under `:where(.hr-<id>)`; sheets hang outside the tab, so each carries that class. `picker.ts`'s `openPicker` is for Chain and Idea only.

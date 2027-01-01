@@ -3,6 +3,7 @@
 Read this before working in this area; update it in every PR that changes the area's code (CI checks). Keep it short: this is the handoff to the next session, not a log. History goes in `docs/decisions/`.
 
 ## Owns
+- A staff before a game is `staffBefore` (`adapt/learn.ts`), for both systems: never `readyFor(withSeasonFilm(...))` by hand. With the new system on, each team's own film is `Tape.own` (`learning/film.ts`, 2026-12-31); a new line on the tape that staffs learn calls from goes through `filmed` in `match.ts`, and a test holds the two equal.
 - Two ways of learning (`src/league/learning/`, off: `classic`; 2026-12-31, [decision](../decisions/new_learning.md)): read "How it is built" there before touching `learn.ts`, `staff.ts`, `season.ts`, `world.ts` or `match.ts`. Whoever reads the league's staffs, plays or mixes for the calls asks `adaptInUse(world)` (a franchise file: `adaptNow(state)`, `saved.ts`), not `world.adapt` (classic's alone). A change a person makes to a team's book goes in both memories (`inBothMemories`).
 - The matchup matrix (`learning/matrix.ts`, `learning/matrix/`, off with the new learning; 2026-12-31, [decision](../decisions/matchup_matrix.md)): `matrixSummer` tries plays against calls, `matrixValue` is what defenses start from, `findingsFor` what a staff may act on. A new part of the estimate is a `Factor`, a new fact for the finder goes in `playFacts` or `callFacts` (`matrix/table.ts`). `matrixFilm` is next summer's, never sent to a game. Threads share its first look (`matrixAhead`, keys `matrix|…` in the practice memo).
 - Kicking stats (`GameSimConfig.kickStats`, off until its re-pin PR, 2026-12-30, [decision](../decisions/kicking_stats.md)): `boxKick` in `match.ts`; `PlayerSeason.kicked`, `CareerTotals.field`, `kicksSince` in `history.ts`. A new reader of `careers` that can move a roster must leave out kick-only games as `yearsHere` (`field`) and `dealTerms` (`kicked`) do.
@@ -10,6 +11,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/league/`
 - `src/client/league/`
 - `sims/`
+- People boards (`insight/people.ts`): a group marked `anyone` lists whoever did it, whatever his position (a quarterback who kicks); 2026-12-31.
 
 - Who decides (`src/league/decide/`, 2026-12-30, [decision](../decisions/who_decides.md)): the person's settings (`extra.decides`) and his word in each summer step. `freeAgency`, `aiTrades`, `capCuts` and `runDraft` take a `Hand`; without one they are as they were. A new way for a staff to move one of the person's men must go through `mayStaff`. `summerNext` (`myseason/waits.ts`) is the next question.
 - Former players who coach (`mind/coaching.ts` the rule, `mind/coaching_words.ts` the words; `LeagueSimConfig.coaching`, off, 2026-12-30, [decision](../decisions/a_coaching_life.md)): run in `offseason` after `withCoaches`; the styles move in `afterSeason` once the old staff has studied its season, so practice worked out ahead still fits. The writer may use `coachingNews`. A new coach's football goes into both learning systems' memories (`adapt`, `adaptNew`). Next: the switch-on, held for J.
