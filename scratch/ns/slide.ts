@@ -102,7 +102,7 @@ for (let y = done + 1; y <= seasons; y++) {
   const ran: Record<string, number> = {};
   for (const m of Object.values(offMix)) for (const [id, n] of Object.entries(m)) if (!id.startsWith('base.') && n >= 5) ran[id] = (ran[id] ?? 0) + 1;
   const line = {
-    coaches, players, pays, teams32: big, alikeOff: round(alike(offMix)), alikeDef: round(alike(defMix)), hurdleShare: round(hurdles / Math.max(1, moves)), hurdlesPerCarry: round(hurdles / Math.max(1, carries), 5),
+    build: process.env.BUILD ?? '?', coaches, players, pays, teams32: big, alikeOff: round(alike(offMix)), alikeDef: round(alike(defMix)), hurdleShare: round(hurdles / Math.max(1, moves)), hurdlesPerCarry: round(hurdles / Math.max(1, carries), 5),
     sdWin: round(sdOf(recs.map((r) => (r[0] + r[2] / 2) / Math.max(1, r[0] + r[1] + r[2])))), sdMargin: round(sdOf(recs.map((r) => (r[3] - r[4]) / Math.max(1, r[0] + r[1] + r[2]))), 2), champion: h.champion, ran,
     arm: armId, seed, y, games: s.games, ppg: round(s.pts / s.games, 2), ppd: round(s.pts / s.drives, 3), drives: round(s.drives / s.games, 2), snaps: round(s.snaps / s.games, 1), yps: round(s.yards / s.snaps, 3), epa: round(s.epa / s.snaps),
     big: round(s.big / s.snaps), td: round(s.td / s.games, 2), turnovers: round(s.turnovers / s.games, 2), run: round(s.runs / s.snaps), throws: round(s.throws / s.snaps), newShare: round(newer / s.snaps), topShare: round(top[0]![1][0] / s.snaps), known: round(s.fam / s.snaps), mastery: round(s.mastery / s.snaps),

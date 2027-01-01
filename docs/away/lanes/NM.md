@@ -5,6 +5,12 @@
 - 19:10 ET | Two leagues a row done. Invention is what climbs. Early table below.
 - 19:25 ET | Tried the new plays one snap at a time in both control leagues: they are better plays, and the defense has calls that stop them.
 
+- 20:13 ET | Sixteen leagues done; item 1's table below. Classic on today's main plays the same two seasons, to the last number, as before the new system landed.
+- 20:35 ET | Started whole leagues on the new system as it stands at `a8dfe600` (each team's own film, and the matrix; practice, personnel, borrowing and fading not in yet). An early look only: it runs again once those land.
+
+- 21:00 ET | **Early warning:** the new system as it stood at 20:00 ET climbs more than classic, not less (two leagues). See item 2.
+- 21:10 ET | Mixed leagues started on `51f4eca8`: half the teams on new, half on classic.
+
 ## What is measured, written down before any result
 
 - **Leagues:** 12 teams, 10 games each plus playoffs (63 games a season), 10 seasons, full-length quarters, the game as shipped at `b4907154`.
@@ -18,18 +24,21 @@
 - **How sure four leagues can be:** not very. Two leagues of today's game ended ten seasons at 62 and 87 points. More seeds follow the first table.
 - Expected points are shown but not judged by: they are refit every summer, so a boom partly hides in them.
 
-## Early table: two leagues a row (19:10 ET; two more a row are playing)
+## Item 1: four leagues a row (20:30 ET)
 
-Points a game, both teams. "Climb" is seasons 8 to 10 less seasons 1 and 2; each league is in brackets (seeds 11, 2027).
+Points a game, both teams. "Climb" is seasons 8 to 10 less seasons 1 and 2; each league is in brackets (seeds 11, 12, 13, 2027). ± is one standard error over the four.
 
-| | Seasons 1-2 | Seasons 8-10 | Climb | Less than the control's | Points a drive, early and late | New plays' share of snaps, late |
-| --- | --- | --- | --- | --- | --- | --- |
-| Control | 42 | 73 | 30 (23, 38) | | 1.99, 3.12 | 80% |
-| Recognition off | 48 | 71 | 23 (19, 27) | 8 ± 4 | 2.17, 3.03 | 68% |
-| Invention off, copying on | 42 | 45 | 4 (3, 4) | 27 ± 7 | 1.99, 2.21 | 0% |
-| Offense speed Off | 35 | 38 | 3 (0, 6) | 28 ± 5 | 1.41, 1.48 | 0% |
+| | Seasons 1-2 | Seasons 8-10 | Climb | Less than the control's | Points a drive, early and late | Yards a snap | New plays' share of snaps, late | Top play's share, late |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Control | 43 | 67 | 24 (23, 22, 13, 38) | | 1.94, 2.97 | 5.2, 6.9 | 79% | 16% |
+| Recognition off | 47 | 71 | 24 (19, 21, 28, 27) | 0 ± 6 | 2.11, 3.12 | 5.5, 7.0 | 71% | 26% |
+| Invention off, copying on | 42 | 45 | 3 (3, 6, 1, 4) | **20 ± 5** | 1.92, 2.22 | 5.1, 5.3 | 0% | 28% |
+| Offense speed Off | 35 | 37 | 2 (0, 3, 0, 6) | **22 ± 4** | 1.39, 1.46 | 4.4, 4.7 | 0% | 9% |
 
-**What it says so far:** the climb comes from new plays. Without them it nearly stops, copying or not. Recognition off climbs less in both leagues, but by less than the bar, so that is not shown. With nothing invented there is nothing much to copy, so this does not say how much copying adds on top.
+- **The climb is the new plays.** With none drawn up, seven eighths of it is gone, in every one of the four leagues. That clears the bar set beforehand; so does offense speed Off, which also draws up none.
+- **Recognition is not it.** Off, leagues climb just as far. Defenses slow to know new plays make them pay a little more at first; they are not why scoring runs away.
+- **Not separated:** copying. With nothing drawn up there is little to copy, so this table can't say how much faster copying makes the climb. Leagues with new plays and no copying are next.
+- **How sure:** four leagues. The direction is the same in all four for both rows that clear the bar. How big the climb is varies a lot, 13 to 38 points.
 
 ## Why new plays win, tried one snap at a time
 
@@ -46,9 +55,41 @@ The most-run new plays of both control leagues' last seasons against the opening
 - **In the league, staffs half find it.** On the league's film of the six most-run new plays, league 2027 answered with poach on 25 to 33% of snaps, its most or second most used call; league 11 on 7 to 15%. Poach with a blitzer or two has 0 to 14 snaps of film on any of them, out of 240 to 1,820, far too few to learn from when one snap swings about a point.
 - **Not tested:** later rosters, the staffs' own learned mix in place of the standard one, and a defense that has to guess which play is coming. A call that stops one play can lose to the next, so the league would not get all of that half point back.
 
+## Item 2: how old and new will be judged, written down before any result
+
+- **Same league, half each:** every other team learns by the new system, the rest by classic; then the same league again with the halves swapped, so better rosters cancel out. Seeds 2027, 11, 12 and 13, five seasons each, eight leagues. Only games between the two halves count.
+- **New is better** if its teams outscore classic's by at least 1.5 points a game in those games, and that is more than twice its standard error (over the eight leagues). **Worse** is the same the other way. Anything between is "no clear difference".
+- **Whole leagues on new:** ten seasons, the four seeds above against their controls. **Scoring settles** if they climb at least 10 points a game less than the controls, by more than twice the standard error: the same bar as item 1.
+- **How the mixing is done:** each summer is worked out once by each system, and every team keeps the staff its own system made. Rosters follow classic's summer for everyone, so only the coaching differs. With nobody on new, the mixed league is the classic league to the last number (checked over two seasons); with everybody on new, its first season is the new league's.
+
+### Early look: whole leagues on the new system at `a8dfe600`
+
+Each team's own film, and the matrix, were in. Practice, personnel, borrowing and fading were not. Two leagues, seeds 13 and 2027; the other two wait for the rest to land.
+
+| | Seasons 1-2 | Seasons 8-10 | Climb |
+| --- | --- | --- | --- |
+| Classic, the same two leagues | 46 | 71 | 25 (13, 38) |
+| New so far | 40 | 76 | 35 (24, 47) |
+
+- It starts lower and climbs further, in both leagues. Two leagues can't size it, but nothing here says scoring settles yet.
+- The matrix doesn't tell calls apart much. Against the top new play of league 2027 it puts the best call at 0.10 and the worst at 0.32; tried one call at a time (above), plays like it ran from about 0 to about 1. Its pooling pulls each play toward its kind. Whether that is what holds the defenses back is a guess.
+
+### Would defenses stop it if they trusted their film more?
+
+The four classic leagues after ten seasons, one more season each, with only the defense's way of choosing a call changed. Points a game less than the same season unchanged:
+
+| The defense's chooser | Each league (11, 12, 13, 2027) | Average |
+| --- | --- | --- |
+| Film moves a call 2.5 times as hard (`perEpa` 25) | 6, 2, 1, 8 | 4 ± 2 |
+| 5 times as hard (`perEpa` 50, `maxShift` 8) | 8, -1, 4, 11 | 5 ± 3 |
+| Explores 2% of the time, not 8% (`explore` 0.02) | -3, 2, 7, 2 | 2 ± 2 |
+
+Some, not enough: even with the film trusted 5 times as hard, these leagues sit 17 to 35 points above where they began. In league 2027 the sharper defense called poach 60% of the time instead of 36% and the league still scored 80. So the better use of today's calls is part of the answer, and the rest probably has to be defenses that don't exist yet (that last part is a guess; NE's evolving defenses are the test).
+
 ## For the guide and the other lanes
 
-- **NX:** this is the case for the matrix: the answers exist and film is too thin to find them. Calls with one or two blitzers are where film is thinnest. The plays and calls tried are in `scratch/nm/plays/` on branch `nm-scoring_climb`.
+- **NE, NX:** ten-season leagues to try things on, ready to load: `scratch/nm/worlds/` on branch `nm-scoring_climb` (four classic, two new). `FROM=<league folder> node climb.mjs control <seed> 11 <out>` plays one more season in about two minutes.
+- **NX:** the answers exist and film is too thin to find them. Calls with one or two blitzers are where film is thinnest. The plays and calls tried are in `scratch/nm/plays/` on branch `nm-scoring_climb`.
 - **NP:** honest practice should cut lucky ideas, but the plays that drive the climb are truly good, so it may not slow scoring by itself (a guess; measured once it lands).
 - **ND:** seeing personnel better may not slow it either, since the package hardly matters to these plays. That fits the prototype, where it did not stop the climb.
 

@@ -1,10 +1,11 @@
 /** The sliders' tables: node scratch/ns/table.mjs <runs folder> [last season]. Each setting against coaches 1, players 1 from the same seeds. */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-const dir = process.argv[2], upTo = Number(process.argv[3] ?? 0), by = {};
+const dir = process.argv[2], upTo = Number(process.argv[3] ?? 0), by = {}, builds = new Set();
 for (const d of readdirSync(dir)) {
   const f = d.endsWith('.jsonl') ? `${dir}/${d}` : `${dir}/${d}/seasons.jsonl`;
   if (!existsSync(f)) continue;
   const L = readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  if (L.length && L[0].build !== undefined) builds.add(L[0].build);
   if (L.length && !d.startsWith('six_points')) (by[L[0].arm] ??= {})[L[0].seed] = L;
 }
 const mean = (x) => x.reduce((a, b) => a + b, 0) / x.length, sd = (x) => Math.sqrt(x.reduce((a, b) => a + (b - mean(x)) ** 2, 0) / (x.length - 1));
@@ -30,6 +31,7 @@ const M = {
   'Summer, seconds': (L) => mean(L.map((r) => r.summerS)),
 };
 const f = (v) => (Number.isFinite(v) ? v.toFixed(Math.abs(v) < 10 ? 2 : 1) : '-');
+if (builds.size > 1) throw new Error(`two builds in one table: ${[...builds].join(', ')}`);
 console.log(`| Setting | Leagues x seasons | ${Object.keys(M).join(' | ')} |\n|${' --- |'.repeat(Object.keys(M).length + 2)}`);
 for (const a of Object.keys(by).sort()) {
   const n = upTo || Math.max(...Object.values(by[a]).map((L) => L.length)), base = by[a.replace(/^(c[\d.]+_p[\d.]+|classic)/, 'c1_p1')] ?? {};

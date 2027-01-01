@@ -19,24 +19,25 @@
  *
  * What it does not see: a change to the rulebook that is neither (the downs, the clock, the size of the field).
  */
-import { applyPlay, noRuleCanMatch, playDefOf, runPlay, type Body, type DeepPartial, type GameConfig, type PlaySetup, type Ratings, type ResolvedConfig, type SimEvent } from '../../engine/src';
+import { noRuleCanMatch, playDefOf, type Body, type DeepPartial, type GameConfig, type PlaySetup, type Ratings, type ResolvedConfig } from '../../engine/src';
 import { ratingMapOf } from '../franchise/bridge';
 import { POSITION_SPECS, type Position } from '../franchise/positions';
 import { deriveSeed } from '../franchise/seeds';
 import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { seeded } from '../teams';
 import type { Tendencies } from '../../engine/src';
-import { DEFAULT_EPA_CONFIG, rulePoints, snapEpa, type EpModel } from './adapt/epa';
+import { DEFAULT_EPA_CONFIG, rulePoints, type EpModel } from './adapt/epa';
 import type { LeagueSimConfig } from './config';
 import type { PreparedSnap } from './match';
 import { physicsKey, unbender } from './physics_change';
+import { trialGame, type TrialGame, type TrialWas } from './learning/trial';
 import { gameFranchise, newSeason, startJob, withFilm, type Coaching, type GameContext } from './season';
+import { outcomeOf, playedOut, valueOf, type Series } from './snap_replay';
 import { ATTRIBUTE_KEYS, featuresOf, isBodyKey, type AttributeKey } from './usage/attributes';
 import { DEFAULT_USAGE_CONFIG, type UsageConfig } from './usage/config';
 import type { TraitState } from './usage/traits';
 
 type Config = UsageConfig['traits'];
-type Series = Parameters<typeof applyPlay>[0];
 
 /** The house rules in force, as the key their practice is kept under; null with none. */
 export function traitKey(rules: DeepPartial<GameConfig>): string | null {
@@ -67,19 +68,6 @@ interface Run {
 
 /** What the league's change did to one replay of a snap as `setup` lines it up, in points of EPA to the offense; 0 where it did nothing, null where the play never ended (a pass so slow it is still in the air when the snap runs out of time). */
 type Worth = (snap: PreparedSnap, series: Series, setup: PlaySetup) => number | null;
-
-type Ruled = ReturnType<typeof applyPlay>;
-const outcomeOf = (x: Ruled): string => x.last?.outcome ?? 'continue';
-const valueOf = (snap: PreparedSnap, series: Series, x: Ruled, ep: EpModel): number =>
-  snapEpa(ep, series.drive, outcomeOf(x), { down: x.drive.down, distance: x.drive.distance, yardsToGoal: x.drive.yardsToGoal, sameOffense: x.drive.offense === snap.offense });
-/** The snap played out under `pc`: how it ended, and the same end ruled with no house rules. */
-function playedOut(snap: PreparedSnap, series: Series, setup: PlaySetup, pc: ResolvedConfig): { ruled: () => Ruled; plain: () => Ruled } | null {
-  const events: SimEvent[] = [];
-  const r = runPlay({ config: pc, setup, inputs: [...snap.inputs], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
-  events.push(...r.state.events);
-  if (!r.state.result) return null;
-  return { ruled: () => applyPlay(series, r.state, pc, events), plain: () => applyPlay(series, r.state, { ...pc, customRules: { ...pc.customRules, list: [] } }, events) };
-}
 
 /** Called as a pass with no run in it: no read option or RPO, and no other call or run put in before the snap. */
 export const calledPass = (snap: PreparedSnap): boolean => {
@@ -170,21 +158,25 @@ export type Practiced = 'rules' | 'physics';
  * do not depend on each other: only how many of their snaps count does (`practicingTraits` adds them up in order).
  */
 export interface PracticeJob {
-  what: Practiced;
+  /** `trial`: a whole game under a changed league's rules, not a practice of anyone's attributes (./learning/trial.ts). */
+  what: Practiced | 'trial';
   home: TeamId; away: TeamId;
   /** What every seed of the practice starts from (`practiceSeed`), and the game's place in its run. */
   seed: number; key: string; year: number; half: number; g: number;
   map: { scale: number; min: number; max: number };
   plain?: DeepPartial<GameConfig>;
+  /** A trial: the game as it was before the change. Absent: nothing changed. */
+  was?: TrialWas;
   cfg: Pick<Config, 'step' | 'hitDraws' | 'snapsPerGame'>;
 }
 /** One of its snaps, replayed: the kind of play, whether the rules ruled on it as called, and its pairs. */
-export interface PracticeSnap { kind: string; hit: boolean; pairs: (Pair | null)[] }
+export interface PracticeSnap { kind: string; hit: boolean; pairs: (Pair | null)[]; /** A trial's game, with its last. */ trial?: TrialGame }
 
 const practiceSeed = (j: Pick<PracticeJob, 'seed' | 'key' | 'year' | 'half'>, ...x: (string | number)[]): number => deriveSeed(j.seed, 'traits', j.key, j.year, j.half, ...x);
 
 /** A practice game's snaps, one at a time, each played and replayed as it is asked for. */
 export function* practiceGame(ctx: GameContext, job: PracticeJob): Generator<PracticeSnap, void, void> {
+  if (job.what === 'trial') { yield* trialGame(ctx, job); return; }
   const { cfg, g, what } = job, ep = ctx.coaching?.ep ?? {};
   const worth = what === 'rules' ? houseWorth(ep) : physicsWorth(ep, unbender(ctx.game.engine ?? {}, job.plain ?? {}));
   const game = startJob(ctx, { home: job.home, away: job.away, seed: practiceSeed(job, 'game', g), injuries: [] });
