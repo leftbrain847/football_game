@@ -28,6 +28,7 @@ import type { LearningNow } from '../learning/state';
 import { ownFilmOn } from '../learning/film';
 import { matchupStart } from '../learning/matchup';
 import { packageMen, PACKAGE_MEN_DECISION } from '../learning/personnel';
+import type { BorrowMemo } from '../learning/borrow';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
 import { situationOf } from './epa';
 import { programLegal } from './legality/view';
@@ -261,7 +262,7 @@ export const packageOptions = (c: GameConfig['defenseCaller']): string[] => [...
  * film against every play, and each call's expected EPA against the mix. Neither changes during a game, so a game keeps
  * one per defensive staff (`playGame`); without one, every call works it all out again (the same numbers).
  */
-export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<string, { mean: number; e: number }>; pooled?: number; sits?: Map<string, number>; cells?: Map<string, Map<string, number>> }
+export interface CounterMemo { byCall: Map<string, Belief> | null; byKey: Map<string, { mean: number; e: number }>; pooled?: number; sits?: Map<string, number>; cells?: Map<string, Map<string, number>>; /** The new system's: ../learning/borrow.ts. */ borrow?: BorrowMemo }
 export const counterMemo = (): CounterMemo => ({ byCall: null, byKey: new Map() });
 
 /** Each call's film against every play (`<call>|<play>`), summed in the film's order (the same sums as adding them up call by call). */
@@ -353,7 +354,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
       let e = mean;
       if (mixTotal > 0) {
         e = 0;
-        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean), a.sitPriorSnaps);
+        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean, memo), a.sitPriorSnaps);
       }
       memo.byKey.set(key, (known = { mean, e }));
     }
@@ -376,7 +377,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
         let e = 0;
         for (const pid in mixNow) {
           let v = cells.get(pid);
-          if (v === undefined) cells.set(pid, (v = shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean), a.sitPriorSnaps)));
+          if (v === undefined) cells.set(pid, (v = shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean, memo), a.sitPriorSnaps)));
           e += (mixNow[pid]! / nowTotal) * v;
         }
         return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);

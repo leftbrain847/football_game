@@ -25,6 +25,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - Both are numbers in config. The range, the curve and the meaning of 1.0 may be tuned from measurements; the reason goes here.
 - A saved league with no setting is `classic`. New leagues too, until J switches the default.
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
+- **The screen** (League rules, Coaches tab, under adaptation speed; `src/client/sandbox/learning.ts`, words in `learning/words.ts`): Classic or New, a line on switching back, and on New both sliders in tenths with 1.0 marked. The line under a slider is worked out from the numbers the code uses, so a retuned curve changes the words too. The game has one look (dark), so there is no light version.
 
 ## Decided by J, 2026-12-31
 
@@ -46,7 +47,7 @@ How much a man learns from **other people's** experience. His own always counts 
 | File | Asked | By |
 |---|---|---|
 | `personnel.ts` `packageMen` | the situation a package is learned by | `callCounter` |
-| `matchup.ts`: `matrix.ts` `matrixValue`, then `borrow.ts` `borrowed` | the value a thin matchup starts from | `callCounter` |
+| `matchup.ts`: `matrix.ts` `matrixValue`, then `borrow.ts` `borrowed` ([what it does](what_defenses_see.md)) | the value a thin matchup starts from | `callCounter` |
 | `matrix.ts` `matrixSummer` | a summer's tries, before the staffs' own; kept in `LearningState.matrix`, read from `LearningNow.matrix` | `afterSeason` |
 | `fade.ts` `fadedMix` | what a defense expects in season | `mixInSeason` |
 | `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop ([honest_practice.md](honest_practice.md)) | `adaptOffseason` |
