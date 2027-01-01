@@ -6,7 +6,7 @@ import { unitRatings, type FranchiseState } from '../../franchise';
 import { adaptNow, leagueOf, styleRows } from '../../league';
 import { simLabels } from '../../league/nfldata/adapter';
 import { coachTraits } from '../../league/adapt/coach';
-import { traitLines } from '../franchise/coach';
+import { staffList, traitLines } from '../franchise/coach';
 import { el } from '../ui';
 import { ROSTER_WORDS } from './config';
 import { sortTeams, type TeamTableData } from './team_rows';
@@ -38,6 +38,7 @@ function staffCard(f: FranchiseState, teamId: string): HTMLElement | null {
   const facts = [r.runShare !== null ? `${r.runShare}% runs last season` : '', `${r.book} play${r.book === 1 ? '' : 's'} in the book`, r.signature ? `Ran most: ${r.signature}` : ''];
   return el('section', { className: 'ui-card rh-staff' }, [
     el('h3', { text: 'The staff' }),
+    ...((s) => (s ? [s] : []))(staffList(f, teamId)),
     traitLines(coachTraits(adaptNow(f)!.staffs[teamId]!.style, true, ratesOf(f))),
     ...facts.filter(Boolean).map((x) => el('p', { className: 'muted', text: x })),
   ]);

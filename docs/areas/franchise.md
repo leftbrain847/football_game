@@ -24,6 +24,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `toEngineRatings` hands over a copy on purpose (a fixed shape the engine reads faster; 2026-12-28).
 - The trade sheet asks `tradeDeadline` and values with `sheetTradeModels` (`src/league/trade_rules.ts`; 2026-12-30, [decision](../decisions/trade_truths.md)): never `tradeWindow` on the file's own clock.
 - "Before the N season" (`src/client/franchise/summer.ts`, 2026-12-30, [decision](../decisions/understanding_impacts.md)): what the offseason did to your team, from the league's ledger (`src/league/summer.ts`). It opens when a one-season run ends past an offseason with the Team page showing, and from "Last offseason" at the top of Roster (`RosterHomeOptions.actions`: the row of tools under the table is full at 390 px). Several seasons at once: only the button, for the last one.
+- `retiredParts` (`src/client/franchise/retired.ts`) is a retired man's page without its bar: his page and a coach's sheet share it (2026-12-30).
 - Counts on a page go through `countOf` (`src/franchise/words.ts`, 2026-12-30): "1 tackle", "2 tries". Don't write the plural by hand.
 
 ## Contract with other areas
