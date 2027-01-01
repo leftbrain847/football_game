@@ -1,10 +1,16 @@
 // Both ways of sharing a summer over `n` workers, in a browser: what a person waits, each worker on its own clock. Called by summer_phone.mjs.
 import { afterSeason, handleSim, newSimWorker, practiceAhead, practiceShares, ruledOf, shareSummer, type SimRequest } from '../../src/league';
 import { applySandbox, sandboxOf } from '../../src/league/sandbox';
+import { DEFAULT_HONEST as H } from '../../src/league/learning/practice';
+import { DEFAULT_MATRIX_CONFIG as M } from '../../src/league/learning/matrix/config';
+// What to play on half its snaps: `new+matrix`, `new+practice`, `new+matrix+practice`; `new+off` is the matrix switched off.
+const halve = (o: never, keys: string[]): void => { for (const k of keys) (o as Record<string, number>)[k]! /= 2; };
 const hash = (s: string): string => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(16); };
 const secs = <T>(f: () => T): [number, T] => { const t = performance.now(), r = f(); return [(performance.now() - t) / 1000, r]; };
 (globalThis as never as { summer: unknown }).summer = async (json: string, n: number, how: string, system: string): Promise<string> => {
-  const { w, season, cfg } = JSON.parse(json), world = system === 'classic' ? applySandbox(w, { ...sandboxOf(w.franchise), learning: {} }) : w, ruled = ruledOf(world, cfg);
+  if (system.includes('matrix')) { halve(M as never, ['maxSnaps', 'looks', 'again']); halve(M.find as never, ['minTries', 'confirm', 'confirmMost', 'answerSnaps']); }
+  if (system.includes('practice')) halve(H as never, ['look', 'confirm']);
+  const { w, season, cfg } = JSON.parse(json), world = system === 'classic' ? applySandbox(w, { ...sandboxOf(w.franchise), learning: {} }) : system.includes('off') ? applySandbox(w, { ...sandboxOf(w.franchise), learning: { ...sandboxOf(w.franchise).learning, matrix: { enabled: false } } } as never) : w, ruled = ruledOf(world, cfg);
   if (how === 'shares') {
     const parts = practiceShares({ start: world }, n).map((teams) => secs(() => practiceAhead(world, season, ruled, teams, cfg)));
     const [last, next] = secs(() => afterSeason(world, season, ruled, cfg, undefined, undefined, { practice: parts.flatMap((p) => p[1]) }));
