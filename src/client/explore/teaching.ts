@@ -14,6 +14,7 @@ export function teachingSection(state: FranchiseState, id: PlayerId, className: 
   const part = (lead: string, lines: string[]): HTMLElement[] => (lines.length ? [el('p', { className: 'muted', text: lead }), ...lines.map((text) => el('p', { text }))] : []);
   return el('section', { className }, [
     el('h3', { text: 'Passing it down' }),
+    ...(w.why ? [el('p', { text: w.why })] : []),
     ...part('If the offseason came today:', [...w.teaches, ...(w.learns ? [w.learns] : [])]),
     ...(w.gave ? [el('p', { text: w.gave }), ...w.pupils.map((text) => el('p', { className: 'muted', text }))] : []),
     ...part('Taught so far by:', w.had),
