@@ -95,6 +95,10 @@ describe('seasons and careers', () => {
     const leaders = { py: [l('q', 900, 'QB')], fgm: [l('b', 9, 'K'), l('a', 7, 'K', away), l('c', 7, 'K')], fgl: [l('q', 61, 'QB'), l('b', 55, 'K')], xpm: [], pny: [l('p', 800, 'P')] }, kept = packKicks({ leaders, records });
     for (const k of ['py', 'fgm', 'fgl', 'xpm', 'pny'] as const) { expect(leadersIn(kept, k), k).toEqual(leaders[k]); expect(leadersIn({ leaders, records }, k), k).toEqual(leaders[k]); }
     expect(JSON.stringify(kept).length).toBeLessThan(JSON.stringify({ leaders, records }).length - 200);
+    // Packed once; and a season of punts alone isn't taken for a packed one.
+    expect(packKicks(kept)).toBe(kept);
+    const punts = { leaders: { ...leaders, fgm: [], fgl: [] }, records };
+    for (const x of [punts, packKicks(punts)]) expect(leadersIn(x, 'pny')).toEqual(leaders.pny);
     // A season that counted no kicks has no boards, and is kept as it is.
     const none = { leaders: { py: leaders.py }, records };
     expect(packKicks(none)).toBe(none);
