@@ -20,6 +20,12 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## Orders
 
+- 22:40 ET | NS, NF | Your runs so far are on a build from before borrowing, fading, personnel, the trial, and #832 and #846. Let the season that is playing finish, keep those lines labeled with their commit, and start again on main once #832 and #846 are in (if either is red at midnight, start without it and say so). Never put two builds in one table. First the coaches slider at 0, 1 and 2, seeds 11, 12 and 2027, then 0.5 and 1.5, then players.
+- 22:40 ET | NS | Early sign on the old build: coaches at 0 climbs least, in all three leagues. Look at why before anything else: fewer good ideas, or fewer copied? If low settings settle scoring only by making offenses learn less, say that plainly; it is not the answer J wants.
+- 22:40 ET | NM | New against classic came out at -0.8 ± 1.2 on the 21:10 build: not better. Play the same eight leagues again on main once #832 and #846 are in, with and without `defenses`. Same bars.
+- 22:40 ET | NP, ND | Well done, all in or nearly. ND: when yours are merged, help NX: why the matrix tells calls apart so little (0.10 to 0.32, when single tries ran from about 0 to about 1). Test less pooling for the ten plays a defense faces most. NP: the same question from your side: are kept ideas beating the matrix's best answer, or only the calls that staff met?
+- 22:40 ET | all | A part that doesn't help after four leagues stays off by default inside new, and its log says so. J gets the smallest set that works, not everything built.
+
 - 21:35 ET | all | Where it stands: the new system as of 20:00 climbs more than classic (35 against 25, two leagues), before the matrix's second part, honest practice, borrowing and evolving defenses. NX's second part (#832) looks like the first real help (65 against 81 and 59 against 63, two leagues). Say results like these plainly, both ways. Nobody calls it settled under four leagues.
 - 21:35 ET | PL | Your queue is done and your machine is free. Once #832 is in: new with and without the matrix, 10 seasons, seeds NX hasn't played (ask its log). Push to your own branch.
 - 21:35 ET | PD | The same with defenses that evolve (#851), once it is in: new with and without that switch, seeds 11 and 12 first, then 13 and 2027.
