@@ -24,7 +24,7 @@ Whole leagues on new with #866 and #867 in, 12 teams, 10 seasons, seeds 41 to 44
 | A summer, seconds (one core) | 70 | 51 | -19 (-19, -18, -20, -19) | 0.4 |
 
 - **The bar was** over 3.5 points a game lower with it, and more than twice the error. It came out level. Not shown, which is not "no effect": four pairs would miss anything under about 6 points.
-- **With NX's four on the same build** (11, 12, 13, 2027): 2.8 ± 2.4 points a game more with the matrix over the eight, where it was meant to be fewer. I took NX's numbers from its log and did not check that its script plays the same schedule as mine.
+- **With NX's four on the same build** (11, 12, 13, 2027): 2.8 ± 2.3 points a game more with the matrix over the eight, where it was meant to be fewer. I took NX's numbers from its log and did not check that its script plays the same schedule as mine.
 - **What is sure is the wait:** about 19 seconds more a summer on this machine, in every pair.
 - **Variety is no reason to keep it:** new plays' share and different plays go either way.
 - **So I agree with NX's recommendation** to have it off inside new (#902).
@@ -49,7 +49,7 @@ Whole leagues on new, 12 teams, 10 seasons, seeds 41 to 44, each played twice: a
 - **With NX's four** (1.5 lower with it, on an older build, so not one table) no set of four has cleared the bar.
 - **What it does cost** is time: about 20 seconds more a summer, in every pair.
 - **Both ways still climb,** 16 to 19 points a game over ten seasons. The matrix is not what makes new climb less than classic.
-- **Nothing to switch off on this alone:** NX's same-season test on the newer build does show help (4.7 ± 0.7 fewer points a game with the matrix, 3.3 ± 0.7 without). The long leagues above and NX's own don't.
+- **Nothing to switch off on this alone:** NX's same-season test on the newer build does show help (4.7 ± 0.7 fewer points a game with the matrix, 3.3 ± 0.7 without). The long leagues on that build, above and NX's, don't bear it out.
 
 ## For the guide
 
