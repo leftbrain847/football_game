@@ -16,7 +16,7 @@ import { worthOf } from '../../../src/league/adapt/practice_rep';
 import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
 import { callKey } from '../../../src/league/adapt/staff';
 import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
-import { findingsFor, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
+import { findingsFor, matrixAhead, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
 import { groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
 import { allCalls, callAt, callShares } from '../../../src/league/learning/matrix/calls';
 import { DEFAULT_MATRIX_CONFIG as CFG } from '../../../src/league/learning/matrix/config';
@@ -195,6 +195,17 @@ describe('a league\'s summer', () => {
     expect(one.matrix!.table!.made.snaps).toBeGreaterThan(0);
     expect(JSON.parse(JSON.stringify(one.matrixFilm))).toEqual(one.matrixFilm);
     expect(summer(JSON.parse(JSON.stringify(one)) as LearningState, 2).matrix).toEqual(summer(one, 2).matrix);
+  });
+  it('comes out the same with its look at every play shared out over threads, each snap played once', () => {
+    const x = { world: { franchise, rules: {} } as unknown as LeagueWorld, tape: emptyTape(), year: 1, game: game({}), config: fullLearning({ system: 'new' }) }, teams = franchise.league.teams.map((t) => t.id);
+    const parts = [teams.slice(0, 5), teams.slice(5)].map((t) => matrixAhead(adapt, x, t, small)), ahead = new Map(parts.flat());
+    expect(parts.every((p) => p.length > 0)).toBe(true);
+    expect(ahead.size).toBe(parts[0]!.length + parts[1]!.length);
+    const straight = matrixSummer(adapt, x, small);
+    expect(straight.matrix!.table!.made.snaps).toBe(ahead.size);
+    expect(matrixSummer(adapt, { ...x, ahead }, small)).toEqual(straight);
+    // And they are what it goes by: none is played again.
+    expect(matrixSummer(adapt, { ...x, ahead: new Map([...ahead].map(([k]) => [k, 1])) }, small).matrixFilm!.rows.filter((_, i) => i % 5 === 3).every((v, i, all) => v === 100 * straight.matrixFilm!.rows[i * 5 + 2]! && all.length > 0)).toBe(true);
   });
   it('a league with no plays keeps what it had', () => { const none = { ...adapt, staffs: {} }; expect(summer(none, 1)).toBe(none); });
   it('a changed rulebook drops what was tried, for the coming season and the next summer', () => {
