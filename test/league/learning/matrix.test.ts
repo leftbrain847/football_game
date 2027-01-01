@@ -14,10 +14,11 @@ import { emptyTape } from '../../../src/league/match';
 import type { LeagueWorld } from '../../../src/league/world';
 import { worthOf } from '../../../src/league/adapt/practice_rep';
 import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
+import { playStart } from '../../../src/league/learning/matchup';
 import { callKey } from '../../../src/league/adapt/staff';
 import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
 import { findingsFor, matrixAhead, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
-import { groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
+import { factsOf, groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
 import { allCalls, callAt, callShares } from '../../../src/league/learning/matrix/calls';
 import { DEFAULT_MATRIX_CONFIG as CFG } from '../../../src/league/learning/matrix/config';
 import { gapOf, nextFlag, patternId, searchOf } from '../../../src/league/learning/matrix/find';
@@ -150,8 +151,8 @@ describe('from one summer to the next', () => {
 
 describe('what a staff goes by', () => {
   const r = runMatrix(input(6), pretend(6, (s) => (isTwoBackPass(s.play) ? 0.6 : 0)), CFG), calls = [...new Set(r.cells.map((c) => callKey(c.call)))], two = `${pass.id}.two`;
-  const table = worthTable(r.pool, plays, calls, () => 1), config = fullLearning({ system: 'new' });
-  const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { rules: '{}', year: 1, calls, plays: table, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
+  const { plays: table, sorts } = worthTable(r.pool, plays, calls, () => 1), config = fullLearning({ system: 'new' });
+  const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { rules: '{}', year: 1, calls, plays: table, sorts, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
   const fresh = { book: [], beliefs: {} };
   it('is over the call\'s own average: across the plays, as they are run, it adds nothing', () => {
     calls.forEach((_, k) => expect(plays.reduce((a, p) => a + table[p.id]![k]!, 0)).toBeCloseTo(0, 1));
@@ -166,6 +167,20 @@ describe('what a staff goes by', () => {
     expect(matrixValue({ ...m, config: { ...config, everything: true } }, fresh, calls[0]!, own.id, 0)).toBe(table[two]![0]);
     expect(matrixValue(m, fresh, calls[0]!, 'nobody has it', 0)).toBeNull();
     expect(matrixValue({ ...m, matrix: { v: 1 } }, fresh, calls[0]!, pass.id, 0)).toBeNull();
+  });
+  it('a play drawn up since is read by its sort; one of no known sort is not', () => {
+    const t = now(), idea = 'a.2.0', as = (p: PlayProgram): LearningNow => ({ ...t, plays: { [idea]: factsOf(p) } }), knows = { ...fresh, beliefs: { [idea]: [1, 0] as [number, number] } }, avg = (n: LearningNow): number => calls.reduce((a, c) => a + matrixValue(n, knows, c, idea, 0)!, 0);
+    expect(avg(as(twoBack(pass)))).toBeGreaterThan(avg(as(pass)));
+    expect(matrixValue(as(pass), fresh, calls[0]!, idea, 0)).toBeNull();
+    expect(matrixValue(as({ ...pass, formation: { ...pass.formation, receivers: ['TE', 'TE', 'TE', 'TE', 'TE'] } }), knows, calls[0]!, idea, 0)).toBeNull();
+  });
+  it('an offense starts a play from what it gained in the tries; without them from its book\'s average', () => {
+    const t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, gains: { [pass.id]: 0.2 } } } };
+    expect(playStart({ learning: m }, pass.id, 0.1)).toBeCloseTo(0.3, 9);
+    expect(playStart({ learning: m }, 'untried', 0.1)).toBe(0.1);
+    expect(playStart({ learning: t }, pass.id, 0.1)).toBe(0.1);
+    expect(playStart({}, pass.id, 0.1)).toBe(0.1);
+    expect(playStart({ learning: { ...m, config: { ...config, matrix: { enabled: false } } } }, pass.id, 0.1)).toBe(0.1);
   });
   it('only findings that held up, about a play it knows, while the part is on', () => {
     const t = now(), real = r.findings.find((f) => f.real)!, about = (plays: string[]): LearningNow => ({ ...t, matrix: { v: 1, table: { ...t.matrix!.table!, findings: [{ ...real, plays }, { ...real, real: false }] } } });

@@ -26,7 +26,7 @@ import type { TeamId } from '../../franchise/types';
 import type { DefenseBookEntry } from './defense_book';
 import type { LearningNow } from '../learning/state';
 import { ownFilmOn } from '../learning/film';
-import { matchupStart } from '../learning/matchup';
+import { matchupStart, playStart } from '../learning/matchup';
 import { packageMen, PACKAGE_MEN_DECISION } from '../learning/personnel';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
 import { situationOf } from './epa';
@@ -228,7 +228,7 @@ export function playPriors(staff: Pick<TeamStaff, 'book' | 'style'>, sit: Situat
 export function playWeights(staff: TeamStaff, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, sk: string = situationOf(sit, base), plus?: readonly number[]): number[] {
   // The hierarchy: the book in this situation → the book overall → an average play (0).
   const mean = bookMean(staff, cfg), offset = shrink(bookFilm(staff, sk), mean, cfg.adaptive.priorSnaps) - mean;
-  const values = staff.book.map((e, i) => scoreOf(staff, e.program.id, sk, cfg, mean, offset) + (plus?.[i] ?? 0));
+  const values = staff.book.map((e, i) => scoreOf(staff, e.program.id, sk, cfg, playStart(staff, e.program.id, mean), offset) + (plus?.[i] ?? 0));
   return chooseWeights(playPriors(staff, sit, base, cfg), values, chooserOf(staff.style), cfg.adaptive);
 }
 
