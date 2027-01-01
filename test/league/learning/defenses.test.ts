@@ -15,7 +15,8 @@ import { quickLearn } from '../quick_learn';
 
 /** Defenses that evolve, inside the new system and nowhere else (src/league/learning/defenses.ts). */
 
-const SMALL = quickLearn(LEAGUE), ON: LeagueLearning = { system: 'new', defenses: { enabled: true } };
+// Classic's own setting is said, not left to its default: what is tested is the new system's switch beside a classic without.
+const QUIET = quickLearn(LEAGUE), SMALL = { ...QUIET, game: { ...QUIET.game, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: false } } }, ON: LeagueLearning = { system: 'new', defenses: { enabled: true } };
 // Tiny practice, and a bar most ideas clear: what is tested is where things go, not which are good.
 const QUICK = { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, maxIdeas: 1, snaps: 6, screen: { ...DEFAULT_ADAPT_CONFIG.invent.screen, snaps: 0 } } };
 const learnBy = (w: LeagueWorld, learning: LeagueLearning): LeagueWorld => applySandbox(w, { ...sandboxOf(w.franchise), learning });
@@ -56,7 +57,7 @@ describe('a league with it on', { timeout: 180_000 }, () => {
 
   it('leaves classic\'s memory without any of it', () => {
     const { season, after } = year();
-    expect(evoKeys(classicTape(season.tape).decisions)).toEqual([]);
+    expect(evoKeys(classicTape(season.tape, false).decisions)).toEqual([]);
     expect(evoKeys(classicTape(season.tape, true).decisions).length).toBeGreaterThan(0);
     for (const st of Object.values(after.adapt!.staffs)) { expect(st.defenseBook ?? []).toEqual([]); expect(evoKeys(st.decisions)).toEqual([]); }
     expect(after.adapt!.defenses).toBeUndefined();
