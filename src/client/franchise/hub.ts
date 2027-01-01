@@ -78,7 +78,7 @@ import type { SimHost } from '../league/job';
 import { openSeason } from './season';
 import { DECIDES_WORDS, openDecides } from './decides';
 import { decidesOf, withDecides } from '../../league/decide';
-import { DEALS_WORDS, openDeals } from './deals';
+import { DEALS_WORDS, dealsWhenReady, openDeals } from './deals';
 import { MOVES_WORDS, openMoves, openMoveSheet, type MovesHost } from './moves';
 import { DEFAULT_STAY_CONFIG } from '../../league/mind/stay';
 import { asSettled } from '../../league/mind/word';
@@ -184,7 +184,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   let rosterRedraw: (() => void) | null = null;
   const movesTool = (): HTMLElement[] => [el('button', { className: 'xp-tool', text: MOVES_WORDS.tool, onClick: () => { if (!waitForSim()) openMoves(moves, (changed) => { if (changed) rosterAgain(null); }); } })];
   /** Roster's way to whose deals end and what they are weighing (./deals.ts): only while men have a say. */
-  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => openDeals(state, team.id, { state: () => state, keep: (next) => { if (waitForSim()) return false; change(next, true); return true; } }) })] : []);
+  const dealsTool = (): HTMLElement[] => (DEFAULT_STAY_CONFIG.enabled ? [el('button', { className: 'xp-tool', text: DEALS_WORDS.tool, onClick: () => dealsWhenReady({ state: () => state, save: async (next) => { change(next, false); await persist(); }, busy: simming, teams: [team.id] }, team.id, () => openDeals(state, team.id, { state: () => state, keep: (next) => { if (waitForSim()) return false; change(next, true); return true; } })) })] : []);
   /** Roster's way back to what the last offseason did to your team (./summer.ts); none yet: no button. */
   const summerAction = (): HTMLElement[] => (summerOf(state, team.id) ? [el('button', { className: 'rh-action', text: SUMMER_WORDS.tool, onClick: () => void openSummer(state, team.id) })] : []);
   /** Roster again with this player's card open, on whatever way back it has: after his card's Move to… or a trade. */

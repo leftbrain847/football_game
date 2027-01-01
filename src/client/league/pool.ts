@@ -9,7 +9,8 @@ import { makeSimWorker } from './sim_worker_url';
 import type { EpModel } from '../../league/adapt/epa';
 import type { BootJob } from '../../league/ep_bootstrap';
 import type { PracticeJob, PracticeSnap } from '../../league/trait_practice';
-import { practiceShares, type GameContext, type GameJob, type GameResult, type LeagueWorld, type SeasonDigest, type SimReply, type SimRequest, type YearJob } from '../../league';
+import { newLearning } from '../../league/learning/config';
+import { practiceShares, shareSummer, type GameContext, type GameJob, type GameResult, type LeagueWorld, type SeasonDigest, type SimReply, type SimRequest, type YearJob } from '../../league';
 
 export const POOL = {
   /** Workers: one per core but one (the page keeps a core), at least `min`, at most `max`. */
@@ -67,7 +68,7 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
   if (!make) return null;
   let workers: WorkerLike[];
   try { workers = Array.from({ length: size }, make); } catch { return null; }
-  let nextId = 0, broken: Error | null = null;
+  let nextId = 0, summers = 0, broken: Error | null = null;
   /** The context every worker has now (they all get each one, in order). */
   let last: { key: number; context: GameContext } | null = null;
   const waiting = new Map<number, { ok: (r: SimReply) => void; fail: (e: Error) => void }>();
@@ -139,15 +140,30 @@ export function openPool(size: number, make: (() => WorkerLike) | null = makeSim
       return r.snaps;
     },
     async offseason(j) {
-      // An adaptive league's staffs practice their new ideas (most of the offseason's work): every worker works out a
-      // share of the teams' practice ahead, then one worker runs the offseason looking the scores up (same world).
-      let practice: [string, number][] | undefined;
-      const shares = size > 1 ? practiceShares(j, size) : [];
-      if (shares.length > 1) {
-        const replies = await Promise.all(shares.map((teams) => ask({ type: 'practice', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, teams, ...(j.draft ? { draft: j.draft } : {}), ...(j.summer ? { summer: j.summer } : {}) })));
-        practice = replies.flatMap((r) => { if (r.type !== 'practice') throw new Error('a sim worker answered out of turn'); return r.entries; });
+      const about = { start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, ...(j.draft ? { draft: j.draft } : {}), ...(j.summer ? { summer: j.summer } : {}), ...(j.team ? { team: j.team } : {}) };
+      let done: { practice: [string, number][]; shared?: number } | null = null;
+      if (size > 1 && newLearning(j.start.franchise)) {
+        // On the new learning the staffs practice their ideas and the league tries its plays, several times classic's
+        // work: every worker lays the summer out once and takes small pieces of it as it comes free, then one of them runs
+        // the offseason looking the scores up (same world).
+        const key = ++summers;
+        if (!broken) for (const w of workers) w.postMessage({ type: 'summer', key, ...about });
+        const practice = await shareSummer(j, size, async (task) => {
+          const p = await ask({ type: 'summerTask', id: nextId++, key, task });
+          if (p.type !== 'summerTask') throw new Error('a sim worker answered out of turn');
+          return p.piece;
+        });
+        done = { practice, shared: key };
+      } else {
+        // An adaptive league's staffs practice their new ideas (most of the offseason's work): every worker works out a
+        // share of the teams' practice ahead, then one worker runs the offseason looking the scores up (same world).
+        const shares = size > 1 ? practiceShares(j, size) : [];
+        if (shares.length > 1) {
+          const { team: _team, ...what } = about, replies = await Promise.all(shares.map((teams) => ask({ type: 'practice', id: nextId++, ...what, teams })));
+          done = { practice: replies.flatMap((x) => { if (x.type !== 'practice') throw new Error('a sim worker answered out of turn'); return x.entries; }) };
+        }
       }
-      const r = await ask({ type: 'offseason', id: nextId++, start: j.start, season: j.season, ruled: j.ruled, cfg: j.cfg, ...(practice ? { practice } : {}), ...(j.draft ? { draft: j.draft } : {}), ...(j.summer ? { summer: j.summer } : {}), ...(j.team ? { team: j.team } : {}) });
+      const r = await ask({ type: 'offseason', id: nextId++, ...about, ...done });
       if (r.type !== 'offseason') throw new Error('a sim worker answered out of turn');
       return r.world;
     },

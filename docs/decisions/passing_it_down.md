@@ -29,3 +29,11 @@ J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the 
 - A team gives about 11 lessons a summer; 8 or 9 of them show, worth 0.3 of a point on average and 1.1 at the very most.
 - About 17 coaches in the league at a time, giving one lesson in twelve. The book of who taught whom adds about 39 KB to a save.
 - So the league gets about 0.2 of a point better and no less even. Nobody turns a season with it; a room led by the right man has its young men ready a little sooner, every year.
+
+## Why one man passes down more than another
+
+J, 2026-12-30: "Some pass down more than others based on traits?" They do: by leadership and the Mentor label.
+
+- **The card and the page say so** (`whyWords`, held for J 2026-12-31): one line over who he would teach, "How much he passes down comes from his leadership: he looks to be a leader." Only what the rule reads, as your impression of him, never the score.
+- **Hard work and years can count too** (`MentorConfig.also`, both 0 as shipped: bit for bit as before). They make a leader's teaching worth more or less; a man who is no leader has nothing to make more of.
+- **Measured at a quarter each** (`mentor_league.tune.ts`, TRY, SEEDS=4 YEARS=20 FROM=700): a lesson adds 13% more, teachers differ a little more (spread 0.078 against 0.068), and 1.5% of lessons go to another man. The league is no better or less even than can be told from luck (best 24 men 79.32 against 79.29, ± 0.06). Turning it on moves the `long` pin, so it is J's call.

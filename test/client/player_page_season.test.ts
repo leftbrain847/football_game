@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { careerPage } from '../../src/client/franchise/career';
 import { emptyBox, recordGame } from '../../src/franchise';
+import { DEFAULT_KICK_STATS } from '../../src/league/config';
 import { newSeason } from '../../src/league';
 import { franchiseOf, worldOf } from '../../src/league/saved';
 import { checkpointIn, withCheckpoint, type YearCheckpoint } from '../../src/league/store/rewind';
@@ -45,11 +46,16 @@ it('a season already among his finished ones is not told twice, nor is another y
   expect(words(inWeek5(year - 1), back)).not.toContain('This season');
 });
 
+// Said of a build that doesn't count them (`DEFAULT_KICK_STATS`, on since 2026-12-31): stated here, as test/client/franchise/kicking.test.ts does.
 it('a kicker is told his kicks are not counted, also in a season he made a tackle in', () => {
-  const k = at('K'), s = inWeek5(year), cp = checkpointIn(s)!;
-  expect(words(s0, k)).toContain('aren’t counted');
-  expect(words(s0, k)).not.toContain('No games yet');
-  const tackled = withCheckpoint(s, { ...cp, season: { ...cp.season, players: { [k]: { team: s0.league.teams[0]!.id, gp: 1, line: { tk: 1 } } } } });
-  expect(words(tackled, k)).toContain('regular season: 1 game');
-  expect(words(tackled, k)).toContain('aren’t counted');
+  const was = DEFAULT_KICK_STATS.enabled;
+  DEFAULT_KICK_STATS.enabled = false;
+  try {
+    const k = at('K'), s = inWeek5(year), cp = checkpointIn(s)!;
+    expect(words(s0, k)).toContain('aren’t counted');
+    expect(words(s0, k)).not.toContain('No games yet');
+    const tackled = withCheckpoint(s, { ...cp, season: { ...cp.season, players: { [k]: { team: s0.league.teams[0]!.id, gp: 1, line: { tk: 1 } } } } });
+    expect(words(tackled, k)).toContain('regular season: 1 game');
+    expect(words(tackled, k)).toContain('aren’t counted');
+  } finally { DEFAULT_KICK_STATS.enabled = was; }
 });

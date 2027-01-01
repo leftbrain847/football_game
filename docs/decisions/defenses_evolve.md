@@ -36,3 +36,10 @@ A staff started from a blank sheet each year, moved one or two men near where th
 - **A defense handed to a game that the rules don't allow** leaves the staff its own book; before, it lost that too.
 - **Classic never learns which defense it was** (`classicTape`). The snaps themselves were played, so its film has them under the coverage and rushers they showed. With the switch off again the books are kept and nobody plays from them.
 - **Not covered:** a team whose every game a person plays gets no ideas and copies nothing, since those games keep no film of defenses. A season doesn't say this part was on. If it ever ships on, a season saved before then must be told it was off (as `season_log.ts` does for `defenseEvo`).
+
+### It stays off: what was measured (2027-01-01)
+
+- **As built** (lane PD, four pairs): leagues with it climb about 22 points a game in ten seasons, without it about 20.
+- **Why a defense that wins in practice doesn't win in games:** it was held against the defense it came from, and mostly won by calling another coverage; one team's practice is too small (a snap's difference swings 1.7 points); it was hardly called; offenses see it coming; and nobody else learned of it.
+- **One tryout for the whole league** fixes those. On a frozen league it took one from 72 points a game to 57 with a defense one team already had, and did nothing in another.
+- **Left to run for ten seasons it doesn't help:** four pairs, seasons 8 to 10, +2.0 ± 8.0 points a game (-18, -3, +18, +12), against a bar of 5 lower. Offenses bring new plays every summer and the answer is to last year's. Not merged: branch `ne-evolve_tuned`. All of it: [lane NE's log](../away/lanes/NE.md).

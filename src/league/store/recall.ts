@@ -13,7 +13,7 @@ import { COL, isKickRow, MCOL, MOVE_OUTCOMES, SLOTS, stateCheck, unpackWarehouse
 import { replayPlay, snapOf, type LoggedSnap } from '../replay';
 import { pendingJobs, startYear, stepYear, yearLog, yearProgress, type YearJob } from '../runner';
 import type { KeptPlays } from './digest';
-import { checkEngine, configOfSnapshot, type SeasonSnapshot } from './season_log';
+import { checkEngine, configOfSnapshot, worldOfSnapshot, type SeasonSnapshot } from './season_log';
 import type { KeptGrade } from '../warehouse/keep';
 
 /** A play: its season and its row in that season's log (the index's row, the rollups' and flags' row). */
@@ -73,7 +73,7 @@ const asWh = (x: Warehouse | PackedWarehouse): Warehouse => ('plays' in x && Arr
  */
 export async function regenerateUpTo(snap: SeasonSnapshot, row: number, o: RecallOptions = {}): Promise<Warehouse> {
   checkEngine(snap, o);
-  let j: YearJob = startYear(snap.world, configOfSnapshot(snap), { log: true });
+  let j: YearJob = startYear(worldOfSnapshot(snap), configOfSnapshot(snap), { log: true });
   const played = (x: YearJob): number => (x.logs ?? []).reduce((n, p) => n + p.log.plays.length, 0);
   while (pendingJobs(j).length && played(j) <= row) {
     j = stepYear(j);

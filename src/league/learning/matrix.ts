@@ -145,6 +145,39 @@ export function matrixAhead(state: LearningState, x: MatrixSummer, teams: readon
   return m ? firstLook(m.input, cfg).filter((_, k) => mine.has(all[k % all.length]!)).map((s) => [snapKey(s, x.year), m.snap(s)]) : [];
 }
 
+/** A snap to play, as plain data (a worker is sent it), and the name its worth goes by in `ahead`. */
+export interface TrySnap { name: string; play: string; call: string; stage: string; i: number }
+
+/** Thrown out of a run that needs snaps nobody has played yet. */
+class Wanted { constructor(readonly snaps: readonly Snap[]) {} }
+
+/**
+ * A summer's tries for a host that shares them out over threads (../world.ts `summerBench`): `look`, the first look's snaps;
+ * `next`, the snaps the matrix needs after what is known (`ahead`), which depend on what those showed, and none once it has
+ * them all; `play`, what some of them were worth. Played so, `matrixSummer` finds every one it asks for.
+ */
+export function matrixBench(state: LearningState, x: MatrixSummer, cfg: MatrixConfig = DEFAULT_MATRIX_CONFIG): { look(): TrySnap[]; next(ahead: ReadonlyMap<string, number>): TrySnap[]; play(snaps: readonly TrySnap[]): [string, number][] } {
+  const m = laidOut(state, x, cfg), byId = new Map(m?.input.plays.map((p) => [p.id, p])), named = (s: Snap): TrySnap => ({ name: snapKey(s, x.year), play: s.play.id, call: callKey(s.call), stage: s.stage, i: s.i });
+  return {
+    look: () => (m ? firstLook(m.input, cfg).map(named) : []),
+    next(ahead) {
+      if (!m) return [];
+      let wanted: Snap[] = [], range = '';
+      const play: PlaySnaps = (snaps) => {
+        const missing = snaps.filter((s) => !ahead.has(snapKey(s, x.year))), at = `${snaps[0]?.stage}|${snaps[0]?.i}|${snaps.length}`;
+        // Snaps of one stage and range are asked for side by side (a pattern's and the other plays', the calls that may
+        // answer it): nothing is decided between them. Whatever comes after waits for what they show.
+        if (wanted.length && (at !== range || !missing.length)) throw new Wanted(wanted);
+        if (missing.length) { wanted = [...wanted, ...missing]; range = at; }
+        return snaps.map((s) => ahead.get(snapKey(s, x.year)) ?? 0);
+      };
+      try { runMatrix(m.input, play, cfg); } catch (e) { if (!(e instanceof Wanted)) throw e; }
+      return wanted.map(named);
+    },
+    play: (snaps) => (m ? snaps.map((s) => [s.name, m.snap({ play: byId.get(s.play)!, call: callOfKey(s.call), stage: s.stage, i: s.i })]) : []),
+  };
+}
+
 export function matrixSummer(state: LearningState, x: MatrixSummer, cfg: MatrixConfig = DEFAULT_MATRIX_CONFIG): LearningState {
   const m = laidOut(state, x, cfg);
   if (!m) return state;

@@ -3,10 +3,11 @@
  * waiting ("Who decides", docs/decisions/who_decides.md), served by `vite` at /football-game/dev/decides.html. The
  * summers are the game's own; the win-loss records are made up (no game is played here). `?team=` which team, `?who=`
  * me | ask | staff for every row (none: a new franchise's settings), `?full` deals run two seasons longer (someone has to go),
+ * `?changed` an adaptive league whose house rules changed once its season was over: its teams have practice to do first,
  * `?rich=1.6` his men are paid that many times as much (over the cap).
  */
 import { generateFranchise } from '../src/franchise';
-import { DEFAULT_LEAGUE_SIM_CONFIG, franchiseOf, newSeason, newWorld, offseason, type LeagueSeason, type LeagueWorld } from '../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, franchiseOf, newSeason, newWorld, offseason, setRules, type LeagueSeason, type LeagueWorld } from '../src/league';
 import { AREAS, withDecides, withNewDecides, type Area, type Who } from '../src/league/decide';
 import { CHECKPOINT_KEY, checkOf, yearWorld } from '../src/league/store/rewind';
 import { showHub } from '../src/client/franchise/hub';
@@ -22,8 +23,9 @@ const made = (w: LeagueWorld, y: number): LeagueSeason => {
   });
   return { ...s, week: s.schedule.weeks, champion: w.franchise.league.teams[0]!.id };
 };
-let w = newWorld(generateFranchise(9));
+let w = newWorld(generateFranchise(9), { adaptive: q.has('changed') });
 for (let y = 0; y < 3; y++) w = offseason(w, made(w, y), cfg).world;
+if (q.has('changed')) w = setRules(w, { customRules: { list: [{ when: [{ id: 'run' }, { id: 'gainAtLeast', n: 5 }], then: { id: 'offensePoints', n: 2 } }] } });
 const team = w.franchise.league.teams[Number(q.get('team') ?? 3)]!.id;
 let f = withNewDecides(franchiseOf(w, team));
 if (who) f = withDecides(f, { team, who: Object.fromEntries(AREAS.map((a) => [a, who])) as Record<Area, Who>, simming: 'stop' });

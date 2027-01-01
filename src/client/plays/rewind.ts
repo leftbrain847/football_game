@@ -10,6 +10,7 @@ import { openPool, poolSize, type SimPool } from '../league/pool';
 import type { FranchiseState } from '../../franchise';
 import { lineageOf, lineageWorlds, worldForSeason, type PlaysLineage } from '../../league/store/chunks';
 import { branchDigestState, type LeagueDigestState } from '../../league/store/digest';
+import { asPlayed, asSaved } from '../../league/learning/as_played';
 import { branchKey, newFileFrom, worldAtSeason } from '../../league/store/rewind';
 import type { SeasonRollup } from '../../league/warehouse';
 import { simSeasons, type SimOptions, type SimSink } from '../league/sim';
@@ -74,7 +75,7 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
   if (at === season) return snap;
   if (snap.v !== 2) throw new Error(`The ${at} snapshot is too old to play on from.`);
   const user = snap.userTeamId ?? null;
-  let cur = franchiseOf(worldAtSeason(snap, laterOf(from)), user);
+  let cur = franchiseOf(asPlayed(worldAtSeason(snap, laterOf(from)), snap.learning), user);
   const n = season - at;
   // The seasons between are played under the snapshot's own settings (a switch it does not state was off), never today's defaults.
   const config = configOfSnapshot(snap);
@@ -86,7 +87,9 @@ export async function snapshotAt(store: PlaysStore, from: FranchiseState, season
     if (o.signal?.aborted || r.seasons < n) throw stopped(o.signal);
     if (r.error) throw new Error(r.error);
   } finally { o.signal?.removeEventListener('abort', abort); }
-  return snapshotOf(worldOf(cur), config, user);
+  // It says the parts it was reached by, and keeps the league's own setting.
+  const reached = snapshotOf(worldOf(cur), config, user);
+  return { ...reached, world: asSaved(reached.world, snap.world) };
 }
 
 /**
@@ -136,7 +139,7 @@ export async function remakeSeason(store: PlaysStore, state: FranchiseState, sea
   const snap = await getSnapshot(store, lineage, at);
   if (!snap) throw new Error(`The ${at} snapshot can't be read.`);
   if (snap.v !== 2 && snap.season !== season) throw new Error(`The ${snap.season} snapshot is too old to play on from.`);
-  const start = snap.v === 2 ? franchiseOf(worldAtSeason(snap, laterOf(state)), snap.userTeamId ?? null) : franchiseOf(snap.world, snap.userTeamId ?? null);
+  const start = snap.v === 2 ? franchiseOf(asPlayed(worldAtSeason(snap, laterOf(state)), snap.learning), snap.userTeamId ?? null) : franchiseOf(snap.world, snap.userTeamId ?? null);
   // The record each season simmed must match: the file's own history (a snapshot's may be slim).
   const recorded = new Map((laterOf(state)?.history ?? []).map((h) => [h.year, h]));
   for (let s = snap.season; s <= season; s++) {

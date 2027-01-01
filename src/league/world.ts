@@ -17,12 +17,12 @@ import type { EpModel } from './adapt/epa';
 import { newLearning } from './learning/config';
 import { adaptInUse, classicTape, idleStudy, learningNow, withExtras, type LearningNow, type LearningState } from './learning/state';
 import { changeDue, changeOn, changing, labStands } from './learning/change';
-import { matrixAhead, matrixSummer } from './learning/matrix';
+import { matrixAhead, matrixBench, matrixSummer, type TrySnap } from './learning/matrix';
 import { metBy, staleAt, teamTape } from './learning/film';
 import type { Tape } from './match';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
-import { addCareers, isNotable, retiredEntry, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
+import { addCareers, isNotable, packKicks, retiredEntry, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
 import { addRecords, learnedAt, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
 import { inSeasonDepth, withCharts } from './usage/inseason';
@@ -496,7 +496,7 @@ export function simYear(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_S
 
 /** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
 export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, x: AfterSeasonOptions = {}): LeagueWorld {
-  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(x.draft ? { picks: x.draft } : {}), ...(x.summer ? { summer: x.summer } : {}), ...(x.team ? { team: x.team } : {}) });
+  const { summary, usage, model, o } = x.before ?? beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(x.draft ? { picks: x.draft } : {}), ...(x.summer ? { summer: x.summer } : {}), ...(x.team ? { team: x.team } : {}) });
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
@@ -525,7 +525,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   // Each player's decision record takes the season's games; players who left the league leave it.
   const tendencies = recordsAfter(w.tendencies ?? {}, learnedAt(season.learned, w.franchise.players, w.adapt ? ratesOf(w.franchise) : undefined), world.franchise.players);
   // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
-  const next: LeagueWorld = { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+  const next: LeagueWorld = { ...world, tendencies, history: trimFilm([...w.history, { ...packKicks(summary), moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
   // A league that has been measured is measured again every offseason, as it now stands (rosters, staffs, rules).
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
   // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.
@@ -563,6 +563,8 @@ export interface AfterSeasonOptions {
    * look them up instead of practicing again. The world comes out the same with or without them.
    */
   practice?: readonly (readonly [string, number])[];
+  /** What comes before the staffs' own work, when a thread has it worked out already from these same arguments (`summerBench`). */
+  before?: ReturnType<typeof beforeStaffs>;
   /** The draft room's picks (src/league/myseason): made as the person made them, the AI the rest. None: the AI's draft. */
   draft?: readonly DraftPick[];
   /** The person's word on the summer (src/league/myseason/summer.ts). None: his staff decides. */
@@ -606,6 +608,41 @@ export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: Le
   if (learning?.config.matrix.enabled) for (const [k, v] of matrixAhead(adaptInUse(w)!, { world: o.world, tape: season.tape, year: season.year + 1, game: ruledCfg.game, config: learning.config }, teams)) memo.set(k, v);
   adaptOffseason(o.world.franchise, adaptInUse(w)!, season.tape, season.year + 1, w.rules, ruledCfg.game, acfg, { practice: memo, teams, ...(learning ? { learning } : {}) });
   return [...memo];
+}
+
+/** A piece of a summer's work for one thread: a share of the matrix's first look, the snaps it needs next, some of those played, or some staffs' new ideas. */
+export type SummerTask = { look: readonly [k: number, of: number] } | { next: readonly (readonly [string, number])[] } | { tries: readonly TrySnap[] } | { teams: readonly TeamId[] };
+/** What it came to: entries for `AfterSeasonOptions.practice`, and for `next` the snaps to play (none: the matrix has all it needs). */
+export interface SummerPiece { entries: [string, number][]; wanted?: TrySnap[] }
+
+/**
+ * A summer laid out once for a thread that works on many pieces of it (../client/league/pool.ts): what comes before the
+ * staffs' own work is done the first time it is asked for, and used again by every piece and by the last step (`end`, the
+ * same world as `afterSeason`, given every piece's entries). The world comes out the same however the pieces are shared.
+ */
+export function summerBench(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, x: Pick<AfterSeasonOptions, 'draft' | 'summer' | 'team'> = {}, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): { does(task: SummerTask): SummerPiece; end(practice: AfterSeasonOptions['practice']): LeagueWorld } {
+  const fcfg = DEFAULT_FRANCHISE_CONFIG, known = new Map<string, number>();
+  let laid: ReturnType<typeof beforeStaffs> | null = null, tries: ReturnType<typeof matrixBench> | null = null;
+  const before = (): ReturnType<typeof beforeStaffs> => (laid ??= beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(x.draft ? { picks: x.draft } : {}), ...(x.summer ? { summer: x.summer } : {}), ...(x.team ? { team: x.team } : {}) }));
+  const learning = w.adapt ? learningNow(w, adaptInUse(w), ruled.game.engine) : undefined;
+  const matrix = (): ReturnType<typeof matrixBench> | null => (learning?.config.matrix.enabled ? (tries ??= matrixBench(adaptInUse(w)!, { world: before().o.world, tape: season.tape, year: season.year + 1, game: ruled.game, config: learning.config })) : null);
+  return {
+    does(task) {
+      if ('teams' in task) {
+        if (!w.adapt || !task.teams.length) return { entries: [] };
+        const memo: PracticeMemo = new Map();
+        adaptOffseason(before().o.world.franchise, adaptInUse(w)!, season.tape, season.year + 1, w.rules, ruled.game, acfg, { practice: memo, teams: task.teams, ...(learning ? { learning } : {}) });
+        return { entries: [...memo] };
+      }
+      const m = matrix();
+      if (!m) return { entries: [] };
+      if ('look' in task) return { entries: m.play(m.look().filter((_, i) => i % task.look[1] === task.look[0])) };
+      if ('tries' in task) return { entries: m.play(task.tries) };
+      for (const [k, v] of task.next) known.set(k, v);
+      return { entries: [], wanted: m.next(known) };
+    },
+    end: (practice) => afterSeason(w, season, ruled, cfg, fcfg, acfg, { ...x, before: before(), ...(practice ? { practice } : {}) }),
+  };
 }
 
 /** Thrown to stop the offseason where its draft opens (`draftOpening`). */
