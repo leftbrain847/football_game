@@ -21,10 +21,10 @@
 
 - 01:10 ET, 1-1 | By the guide's order, `a91a087c` stops here: seeds 11, 13 and 2027 are done, seed 12 is not played on it. The same eight mixed leagues start on `bfdfd717` (defenses act harder on what they know, and the matrix tries plays as they are really run). **Written before it starts:** the same bar as before, and seasons 4 and 5 are also read on their own, by the same bar. Evolving defenses are skipped.
 
-- 02:05 ET | The mixed leagues on `bfdfd717` are done: new is not better, and it is **its offenses** that lose the points. Section below.
-- 02:07 ET | By the guide's order: the same mixed leagues with new's half at Coaches 2.0, seeds 11, 12, 13 and 2027. Written first: if the gap to classic is smaller at 2.0 than at 1.0 by more than twice the error, seeing less film is why.
+- 01:50 ET | The mixed leagues on `bfdfd717` are done: new is not better, and it is **its offenses** that lose the points. Section below.
+- 01:52 ET | By the guide's order: the same mixed leagues with new's half at Coaches 2.0, seeds 11, 12, 13 and 2027. Written first: if the gap to classic is smaller at 2.0 than at 1.0 by more than twice the error, seeing less film is why.
 
-## Which side of the ball loses the points: new's offenses (02:05 ET)
+## Which side of the ball loses the points: new's offenses (01:50 ET)
 
 Mixed leagues hold all four pairings: new and classic offenses against new and classic defenses. Each league is counted with its swap, so better rosters cancel. NM's and PB's seeds together. The split by side was thought of after the head-to-head results, so it has no bar of its own; the errors are over pairs.
 
