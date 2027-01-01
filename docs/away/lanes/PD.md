@@ -6,6 +6,36 @@
 - 19:00 An independent review failed both. #816: a quick second move cancelled the first one's hit, and Two in a row needed the stick held. #817: one red check (a style value with no default). All fixed and pushed; no check or expected result changed.
 - 19:10 Second reviews: both pass, small notes only.
 - 20:17 and 20:20 #817 and #816 merged, each green, on J's OK of 19:44. Tested together before the second went in: 88 lesson, drill and move tests pass. The queue for PD is done; the questions below are still open.
+- 22:40 ET, 12-31 | The guide's order of 21:35 taken up: the new learning with and without defenses that evolve. The bar was on the branch before any league was played.
+- 00:58 ET, 1-1 | Done, results below: they don't help. They stay off.
+- 01:00 ET | The guide's order of 00:55 started: defenses acting harder on what they know (`weigh`), on and off, build `bfdfd717`, seeds 21 to 24.
+
+## Defenses that evolve, with and without
+
+**They miss their bar, so they stay off.** Build `8896ec1e` for every league here (before honest practice, #846, and before defenses act harder on what they know, #866). 12 teams, 10 games each, ten seasons, each seed played twice with only that switch different.
+
+| | Seasons 1-2 | Seasons 8-10 | Climb (seeds 11, 12, 13, 2027) | Points a drive, late | New plays' share, late | Different plays in the league |
+| --- | --- | --- | --- | --- | --- | --- |
+| New | 41 | 60.8 | 20 (17, 14, 17, 30) | 2.72 | 66% | 64, 45, 60, 65 |
+| New, defenses evolve | 42 | 64.6 | 22 (22, 28, 13, 26) | 2.67 | 70% | 72, 50, 58, 103 |
+
+- **The bar:** at least 5 points a game fewer over seasons 8 to 10, and more than twice the standard error. **What came:** 3.8 more, ± 4.2. Two leagues were worse (by 7 and 14), two a little better (3 and 2). So it doesn't help that anyone can see, and four leagues can't say it hurts.
+- **Staffs did use it.** They drew up and kept 24 to 32 new defenses a league, about 5 a book of 20, and those were a quarter to nearly half of the snaps called from the books.
+
+**The tighter test:** season 11 of those four leagues, the same men, books and schedule, three draws each, 60 games a playing. Points a game:
+
+| | Seeds 11, 12, 13, 2027 | Against the coordinator's own calls |
+| --- | --- | --- |
+| Books as they are | 63, 73, 65, 75 | 3.0 fewer, ± 2.2 |
+| Only the starting defenses in them | 66, 71, 62, 79 | 2.4 fewer, ± 0.7 |
+| No book, the coordinator's own calls | 68, 73, 64, 83 | |
+
+- It misses its bar too (more than twice the error). So: **not shown to help in the same season either**, and nothing says the defenses themselves are bad.
+- A lead, not a result, since the bar didn't name it: **the starting set alone** gave up fewer points in all four leagues. The defenses drawn up since added nothing to see on top of it (0.6 fewer, ± 1.8).
+- Why whole leagues then score no less is not answered. Offenses answering over ten years, and leagues simply drifting apart, are both guesses.
+- All of this is from before #866. With the coordinator's own calls better, a book has more to beat.
+
+Scripts and every league's numbers: `scratch/pd/` on branch `pd-evolve_runs`.
 
 ## For the guide
 
