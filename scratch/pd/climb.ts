@@ -44,6 +44,8 @@ const ARMS = {
   defense_off: { defense: 'off' },
   not_learning: { adaptive: false },
   new: { learning: { system: 'new' } },
+  // Lane PD's second job: defenses acting harder on what they know (`weigh`, on as shipped) switched off.
+  new_no_weigh: { learning: { system: 'new', weigh: { enabled: false } } },
   new_evolve: { learning: { system: 'new', defenses: { enabled: true } } },
   // Half the teams learn by the new system and half by classic, then the same league with the halves swapped.
   mix_a: { learning: { system: 'new' }, half: 0 },
