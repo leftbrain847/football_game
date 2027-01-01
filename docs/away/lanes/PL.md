@@ -5,10 +5,13 @@
 - 19:18 ET item 2 built and held: #825, PITCH in the middle of the d-pad and nowhere else. Reviewed, passed.
 - 20:19 ET both merged on J's 19:59 call (#824, #825).
 - 22:42 ET the guide's 21:35 order taken up: new with and without the matrix, build `a91a087c`. Bar written first, on branch `pl-matrix_runs`.
-- 01:26 ET, 01-01 four pairs in: the matrix is not shown to help (below). Seeds 45 to 48 are playing.
+- 01:26 ET, 01-01 four pairs in: on that build the matrix is not shown to help (below).
+- 01:33 ET the guide's 00:55 order, seen late: stopped on `a91a087c`. Seeds 41 to 44 again on `bfdfd717`, bar written first. Playing since 01:48.
 - Pictures for both are on branch `pl-pictures`, not for main.
 
-## Does the matrix help? Not shown, four pairs (01:26 ET, `a91a087c`)
+## Does the matrix help? Not shown on the old build, four pairs (01:26 ET, `a91a087c`)
+
+**This build has neither #866 (defenses act on what they know) nor #867 (plays tried as they are really run), so it can't say whether the matrix helps today.** The same seeds are playing on `bfdfd717`, which has both.
 
 Whole leagues on new, 12 teams, 10 seasons, seeds 41 to 44, each played twice: as shipped, and with only the matrix off. Points are both teams' together. "Gap" is without less with, so over 0 speaks for the matrix; ± is one standard error.
 
@@ -26,7 +29,7 @@ Whole leagues on new, 12 teams, 10 seasons, seeds 41 to 44, each played twice: a
 - **With NX's four** (1.5 lower with it, on an older build, so not one table) no set of four has cleared the bar.
 - **What it does cost** is time: about 20 seconds more a summer, in every pair.
 - **Both ways still climb,** 16 to 19 points a game over ten seasons. The matrix is not what makes new climb less than classic.
-- **By the guide's 22:40 rule** (a part that doesn't help after four leagues stays off) it would go off by default inside new. NX's part, so NX's or the guide's call; four more pairs are coming first.
+- **Nothing to switch off on this alone:** NX's same-season test on the newer build does show help (4.7 ± 0.7 fewer points a game with the matrix, 3.3 ± 0.7 without). Long leagues on that build decide.
 
 ## For the guide
 
