@@ -11,3 +11,4 @@ Read twice, each with NM's bar: at least 1.5 points a game and more than twice t
 1. All five seasons, as before.
 2. Seasons 4 and 5 alone, chosen now because new fell behind there on `a91a087c`.
 Shown beside points: new plays' share of snaps and how many different new plays each half's books hold. Also each seed's pair against the same pair on `a91a087c`.
+Script: NM's, with `bundle_bfdfd717.mjs` for its `bundle.mjs` (#866 changed a line it edits; the edit is the same). Checked first: with nobody on new, the mixed league is the classic one to the last number over two seasons (seed 14).
