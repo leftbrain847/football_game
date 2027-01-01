@@ -67,6 +67,7 @@ function rowOf(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, pid
 
 /** What a call allows a play. `mean`: what the call allows on this staff's film. Null: nothing to go by. */
 export function matrixValue(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pid: string, mean: number): number | null {
+  if ((globalThis as never as { BLIND?: Set<string> }).BLIND?.has((staff as TeamStaff).teamId)) return null;
   const m = now.matrix?.table, k = m ? m.calls.indexOf(call) : -1, v = rowOf(now, staff, pid)?.[k];
   return v === undefined ? null : mean + v - (metOnly(now, m!, staff)?.by[k] ?? 0);
 }
@@ -81,6 +82,7 @@ export function matrixEdge(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'be
 
 /** What a call allows before this staff's own film of it: `pooled`, what every call allows on its film. Null: nothing to go by. */
 export function matrixLevel(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pooled: number): number | null {
+  if ((globalThis as never as { BLIND?: Set<string> }).BLIND?.has((staff as TeamStaff).teamId)) return null;
   const m = now.matrix?.table, k = m ? m.calls.indexOf(call) : -1, v = m?.levels?.[k];
   if (v === undefined) return null;
   const met = metOnly(now, m!, staff);
