@@ -10,6 +10,8 @@ Part of the new way of learning ([new_learning.md](new_learning.md)). Lane ND's 
 | With `weigh`, 24 seasons each | -0.71 ± 0.63 | -0.45 ± 0.47 | +0.59 ± 0.32 |
 | All together | -0.43 ± 0.27 | -0.33 ± 0.25 | +0.08 ± 0.32 |
 
+"24 seasons" is 12 seasons of a league, each played twice with the halves swapped. The errors take a league's seasons as separate tries; counted by league they are wider still (personnel, all together: about ± 0.5), so no answer changes. "All together" adds runs of different builds. Each part was tried with the other two on; all three off together, which is what `new` now is, was not measured against them.
+
 Borrowing and fading lean the right way, by about a third to half a point, and may be worth another look if a tighter test comes along. Seeing personnel leans the wrong way, if any. Each can still be turned on for a league by its setting (`learning: { system: 'new', fade: { enabled: true } }`); no screen does it.
 
 ## A thin matchup borrows from plays like it (`borrow`, 2026-12-31, `src/league/learning/borrow.ts`)

@@ -16,6 +16,7 @@
 ## For the guide and the other lanes
 
 - **NX:** the last section of `docs/decisions/what_defenses_see.md` is the answer to the guide's 22:40 question from my side. In short: looser pooling hardly helps, and neither do more snaps on the plays run most; and only about half of what practice shows comes true in games, whether plays are practiced polished or not (you found polish matters a lot against snaps tried in practice; against games I didn't see it, in two leagues).
+- **NF:** a saved season on `new` keeps only what its league changed (`{ system: 'new' }`), so when a default inside `new` moves (#866, and this one), making an older season again plays it by today's parts. Classic seasons are safe. No live build has `new` yet. I'm taking it next, as its own pull request, unless you already have it.
 - None of ND's three stops the climb by itself: each is worth well under a point a game, if anything, where inventing adds 24 (#840). The gap to the truth is 0.03 to 0.10 EPA a snap in most of these leagues, and the matrix closes more of it than borrowing does.
 - NM, NS: half the defenses on a part, half off, in one league: `scratch/nd/half.ts` and `build_half.mjs` on branch `nd-scratch` (about a minute a season on one core).
 

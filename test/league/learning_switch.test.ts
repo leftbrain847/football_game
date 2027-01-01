@@ -66,12 +66,20 @@ describe('the setting', () => {
 });
 
 describe('what new turns on', () => {
-  it('only the parts that showed they help, and a league can still ask for the others', () => {
-    const on = LEARNING_PARTS.filter((p) => fullLearning({ system: 'new' })[p].enabled);
-    for (const p of ['personnel', 'borrow', 'fade', 'defenses'] as const) expect(on).not.toContain(p);
+  it('every part but the four that missed their bar, and a league can still ask for those', () => {
+    const off = LEARNING_PARTS.filter((p) => !fullLearning({ system: 'new' })[p].enabled);
+    expect([...off].sort()).toEqual(['borrow', 'defenses', 'fade', 'personnel']);
     const asks: LeagueLearning = { system: 'new', fade: { enabled: true } };
     expect(trimLearning(asks)).toEqual(asks);
     expect(newLearning(learnBy(fresh(), asks).franchise)!.fade.enabled).toBe(true);
+  });
+  it('borrowing, fading and personnel, asked for, reach a league\'s games', () => {
+    const w = learnBy(rest(learnBy(first().w, { system: 'new' }), first().season), { system: 'new', borrow: { enabled: true }, fade: { enabled: true }, personnel: { enabled: true } }), j = startYear(w, SMALL), r = playJob(j.context, pendingJobs(j)[0]!);
+    const men = Object.entries(r.tape.decisions ?? {}).filter(([k]) => k.startsWith('pkgmen@'));
+    expect(men.length).toBeGreaterThan(0);
+    // Every snap its package was learned on, by receivers as ever, is there by the men too.
+    const snaps = (d: string): number => Object.entries(r.tape.decisions ?? {}).filter(([k]) => k.startsWith(d)).reduce((n, [, l]) => n + l[0], 0);
+    expect(snaps('pkgmen@')).toBe(snaps('pkg@'));
   });
 });
 

@@ -55,7 +55,7 @@ How much a man learns from **other people's** experience. His own always counts 
 | `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop ([honest_practice.md](honest_practice.md)) | `adaptOffseason` |
 | `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
 | `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
-| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (the only part that ships off) | `startGame`, `adaptOffseason` |
+| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (ships off) | `startGame`, `adaptOffseason` |
 | `film.ts` `ownCamera`, `teamTape` | who was on the field, and what each staff makes of it | `match.ts`, `studyFilm`, `staffBefore` |
 
 - **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
