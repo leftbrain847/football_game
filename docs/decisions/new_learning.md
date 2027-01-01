@@ -46,7 +46,7 @@ How much a man learns from **other people's** experience. His own always counts 
 
 | File | Asked | By |
 |---|---|---|
-| `personnel.ts` `packageMen` | the situation a package is learned by | `callCounter` |
+| `personnel.ts` `packageMen` ([what it does](what_defenses_see.md)) | the situation a package is learned by | `callCounter` |
 | `matchup.ts`: `matrix.ts` `matrixValue`, then `borrow.ts` `borrowed` ([what it does](what_defenses_see.md)) | the value a thin matchup starts from | `callCounter` |
 | `matrix.ts` `matrixSummer` | a summer's tries, before the staffs' own; kept in `LearningState.matrix`, read from `LearningNow.matrix` | `afterSeason` |
 | `fade.ts` `fadedMix` ([what it does](what_defenses_see.md)) | what a defense expects in season | `mixInSeason` |
