@@ -7,9 +7,10 @@
 import type { FranchiseState, TeamId } from '../franchise/types';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig, type AdaptState } from './adapt/learn';
 import { withContracts } from '../franchise/contracts';
-import { adaptInUse } from './learning/state';
+import { newLearning } from './learning/config';
+import { adaptInUse, learningNow, type LearningNow } from './learning/state';
 import { DEFAULT_COACHING_CONFIG } from './mind/coaching';
-import { newWorld, type LeagueWorld } from './world';
+import { newWorld, ruledOf, type LeagueWorld } from './world';
 
 /** What the save holds: the world without its franchise (the save's own franchise is it). */
 export type LeagueSave = Omit<LeagueWorld, 'franchise' | 'mine'>;
@@ -79,3 +80,9 @@ export function adaptNow(state: FranchiseState): AdaptState | null {
 /** A league with a person's change made in both its memories (./learning/state.ts): a play he gives a team is there whichever makes the calls. */
 export const inBothMemories = (league: LeagueSave, change: (a: AdaptState) => AdaptState): LeagueSave =>
   ({ ...league, ...(league.adapt ? { adapt: change(league.adapt) } : {}), ...(league.adaptNew ? { adaptNew: change(league.adaptNew) } : {}) });
+
+/** The new system for this file's next games, under the league's rules now in force (./learning/state.ts); undefined in a classic league. */
+export function learningIn(state: FranchiseState): LearningNow | undefined {
+  const l = leagueOf(state) ?? worldOf(state), w = { ...l, franchise: state };
+  return newLearning(state) && learningNow(w, adaptInUse(w), ruledOf(l).game.engine);
+}

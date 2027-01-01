@@ -9,12 +9,13 @@ import type { TeamId } from '../../franchise/types';
 import type { GameSimConfig } from '../config';
 import { DEFAULT_DEFENSE_IDEAS } from '../adapt/defense_ideas';
 import { DEFAULT_DEFENSE_EVO } from '../adapt/defense_evo_config';
-import type { AdaptConfig, AdaptState } from '../adapt/learn';
+import { sameFootball, type AdaptConfig, type AdaptState } from '../adapt/learn';
 import { playKindOf, type PlayKind } from '../adapt/play_kinds';
 import type { PlayProgram } from '../adapt/program';
 import type { TeamStaff } from '../adapt/staff';
 import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
+import { filmKey } from './film';
 import { newLearning, type LearningConfig } from './config';
 import { matrixNow, type MatrixFilm, type MatrixMemory } from './matrix';
 
@@ -31,6 +32,12 @@ export interface LearningNow {
   config: LearningConfig;
   /** Every play in the league, by program id. A summer's own new ideas aren't in it: `factsOf` the program. */
   plays: Readonly<Record<string, PlayFacts>>;
+  /** Teams in the league. Absent (a hand-made one, in a test): one. */
+  teams?: number;
+  /** The football now played (./film.ts `filmKey`): film from another is worth less. Absent: not said, all of it counts whole. */
+  filmKey?: string;
+  /** What the staffs remember from before this season is about other rules than these. */
+  oldRules?: true;
   /** What the tries have shown (./matrix.ts), once there are any. */
   matrix?: MatrixMemory;
 }
@@ -43,14 +50,18 @@ type Held = Pick<LeagueWorld, 'adapt' | 'adaptNew'> & { /** The league's ruleboo
 /** The memory making the league's calls: classic's, or the new system's when the league learns by it. Null: a standard league. */
 export const adaptInUse = (w: Held): LearningState | null => (w.adapt && w.adaptNew && newLearning(w.franchise) ? w.adaptNew : w.adapt);
 
-/** The new system for a world's coming games or summer (`a`: the memory it goes by); undefined in a classic or a standard league. */
-export function learningNow(w: Held, a: LearningState | null = adaptInUse(w)): LearningNow | undefined {
+/** The new system for a world's coming games or summer (`a`: the memory it goes by; `engine`: the game they are, the league's rules merged in); undefined in a classic or a standard league. */
+export function learningNow(w: Held, a: LearningState | null = adaptInUse(w), engine?: unknown): LearningNow | undefined {
   const config = newLearning(w.franchise);
   if (!config || !a) return undefined;
   const plays: Record<string, PlayFacts> = {};
   for (const l of Object.values(a.lore)) plays[l.program.id] = factsOf(l.program);
   for (const st of Object.values(a.staffs)) for (const e of st.book) plays[e.program.id] ??= factsOf(e.program);
-  return { config, plays, ...(a.matrix ? { matrix: w.rules ? matrixNow(a.matrix, JSON.stringify(w.rules)) : a.matrix } : {}) };
+  const rules = w.rules && JSON.stringify(w.rules), oldRules = rules !== undefined && !sameFootball(a.rulesKey, rules);
+  return {
+    config, plays, teams: Object.keys(a.staffs).length, ...(engine !== undefined ? { filmKey: filmKey(engine) } : {}), ...(oldRules ? { oldRules: true as const } : {}),
+    ...(a.matrix ? { matrix: rules !== undefined ? matrixNow(a.matrix, rules) : a.matrix } : {}),
+  };
 }
 
 /** A staff carrying the new system into a game or a summer; the staff itself without it. */

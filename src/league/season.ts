@@ -15,8 +15,9 @@ import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_KICK_STATS, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { mergeTendencies, type DeepPartial, type GameConfig, type Tendencies } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, startGame, type GameResult, type GameRun, type GameStaff, type Tape } from './match';
-import { DEFAULT_WATCHED, withWatched, type TeamStaff } from './adapt/staff';
-import { DEFAULT_ADAPT_CONFIG, mixInSeason, withSeasonFilm } from './adapt/learn';
+import type { TeamStaff } from './adapt/staff';
+import { DEFAULT_ADAPT_CONFIG, staffBefore, mixInSeason } from './adapt/learn';
+export { readyFor } from './adapt/learn';
 import { NORMAL_RATES, isNormal, rateAt, stampSpeed, type AdaptRates, type SpeedStamp } from './adapt/speed';
 import { stampLearning, type LearningStamp } from './learning/stamp';
 import { withLearning, type LearningNow } from './learning/state';
@@ -58,17 +59,8 @@ export interface Coaching {
 export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape = emptyTape()): readonly [GameStaff, GameStaff] | undefined {
   if (!c) return undefined;
   const r = c.rates ?? NORMAL_RATES, at = isNormal(r) ? {} : { rates: r };
-  const one = (me: TeamId, them: TeamId): GameStaff => ({ staff: readyFor(withSeasonFilm(withLearning(c.staffs[me]!, c.learning), film, DEFAULT_ADAPT_CONFIG, r), film, them, r.defense), opponentMix: mixInSeason(c.mix[them], film, them, DEFAULT_ADAPT_CONFIG, r.defense, c.learning), ...sidesOf(film, them, r.defense), ...at });
+  const one = (me: TeamId, them: TeamId): GameStaff => ({ staff: staffBefore(withLearning(c.staffs[me]!, c.learning), film, them, r), opponentMix: mixInSeason(c.mix[them], film, them, DEFAULT_ADAPT_CONFIG, r.defense, c.learning), ...sidesOf(film, them, r.defense), ...at });
   return [one(home, away), one(away, home)];
-}
-
-/** A staff before a game against `them`: what its defense faced in games a person played this season, and what `them` has shown in them (`WatchedConfig`), at the rate defenses learn. */
-export function readyFor(staff: TeamStaff, film: Pick<Tape, 'live'>, them: TeamId, rate = 1): TeamStaff {
-  if (!film.live || rate <= 0) return staff;
-  let out = staff;
-  for (const by of Object.values(film.live)) out = withWatched(out, by[staff.teamId], DEFAULT_WATCHED.faced * rate);
-  for (const plays of Object.values(film.live[them] ?? {})) out = withWatched(out, plays, DEFAULT_WATCHED.scouted * rate);
-  return out;
 }
 
 /** The opponent's side record this season (`Tape.sides`), for the defense's lean, counted at the rate defenses learn; nothing when it has none yet, or they don't. */

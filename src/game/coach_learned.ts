@@ -11,7 +11,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG } from '../league/config';
 import { leagueOf } from '../league/saved';
 import { ruledOf } from '../league/world';
 import { situationOf } from '../league/adapt/epa';
-import { withSeasonFilm } from '../league/adapt/learn';
+import { staffBefore, withSeasonFilm } from '../league/adapt/learn';
 import { programLegal } from '../league/adapt/legality/view';
 import { playWeights, type Belief, type Situation, type TeamStaff } from '../league/adapt/staff';
 import { liveFilmsOf, untaped, withLiveFilm, type LiveFilm } from '../league/livefilm';
@@ -65,7 +65,7 @@ export function coachLearned(state: FranchiseState, me: TeamId, before: Films | 
   const s = liveStaffOf(state, me, me)?.staff, tape = filmNow(state), year = state.clock.year, now = yourFilm(state, me);
   if (!s) return [];
   // Everything he knows today, a season game once: it is on the league's tape and in your film both.
-  const after = withLiveFilm(tape ? withSeasonFilm(s, tape, undefined, ratesOf(state)) : s, untaped(now), year);
+  const after = withLiveFilm(tape ? (s.learning ? staffBefore(s, tape, undefined, ratesOf(state)) : withSeasonFilm(s, tape, undefined, ratesOf(state))) : s, untaped(now), year);
   return callsMoved(withoutFilm(after, since(before, now)), after, simRules(state));
 }
 

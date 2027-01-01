@@ -25,6 +25,7 @@ import {
 import type { TeamId } from '../../franchise/types';
 import type { DefenseBookEntry } from './defense_book';
 import type { LearningNow } from '../learning/state';
+import { ownFilmOn } from '../learning/film';
 import { matchupStart } from '../learning/matchup';
 import { packageMen, PACKAGE_MEN_DECISION } from '../learning/personnel';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
@@ -96,6 +97,8 @@ export interface TeamStaff {
   known?: Record<string, number>;
   /** Snaps of a play its defense has watched closely (`WatchedConfig`): faced in games a person played. Absent: none, and no snap changes. */
   watched?: Record<string, number>;
+  /** The new system's own count of how well its defense knows each play (../learning/film.ts), in its own snaps. Absent: never counted; classic never reads it. */
+  seen?: Record<string, number>;
   /**
    * Its offense's own copy of the calls-against-plays film (`defense`), once the two sides learn at different speeds:
    * what its reads of a game and its checks at the line go by (./ingame.ts, ./line.ts). Absent: `defense`, as ever.
@@ -431,13 +434,15 @@ export function withWatched<T extends Pick<TeamStaff, 'watched'>>(staff: T, play
 }
 
 /** How well `staff` knows program `pid` (0–1), in a league of `teams`; `more`: snaps of it studied closely on top (this game's own). */
-export function familiarity(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): number {
-  const x = ((staff.known ? staff.known[pid] : staff.beliefs[pid]?.[0]) ?? 0) / Math.max(1, teams) + (pid.startsWith('base.') ? cfg.baseKnown : 0) + (staff.watched?.[pid] ?? 0) + more;
+export function familiarity(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched' | 'seen' | 'learning'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): number {
+  // The new system counts a staff's own snaps, whole (../learning/film.ts).
+  const own = staff.seen && ownFilmOn(staff) ? staff.seen[pid] ?? 0 : null;
+  const x = (own ?? ((staff.known ? staff.known[pid] : staff.beliefs[pid]?.[0]) ?? 0) / Math.max(1, teams)) + (pid.startsWith('base.') ? cfg.baseKnown : 0) + (staff.watched?.[pid] ?? 0) + more;
   return x / (x + cfg.halfSnaps);
 }
 
 /** The defense's engine layer for one snap against `pid`: reactions scaled by familiarity (empty when it's off). */
-export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): DeepPartial<GameConfig> {
+export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched' | 'seen' | 'learning'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): DeepPartial<GameConfig> {
   return cfg.enabled ? familiarityLayerOf(familiarity(staff, pid, teams, cfg, more), base, cfg) : {};
 }
 
