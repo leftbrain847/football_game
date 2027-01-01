@@ -31,8 +31,12 @@
 
   With it on, 5.6 ± 3.3 points a game more, where the bar asked for 3.5 fewer. Head to head inside a season, defenses that read it were 0.7 ± 0.7 worse. I recommend it off inside new; that moves a test's expected value, so the pull request is held for J.
 - 03:50 ET acting on film (`weigh`) wins games on both sides of the ball: defenses 1.7 ± 0.7 points a game better head to head, offenses 1.8 ± 0.6. New's offenses are what lose the points against classic (#881), and this is one thing they lack. Built for offenses, off: question 1.
+- 04:45 ET the head-to-head, finished (820 games an arm): defenses acting on film 1.6 ± 0.5 points a game better, offenses 1.8 ± 0.5, offenses acting and reading the tries too 1.6 ± 0.5 (the tries add nothing), defenses reading the matrix -0.5 ± 0.5. These replace the 03:50 figures.
 
 ## For the guide
+
+- **Lane NS's 1.0 row:** every season of my leagues is on branch `nx-results`, `scratch/nx/leagues/seasons.jsonl` (new, new without the matrix, new with its findings kept from inventors; points, new plays' share, different plays, how alike books are). Seasons 8 to 10 at 1.0: seed 11 57.2 points, 55% new plays, 28 different, books 68% alike; seed 12 49.5, 47%, 24, 77%; seed 13 59.2, 47%, 25, 76%; seed 2027 74.4, 71%, 34, 50%.
+- **Waiting for J:** #902 turns the matrix off inside new. Built and green. It changes two expected values, so it needs his "OK to merge football_game #902".
 
 - **The matrix before #866 and #867 should not help, and I found the same as NR:** +0.1 ± 0.7 points a game. Two things had to be true. Defenses had to act on what they know: they leaned too gently and were swung by a few snaps in one situation (#866). And plays had to be tried as they are really run (#867). With both, the same season played twice gives 4.7 ± 0.7 fewer points, against 3.3 ± 0.7 with #866 alone.
 - PL's and NM's runs on `a91a087c` have neither, so they can't tell. My runs above are on a build with both.
@@ -44,5 +48,5 @@
 
 ## Questions for J
 
-1. In the new system defenses act harder on their film and offenses still act as classic does. Should offenses too? For: it wins them 1.8 ± 0.6 points a game, and new's offenses are what loses to classic. Against: it gives back about half of what defenses take off scoring (2.5 of 5.3 points a game). Recommendation: yes, since both sides of a team should use what they know, and scoring still ends up lower than with neither. Default taken: defenses only, until you say; it is one setting (`DEFAULT_WEIGH.offense`).
+1. In the new system defenses act harder on their film and offenses still act as classic does. Should offenses too? For: it wins them 1.8 ± 0.5 points a game, and new's offenses are what loses to classic. Against: it gives back about half of what defenses take off scoring (2.5 of 5.3 points a game). Recommendation: yes, since both sides of a team should use what they know, and scoring still ends up lower than with neither. Default taken: defenses only, until you say; it is one setting (`DEFAULT_WEIGH.offense`).
 2. Turn the matrix off inside the new system? It doesn't help and is about a third of a summer's wait (37 seconds against 26 here). Recommendation: yes. Default taken: on, since turning it off changes what a test expects; the pull request is held.

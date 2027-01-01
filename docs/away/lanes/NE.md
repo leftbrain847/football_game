@@ -16,6 +16,7 @@
 
 - 02:35 ET the league-wide tryout missed its bar: #885. Queue done.
 - 03:07 ET new order: Players at 2.0, three leagues. Done 03:40 ET, below.
+- 04:08 ET new order: 32 teams, seed 13, Coaches at 1.0 and 2.0. Done 04:48 ET, below.
 
 ## Why a defense that wins in practice didn't win in games
 
@@ -78,6 +79,22 @@ Lane NS's script and bar, build `bfdfd717`, Coaches at 1.0, 12 teams, 8 seasons,
 
 - **Nothing here argues for more than 1.0.** Scoring leans higher at 2.0 and no league scored less. Three leagues can't settle it.
 - Why defenses' calls would be less alike I don't know.
+
+## 32 teams, seed 13, Coaches at 1.0 and 2.0 (order of 03:55 ET; for lane NF's table)
+
+Lane NS's script, build `bfdfd717`, Players at 1.0, six seasons. Season lines: `scratch/ne/big/` on branch `ne-players_2`. One league each way, so a part of NF's answer and not one by itself.
+
+| Seasons 4-6 | Coaches 1.0 | Coaches 2.0 |
+| --- | --- | --- |
+| Points a game, seasons 1 to 6 | 40, 41, 44, 44, 48, 56 | 37, 39, 43, 46, 49, 50 |
+| Points a game, average of 4 to 6 | 49.6 | 48.4 |
+| Points a drive | 2.10 | 2.24 |
+| New plays' share of snaps | 35% | 43% |
+| Different plays in the league | 45 | 43 |
+| Teams' plays alike | 49% | 62% |
+| Teams' defensive calls alike | 47% | 84% |
+
+- **No gap in scoring here:** 1 point, where seed 2027 had about 15. Season 6 alone is 6 points apart; that is one season of one league.
 
 ## The two older branches
 

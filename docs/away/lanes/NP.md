@@ -16,6 +16,7 @@
 - 02:00 ET the easier bar in four whole leagues: it brings variety back and fails its rule (scoring climbs 10.8 ± 5.3 more than strict, limit 10 and two errors). Not adopted.
 - 03:12 ET one league half and half, seeds 11 and 14: new trails classic by 3.3 points with strict, 2.6 with the easier bar, 1.2 with honest practice off. Too few to settle; off is being played on six more seeds. The rule for those was written first.
 - 04:42 ET order of 03:55, read 45 minutes late: a test of mine ran past its 30 seconds on main. 90% of its time is the engine playing snaps and about 5% is setting them up, so there is almost nothing to save in the practice code (the engine itself was not looked at). The test played the same snaps twice; now it reuses them. Same checks, same limit. Held for J: #907. Its review found that one staff can draw up the same play twice in a summer (two pairs in 49 ideas), which could keep one play under two names.
+- 05:00 ET six more seeds, half and half: honest practice off is no better than strict (-0.2 ± 0.2 points a game; 0.0 ± 0.8 in seasons 4 and 5). Seeds 11 and 14 had misled. Honest practice is not why new trails classic. Strict stays.
 
 ## For the other lanes
 
@@ -26,4 +27,4 @@
 
 ## Questions for J
 
-1. How sure must a staff be before it keeps a play of its own? You asked that ideas be tested against the defenses a staff has faced; strict does that, keeps about 16 plays a league in ten seasons, nearly all good. Honest practice off goes back to classic's test: about 46, about a third of them really worse, against the engine's own defense. **Leaning to off** inside new: no effect on scoring could be shown for strict on the newer build, it halves how many different plays a league has, and its teams seem to lose by more. Six more seeds are playing. Default until you answer: strict, as shipped. The easier bar failed its rule.
+1. How many new plays do you want in a league? Strict, as shipped inside new, keeps about 16 in ten seasons, nearly all good, and a league ends with about 31 different plays. Off goes back to classic's test: about 46 kept, about a third of them really worse, and about 58 different plays. Neither wins more games (eight seeds), so it is a matter of taste. Recommendation and default taken: **strict**, since it is what you asked for. An earlier version of this note leaned to off, on two seeds; six more took that back. The easier bar failed its rule.

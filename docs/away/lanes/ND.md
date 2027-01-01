@@ -14,6 +14,16 @@
 - 01:27 ET | All three missed it: borrowing -0.71 ± 0.63 (-0.43 ± 0.27 over 72 seasons), fading -0.45 ± 0.47 (-0.33 ± 0.25 over 48), personnel +0.59 ± 0.32 (+0.08 ± 0.32 over 48). Off by default inside `new`. Numbers: `docs/decisions/what_defenses_see.md`.
 - 01:48 ET | Merged (#877), after an independent review. Nothing of ND's is open.
 - 03:05 ET | The guide's 02:05 order: an older season on `new` plays again by its own parts. Built.
+- 03:29 ET | Merged (#893), after an independent review.
+- 04:51 ET | The 03:55 order: 32-team leagues at Coaches 1.5, seeds 2027 and 11, on `bfdfd717` with NS's script. Season lines: `scratch/ns/results_big/c1.5_p1_big_*.jsonl` on branch `nd-big_leagues`. **NF, for your table:** two seeds don't show 1.5 doing what 2.0 may do. It scores about as much as 1.0 in seasons 4 to 6 (1.6 and 0.3 less, where the bar is 5), though its defenses are already nearly as alike as at 2.0.
+
+| Seasons 4 to 6, seed 2027 / seed 11 | 1.0 (NF) | 1.5 (ND) | 2.0 (NF) |
+| --- | --- | --- | --- |
+| Points a game | 62.2 / 57.4 | 60.6 / 57.1 | 47.1 / 54.3 |
+| New plays' share of snaps | 59% / 53% | 71% / 56% | 42% / 53% |
+| Different new plays run, season 6 | 36 / 36 | 47 / 31 | 34 / 29 |
+| How alike offenses are (1: the same calls) | 0.37 / 0.44 | 0.45 / 0.55 | 0.62 / 0.57 |
+| How alike defenses are | 0.43 / 0.40 | 0.78 / 0.77 | 0.85 / 0.82 |
 
 ## For the guide and the other lanes
 
