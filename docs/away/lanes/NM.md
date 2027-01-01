@@ -69,6 +69,8 @@ Whose leagues: classic NM; the proposed setup PL (11, 12, 13, 2027) and PD (14 t
 
 - 08:00 ET | The one table for J is at the top of this file: classic, new as it ships and the proposed setup on one build, eight seeds each.
 
+- 08:05 ET | One gap left in that table: head to head, shipped new was played on an older build than the proposed setup. Started the same eight seeds of shipped new against classic on `8a0030ee`. Written first: the same bar, and shipped new and the proposed setup are called different only past twice the error, seed against seed.
+
 ## New with the matrix off, honest practice off and offenses acting on film (05:46 ET, `8a0030ee`)
 
 Against classic in one league, four seeds, both halves, five seasons, 1,373 games. Not the proposed setup: practice is off here.
