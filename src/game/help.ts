@@ -129,7 +129,7 @@ export function controlsHelp(mode: HelpMode, c: ControlsConfig = DEFAULT_CONTROL
         ...(touch ? [{ action: DEFAULT_TWO_THUMBS.helpAction, how: DEFAULT_TWO_THUMBS.helpHow }] : []),
         ...(touch ? MOVES.map((m) => ({ action: m.action, how: m.touch })) : MOVES.filter((m) => moveKeys(m.move)).map((m) => ({ action: m.action, how: moveKeys(m.move) }))),
         touch && pace.twoSpeed ? TWO_SPEED : SPEED,
-        { action: 'Pitch it', how: touch ? 'Tap PITCH, in the middle of the d-pad (twice for the next man). It is there when a teammate can take it' : `${receivers} (that receiver)` },
+        { action: 'Pitch it', how: touch ? 'Tap PITCH, in the middle of the d-pad (twice for the next man). It is there when a teammate can take it' : `${receivers} (that receiver), or click PITCH in the d-pad` },
       ],
     },
     {

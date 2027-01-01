@@ -67,12 +67,14 @@ describe('Pitch, the middle of the d-pad', () => {
     for (let i = 0; i < 60 && !hooks.play().yac; i++) await wait(16);
     /** Put a receiver where he could take it, as no play in the book does this early. */
     const offer = (): string[] => {
-      const s = hooks.play(), has = s.disks.find((d) => d.id === s.yac!.carrierId)!, man = s.disks.find((d) => isReceiver(d) && d.id !== has.id)!;
+      const s = hooks.play();
+      if (!s.yac) return [];
+      const has = s.disks.find((d) => d.id === s.yac!.carrierId)!, man = s.disks.find((d) => isReceiver(d) && d.id !== has.id)!;
       Object.assign(man.pos, { x: has.pos.x + 3, y: has.pos.y - 3 });
       return pitchMen(s, config());
     };
     expect(offer().length).toBeGreaterThan(0);
-    expect(performance.now() - hiked).toBeLessThan(P.quietMs - 50);
+    expect(performance.now() - hiked).toBeLessThan(650);
     await tap(middle());
     for (let i = 0; i < 20; i++) { offer(); await wait(16); }
     expect(laterals()).toEqual([]);
