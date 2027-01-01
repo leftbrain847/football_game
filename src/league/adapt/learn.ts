@@ -39,7 +39,7 @@ import { baseBook, callInputs, carrierIdOf, compileProgram, motionsOf, type Play
 import { defenseBookOf, defenseOffseason, type DefenseBook, type DefenseLore } from './defense_book';
 import { DEFAULT_DEFENSE_IDEAS } from './defense_ideas';
 import { baseLore, evolveDefenses, facedPlays, forgetOthers, type FacedPlay } from './defense_evo';
-import { DEFAULT_DEFENSE_EVO } from './defense_evo_config';
+import { defensesSeen, evoIn, playsFaced } from '../learning/defenses';
 import { learnDefenses } from './defense_learn';
 import { DEFAULT_LANDING_CONFIG, hitSpots } from './landing';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
@@ -592,7 +592,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   // The staffs' own defenses (./defense_learn.ts): off, no draw is made and nothing below moves.
   const DI = game.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, bornDefenses: Record<string, DefenseLore> = {};
   // Whole defenses that evolve (./defense_evo.ts): the same, and it stands in for the ideas above.
-  const EVO = game.defenseEvo ?? DEFAULT_DEFENSE_EVO, evoLore = EVO.enabled ? { ...baseLore(year - 1, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules)), ...defenseBookOf(a).lore } : {}, defenseNames = new Set(Object.values(evoLore).map((l) => l.design.name));
+  const EVO = evoIn(game, o.learning), evoLore = EVO.enabled ? { ...baseLore(year - 1, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules)), ...defenseBookOf(a).lore } : {}, defenseNames = new Set(Object.values(evoLore).map((l) => l.design.name));
   let ran: FacedPlay[] | null = null;
   const only = o.teams ? new Set(o.teams) : null;
   const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
@@ -683,8 +683,10 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
       report.dropped++;
     }
     if (EVO.enabled && rd > 0) {
-      ran ??= facedPlays(Object.entries(tape.plays).flatMap(([pid, l]) => (a.lore[pid] && programLegal(a.lore[pid]!.program, legalBase) ? [{ program: a.lore[pid]!.program, snaps: l[0] }] : [])));
-      const d = evolveDefenses({ staff: st, prep: prepOf(t), faced: tape.faced?.[t], hits: hitSpots(tape.landings?.[t], game.landing ?? DEFAULT_LANDING_CONFIG), plays: ran, lore: evoLore, played: tape.defDesigns, leagueSnaps, year, seed, rate: rd, ruleChange: changed, ep, ecfg: cfg.epa, mastery: cfg.mastery.copied + (1 - cfg.mastery.copied) / 2, names: defenseNames, ...(memo ? { memo } : {}) }, EVO, cfg.caller);
+      const playsOf = (snaps: readonly (readonly [string, number])[]): FacedPlay[] => facedPlays(snaps.flatMap(([pid, n]) => (a.lore[pid] && programLegal(a.lore[pid]!.program, legalBase) ? [{ program: a.lore[pid]!.program, snaps: n }] : [])));
+      // By its own film (../learning/defenses.ts): what it has faced, and the defenses it has met.
+      const film = mine && o.learning?.config.defenses.enabled ? { plays: playsOf(Object.entries(playsFaced(tape, t, o.learning))), seen: defensesSeen(mine), proof: copyProof(o.learning.config.coaches, gamesOver(tape, t, o.learning.teams ?? 1), proof / Math.max(1, st.style.copycat * rd)), played: met ? Object.fromEntries(Object.entries(tape.defDesigns ?? {}).filter(([x]) => met.has(x))) : tape.defDesigns } : { played: tape.defDesigns, plays: (ran ??= playsOf(Object.entries(tape.plays).map(([pid, l]) => [pid, l[0]]))) };
+      const d = evolveDefenses({ staff: st, prep: prepOf(t), faced: tape.faced?.[t], hits: hitSpots(tape.landings?.[t], game.landing ?? DEFAULT_LANDING_CONFIG), ...film, lore: evoLore, leagueSnaps, year, seed, rate: rd, ruleChange: changed, ep, ecfg: cfg.epa, mastery: cfg.mastery.copied + (1 - cfg.mastery.copied) / 2, names: defenseNames, ...(memo ? { memo } : {}) }, EVO, cfg.caller);
       st = forgetOthers({ ...st, defenseBook: d.book });
       for (const l of d.born) bornDefenses[l.design.id] = l;
       const r = (report.defenses ??= { tried: 0, kept: 0, cut: 0, copied: 0, dropped: 0 });
