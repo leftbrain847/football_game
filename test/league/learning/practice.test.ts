@@ -11,11 +11,11 @@ import { emptyTape, type Tape, type TapeLine } from '../../../src/league/match';
 import { baseBook } from '../../../src/league/adapt/program';
 import { newWorld, type LeagueWorld } from '../../../src/league';
 import { applySandbox, withSandbox } from '../../../src/league/sandbox';
-import { newLearning, type LearningConfig } from '../../../src/league/learning/config';
+import { fullLearning, newLearning, trimLearning, type LearningConfig } from '../../../src/league/learning/config';
 import { allCalls, callAt } from '../../../src/league/learning/matrix/calls';
 import { callKey } from '../../../src/league/adapt/staff';
 import { matrixSnap } from '../../../src/league/learning/matrix/practice';
-import { DEFAULT_HONEST, metCalls, metFilm, practiceIdea, practiceSnaps, type Trial } from '../../../src/league/learning/practice';
+import { DEFAULT_HONEST, IDEA_BARS, metCalls, metFilm, practiceIdea, practiceSnaps, type Trial } from '../../../src/league/learning/practice';
 import { matrixSummer } from '../../../src/league/learning/matrix';
 import { DEFAULT_MATRIX_CONFIG } from '../../../src/league/learning/matrix/config';
 import { gapOf } from '../../../src/league/learning/matrix/find';
@@ -82,7 +82,7 @@ describe('a practice', () => {
     const k = practices * C.invent.snaps, mine = Array.from({ length: k }, (_, i) => better + hashNormal(n, stage, 'mine', i)), g = gapOf(mine, mine.map((_, i) => hashNormal(n, stage, 'yard', i)));
     return { ...g, mine: mine.reduce((x, y) => x + y, 0) / k };
   };
-  const keeps = (better: number, tries: number): number => Array.from({ length: tries }, (_, n) => practiceIdea(made(n, better), C.invent.keepMargin)?.kept).filter(Boolean).length / tries;
+  const keeps = (better: number, tries: number, H = DEFAULT_HONEST): number => Array.from({ length: tries }, (_, n) => practiceIdea(made(n, better), C.invent.keepMargin, H)?.kept).filter(Boolean).length / tries;
 
   it('keeps a play no better than the one it is measured by about 1 time in 20, where classic keeps 1 in 3', () => {
     expect(keeps(0, 1500)).toBeLessThan(0.055);
@@ -93,6 +93,11 @@ describe('a practice', () => {
   it('still keeps a good one', () => {
     expect(keeps(0.4, 300)).toBeGreaterThan(0.85);
     expect(keeps(0.6, 300)).toBeGreaterThan(0.95);
+  });
+
+  it('the easier bar keeps more good ones, and a no-better one under 15% of the time', () => {
+    expect(keeps(0, 1500, IDEA_BARS.easier)).toBeLessThan(0.15);
+    expect(keeps(0.2, 600, IDEA_BARS.easier)).toBeGreaterThan(keeps(0.2, 600) + 0.1);
   });
 
   it('a play beside itself is exactly level: both take the very same snaps', () => {
@@ -155,6 +160,14 @@ describe('a summer', () => {
     expect(ahead).toBeGreaterThan(0);
     expect(memo.size).toBe(ahead);
     expect(real).toEqual(summer({ a: now, learning: learningNow(w, now)! }));
+  });
+
+  it('goes by the league\'s own bar, strict unless it says otherwise, and keeps at least as many by the easier one', () => {
+    expect(trimLearning({ system: 'new', ideaBar: 'strict' })).toEqual({ system: 'new' });
+    expect(trimLearning({ system: 'new', ideaBar: 'easier' })).toEqual({ system: 'new', ideaBar: 'easier' });
+    expect(fullLearning({ ideaBar: 'none' }).ideaBar).toBe('strict');
+    const cfg: AdaptConfig = { ...QUICK, invent: { ...QUICK.invent, maxIdeas: 10 } }, born = (ideaBar: 'strict' | 'easier'): string[] => { const r = summer({ cfg, learning: learn({ ideaBar }) }); return r.report.born; };
+    expect(born('easier').length).toBeGreaterThan(born('strict').length);
   });
 
   it('what stood out in the matrix gives ideas, from the summer after it was found', () => {
