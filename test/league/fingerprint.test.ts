@@ -128,7 +128,7 @@ const EXPECTED = {
   // men ask, so other men sign in the summer. Ablation = `DEFAULT_WORD_CONFIG.enabled` off returns b379f36c…; plays, inputs, games and the stepper did not move.
   // long: former players who coach (J, 2026-12-30: teaching "should also lead to players becoming good coaches"; held for J by number;
   // docs/decisions/a_coaching_life.md): the league keeps their record. With that record left out of what is hashed it is 96d584f2…, the value before; plays, inputs, games and the stepper did not move.
-  long: '1d46f54e0cbc0081a6062fb470da5bc1',
+  long: '5bcf3fda6ac4a8035aa9a3bb2c2eb939',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
