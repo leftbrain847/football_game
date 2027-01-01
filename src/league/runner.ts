@@ -54,6 +54,8 @@ export interface YearJob {
   draft?: DraftPick[];
   /** The person's word on this year's offseason (src/league/myseason/summer.ts). Absent: his staff's, as every team's. */
   summer?: SummerCalls;
+  /** The person's team, for the offseason (`AfterSeasonOptions.team`). */
+  team?: TeamId;
 }
 
 /** Some of the year's games: their play log, their place in the season, and their player rows (one per player per game). */
@@ -257,7 +259,7 @@ export function withAhead(j: YearJob, ahead: readonly AheadGame[]): { j: YearJob
 /** The offseason, once the last game is in: the year's world. */
 export function finishYear(j: YearJob): YearJob {
   if (j.stage !== 'offseason') return j;
-  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, { ...(j.draft ? { draft: j.draft } : {}), ...(j.summer ? { summer: j.summer } : {}) }), stage: 'done' };
+  return { ...j, world: afterSeason(j.start, j.season, j.ruled, j.cfg, undefined, undefined, { ...(j.draft ? { draft: j.draft } : {}), ...(j.summer ? { summer: j.summer } : {}), ...(j.team ? { team: j.team } : {}) }), stage: 'done' };
 }
 
 /** One step on this thread: the next game, or the offseason. */

@@ -10,6 +10,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - The matchup matrix (`learning/matrix.ts`, `learning/matrix/`, off with the new learning; 2026-12-31, [decision](../decisions/matchup_matrix.md)): `matrixSummer` tries plays against calls, `matrixValue` is what defenses start from, `findingsFor` what a staff may act on. A new part of the estimate is a `Factor`, a new fact for the finder goes in `playFacts` or `callFacts` (`matrix/table.ts`). `matrixFilm` is next summer's, never sent to a game.
 - Kicking stats (`GameSimConfig.kickStats`, off until its re-pin PR, 2026-12-30, [decision](../decisions/kicking_stats.md)): `boxKick` in `match.ts`; `PlayerSeason.kicked`, `CareerTotals.field`, `kicksSince` in `history.ts`. A new reader of `careers` that can move a roster must leave out kick-only games as `yearsHere` (`field`) and `dealTerms` (`kicked`) do.
 - On a played return `match.ts` hands the whole chart to the kick units, not a package, and rests nobody (`kickUnitsOn`, 2026-12-28).
+- The Players slider (`learning/players.ts`, 2026-12-31) scales the shared-film lesson `withFilm` adds to each man's record (`tries`, and `oddsWeight` for `moveWon`); saved records stay each man's own at every setting.
 - `src/league/`
 - `src/client/league/`
 - `sims/`

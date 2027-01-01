@@ -1,14 +1,15 @@
 /** Former players who coach (src/league/mind/coaching.ts): what is on their record, who is hired and let go, the football they bring, and what stays as it is. */
 import { describe, expect, it } from 'vitest';
 import type { Player, PlayerId, TeamId } from '../../../src/franchise';
-import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, type LeagueSimConfig, type LeagueWorld } from '../../../src/league';
+import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, newSeason, newWorld, offseason, ruledOf, type LeagueSimConfig, type LeagueWorld } from '../../../src/league';
 import { schemeCounts, schemeOf } from '../../../src/league/adapt/scheme';
 import { DEFAULT_CALLER_CONFIG, type Style } from '../../../src/league/adapt/staff';
 import { carriedStyle, coachesArrive, coachingYear, DEFAULT_COACHING_CONFIG as K, emptyCoaching, fixedOf, habitsOf, jobNow, markOf, NOTHING_FIXED, schooled, sideOf, withNewCoaches, type CoachingLife, type CoachingYear, type CoachMan, type Stint } from '../../../src/league/mind/coaching';
 import { DEFAULT_MENTOR_CONFIG as M, type Coaches, type Taught } from '../../../src/league/mind/mentor';
 import { franchiseOf } from '../../../src/league/saved';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
-import { checkOf, gameCheckOf, worldCheckOf } from '../../../src/league/store/rewind';
+import { handleSim, newSimWorker } from '../../../src/league/remote';
+import type { YearJob } from '../../../src/league/runner';
 import { teachersOf } from '../../../src/league/mind/passing';
 import { drawnYear } from '../../realism/coaching_drawn';
 import { smallFranchise } from '../fixtures';
@@ -195,17 +196,17 @@ describe('in a league', () => {
     }
     for (const [t, s] of Object.entries(life.staff)) for (const id of Object.values(s)) expect(jobNow(life.men[id!]!)!.team).toBe(t);
     expect(Object.keys(life.form).sort()).toEqual([...teams].sort());
-    // The same league run again is the same, and a saved file never says whose team it was run for.
+    // The same league run again is the same.
     expect(run(ON, 14).coaching).toEqual(life);
-    expect('mine' in (franchiseOf({ ...w, mine: A }, A).extra!['league'] as object)).toBe(false);
+    
   });
 
   // Whole years with drawn scores, and lower bars, so that men are hired in a few of them.
   const EASY = quickLearn({ ...ON, coaching: { ...K, enabled: true, window: 1, poor: 0.4, seasons: { side: 1, head: 1 }, bar: { side: 0.2, head: 0.3 } } });
-  const years = (cfg: LeagueSimConfig, n: number, w: LeagueWorld): LeagueWorld => { for (let i = 0; i < n; i++) w = drawnYear(w, cfg, 3); return w; };
+  const years = (cfg: LeagueSimConfig, n: number, w: LeagueWorld): LeagueWorld => { for (let i = 0; i < n; i++) w = drawnYear(w, cfg, 3, A); return w; };
 
   it('former players come to run sides of the ball, never yours, and their football reaches the staffs', () => {
-    const w = years(EASY, 9, { ...w0, mine: A }), life = w.coaching!, jobs = Object.entries(life.staff).flatMap(([t, s]) => Object.entries(s).map(([j, id]) => [t, j, id!] as const));
+    const w = years(EASY, 9, w0), life = w.coaching!, jobs = Object.entries(life.staff).flatMap(([t, s]) => Object.entries(s).map(([j, id]) => [t, j, id!] as const));
     expect(jobs.length).toBeGreaterThan(1);
     for (const [t, j, id] of jobs) { expect(t).not.toBe(A); expect(jobNow(life.men[id]!)).toMatchObject({ job: j, team: t }); expect(w.franchise.players[id]).toBeUndefined(); }
     expect(Object.values(life.men).some((m) => m.jobs.some((x) => x.brought))).toBe(true);
@@ -217,9 +218,16 @@ describe('in a league', () => {
     for (const [id, pupil] of taught) expect(teachersOf(state, pupil).map((x) => x.name)).toContain(life.men[id]!.name);
   });
 
-  it('whose team is yours is said to the sim, and never makes a year look changed', () => {
-    expect(worldCheckOf({ ...w0, mine: A })).toBe(checkOf(w0));
-    expect(gameCheckOf({ ...w0, mine: A })).toBe(gameCheckOf(w0));
+  it('the year a run plays, here or in a worker, leaves your team’s staff alone', () => {
+    const h = teacher('h', A, 'QB', 1), cfg = quickLearn({ ...ON, coaching: { ...K, enabled: true } });
+    // A league whose teams don't adapt: nothing to practice, the same hiring.
+    const w: LeagueWorld = { ...w0, adapt: null, coaches: { [A]: [h.coach] }, coaching: { ...emptyCoaching(), ...low, men: { h: h.man } } };
+    const season = { ...newSeason(w.franchise, cfg), champion: A }, ruled = ruledOf(w, cfg), year = (team?: TeamId): LeagueWorld =>
+      finishYear({ start: w, season, ruled, cfg, stage: 'offseason', playoffs: null, world: null, ...(team ? { team } : {}) } as unknown as YearJob).world!;
+    expect(year().coaching!.staff[B]).toEqual({ offense: 'h' });
+    expect(year(B).coaching!.staff[B]).toBeUndefined();
+    const r = handleSim(newSimWorker(), { type: 'offseason', id: 1, start: w, season, ruled, cfg, team: B }).reply;
+    expect(r?.type === 'offseason' && r.world.coaching!.staff[B]).toBeUndefined();
   });
 
   it('a season snapshot says so only when it is on, and one that does not is played again without it', () => {

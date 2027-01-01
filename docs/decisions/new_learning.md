@@ -21,7 +21,7 @@ How much a man learns from **other people's** experience. His own always counts 
 
 - **Coaches, 0 to 1:** the other side of their own games counts by the slider's value.
 - **Coaches, 1 to 2:** other teams' games count by `w = (G^(c-1) - 1) / (G - 1)`, with `G` the league's games over the team's own. So 1.5 is halfway by feel in any size of league (4 times the film of 1.0 in a 32-team league), where a straight line would give 2.5 times by 1.1.
-- **Players:** `DEFAULT_SHARED_FILM.tries` times the slider; `moveWon`'s lesson scales the same way.
+- **Players:** `DEFAULT_SHARED_FILM.tries` times the slider (`learning/players.ts`). `moveWon`'s lesson (how often a move beats its odds) has no tries of its own, so there: under 1 a man starts that share of the way to the league's average; over 1 he starts at the average and is surer of it (`oddsWeight`). Doubling the wins instead would have had him believe twice what the league found.
 - Both are numbers in config. The range, the curve and the meaning of 1.0 may be tuned from measurements; the reason goes here.
 - A saved league with no setting is `classic`. New leagues too, until J switches the default.
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
