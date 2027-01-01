@@ -4,7 +4,9 @@
 - 19:55 ET | 1d first, as ordered. Two 12-team leagues aged 7 seasons on classic to judge by.
 - 20:49 ET | 1d: the plain version (borrow raw film by kind) was no better than classic. Measured over each play's own average it is nearer the truth, and its calls allow less, in all four leagues, two of which it was not set on.
 - 21:08 ET | 1d in leagues, 24 seasons: no difference that shows (+0.04 ± 0.37 points a game). Kept by the rule below. Numbers: `docs/decisions/what_defenses_see.md`.
-- 21:10 ET | 1c and 1b are built on their own branches; their leagues are playing.
+- 21:31 ET | 1d merged (#850).
+- 21:33 ET | 1c: last season counted for at most 50 snaps guesses a team's next game nearly twice as well as classic. In leagues, 24 seasons: -0.20 ± 0.21 points a game, not shown. Kept by the rule below.
+- 1b is built; its leagues are playing.
 
 ## How 1d is judged, written down before any result
 
