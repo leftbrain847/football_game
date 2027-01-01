@@ -395,9 +395,10 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const K = cfg.coaching ?? DEFAULT_COACHING_CONFIG;
   let coaching: CoachingLife | undefined;
   if (lessons && K.enabled) {
+    const coached = new Set(Object.values(coaches).flat().map((c) => c.id));
     const y = coachingYear(w.coaching ?? emptyCoaching(), {
       season: season.year, year, before: w.franchise, records: season.records, taughtBefore: w.taught ?? {}, taught, coaches,
-      retired: new Map(r.retired.map((p) => [p.id, retiredEntry(p, careers[p.id] ?? noCareer(p))] as const)),
+      retired: new Map([...hall, ...kept].filter((e) => coached.has(e.id)).map((e) => [e.id, e] as const).concat(r.retired.map((p) => [p.id, retiredEntry(p, careers[p.id] ?? noCareer(p))] as const))),
       ...(w.adapt ? { styles: Object.fromEntries(Object.entries(adaptInUse(w)!.staffs).map(([t, s]) => [t, s.style])) } : {}),
       starters: cfg.trades.starters, held: w.mine ?? null,
     }, K, acfg.caller);
@@ -515,7 +516,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
     // The summer's new coaches bring their football (mind/coaching.ts), after the old staff has studied its season.
     const K = cfg.coaching ?? DEFAULT_COACHING_CONFIG;
     if (K.enabled) world = coachesArrive(world, year, !!(learning && fresh), K, acfg.caller);
-    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
+    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(K.enabled ? adaptInUse(world)!.staffs : staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
   }
   // Your own snaps' film, a year older (./livefilm.ts): only a league off Normal keeps count.
   if (w.adapt) world = { ...world, franchise: agedLiveFilm(world.franchise) };

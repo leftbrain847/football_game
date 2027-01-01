@@ -46,6 +46,8 @@ export interface CoachingConfig {
   carry: { side: number; head: number };
   /** He stops after the season he turns this age. */
   lastAge: number;
+  /** How old a coach from before this was kept is taken to have been in his first year at it, where nobody remembers his birth year. */
+  startAge: number;
 }
 
 export const DEFAULT_COACHING_CONFIG: CoachingConfig = {
@@ -55,7 +57,7 @@ export const DEFAULT_COACHING_CONFIG: CoachingConfig = {
   mark: { taught: 0.4, full: 0.5, group: 0.3, side: 0.3 },
   bar: { side: 0.6, head: 0.65 },
   carry: { side: 0.5, head: 0.35 },
-  lastAge: 68,
+  lastAge: 68, startAge: 35,
 };
 
 /** One job he has held, with what the league's record says of it. */
@@ -123,9 +125,9 @@ function mixOf(style: Style, caller: CallerConfig): number[] {
 export const habitsOf = (style: Style, side: CoachSide, caller: CallerConfig = DEFAULT_CALLER_CONFIG): number[] =>
   [...leansOf(side).map((k) => style[k] ?? (k === 'runLean' ? 0 : 1)), ...(side === 'defense' ? mixOf(style, caller) : [])];
 
-/** A season under `style` added to the football a man knows. */
-export function schooled(had: readonly number[] | undefined, style: Style, side: CoachSide, caller: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
-  const now = habitsOf(style, side, caller), n = had?.[0] ?? 0;
+/** A season under `style` added to the football a man knows. A man moved to the other side of the ball starts over there: the rows of the two sides hold different leanings (and are of different lengths). */
+export function schooled(known: readonly number[] | undefined, style: Style, side: CoachSide, caller: CallerConfig = DEFAULT_CALLER_CONFIG): number[] {
+  const now = habitsOf(style, side, caller), had = known?.length === now.length + 1 ? known : undefined, n = had?.[0] ?? 0;
   return [n + 1, ...now.map((v, i) => r3(((had?.[i + 1] ?? 0) * n + v) / (n + 1)))];
 }
 
@@ -174,7 +176,7 @@ export interface CoachingYear {
   taught: Taught;
   /** The position coaches after this summer's retirements. */
   coaches: Coaches;
-  /** This summer's retirees as they are remembered. */
+  /** Men who retired, as they are remembered: this summer's, and a coach's who retired before this was kept. */
   retired: ReadonlyMap<PlayerId, HallEntry>;
   /** The staffs' styles in the season just played; absent in a league whose teams don't adapt. */
   styles?: Readonly<Record<TeamId, Style>>;
@@ -222,7 +224,7 @@ export function coachingYear(life0: CoachingLife, x: CoachingYear, cfg: Coaching
   const form: Record<TeamId, Standing[]> = Object.fromEntries(teams.map((t) => [t, [...(life0.form[t] ?? []), [r3(won[t]!), r3(scored[t]!), r3(held[t]!)] as Standing].slice(-cfg.window)]));
 
   // Men who coached a position before this was kept: their job is on record from the year they took it.
-  for (const [t, cs] of Object.entries(x.coaches)) for (const c of cs) men[c.id] ??= { id: c.id, name: c.name, pos: c.pos, born: x.retired.get(c.id)?.born ?? x.before.players[c.id]?.birthYear ?? 0, ...(x.retired.has(c.id) ? { entry: x.retired.get(c.id)! } : {}), jobs: [stint('position', t, c.since)] };
+  for (const [t, cs] of Object.entries(x.coaches)) for (const c of cs) men[c.id] ??= { id: c.id, name: c.name, pos: c.pos, born: x.retired.get(c.id)?.born ?? x.before.players[c.id]?.birthYear ?? c.since - cfg.startAge, ...(x.retired.has(c.id) ? { entry: x.retired.get(c.id)! } : {}), jobs: [stint('position', t, c.since)] };
 
   // The season goes on the record of every man who coached in it.
   const groups = new Map<Position, Record<TeamId, number>>();
@@ -252,8 +254,8 @@ export function coachingYear(life0: CoachingLife, x: CoachingYear, cfg: Coaching
   };
   const list = Object.values(men).sort((a, b) => (a.id < b.id ? -1 : 1));
   const teaching = new Set(Object.values(x.coaches).flat().map((c) => c.id));
-  // Who stops: a position coach whose years are up or who made way for a better one, and anyone at his last age.
-  for (const m of list) { const j = jobNow(m); if (j?.job === 'position' && !teaching.has(m.id)) leave(m, 'up'); else if (j && j.job !== 'position' && !mine(j.team) && m.born && x.season - m.born >= cfg.lastAge) leave(m, 'age'); }
+  // Who stops at his last age. (A position coach whose years are up, or who made way for a better one, can still be hired this summer.)
+  for (const m of list) { const j = jobNow(m); if (j && j.job !== 'position' && !mine(j.team) && m.born && x.season - m.born >= cfg.lastAge) leave(m, 'age'); }
   // Who is let go: a side or a team that stood low for as long as it is judged on, all of it under him.
   const stood = (t: TeamId, job: StaffJob): number => mean((form[t] ?? []).map((f) => f[job === 'head' ? 0 : job === 'offense' ? 1 : 2]));
   const low = (t: TeamId, job: StaffJob): boolean => (form[t]?.length ?? 0) >= cfg.window && stood(t, job) <= cfg.poor;
@@ -284,6 +286,8 @@ export function coachingYear(life0: CoachingLife, x: CoachingYear, cfg: Coaching
   };
   hire('head', (m, j) => { if (j.job !== 'offense' && j.job !== 'defense') return null; const r = sideRecord(m); return r.n >= cfg.seasons.head && r.stood >= cfg.bar.head ? r.stood : null; });
   for (const side of ['offense', 'defense'] as const) hire(side, (m, j) => { const v = markOf(j, cfg); return j.job === 'position' && sideOf(m.pos) === side && j.n >= cfg.seasons.side && v >= cfg.bar.side ? v : null; });
+
+  for (const m of list) if (jobNow(m)?.job === 'position' && !teaching.has(m.id)) leave(m, 'up');
 
   const coaches: Record<TeamId, Coaches[TeamId]> = {};
   for (const [t, cs] of Object.entries(x.coaches)) { const left = cs.filter((c) => !gone.has(c.id)); if (left.length) coaches[t] = left; }

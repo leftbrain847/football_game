@@ -12,9 +12,9 @@
  * ends (rows, index, rollup, kept plays, player lines; built in a worker when there are workers).
  */
 import {
-  aheadJobs, checkOf, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, gradePeopleOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
+  aheadJobs, checkpointOf, DEFAULT_LEAGUE_SIM_CONFIG, DEFAULT_SNAPSHOT_POLICY, digestOfParts, finishYear, franchiseOf, gradePeopleOf, partsToLogs, pauseCheckpoint, pendingJobs, playJob, playoffsLog, PLAYOFF_WEEK, resumeYear, snapshotOf,
   bracketAhead, checkpointIn, startYear, usableCheckpoint, wantsSnapshot, weekLog, withAhead, withCheckpoint, withResults, yearInfo, yearProgress, yearWorld,
-  gameCheckOf, withShortYear, withWriter, withYearRecord, orWithout, writerOn, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
+  gameCheckOf, worldCheckOf, withShortYear, withWriter, withYearRecord, orWithout, writerOn, type AheadGame, type LeagueDigestState, type LeagueSimConfig, type SeasonDigest, type SeasonSnapshot, type SnapshotPolicy, type WeekPart, type YearJob, type YearKeep, type YearStage,
 } from '../../league';
 import type { FranchiseState } from '../../franchise';
 import { carryYear } from '../../league/store/rewind';
@@ -202,7 +202,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         cur = orWithout(cur, () => withWriter(cur, writerOn(cfg)));
         if (n === 0) cur = carryYear(cur);
         const base = withCheckpoint(cur, null), w = yearWorld(cur), year = w.franchise.clock.year;
-        const now = o.onWeek || sink ? checkOf(w) : null, game = now !== null ? gameCheckOf(w) : null;
+        const now = o.onWeek || sink ? worldCheckOf(w) : null, game = now !== null ? gameCheckOf(w) : null;
         // The game check of the world as the year began (`YearCheckpoint.from`), kept only while nothing a game reads
         // changed in the year (`carryYear` drops it at the first such edit, for good). `exact`: never changed, so its
         // weeks may be played again.

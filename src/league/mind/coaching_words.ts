@@ -25,7 +25,7 @@ function stood(s: Stint): string | null {
 /** What he changed when he came, before film has its say. */
 function brought(s: Stint): string | null {
   const b = s.brought, parts = [...(b?.runs ? [`call ${Math.abs(b.runs)} ${b.runs > 0 ? 'more' : 'fewer'} run${Math.abs(b.runs) === 1 ? '' : 's'} in 100`] : []), ...(b?.defense ? [`lean to ${schemeName(b.defense[1])} on defense in place of ${schemeName(b.defense[0])}`] : [])];
-  return parts.length ? `When he came he had it ${parts.join(' and ')}, before film has its say.` : null;
+  return parts.length ? `When he came he had the team ${parts.join(' and ')}, before film has its say.` : null;
 }
 
 /** One job in words: what, where, since when, and how it went. */

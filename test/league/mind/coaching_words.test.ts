@@ -25,7 +25,7 @@ describe('a job in words', () => {
   });
   it('a side of the ball: how it stood, what he changed, how it ended', () => {
     expect(say({ job: 'offense', from: 2034, n: 2, side: 1.4 })).toBe('Runs Brooklyn’s offense since 2034. In an average season it outscored about 7 in 10 of the other teams.');
-    expect(say({ job: 'defense', from: 2034, to: 2034, n: 1, side: 0, end: 'let go', brought: { runs: -1, defense: ['cover3', 'tampa2'] } })).toMatch(/^Ran Brooklyn’s defense, 2034\. In an average season it held teams to fewer points than almost none of the other defenses\. When he came he had it call 1 fewer run in 100 and lean to .+ on defense in place of .+, before film has its say\. Let go\.$/);
+    expect(say({ job: 'defense', from: 2034, to: 2034, n: 1, side: 0, end: 'let go', brought: { runs: -1, defense: ['cover3', 'tampa2'] } })).toMatch(/^Ran Brooklyn’s defense, 2034\. In an average season it held teams to fewer points than almost none of the other defenses\. When he came he had the team call 1 fewer run in 100 and lean to .+ on defense in place of .+, before film has its say\. Let go\.$/);
   });
   it('a head coach by his record', () => {
     expect(say({ job: 'head', from: 2038 })).toBe('Brooklyn’s head coach from 2038.');

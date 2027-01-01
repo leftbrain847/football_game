@@ -2,13 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Player, PlayerId, TeamId } from '../../../src/franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, newSeason, newWorld, offseason, type LeagueSimConfig, type LeagueWorld } from '../../../src/league';
-import { schemeOf } from '../../../src/league/adapt/scheme';
-import type { Style } from '../../../src/league/adapt/staff';
+import { schemeCounts, schemeOf } from '../../../src/league/adapt/scheme';
+import { DEFAULT_CALLER_CONFIG, type Style } from '../../../src/league/adapt/staff';
 import { carriedStyle, coachesArrive, coachingYear, DEFAULT_COACHING_CONFIG as K, emptyCoaching, fixedOf, habitsOf, jobNow, markOf, NOTHING_FIXED, schooled, sideOf, withNewCoaches, type CoachingLife, type CoachingYear, type CoachMan, type Stint } from '../../../src/league/mind/coaching';
 import { DEFAULT_MENTOR_CONFIG as M, type Coaches, type Taught } from '../../../src/league/mind/mentor';
 import { franchiseOf } from '../../../src/league/saved';
 import { configOfSnapshot, snapshotOf } from '../../../src/league/store/season_log';
+import { checkOf, gameCheckOf, worldCheckOf } from '../../../src/league/store/rewind';
+import { teachersOf } from '../../../src/league/mind/passing';
+import { drawnYear } from '../../realism/coaching_drawn';
 import { smallFranchise } from '../fixtures';
+import { quickLearn } from '../quick_learn';
 
 const w0 = newWorld(smallFranchise(), { adaptive: true }), f0 = w0.franchise, teams = f0.league.teams.map((t) => t.id), Y = f0.clock.year;
 const styles = Object.fromEntries(teams.map((t) => [t, w0.adapt!.staffs[t]!.style]));
@@ -86,6 +90,18 @@ describe('who is hired and let go', () => {
     expect(y.life.staff).toEqual({});
   });
 
+  it('a coach whose years are up can still be hired that summer; else he is done', () => {
+    const y = (x: Partial<CoachingLife>) => year({ ...x, men: { h: better.man } }, { records: finish(last(B)), coaches: {} }).life;
+    expect(y(low).men['h']!.jobs.map((j) => [j.job, j.end])).toEqual([['position', 'moved'], ['offense', undefined]]);
+    expect(y({}).men['h']).toBeUndefined();
+  });
+
+  it('a coach from before this was kept is found among the men the league remembers, or his age is taken from when he began', () => {
+    const at = { [A]: [better.coach] }, e = { id: 'h', name: 'Man h', pos: 'QB' as const, born: Y - 40, first: Y - 18, last: Y - 4, gp: 200, line: {}, teams: [A] };
+    expect(year({}, { coaches: at, retired: new Map([['h', e]]) }).life.men['h']).toMatchObject({ born: Y - 40, entry: e });
+    expect(year({}, { coaches: at }).life.men['h']!.born).toBe(better.coach.since - K.startAge);
+  });
+
   it('your own team neither hires nor loses anyone', () => {
     expect(year({ ...low, men: { g: good.man } }, { records: finish(last(B)), coaches: { [A]: [good.coach] }, held: B }).life.staff).toEqual({});
     expect(year({ ...low, men: { g: good.man } }, { records: finish(last(B)), coaches: { [A]: [good.coach] }, held: A }).life.staff).toEqual({});
@@ -99,6 +115,13 @@ describe('the football he brings', () => {
     const two = schooled(schooled(undefined, at, 'offense'), his, 'offense');
     expect(two[0]).toBe(2);
     habitsOf(at, 'offense').forEach((v, i) => expect(two[i + 1]).toBeCloseTo((v + habitsOf(his, 'offense')[i]!) / 2, 3));
+  });
+
+  it('a man moved to the other side of the ball starts over there', () => {
+    const back = schooled(schooled(undefined, at, 'defense'), at, 'defense'), now = schooled(back, his, 'offense');
+    expect(now).toEqual(schooled(undefined, his, 'offense'));
+    expect(Math.abs(carriedStyle(at, now, 'offense', 'offense', K).runLean)).toBeLessThanOrEqual(0.1);
+    expect(schooled(now, at, 'defense')).toEqual(schooled(undefined, at, 'defense'));
   });
 
   it('running a side moves that side part of the way and nothing else', () => {
@@ -175,6 +198,28 @@ describe('in a league', () => {
     // The same league run again is the same, and a saved file never says whose team it was run for.
     expect(run(ON, 14).coaching).toEqual(life);
     expect('mine' in (franchiseOf({ ...w, mine: A }, A).extra!['league'] as object)).toBe(false);
+  });
+
+  // Whole years with drawn scores, and lower bars, so that men are hired in a few of them.
+  const EASY = quickLearn({ ...ON, coaching: { ...K, enabled: true, window: 1, poor: 0.4, seasons: { side: 1, head: 1 }, bar: { side: 0.2, head: 0.3 } } });
+  const years = (cfg: LeagueSimConfig, n: number, w: LeagueWorld): LeagueWorld => { for (let i = 0; i < n; i++) w = drawnYear(w, cfg, 3); return w; };
+
+  it('former players come to run sides of the ball, never yours, and their football reaches the staffs', () => {
+    const w = years(EASY, 9, { ...w0, mine: A }), life = w.coaching!, jobs = Object.entries(life.staff).flatMap(([t, s]) => Object.entries(s).map(([j, id]) => [t, j, id!] as const));
+    expect(jobs.length).toBeGreaterThan(1);
+    for (const [t, j, id] of jobs) { expect(t).not.toBe(A); expect(jobNow(life.men[id]!)).toMatchObject({ job: j, team: t }); expect(w.franchise.players[id]).toBeUndefined(); }
+    expect(Object.values(life.men).some((m) => m.jobs.some((x) => x.brought))).toBe(true);
+    // The summary counts the defenses the staffs lean to once the new men are in.
+    expect(w.history.at(-1)!.adapt!.schemes).toEqual(schemeCounts(w.adapt!.staffs, DEFAULT_CALLER_CONFIG));
+    // A man who went on to a bigger job is still named to the men he taught.
+    const state = franchiseOf(w, A), taught = jobs.flatMap(([, , id]) => (w.taught![id] ?? []).filter((r) => w.franchise.players[r[0]]).map((r) => [id, r[0]] as const));
+    expect(taught.length).toBeGreaterThan(0);
+    for (const [id, pupil] of taught) expect(teachersOf(state, pupil).map((x) => x.name)).toContain(life.men[id]!.name);
+  });
+
+  it('whose team is yours is said to the sim, and never makes a year look changed', () => {
+    expect(worldCheckOf({ ...w0, mine: A })).toBe(checkOf(w0));
+    expect(gameCheckOf({ ...w0, mine: A })).toBe(gameCheckOf(w0));
   });
 
   it('a season snapshot says so only when it is on, and one that does not is played again without it', () => {

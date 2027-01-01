@@ -12,4 +12,25 @@ Behind `LeagueSimConfig.coaching` (`DEFAULT_COACHING_CONFIG`, **off as shipped**
 - **What he can't move.** A side whose adaptation speed is Off keeps its football whoever coaches it (what both sides share stays too when either is Off), and anything a league's coach dials set stays as set.
 - **Your team is left alone.** It neither hires nor loses a coach (`LeagueWorld.mine`, said by `worldOf`, never saved). Hiring for your own staff is a later step. Your position coaches stay the ones teaching already gave you.
 - **Kept, from the league's own record:** every man coaching now with his jobs, and those who ran a side or a team before (`LeagueWorld.coaching`); a position coach who went no further is forgotten when his years are up. The record starts when the switch goes on.
+- **His last summer counts.** A position coach whose years are up can still be hired that summer; he goes only if nobody wants him.
+- **A man who changed sides** (a safety moved to receiver) knows only the football of the side he played on last.
+- **A league from before this:** its position coaches join the record. One the league remembers (the hall, men you followed) keeps who he was; the others are taken to have been 35 when they began, so they stop some day too.
+- **Both learning systems** ([new learning](new_learning.md)): what he brings goes into both memories (`coachesArrive`), so a league that switches keeps its coaches; what he changed is told of the one making the calls.
+- **Whose team is yours** is left out of a year's checks (`worldCheckOf`): switching this on never marks a year in progress as changed.
 - **What you see.** His page after he retired, one line a job ("Brooklyn's head coach since 2038: 24–10"); on a team's staff (Roster › Teams, and the coach you face this week) the former players there, each a tap from who he was. Nothing new while the switch is off. `coachingNews` hands the writer what happened in a summer, and no more than that.
+
+## A league with it on
+
+`npm run tune -- test/realism/coaching_league.tune.ts` (SEEDS=4 YEARS=30, 2026-12-31): four 32-team leagues, 30 years, the same seeds with and without it, results drawn from the teams' strength (no games played, no new plays). ± is one standard error between leagues; four leagues is few.
+
+| Former players, league-wide | year 10 | year 20 | year 30 |
+| --- | --- | --- | --- |
+| head coaches | 0.5 ± 0.3 | 4.8 ± 1.3 | 9.3 ± 0.4 |
+| running an offense | 3.5 ± 0.8 | 7.8 ± 0.2 | 11.3 ± 0.9 |
+| running a defense | 5.8 ± 1.2 | 10.8 ± 1.0 | 10.3 ± 1.7 |
+
+- **About one is hired a year** to run an offense, one a defense, and one every two years to run a team. A coordinator lasts about 5 seasons, a head coach 6 to 7. A hire to run an offense or a team moves the staff's runs by 3 in 100.
+- **Staffs grow more alike, slowly:** the spread in how much they run falls from 5.7 in 100 to 5.4 by year 10, 4.6 by year 20 and 3.9 by year 30 (without it, it stays at 5.7). The five styles of defense are all still there. New men bring an average of the staffs they knew. To watch if J finds the league samey.
+- **They take over bad teams:** a former player's win share as head coach, when it ends, is 0.40.
+- **Teams are about as even** (spread in overall 0.92 against 0.89 ± 0.01), and a save grows by about 61 KB after 30 years.
+- **Not measured yet:** real football with it on (`test/realism/coaching_played.tune.ts`).
