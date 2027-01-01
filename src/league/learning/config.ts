@@ -34,7 +34,7 @@ export interface LearningConfig {
   borrow: PartConfig;
   /** Last year's tendencies fade as this year's snaps arrive (./fade.ts). */
   fade: PartConfig;
-  /** Each team's own film, by the coaches slider. */
+  /** Each team's own film, by the coaches slider (./film.ts). */
   film: PartConfig;
   /** Plays against calls, tried ahead of the season (./matrix.ts). */
   matrix: PartConfig;

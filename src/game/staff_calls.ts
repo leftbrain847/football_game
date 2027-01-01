@@ -7,12 +7,12 @@
  * as before. No difficulty layer is built here: only screen.ts builds one. Pure and seeded by the snap.
  */
 import { isNormal, ratesOf, type AdaptRates } from '../league/adapt/speed';
-import { adaptInUse, learningNow, withLearning } from '../league/learning/state';
+import { adaptInUse, withLearning } from '../league/learning/state';
 import { callContext, type CallContext, type DeepPartial, type DefenseCall, type FourthDownCall, type GameConfig, type LayeredConfig, type ResolvedConfig } from '../../engine/src';
 import { callFourth, callTry } from '../league/adapt/decisions';
 import { callCounter, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, TRY_SITUATION, type BookEntry, type CounterMemo, type Situation, type TeamStaff } from '../league/adapt/staff';
 import type { FranchiseState, TeamId } from '../franchise/types';
-import { leagueOf, worldOf } from '../league/saved';
+import { learningIn, leagueOf, worldOf } from '../league/saved';
 import { liveFilmsOf, untaped, withLiveFilm } from '../league/livefilm';
 import type { EpModel } from '../league/adapt/epa';
 import type { WpModel } from '../league/adapt/wp';
@@ -99,7 +99,7 @@ export function staffCaller(s: LiveStaff): AiCaller {
  */
 export function liveStaffOf(state: FranchiseState, you: TeamId, them: TeamId): LiveStaff | null {
   const saved = leagueOf(state);
-  const world = { ...(saved ?? worldOf(state)), franchise: state }, adapt = adaptInUse(world), learning = learningNow(world);
+  const world = { ...(saved ?? worldOf(state)), franchise: state }, adapt = adaptInUse(world), learning = learningIn(state);
   const own = adapt?.staffs[them], staff = own && withLearning(own, learning);
   return adapt && staff ? { staff, opponentMix: adapt.mix[you] ?? {}, ...(adapt.wp ? { wp: { model: adapt.wp, ep: adapt.ep } } : {}), ...(isNormal(ratesOf(state)) ? {} : { rates: ratesOf(state) }) } : null;
 }

@@ -7,7 +7,8 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 - 2026-12-31, 17:07 ET: "check against alll outstanding work/ non-live/ non/main work in what's changed. Approved to alll but 4, let's discuss. Confirm coaches can and will invent new plays each offseason and. Have them tested with their matrix. Then, away-run, plan, schedule and build"
 - 2026-12-31, 17:11 ET: "Coaches slider and players slider. Both default to 1.0 with a clear explanation of what that means and what movement in either direction means."
 - 2026-12-31, 17:17 ET: "Your defaults sound fine to me. I'll be back tmw afternoon. Build and iterate on slider values. This new rules engine is a big change - I want a point documented that I can roll back to/ switch away from if needed. I intend to abandon the old system if this looks good, but just in case. Again, check and resolve. Conflicts with artifact (confirm) and plan its work in to."
-- Taken as: build the new system switched off; the planned items on the page are built too. No pull request is approved by number yet, so everything in rule 6 is held.
+- 2026-12-31, 19:44 ET: "OK to merge football_game #815, #816, #817, #818 and #819, each once its checks are green." #815 and #818 are in.
+- Taken as: build the new system switched off; the planned items on the page are built too. Only the numbers in his 19:44 call are approved; everything else in rule 6 is held.
 
 ## What was checked against what (17:30 ET)
 
@@ -17,6 +18,8 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## Orders
 
+- 19:46 ET | PD | J approved #816 and #817. Both clash with main. Bring main into #816, merge it on green, then the same for #817. Resolve the clash only: what he was shown stays as he saw it.
+- 19:46 ET | PC | J approved #819. Merge it on green.
 - 19:35 ET | NX, ND, NP, NE | NM's early table (#826, two leagues a row, so not settled): scoring climbs because the new plays are truly better, and the defense has calls that stop most of them but too little film to find them. So the lever is **defenses finding answers**, and never fewer or weaker ideas.
 - 19:35 ET | NX | First use of the matrix: for the plays a defense faces most, the calls that answer them, one- and two-man blitzes included (film is thinnest there). Score the mix a defense would really call while it has to guess the play, not the best call for a known play. A staff gets this only for plays it has faced.
 - 19:35 ET | ND | Do 1d (borrow from similar plays) first: it is the quickest way to answers on thin film. Then 1c, then 1b.

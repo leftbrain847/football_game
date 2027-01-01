@@ -9,6 +9,7 @@ import type { GameBox } from '../../franchise/career/stats';
 import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import { emptyTape, mergeTape, type GameResult, type Tape } from '../match';
 import type { GameInjury } from '../injury';
+import { callsOnly } from '../learning/film';
 import { pendingJobs, withResults, type YearJob } from '../runner';
 import { PLAYOFF_WEEK, type GameJob } from '../season';
 import { carryYear, PLAYED_KEY, usableCheckpoint } from '../store/rewind';
@@ -35,11 +36,11 @@ export interface PlayedGame {
   film?: PlayedFilm;
 }
 
-/** What the league's staffs study of a game a person played: who ran what, what each call allowed, which side they ran to. */
-export type PlayedFilm = Pick<Tape, 'plays' | 'teams' | 'matchups' | 'sits' | 'defSits' | 'sides'>;
+/** What the league's staffs study of a game a person played: who ran what, what each call allowed, which side they ran to, and (on the new system) each team's own share of it. */
+export type PlayedFilm = Pick<Tape, 'plays' | 'teams' | 'matchups' | 'sits' | 'defSits' | 'sides' | 'own'>;
 
 /** That film off a finished run's own tape. The rest of it stays out: who is worth what and what points are worth are measured on the league's own games. */
-export const filmOf = ({ plays, teams, matchups, sits, defSits, sides }: Tape): PlayedFilm => ({ plays, teams, matchups, sits, defSits, ...(sides ? { sides } : {}) });
+export const filmOf = ({ plays, teams, matchups, sits, defSits, sides, own }: Tape): PlayedFilm => ({ plays, teams, matchups, sits, defSits, ...(sides ? { sides } : {}), ...(own ? { own: callsOnly(own) } : {}) });
 
 /** A played game's film as the season's tape takes it, with who faced what (`Tape.live`). */
 export function tapeOf(g: Pick<PlayedGame, 'film' | 'home' | 'away'>): Tape {

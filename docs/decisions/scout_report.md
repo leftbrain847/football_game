@@ -1,6 +1,6 @@
 # They're studying you: the staff report
 
-- **On since 2026-12-30** (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`). J, 2026-12-30, 17:32 PT, on its picture: "Why is this off? This should be on and baked into the difficulty settings". He had also approved it to go in on at about 1:25 PT that day; the page merged off at 14:06 and the switch-on that should have followed was never made. How far they read you follows the difficulty level (2026-12-31, held for J; the numbers are in [difficulty.md](difficulty.md)): the report counts your last games at the level you have set now, and says which.
+- **On since 2026-12-30** (`DEFAULT_SCOUT_CONFIG.enabled`, `src/game/scout_report.ts`). J, 2026-12-30, 17:32 PT, on its picture: "Why is this off? This should be on and baked into the difficulty settings". He had also approved it to go in on at about 1:25 PT that day; the page merged off at 14:06 and the switch-on that should have followed was never made. How far they read you follows the difficulty level (2026-12-31, #818, J approved it; the numbers are in [difficulty.md](difficulty.md)): the report counts your last games at the level you have set now, and says which.
 - **What it is.** Before a season game: your habits, counted from the snaps you played in your last three season games (calls by down, what you call, who you throw to, which side, how long you hold the ball), and beside each only what their defense does about it.
 
 ## What their defense really does about you (read from the code)
