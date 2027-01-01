@@ -538,9 +538,9 @@
 @media (prefers-reduced-motion: reduce) { .gl-touch, .gl-close { animation: none; } }
 
 /* A lesson's words in play (hud.ts `cue`): a small gold box pointing at the man, the dot or the control they are about. */
-.play-cue { position: absolute; left: 0; top: 0; z-index: 4; padding: 7px 12px; border-radius: var(--r-md); background: var(--g-gold); color: var(--c-accent-ink); font-size: 17px; line-height: 1.15;
+.play-cue { --tail: 50%; position: absolute; left: 0; top: 0; z-index: 4; padding: 7px 12px; border-radius: var(--r-md); background: var(--g-gold); color: var(--c-accent-ink); font-size: 17px; line-height: 1.15;
   font-weight: var(--fw-heavy); white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
-.play-cue::after { content: ''; position: absolute; left: var(--tail, 50%); bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--g-gold); }
+.play-cue::after { content: ''; position: absolute; left: var(--tail); bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--g-gold); }
 .play-cue.under::after { bottom: auto; top: -7px; border-bottom: 7px solid var(--g-gold); border-top: 0; }
 .two-thumbs .tt-divider { stroke: var(--g-line); stroke-width: 1.5; stroke-dasharray: 4 5; }
 .two-thumbs .tt-dial { fill: rgba(10, 14, 20, 0.55); stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; }

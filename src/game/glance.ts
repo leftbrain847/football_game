@@ -69,11 +69,21 @@ const carrier = (s: PlayState) => (s.phase === 'live' && s.yac ? s.disks.find((d
 const depth = (s: PlayState): number => s.losY - (s.disks.find((d) => d.id === QB)?.pos.y ?? s.losY);
 /** A pass lesson's words: HIKE, then `then` while he holds the ball. */
 const pass = (then: (i: CueIn) => PlayCue | null) => (i: CueIn): PlayCue | null => (i.play.phase === 'presnap' ? HIKE : holding(i.play) ? then(i) : null);
-/** The nearest tackler in front is this close, yards. */
-const near = (s: PlayState, c: { pos: Vec }): number =>
-  Math.min(...s.disks.filter((d) => d.side === 'defense' && d.pos.y > c.pos.y && !(d.stunUntilMs !== null && d.stunUntilMs > s.timeMs)).map((d) => Math.hypot(d.pos.x - c.pos.x, d.pos.y - c.pos.y)));
+/** The nearest tackler still in front of the carrier and not beaten, and how far off he is, yards (none: null). */
+export function closest(s: PlayState, c: { pos: Vec }): { id: string; yds: number } | null {
+  let best: { id: string; yds: number } | null = null;
+  for (const d of s.disks) {
+    if (d.side !== 'defense' || d.pos.y <= c.pos.y || (d.stunUntilMs !== null && d.stunUntilMs > s.timeMs)) continue;
+    const yds = Math.hypot(d.pos.x - c.pos.x, d.pos.y - c.pos.y);
+    if (!best || yds < best.yds) best = { id: d.id, yds };
+  }
+  return best;
+}
+const near = (s: PlayState, c: { pos: Vec }): number => closest(s, c)?.yds ?? Infinity;
 /** A man is in the picture from about here: words beside one far downfield would stand over nothing. */
 const IN_VIEW_YDS = 14;
+/** Close enough to be told what comes next: about a second away at the lessons' half speed. */
+const WARN_YDS = 6;
 const onMan = (text: string) => (s: PlayState, c: { pos: Vec }): PlayCue | null => (near(s, c) <= IN_VIEW_YDS ? say(text, NEAREST) : null);
 /** On defense: wait for the ring, then swipe (`GO_MS` before the best moment, a thumb's time to answer at the lessons' half speed). */
 const GO_MS = 220;
@@ -109,7 +119,8 @@ export const GLANCES: Readonly<Record<LessonId, Glance>> = {
       const c = carrier(play);
       if (!c) return null;
       if (play.stumble) return play.stumble.graceUntilMs === undefined ? say('Follow the arrow', STICK) : null;
-      return onMan('Run at him')(play, c);
+      // Before he is clipped, where to look: the arrow is up for a moment only.
+      return near(play, c) <= WARN_YDS ? say('Watch for the arrow', STICK) : onMan('Run at him')(play, c);
     },
   },
   pocket: {
@@ -139,8 +150,10 @@ export const GLANCES: Readonly<Record<LessonId, Glance>> = {
     card: { line: 'Close to him, ease the stick. Then push again.', men: [RUNNER, { at: [150, 84], is: 'foe' }], touches: [{ on: 'stick', way: 'ease', key: true }, { on: 'stick', way: 'up' }] },
     cue: ({ play }) => {
       const c = carrier(play);
-      if (!c || play.disks.every((d) => d.side !== 'defense' || d.pos.y < c.pos.y)) return null;
-      return play.pace !== undefined ? say('Now push out', STICK) : near(play, c) <= 7 ? say('Ease off now', STICK) : onMan('Run at him')(play, c);
+      // Done once he has frozen.
+      if (!c || play.bc?.freeze) return null;
+      if (near(play, c) > 7) return onMan('Run at him')(play, c);
+      return play.pace !== undefined ? say('Now push out', STICK) : say('Ease off now', STICK);
     },
   },
   highBall: {
@@ -156,7 +169,8 @@ export const GLANCES: Readonly<Record<LessonId, Glance>> = {
     cue: ({ play, config }) => {
       const c = carrier(play);
       if (!c || play.reach) return null;
-      return config.sport.field.endZoneYds + config.sport.field.lengthYds - c.pos.y <= config.next.bc.reach.rangeYds ? say('Press ↑ now', PAD) : say('Run for the line', { man: c.id });
+      const left = config.sport.field.endZoneYds + config.sport.field.lengthYds - c.pos.y;
+      return left <= config.next.bc.reach.rangeYds ? say('Press ↑ now', PAD) : left <= WARN_YDS ? say('Get ready to dive', PAD) : say('Run for the line', { man: c.id });
     },
   },
   hotRoute: {
@@ -168,7 +182,7 @@ export const GLANCES: Readonly<Record<LessonId, Glance>> = {
   },
   mike: {
     card: { line: 'Tap the man who walked up. Then HIKE and throw.', men: [YOU, { at: [120, 104], is: 'foe' }, { at: [180, 104], is: 'foe' }, { at: [156, 80], is: 'foe' }, { at: [206, 40], is: 'foe' }, { at: [60, 146], is: 'mate', run: [60, 66] }], touches: [{ on: 'field', at: [156, 80], key: true }, { on: 'hike' }, { on: 'field', at: [60, 52] }] },
-    cue: ({ play }) => (play.phase === 'presnap' ? (play.atLine?.mike ? HIKE : say('Tap the blitzer', { man: 'd2' })) : holding(play) ? say('Tap the dot', { dot: MAN }) : null),
+    cue: ({ play }) => (play.phase === 'presnap' ? (play.atLine?.mike === 'd2' ? HIKE : say('Tap the blitzer', { man: 'd2' })) : holding(play) ? say('Tap the dot', { dot: MAN }) : null),
   },
   rush: {
     card: { line: 'As the ring closes, swipe sideways.', men: [{ at: [150, 84], is: 'you' }, { at: [150, 112], is: 'foe' }, { at: [150, 160], is: 'foe' }], ring: [150, 112], touches: [{ on: 'pad', ways: ['left', 'right'], key: true }] },

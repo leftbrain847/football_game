@@ -244,7 +244,7 @@ import { AdMemory } from '../../game/next/ad_plan';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
-import { CUE_GAP, GLANCES, KICK_CUE } from '../../game/glance';
+import { closest, CUE_GAP, GLANCES, KICK_CUE } from '../../game/glance';
 import { sideWords, thumbSides, thumbsLine } from '../../game/two_thumbs';
 import { POCKET_IDLE, pocketStep, pocketTick, type PocketStickState } from '../../game/pocket_stick';
 import { DEFAULT_SLING_RING, ringGeometry, ringPull } from '../../game/sling_ring';
@@ -5092,7 +5092,7 @@ export function runGame(
     if ('stick' in a) return hud.cue({ text: c.text, at: { x: dial.x, y: dialTop }, gap: CUE_GAP.control, bottom: h });
     const dot = 'dot' in a ? dots.curr.find((d) => d.receiverId === a.dot) : undefined;
     const me = 'nearest' in a ? curr.disks.find((d) => d.id === curr.yac?.carrierId) : undefined;
-    const him = me ? curr.disks.filter((d) => d.side === 'defense' && d.pos.y > me.pos.y).sort((p, q) => Math.hypot(p.pos.x - me.pos.x, p.pos.y - me.pos.y) - Math.hypot(q.pos.x - me.pos.x, q.pos.y - me.pos.y))[0]?.id : 'man' in a ? a.man : 'dot' in a ? a.dot : undefined;
+    const him = me ? closest(curr, me)?.id : 'man' in a ? a.man : 'dot' in a ? a.dot : undefined;
     const at = dot ? field.screenAt(venue.camera, dot.at, w, h) : him ? receiverScreen(him) : null;
     hud.cue(at ? { text: c.text, at, gap: dot ? CUE_GAP.dot : CUE_GAP.man, bottom: Math.min(padTop, dialTop) - 8 } : null);
   }

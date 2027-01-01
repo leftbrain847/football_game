@@ -27,4 +27,35 @@ it.each(['stumble', 'hit', 'read'] as const)('%s: missed by a thumb, the lit car
   expect(rec.sent.filter((i) => (i as PlayerInput).type === 'snap')).toEqual([]);
   expect(rec.hints.filter(Boolean)).toEqual([]);
   expect(drawn.lit).toEqual([true]);
+  // Tapped away, it lets go: the play starts, or waits for the HIKE the lesson teaches.
+  expect(rec.card).not.toBeNull();
+  rec.card!();
+  expect(rec.card).toBeNull();
+  await wait(5000);
+  if (lesson.throwDrill) {
+    expect(hooks.play().phase).toBe('presnap');
+    press({ x: 310, y: 697 }).up();
+    await wait(1000);
+  }
+  expect(hooks.play().phase).not.toBe('presnap');
+}, 90_000);
+
+it('the kick lesson: its meter waits under the card after a miss, and comes up when it is tapped', async () => {
+  drawn.lit.length = 0;
+  const lesson = NEXT_DRILLS.find((d) => d.lesson.kick)!.lesson;
+  await start({ seed: 7, tutorial: { config: { ...DEFAULT_TUTORIAL, lessons: [lesson] }, players: () => [], onFinish: () => {}, onDone: () => {} } });
+  // A touch on the meter, let go at once: short, a miss.
+  for (let i = 0; i < 60 && drawn.lit.length === 0; i++) {
+    const p = press({ x: 200, y: 600 });
+    await wait(250);
+    p.up();
+    await wait(1000);
+  }
+  expect(drawn.lit).toEqual([true]);
+  await wait(4000);
+  expect(rec.card).not.toBeNull();
+  rec.controls = [];
+  rec.card!();
+  // The meter's own row ("37-yard field goal") is up.
+  expect(rec.controls.length).toBeGreaterThan(0);
 }, 90_000);

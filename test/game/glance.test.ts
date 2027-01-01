@@ -62,18 +62,26 @@ describe('the words in play', () => {
     ['in', ['Tap HIKE', 'Tap his dot'], throwAt(1500)],
     ['read', ['Tap HIKE', 'Find the open man'], throwAt(1500)],
     ['run', ['Flick as he closes'], () => [up]],
-    ['stumble', ['Run at him', 'Follow the arrow'], () => [up]],
+    ['stumble', ['Run at him', 'Watch for the arrow', 'Follow the arrow'], () => [up]],
+    ['pocket', ['Tap HIKE', 'Step up', 'Wait', 'Now throw'], (s) => [{ type: 'qbMove', x: 0, y: s.timeMs > 1200 && s.losY - s.disks.find((d) => d.id === 'o0')!.pos.y > 3.4 ? 1 : 0 }]],
+    ['freeze', ['Run at him', 'Ease off now', 'Now push out'], (s, c) => [up, { type: 'pace', share: (threatOf(s, c)?.distYds ?? 99) < 5 ? 0.6 : 1 }]],
     ['pumpFake', ['Tap HIKE', 'Press ↑ to fake', 'Throw it now'], (s) => (s.qb.pump ? throwAt(1800)(s) : s.timeMs > 900 ? [{ type: 'pumpFake', x: 17, y: 58 }] : [])],
     ['lookOff', ['Tap HIKE', 'Push right', 'Now throw left'], (s) => (s.timeMs < 1400 ? [{ type: 'qbMove', x: 1, y: 0 }] : throwAt(1400)(s))],
     ['chain', ['Juke as he closes', 'Now spin'], (s, c) => [up, ...((threatOf(s, c)?.contactMs ?? 999) < 300 && !s.moves ? [{ type: 'move' as const, move: 'juke' as const, dir: 1 as const }] : [])]],
     ['highBall', ['Tap HIKE', 'Tap his dot', 'Press ↑ now'], throwAt(1500)],
     ['breakFree', ['Run into him', 'Truck or spin!'], () => [up]],
-    ['reach', ['Run for the line', 'Press ↑ now'], () => [up]],
+    ['reach', ['Run for the line', 'Get ready to dive', 'Press ↑ now'], () => [up]],
     ['hotRoute', ['Flick him upfield', 'Tap HIKE', 'Tap his dot'], throwAt(1500), [{ type: 'setRoute', diskId: 'o1', routeId: 'go' }]],
   ];
   it.each(PLAYS)('%s: what to do next, as the play gets there', (id, want, hand, before) => {
     const said = told(id, hand, before);
     expect(said.slice(0, want.length)).toEqual(want);
+  });
+
+  it('name the Mike: only the man who is coming will do', () => {
+    const tap = (diskId: string) => told('mike', throwAt(1500), [{ type: 'lineCall', call: 'mike', id: diskId, dir: 0 }]);
+    expect(tap('d2').slice(0, 3)).toEqual(['Tap the blitzer', 'Tap HIKE', 'Tap the dot']);
+    expect(tap('d3')[1]).not.toBe('Tap HIKE');
   });
 
   it('on defense: wait, then swipe in time for the best moment', () => {
