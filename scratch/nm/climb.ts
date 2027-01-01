@@ -14,6 +14,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, newWorld, pendingJobs, playJob, 
 import { DEFAULT_ADAPT_CONFIG } from '../../src/league/adapt/learn';
 import { trimSpeed } from '../../src/league/adapt/speed';
 import { DEFAULT_FAMILIARITY } from '../../src/league/adapt/staff';
+import { DEFAULT_WEIGH } from '../../src/league/learning/weigh'; // From `bfdfd717` on; `offense` from #900 on.
 import { COL, PROGRAM_ORIGINS, SLOTS, callOfKey, outcomeOf, PLAY_KINDS } from '../../src/league/playlog';
 import { withSandbox } from '../../src/league/sandbox';
 
@@ -44,6 +45,10 @@ const ARMS = {
   defense_off: { defense: 'off' },
   not_learning: { adaptive: false },
   new: { learning: { system: 'new' } },
+  // New as it would be if J says yes to every recommendation standing at 05:00 ET: the matrix and honest practice off, offenses acting on their film too.
+  yes: { learning: { system: 'new', matrix: { enabled: false }, practice: { enabled: false } }, offenseActs: true },
+  mix_yes_a: { learning: { system: 'new', matrix: { enabled: false }, practice: { enabled: false } }, offenseActs: true, half: 0 },
+  mix_yes_b: { learning: { system: 'new', matrix: { enabled: false }, practice: { enabled: false } }, offenseActs: true, half: 1 },
   new_c2: { learning: { system: 'new', coaches: 2 } },
   new_evolve: { learning: { system: 'new', defenses: { enabled: true } } },
   // Half the teams learn by the new system and half by classic, then the same league with the halves swapped.
@@ -59,12 +64,13 @@ const ARMS = {
   mix_none: { learning: { system: 'new' }, half: -1 },
   mix_all: { learning: { system: 'new' }, half: 9 },
 } as const;
-type Arm = { recognition?: boolean; offense?: string; defense?: string; invent?: boolean; copy?: boolean; adaptive?: boolean; learning?: Record<string, unknown>; half?: number };
+type Arm = { recognition?: boolean; offense?: string; defense?: string; invent?: boolean; copy?: boolean; adaptive?: boolean; learning?: Record<string, unknown>; half?: number; offenseActs?: boolean };
 
 const armId = process.argv[2]!, arm = (ARMS as Record<string, Arm>)[armId], seed = Number(process.argv[3]), seasons = Number(process.argv[4]), out = process.argv[5]!;
 if (!arm) throw new Error(`no arm ${armId}`);
 if (arm.recognition === false) DEFAULT_FAMILIARITY.enabled = false;
 if (arm.invent === false) DEFAULT_ADAPT_CONFIG.invent.maxIdeas = 0;
+if (arm.offenseActs) { if (!('offense' in DEFAULT_WEIGH)) throw new Error('offenses cannot act on their film on this commit'); (DEFAULT_WEIGH as { offense: boolean }).offense = true; }
 if (arm.copy === false) DEFAULT_ADAPT_CONFIG.copy.max = 0;
 
 const D = DEFAULT_LEAGUE_SIM_CONFIG;
