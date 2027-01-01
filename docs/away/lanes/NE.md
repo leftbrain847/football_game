@@ -14,6 +14,9 @@
 - 23:00 ET main joined into #801 itself. Red there, all explained above, plus `play_recall` (one random season keeps no play of your team's) and `defenses.test.ts` (it took classic's setting from the default; it says it now).
 - 00:15 ET the guide's question, why a defense that wins in practice doesn't win in games: answered below. What came of it is built, off: one tryout for the whole league.
 
+- 02:35 ET the league-wide tryout missed its bar: #885. Queue done.
+- 03:07 ET new order: Players at 2.0, three leagues. Done 03:40 ET, below.
+
 ## Why a defense that wins in practice didn't win in games
 
 Two 12-team leagues after six seasons (seeds 2027 and 11), frozen; 220 games each way, same seeds. "In the cell": first and second and long with the nickel on, more than half of all snaps.
@@ -57,6 +60,24 @@ Two 12-team leagues after six seasons (seeds 2027 and 11), frozen; 220 games eac
 - **It costs** about 60 seconds a summer for 12 teams on a busy core, against about 30 without.
 - **What would have to be true for it to help:** answers found during the season, when the play that needs one is being run, and passed on within weeks. That is a different thing to build. I'd not start it in this run.
 - The code is on branch `ne-evolve_tuned`, tested, never merged; the scripts are on `ne-scratch`.
+
+## Players at 2.0 (order of 02:55 ET; for lane NS's table)
+
+Lane NS's script and bar, build `bfdfd717`, Coaches at 1.0, 12 teams, 8 seasons, seeds 11, 12 and 2027. Season lines: `scratch/ne/players_2/` on branch `ne-players_2`. Each gap is against Players 1.0 from the same seeds (NS's leagues), ± its standard error.
+
+| Seasons 6-8 | Players 1.0 | Players 2.0 | Gap |
+| --- | --- | --- | --- |
+| Points a game | 53 | 60 | +7 ± 4 (by league: +9, 0, +12), not shown, just |
+| Points a drive | 2.30 | 2.50 | +0.20 ± 0.09 |
+| New plays' share of snaps | 45% | 53% | +8 ± 5, not shown |
+| Different plays in the league | 31 | 32 | |
+| Teams running a new play two seasons on | 30% | 30% | 0 ± 2, not shown |
+| Teams' plays alike | 45% | 45% | 0 ± 1, not shown |
+| Teams' defensive calls alike | 48% | 42% | -6 ± 1 |
+| Win shares, spread between teams | 20 | 20 | +1 ± 1, not shown |
+
+- **Nothing here argues for more than 1.0.** Scoring leans higher at 2.0 and no league scored less. Three leagues can't settle it.
+- Why defenses' calls would be less alike I don't know.
 
 ## The two older branches
 
