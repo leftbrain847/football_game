@@ -6,6 +6,9 @@
 - 18:58 ET the matrix, the finder and the league's memory of them: first pull request, #821 (merged 19:41).
 - 19:30 ET the same two leagues on `new` with the matrix alone: points a game over seasons 8 to 10 went from 83 to 75 and from 62 to 57. Two leagues, so a hint, not a result.
 - 19:50 ET the look at every play shared out over the summer's threads.
+- 18:58 ET the matrix, the finder and the league's memory of them: first pull request.
+- 19:45 ET checked each summer's table against the season after it (18 seasons, 125,000 snaps): a call's edge against a play comes true, and more than the matrix says (1.2 and 1.45 times); a play's own worth comes true only by half. The table now says so.
+- 19:51 ET written before the result: offenses read the tries too, next to defenses alone, two leagues of 10 seasons each. Offenses keep it unless points a game over seasons 8 to 10 rise by more than 3.5 (what the same league strays by luck).
 
 ## For the other lanes
 
