@@ -10,6 +10,7 @@ import { apyOf, capHit, capSpace, DEFAULT_CONTRACT_CONFIG, makeContract, minSala
 import type { Estimate } from '../../franchise/scouting/types';
 import type { DealsRoom, DealsRow } from '../../league';
 import { withChartInForce } from '../../league/store/charts';
+import { rulesToLearn } from '../../league/store/rewind';
 import { ifHeGoes } from '../../league/my_moves';
 import { dealsRoomFor, dealsSettled, seasonView, summerOf, withDealCall, type DealCall, type SummerCalls } from '../../league/myseason';
 import { characterIn } from '../../league/mind/know';
@@ -19,6 +20,7 @@ import { BEFORE_NOTE, BEFORE_ODDS, BLIND_NOTE, afterWords, beforeWords, moneyWor
 import { PROMISE_KINDS, asSettled, everyoneRemembers, promise, standing, takeBack, teamNames, vowsToTell, whyNot, wordReader, wordRules, type PromiseKind } from '../../league/mind/word';
 import { PROMISE_TITLES, nameWords, offerOf, offerWords, runningWords, vowCost, vowWords, type PromiseOffer } from '../../league/mind/word_words';
 import { worldOf } from '../../league/saved';
+import { learnFirst, type LearnHost } from '../league/learn_first';
 import { sheet, toast } from '../kit';
 import { el } from '../ui';
 import { roomWords } from './moves';
@@ -43,6 +45,7 @@ export const DEALS_WORDS = {
   real: 'The season is over. These are their answers.', back: 'Staying', leaving: 'Leaving',
   retired: (names: readonly string[]): string => `Retired: ${names.join(', ')}.`,
   reserve: (kept: string): string => `Every team must leave ${kept} free here, for its draft class and free agents. The men you ask for come first, the best of them before the rest.`,
+  simming: 'The league is simming: wait for it to stop.',
   wait: 'Running the summer ahead', failed: 'The look ahead couldn’t be worked out.',
 };
 
@@ -88,6 +91,18 @@ interface Man {
   yours: boolean;
   /** What he can be promised, and what it does (absent: nothing to promise him). */
   offers?: () => HTMLElement | null;
+}
+
+/**
+ * `open` the sheet, once the league is ready for it. The season over, its answers come from the real summer, which starts
+ * from what the teams have practiced: after a rule change they haven't yet, and working that out inside the sheet froze
+ * the page (minutes on a phone), unsaved, again at every promise. So it is learned first, as before the draft room: the
+ * page alive, its progress told, and saved. While the season is on, nothing in the sheet needs it.
+ */
+export function dealsWhenReady(host: LearnHost, team: TeamId, open: () => void, learn: typeof learnFirst = learnFirst): void {
+  if (seasonView(host.state(), team).season.champion === null) return open();
+  if (host.busy() && rulesToLearn(host.state())) { toast(DEALS_WORDS.simming, 'bad'); return; }
+  if (!learn(host, open)) open();
 }
 
 /**
