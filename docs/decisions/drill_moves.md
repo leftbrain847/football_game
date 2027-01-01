@@ -1,6 +1,6 @@
 # Moves in the lessons and drills
 
-**Held for J (2026-12-31, away run, lane PD).** From "What changed today": "The fix is real contact and timing in the drill. Then hits land on touch and spins go around the tackler." Default taken: good timing always wins, bad timing doesn't.
+**In since 2026-12-31 (J, 19:44 ET: OK to merge #816).** From "What changed today": "The fix is real contact and timing in the drill. Then hits land on touch and spins go around the tackler." Default taken: good timing always wins, bad timing doesn't.
 
 ## What was wrong
 In the running lesson a won truck or stiff-arm landed at the end of the tackler's reach (1.6 yards apart on Pro and up) and moved him 0.8 to 1.2 yards in one 50 ms step. A won spin ran on through the edge of him (0.9 yards apart, centre to centre). A move also won up to 0.9 s early.
