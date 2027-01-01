@@ -7,3 +7,4 @@ Build one from the top of a checkout: `npx esbuild scratch/nr/worth_it.ts --bund
 - `worth_it.ts`: a trial, in a new league's first season. `worth_change.ts`: a trial, at a rule change two seasons in.
 - `worth_tries.ts`, `tries_change.ts`: reading the matrix, the same two ways. `matrixValue` and `matrixLevel` on this branch answer null for a team in `globalThis.BLIND`. The second loads NM's aged leagues from `worlds/` beside where it is run (branch `nm-scoring_climb`).
 - `carriers.ts`: a ball carrier's weight priced once or twice. `time_trial.ts`, `phone.mjs`: how long a trial takes, here and in a slowed browser.
+- `summer_make.ts` plays a season and keeps it; `summer_time.ts` times its summer and hashes the league; `summer_shared.ts` and `summer_tasks.ts` as four workers share it, before and now; `summer_web.ts` with `summer_phone.mjs` the same in a slowed browser.
