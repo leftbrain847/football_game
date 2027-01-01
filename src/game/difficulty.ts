@@ -16,6 +16,7 @@
  * `src/league` or `src/franchise` can reach it.
  */
 import { DEFAULT_GAME_CONFIG, resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, type PlayDef } from '../../engine/src';
+import { AS_BUILT, type ReadLevel, type ReadLevels } from './next/ad_level';
 
 /** The two settings. */
 export type DifficultyAxis = 'run' | 'pass';
@@ -91,6 +92,11 @@ export interface DifficultyConfig {
    * passing game gets harder, so a player learns to read the defense without the dots at the top.
    */
   guide: Record<DifficultyAxis, Record<DifficultyId, number>>;
+  /**
+   * How fast and how hard their defense reads your habits (Smarter defense, ./next/ad_level.ts says what each number does): your runs by the
+   * running level, your passes and who you throw to by the passing one. All-Pro must stay `AS_BUILT` (the defense as it is).
+   */
+  reads: Record<DifficultyAxis, Record<DifficultyId, ReadLevel>>;
   /** What one step does, per setting. */
   knobs: Record<DifficultyAxis, EdgeKnobs>;
   /** On their ball the edge flips to their offense, scaled by this (1 = the same size as on your ball). */
@@ -98,6 +104,16 @@ export interface DifficultyConfig {
   /** No knob is ever scaled below this fraction of the engine's setting. */
   minFactor: number;
 }
+
+/** `hard` stays near 1 at the top: at a full key a man on All-Pro already breaks on a throw in under a third of his usual time, and at 1.4 he needed none.
+ * The same on both settings: what a level does to a read is the same thing on the ground and in the air. */
+const READS: Record<DifficultyId, ReadLevel> = {
+  rookie: { slow: 4, repeats: 2, hard: 0.2 },
+  pro: { slow: 1.25, repeats: 1.25, hard: 0.75 },
+  allPro: AS_BUILT,
+  legend: { slow: 0.9, repeats: 0.75, hard: 1.1 },
+  hallOfFame: { slow: 0.8, repeats: 0.75, hard: 1.2 },
+};
 
 export const DEFAULT_DIFFICULTY: DifficultyConfig = {
   levels: [
@@ -121,6 +137,10 @@ export const DEFAULT_DIFFICULTY: DifficultyConfig = {
     run: { rookie: 1, pro: 0.75, allPro: 0.5, legend: 0.25, hallOfFame: 0 },
     pass: { rookie: 1, pro: 0.75, allPro: 0.5, legend: 0.25, hallOfFame: 0 },
   },
+  reads: {
+    run: READS,
+    pass: READS,
+  },
   knobs: {
     run: { reaction: 0.15, ballBreak: 0, tracking: 0.1, passRush: 0, throwScatter: 0, runShed: 0.35, penetration: 0.5, runPush: 0.2, runRead: 0.2, tackling: 0.05 },
     pass: { reaction: 0.2, ballBreak: 0.25, tracking: 0.2, passRush: 0.3, throwScatter: 0.2, runShed: 0, penetration: 0, runPush: 0, runRead: 0, tackling: 0.05 },
@@ -136,6 +156,12 @@ export const DEFAULT_DIFFICULTY: DifficultyConfig = {
 export function guideOpacity(axis: DifficultyAxis, level: DifficultyId, d: DifficultyConfig = DEFAULT_DIFFICULTY): number {
   return d.guide[axis][level] ?? 0;
 }
+
+/** A level's name, as the settings show it. */
+export const levelLabel = (id: DifficultyId, d: DifficultyConfig = DEFAULT_DIFFICULTY): string => d.levels.find((l) => l.id === id)?.label ?? id;
+
+/** How their defense reads your runs and your passes at your levels. */
+export const readsOf = (settings: DifficultySettings, d: DifficultyConfig = DEFAULT_DIFFICULTY): ReadLevels => ({ run: d.reads.run[settings.run] ?? AS_BUILT, pass: d.reads.pass[settings.pass] ?? AS_BUILT });
 
 /** Whose ball it is on the snap: yours (`offense`) or theirs (you `defend`). */
 export type DifficultySide = 'offense' | 'defense';
