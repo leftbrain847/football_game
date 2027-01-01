@@ -13,9 +13,11 @@ export interface MatrixConfig {
   maxSnaps: number;
   /** Most of them the first look may take; every play's is cut alike when they don't fit. The rest is for what stands out. */
   lookShare: number;
-  /** First look: snaps a play gets, spread over the calls it could meet: its first summer, and each summer after. */
+  /** First look: snaps a play brings to it, spread over the calls it could meet: its first summer, and each summer after. */
   looks: number;
   again: number;
+  /** Share of the look's snaps that goes to plays by how often the league runs them; the rest goes to every play. */
+  byUse: number;
   /** How much of what was seen before still counts, a summer later (rosters move on). A changed rulebook drops it all. */
   keep: number;
   /** Summers a pattern found real stands before it has to be found again. */
@@ -34,9 +36,10 @@ export interface MatrixConfig {
   sweeps: number;
   /**
    * How much of what practice shows comes true in games: of a play's worth over the league's (`play`), and of a call doing
-   * better or worse against it than against others (`matchup`).
+   * better or worse against it than against others (`matchup`), and
+   * of a call doing better or worse than others against the league's plays (`call`).
    */
-  inGames: { play: number; matchup: number };
+  inGames: { play: number; matchup: number; call: number };
   /** Offenses start a play they have little film of from the tries too. Off: only defenses read them. */
   offense: boolean;
   find: FindConfig;
@@ -78,15 +81,16 @@ export interface FindConfig {
  * (a hair better in one league, worse in the other), so there is none. One snap swings about 1.4 EPA here, touchdowns and
  * interceptions most of it, so 200 snaps place a pattern within 0.14 and 600 within 0.08.
  *
- * `inGames` was measured by holding each summer's table against the season after it (18 seasons of two leagues, 125,000
- * snaps): a play's own worth came true 0.42 and 0.57 as much as practice said, since staffs run and defenses study what
- * works; a call's edge against a play came true 1.2 and 1.45 times over, since the estimate is careful.
+ * `inGames` was measured by holding each summer's table against the season after it, in leagues on classic where no staff
+ * had read it (18 seasons, each tried twice): a play's own worth came true 0.34 to 0.48 as much as practice said, since
+ * staffs run and defenses study what works; a call's edge against a play 1.14 to 1.37 times over, since the estimate is
+ * careful; a call's worth overall 0.74 to 0.92.
  * Which package is out there made no difference that could be measured, so the call is its coverage and rushers alone.
  */
 export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
-  maxSnaps: 3000, lookShare: 0.55, looks: 40, again: 15, keep: 0.8, stands: 3, evenCalls: 0.5,
+  maxSnaps: 3000, lookShare: 0.55, looks: 40, again: 15, byUse: 0.7, keep: 0.8, stands: 3, evenCalls: 0.5,
   mastery: 0.6, familiarity: 0.5, lineups: 4,
   doubt: { kind: 120, family: 120, personnel: 120, play: 120, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, play_call: 200 },
-  sweeps: 12, inGames: { play: 0.5, matchup: 1.4 }, offense: true,
+  sweeps: 12, inGames: { play: 0.4, matchup: 1.25, call: 0.8 }, offense: true,
   find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 1.8, callErrors: 3, most: 8, overlap: 0.5, confirm: 200, confirmMost: 600, goOnErrors: 1, confirmGap: 0.05, confirmErrors: 2, answers: 2, answerSnaps: 150 },
 };

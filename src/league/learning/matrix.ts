@@ -72,14 +72,16 @@ export function unpackCells(f: MatrixFilm, plays: ReadonlyMap<string, PlayProgra
  * (`made`: shares, in `calls`' order), and apart from it how each call does. Each sort of play's too, for one drawn up
  * since; and that worth of its own (`gains`), for the offense.
  */
-export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: readonly string[], ran: (pid: string) => number, made: readonly number[], inGames: MatrixConfig['inGames']): Required<Pick<MatrixTable, 'plays' | 'sorts' | 'gains'>> {
+export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: readonly string[], ran: (pid: string) => number, made: readonly number[], inGames: MatrixConfig['inGames']): Required<Pick<MatrixTable, 'plays' | 'sorts' | 'gains' | 'levels'>> {
   const on = calls.map(callOfKey), rows = plays.map((p) => on.map((c) => worthIn(pool, p, c))), total = plays.reduce((a, p) => a + ran(p.id), 0);
   const level = calls.map((_, k) => plays.reduce((a, p, i) => a + rows[i]![k]! * (total > 0 ? ran(p.id) / total : 1 / plays.length), 0)), to = (v: number): number => (Math.round(v * 1000) || 0) / 1000;
+  const usual = level.reduce((a, v, k) => a + v * made[k]!, 0);
   const own = (row: readonly number[]): number => row.reduce((a, v, k) => a + (v - level[k]!) * made[k]!, 0);
   const over = (row: readonly number[]): number[] => { const m = own(row); return row.map((v, k) => to(inGames.play * m + inGames.matchup * (v - level[k]! - m))); };
   const sorts = Object.fromEntries(plays.map((p) => [sortOf(factsOf(p)), on.map((c) => worthIn(pool, p, c, SORT_FACTORS))]));
   return {
     plays: Object.fromEntries(plays.map((p, i) => [p.id, over(rows[i]!)])), sorts: Object.fromEntries(Object.entries(sorts).map(([k, row]) => [k, over(row)])),
+    levels: level.map((v) => to(inGames.call * (v - usual))),
     gains: Object.fromEntries(plays.map((p, i) => [p.id, to(inGames.play * own(rows[i]!))])),
   };
 }
@@ -110,7 +112,7 @@ function laidOut(state: LearningState, x: MatrixSummer, cfg: MatrixConfig) {
   const plays = [...byId.keys()].sort().map((id) => byId.get(id)!);
   if (!plays.length) return null;
   const film = state.matrixFilm && sameFootball(state.matrixFilm.rules, rules) ? state.matrixFilm : undefined, seed = deriveSeed(world.franchise.seed, 'matrix', year), prep = matrixPrep(world.franchise, world.rules, game, cfg), ep = summerEp(state, tape, game);
-  const input: MatrixInput = { plays, year, seed, use: tape.defense, maxBlitzers: DEFAULT_CALLER_CONFIG.maxBlitzers, ...(film ? { before: { cells: unpackCells(film, byId), findings: state.matrix?.table?.findings ?? [] } } : {}) };
+  const input: MatrixInput = { plays, year, seed, use: tape.defense, ran: (pid) => tape.plays[pid]?.[0] ?? 0, maxBlitzers: DEFAULT_CALLER_CONFIG.maxBlitzers, ...(film ? { before: { cells: unpackCells(film, byId), findings: state.matrix?.table?.findings ?? [] } } : {}) };
   return { rules, prep, input, snap: (s: Snap): number => matrixSnap(prep, s.play, s.call, seed, s.stage, s.i, ep, cfg) };
 }
 

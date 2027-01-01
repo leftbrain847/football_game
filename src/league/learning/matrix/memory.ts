@@ -19,6 +19,8 @@ export interface MatrixTable {
    */
   calls: string[];
   plays: Record<string, number[]>;
+  /** What each call allows the league's plays, as often as they are run, over what the calls staffs make allow. */
+  levels?: number[];
   /** The same for a play drawn up since, by its kind and the men it sends out (`sortOf`): what its sort of play is worth. */
   sorts: Record<string, number[]>;
   /** What each play gains over the league's, against the calls as often as staffs make them. Absent: offenses don't go by the tries. */
@@ -39,6 +41,12 @@ export const sortOf = (f: PlayFacts): string => `${f.kind}|${f.group}`;
 export function matrixValue(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pid: string, mean: number): number | null {
   const m = now.matrix?.table, facts = now.plays[pid], v = (m?.plays[pid] ?? (facts && m?.sorts[sortOf(facts)]))?.[m!.calls.indexOf(call)];
   return v === undefined || !mayRead(now, staff, pid) ? null : mean + v;
+}
+
+/** What a call allows before this staff's own film of it: `pooled`, what every call allows on its film. Null: nothing to go by. */
+export function matrixLevel(now: LearningNow, call: string, pooled: number): number | null {
+  const m = now.matrix?.table, v = m?.levels?.[m.calls.indexOf(call)];
+  return v === undefined ? null : pooled + v;
 }
 
 /** What a play is worth to the staff that runs it, before its own film: `mean`, what its book averages. Null: nothing to go by. */
