@@ -40,7 +40,7 @@ export interface MatrixConfig {
    * of a call doing better or worse than others against the league's plays (`call`).
    */
   inGames: { play: number; matchup: number; call: number };
-  /** Offenses start a play they have little film of from the tries too. Off: only defenses read them. */
+  /** Offenses start a play they have little film of from the tries too. Off until it is measured: only defenses read them. */
   offense: boolean;
   find: FindConfig;
 }
@@ -91,6 +91,6 @@ export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
   maxSnaps: 3000, lookShare: 0.55, looks: 40, again: 15, byUse: 0.7, keep: 0.8, stands: 3, evenCalls: 0.5,
   mastery: 0.6, familiarity: 0.5, lineups: 4,
   doubt: { kind: 120, family: 120, personnel: 120, play: 120, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, play_call: 200 },
-  sweeps: 12, inGames: { play: 0.4, matchup: 1.25, call: 0.8 }, offense: true,
+  sweeps: 12, inGames: { play: 0.4, matchup: 1.25, call: 0.8 }, offense: false,
   find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 1.8, callErrors: 3, most: 8, overlap: 0.5, confirm: 200, confirmMost: 600, goOnErrors: 1, confirmGap: 0.05, confirmErrors: 2, answers: 2, answerSnaps: 150 },
 };
