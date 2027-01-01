@@ -109,7 +109,7 @@ export interface DifficultyConfig {
  * The same on both settings: what a level does to a read is the same thing on the ground and in the air. */
 const READS: Record<DifficultyId, ReadLevel> = {
   rookie: { slow: 4, repeats: 2, hard: 0.2 },
-  pro: { slow: 2, repeats: 1.5, hard: 0.5 },
+  pro: { slow: 1.25, repeats: 1.25, hard: 0.75 },
   allPro: AS_BUILT,
   legend: { slow: 0.9, repeats: 0.75, hard: 1.1 },
   hallOfFame: { slow: 0.8, repeats: 0.75, hard: 1.2 },

@@ -32,7 +32,7 @@ describe('what a level says it does', () => {
       const w = DEFAULT_DIFFICULTY.levels.map((l) => readWords(axis, l.id));
       expect(w.every((x) => x.includes(`one ${axis} over and over`))).toBe(true);
       expect(w[0]).toContain('never quite sit on it');
-      expect(w[1]).toContain('50% softer');
+      expect(w[1]).toContain('25% softer');
       expect(w[2]).toContain('answer in full');
       expect(w[4]).toContain('harder');
       const after = w.map((x) => Number(/after about (\d+)/.exec(x)?.[1] ?? Infinity));
