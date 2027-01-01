@@ -58,8 +58,8 @@ Checked against the code at `23b4c2ead` on January 1, 2027. Every section says h
 ### 2. Changes at the line
 `checkTo`, `shownLook` in `adapt/line.ts`; `audiblesOf` in `adapt/audible.ts`; `callFlip` in `adapt/flip.ts` (read)
 
-- **The check:** counts men in the box and men deep, works out which calls line up that way, and may switch to another play from the same formation. Learned, and honest: a disguise fools it.
-- **Hot routes and motion:** small fixed chances, not learned. They read what the defense shows, like the check to another play (since 2027-01-01; before that, the real call).
+- **The check:** counts men in the box and men deep, works out which calls line up that way, and may switch to another play from the same formation. Learned, and it never sees the real call. In simmed games no defense shows a disguise, and only a loaded box looks different from the rest, so mostly it goes by how often its film has each call (on Classic the whole league's film, so not this defense's habits), plus what this defense has called today.
+- **Hot routes and motion:** small fixed chances, not learned. Since 2027-01-01 they go by what the check goes by, never the real call. (Before that they were told the real call, a shortcut from when they were built, before an offense could read a look.)
 - **The better back:** on a two-back run he gets the ball half the time when he rates at least 3 points higher. Written, and the one place a rating touches a call.
 - **Flipping a play:** learned by run or pass and by wide side or short side.
 
@@ -155,6 +155,23 @@ Classic: `practiceScore`, `adaptOffseason` in `adapt/learn.ts`. New: `inventNew`
 - **Classic:** every coach studies every game in the league. His own count double.
 - **New:** the Coaches slider. 0 is his own side only, 1.0 both sides of his own games, 2.0 the whole league.
 - **Either way,** old film counts half each year, or 15% after a rule change.
+
+## Not on this page yet
+
+The sections above cover how plays and defenses are called, and how players are valued. These also decide things in a league. They are listed from the notes at the top of each file; **nobody has checked them for this page.**
+
+| Area | Where to look | What its notes say |
+|---|---|---|
+| Reading the game at hand | `adapt/ingame.ts` | Both sides blend today's calls into what they expect. Sections 1 and 4 only mention it |
+| How fast each side adapts | `adapt/speed.ts` | One number a side that scales most of the learning above |
+| Practice after a rule change | `src/league/trait_practice.ts` | Practice games where every trait is moved up or down, to find what a new rule rewards |
+| Whole defenses that evolve | `adapt/defense_evo.ts` | Built, off |
+| Defensive ideas aimed at weak spots | `adapt/defense_learn.ts`, `defense_ideas.ts` | Built; the ideas are off |
+| Draft boards | `src/franchise/draft/board.ts` | The trade value of a player, his need and his role, plus noise |
+| Trades | `src/franchise/trade/evaluate.ts` | Written rules on top of player value |
+| Contracts | `src/league/mind/stay.ts` | Written reasons: years here, winning, the job, money |
+| Growth and decline | `src/league/develop.ts` | Seeded, by age and potential |
+| Coaching careers | `src/league/mind/coaching.ts` | Judged each season on results against other teams |
 
 ## If one model replaced this
 
