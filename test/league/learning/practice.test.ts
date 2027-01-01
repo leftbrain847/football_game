@@ -171,7 +171,7 @@ describe('a summer', () => {
   });
 
   it('what stood out in the matrix gives ideas, from the summer after it was found', () => {
-    const now = learn(), runs = book.filter((p) => p.kind === 'run').map((p) => p.id), gap = { gap: 0.4, error: 0.05, tries: 600 };
+    const now = learn({ matrix: { enabled: true } }), runs = book.filter((p) => p.kind === 'run').map((p) => p.id), gap = { gap: 0.4, error: 0.05, tries: 600 };
     const found = (year: number): LearningNow => ({ ...now, matrix: { v: 1, table: { rules: '{}', year, calls: [], plays: {}, findings: [{ pattern: { play: ['run'], call: [] }, plays: runs, flagged: gap, confirmed: gap, real: true, year }], made: { snaps: 0, weighed: 0, lineups: '', mastery: 0.6, familiarity: 0.5 } } } });
     const tried = (learning: LearningNow): string[] => { const m: PracticeMemo = new Map(); summer({ learning, practice: m }); return [...m.keys()].filter((k) => k.includes('|look|') && k.endsWith('|mine')); }, share = (ks: string[]): number => ks.filter((k) => k.includes('"kind":"run"')).length / ks.length;
     expect(tried(found(2))).toEqual(tried(now));

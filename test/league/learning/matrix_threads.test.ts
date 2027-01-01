@@ -7,7 +7,7 @@ import { smallFranchise } from '../fixtures';
 import { TINY } from '../stepper_fixtures';
 
 it('the same league, threads or none', { timeout: 300_000 }, () => {
-  const w0 = newWorld(smallFranchise(11), { adaptive: true }), w = applySandbox(w0, { ...sandboxOf(w0.franchise), learning: { system: 'new' } });
+  const w0 = newWorld(smallFranchise(11), { adaptive: true }), w = applySandbox(w0, { ...sandboxOf(w0.franchise), learning: { system: 'new', matrix: { enabled: true } } });
   let j = startYear(w, TINY);
   while (pendingJobs(j).length) j = withResults(j, pendingJobs(j).map((x) => playJob(j.context, x)));
   const entries = practiceShares(j, 3).flatMap((teams) => practiceAhead(j.start, j.season, j.ruled, teams, j.cfg));

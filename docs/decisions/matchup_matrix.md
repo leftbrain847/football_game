@@ -1,6 +1,6 @@
 # The matchup matrix and the pattern finder
 
-Part of the new way of learning ([new_learning.md](new_learning.md)), off with it. Each summer a league tries its plays against defensive calls in practice, and defenses start next season from what that showed instead of from "this call's average against everything". Code: `src/league/learning/matrix.ts` (what the league keeps and reads) and `src/league/learning/matrix/` (the work).
+Part of the new way of learning ([new_learning.md](new_learning.md)), and **off inside it too** since January 1: it didn't help defenses ("What was measured"), and a third of a summer's wait was its. A league can still ask for it (`matrix`), and the sandbox's `everything` turns it on. Each summer a league tries its plays against defensive calls in practice, and defenses start next season from what that showed instead of from "this call's average against everything". Code: `src/league/learning/matrix.ts` (what the league keeps and reads) and `src/league/learning/matrix/` (the work).
 
 ## What a summer does
 
