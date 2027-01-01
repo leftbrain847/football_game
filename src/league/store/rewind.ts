@@ -20,6 +20,7 @@ import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { epRulesKey } from '../adapt/ep_table';
+import { adaptInUse } from '../learning/state';
 import { bootToPlay, type EpLearning } from '../ep_bootstrap';
 import type { EpModel } from '../adapt/epa';
 import type { Dealt } from '../trait_practice';
@@ -309,7 +310,7 @@ export function epToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_
 export function practiceGames(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): { franchise: FranchiseState; game: GameSimConfig; seed: number; games: number } | null {
   if (!rulesToLearn(state, cfg)) return null;
   const w = yearWorld(state), game = ruledOf(w, cfg).game;
-  const sim = epStartDue(w, game) ? bootToPlay(w.franchise, w.adapt, game) : null;
+  const sim = epStartDue(w, game) ? bootToPlay(w.franchise, adaptInUse(w), game) : null;
   return sim ? { franchise: w.franchise, game, ...sim } : null;
 }
 
@@ -328,7 +329,7 @@ export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEF
   if (!rulesToLearn(state, cfg)) return state;
   const w = yearWorld(state), started = yield* (epStarting(w, ruledOf(w, cfg).game, played) as Generator<EpLearning, LeagueWorld, unknown>);
   const world = yield* practicing(started, cfg, dealt);
-  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}) });
+  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}), ...(world.adaptNew ? { adaptNew: world.adaptNew } : {}) });
 }
 
 // --- going back -------------------------------------------------------------------------------------------------
