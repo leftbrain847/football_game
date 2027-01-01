@@ -216,6 +216,8 @@ export interface DraftFeed {
 
 /** What the person brings to a whole offseason: his draft, his word on the rest (`SummerCalls`), and a look at its deals before they are settled (`deals` may throw to stop there). */
 export interface SummerFeed extends DraftFeed {
+  /** The person's team (`AfterSeasonOptions.team`). */
+  team?: TeamId;
   summer?: SummerCalls;
   deals?: (at: DealsAt) => void;
   /** Sees the first step after the draft that waits for his word (./decide/steps.ts; may throw to stop there). */
