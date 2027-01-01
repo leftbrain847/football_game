@@ -11,6 +11,32 @@
 
 - 21:24 ET the switch, off: #851. 21:30 a fresh review: pass with nits; fixed the real ones (ideas were practiced against its own offense's plays too; the copying bar went by the offense's speed; wording; more tests).
 
+- 23:00 ET main joined into #801 itself. Red there, all explained above, plus `play_recall` (one random season keeps no play of your team's) and `defenses.test.ts` (it took classic's setting from the default; fixed on main with my next change).
+- 01:00 ET the guide's question, why a defense that wins in practice doesn't win in games: answered below. What came of it is built, off: one tryout for the whole league.
+
+## Why a defense that wins in practice didn't win in games
+
+Two 12-team leagues after six seasons (seeds 2027 and 11), frozen; 220 games each way, same seeds. "In the cell": first and second and long with the nickel on, more than half of all snaps.
+
+1. **It beat the wrong thing.** An idea was held against the defense it came from. Most of what it won by was calling another coverage, which the staff could have done anyway. Beside the best a staff has, a random idea is 0.17 points a snap worse, and about one in ten is better.
+2. **One team's practice is too small.** One snap's difference swings 1.7 points. Ten summers of ideas kept that way changed nothing in games (-0.7 and +2.2 points a game, each ±2).
+3. **It was hardly called.** A new defense was one of fourteen sharing half the snaps.
+4. **Part of it really is lost in games.** The best of each team's book over 600 snaps, called every time: practice said 0.29 and 0.19 a snap saved; games gave 0.12 and nothing. With offenses not reading the defense during a game, the nothing became 0.03: half of what is lost is offenses seeing it coming.
+5. **Nobody else learned of it.** One team in league 2027 already had the answer, and played it on 233 snaps in all.
+
+**One tryout for the whole league** (every defense anybody holds, 480 snaps for the best, 50 s) found that answer, and the same games with two of the best in every book:
+
+| League | Points a game without | with | In the cell, points a snap |
+| --- | --- | --- | --- |
+| 2027 | 72.1 | 57.5 (-14.6 ± 1.5) | 0.07, -0.22 |
+| 11 | 55.1 | 52.9 (-2.2 ± 1.2) | 0.09, 0.08 |
+| 2027, with 96 fresh ideas in it | 72.1 | 55.2 (-16.9 ± 1.4) | 0.07, -0.24 |
+| 11, the same | 55.1 | 58.0 (+2.9 ± 1.3) | 0.09, 0.06 |
+
+- **It is football, not a hole in the engine.** "Copper Ladder" is a man defense with one safety over the middle and the other 10 yards wide and 9 deep, reading the passer. The league's most run play makes 4.9 yards against it and 12.6 against the defense it came from; the second, 5.5 and 6.4; it gives up two more yards to the outside run.
+- **Where nothing stands out it doesn't help** (league 11).
+- **Not shown by this:** what offenses do next. Those games are one frozen season. Whole leagues are running.
+
 ## For the guide
 
 - `test/game/presentation/top_play.test.ts` ("a new game (Play again) has no top play until it has one") went red once on #851 and once on a dependabot branch tonight. "Play again" draws a random seed (`screen.ts`, `newGame(randomSeed()...)` by the final card's buttons), so now and then the one snap doesn't end the quarter (my reading of it; not reproduced). Nothing to do with either change. It wants a seed of its own in the test or the screen: a change to a test, so not mine to make tonight.
