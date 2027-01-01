@@ -138,7 +138,6 @@ import {
   LiveLog,
   fromWorld,
   keyAction,
-  lateralOrder,
   marksShown,
   momentOf,
   newGame,
@@ -274,6 +273,7 @@ import { BL_GO, BL_WORDS } from '../../game/next/bl';
 import { drawHike, drawHoldDial, drawPadCalls, drawMarks, drawPlacing, drawStartRing, drawTrail } from './flick_draw';
 import { padPick, type PadDirection, type PadPlay } from '../../game/pad_plays';
 import { carryOn, countRush, DEFAULT_AFTER_WHISTLE, inTail, rushCounting, rushKey, rushOffer, rushWay, stillCarrying, type CarryRun, type RushCount, type RushKind } from '../../game/after_whistle';
+import { DEFAULT_PITCH_PAD, onPitch, pitchAwake, pitchMen, pitchTo } from '../../game/pitch_pad';
 import { DEFAULT_PAD_SWIPE, padGesture, padWay, PAD_WAYS } from '../../game/pad_swipe';
 import { HOLD_LOCK, DEFAULT_PRESNAP_CAMERA, holdDialCentre, holdStep, scrollHold, startHold, stickTurn, type CameraHold } from '../../game/presnap_camera';
 import { attackSign } from '../../game/frame';
@@ -1878,6 +1878,10 @@ export function runGame(
   let mouseSteer: Vec | null = null;
   let sentSteer: Vec = { x: 0, y: 0 };
   let lateralTaps: { count: number; at: number } | null = null;
+  // Pitch, in the d-pad's middle: who can take it now, and when the ball was snapped (a double tap on HIKE is no pitch).
+  const PITCH = DEFAULT_PITCH_PAD;
+  let ballSnappedAt = -Infinity;
+  const pitchNow = (): string[] => (!watching && yours() ? pitchMen(curr, cfg(), PITCH) : []);
   const touches = new Map<number, { x: number; y: number; at: number; moved: number; samples: Sample[] }>();
   const MV = C.moves;
   let carries = 0;
@@ -3475,6 +3479,7 @@ export function runGame(
 
   function onSnapped(): void {
     deck.clear();
+    ballSnappedAt = performance.now();
     snapMs = curr.snapTimeMs ?? curr.timeMs;
     mikeNow = null;
     skySaid = skyKey();
@@ -3501,7 +3506,7 @@ export function runGame(
       watchControls();
     } else if (yours()) {
       hud.controls();
-      hint(drillRun || cfg().clockPlays.call ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
+      hint(drillRun || cfg().clockPlays.call ? '' : pbHint(curr, cfg(), pbGuide()) ?? (curr.call.type === 'run' ? 'Dial steers · when PITCH shows, tap to pitch it' : placementOn() ? PLACEMENT_HINT : 'Throw when a dot lights up'));
     } else {
       defenseLiveControls();
       hint('Dial steers · tap the field to switch');
@@ -4603,9 +4608,8 @@ export function runGame(
       stickMoves(r.moves);
     }
     if (lateralTaps && now - lateralTaps.at > T.multiTapMs) {
-      const order = lateralOrder(curr, cfg());
-      const id = order[Math.min(lateralTaps.count, order.length) - 1];
-      if (id && curr.yac) pending.push({ type: 'lateral', receiverId: id });
+      const id = pitchTo(pitchNow(), lateralTaps.count);
+      if (id) pending.push({ type: 'lateral', receiverId: id });
       lateralTaps = null;
     }
     // Oklahoma Run: the rep snaps itself once he's set; after a whistle, he gets up and the next rep lines up.
@@ -4877,6 +4881,8 @@ export function runGame(
     }
     // Close to the goal line or the line to gain, ↑ is a dive for it (next gameplay).
     if (canFlick && !rushed.hurry && reachReady(curr, 'truck', cfg())) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BC_WORDS.reach : '')), SWIPE);
+    // A teammate can take it: Pitch, where HIKE was.
+    if (canFlick && !hidden && !rushed.hurry && pitchAwake(performance.now(), ballSnappedAt, PITCH) && pitchNow().length > 0) drawHike(hud.overlay, padCentre(), PITCH.radiusPx, PITCH.label);
     // Your fumble is loose: any arm sends your nearest man for it (`next.bl`).
     if (canFlick && looseLive(curr) && curr.timeMs - curr.loose!.sinceMs >= cfg().next.bl.recover.afterMs && !hidden) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? BL_WORDS.goForIt : '')), SWIPE);
     if (controlsOn && rushed.hurry) drawPadCalls(hud.overlay, padCentre(), PAD_WAYS.map((way) => (way === 'up' ? AW.labels.hurry : way === 'down' && rushed.spike ? AW.labels.spike : '')), SWIPE);
@@ -5582,7 +5588,8 @@ export function runGame(
         const r = stickStep(stick, stickAt(p, now), now, MV.stick);
         stick = r.state;
         stickMoves(r.moves);
-      } else if (e.pointerType === 'mouse') {
+      } else if (e.pointerType === 'mouse' && !(onPitch({ ...p, at: now }, padCentre(), ballSnappedAt, PITCH) && pitchNow().length > 0)) {
+        // (A click on PITCH is a pitch, as a tap is; held anywhere else, he runs there.)
         mouseSteer = fieldAt(p);
       }
       return;
@@ -5942,7 +5949,7 @@ export function runGame(
       return;
     }
     if (curr.yac && yours() && t) {
-      // Off the dial while carrying: a tap pitches it; a flick is a move, read as the finger lifts (timed from when it
+      // Off the dial while carrying: a tap on Pitch, in the d-pad's middle, pitches it; a flick is a move, read as the finger lifts (timed from when it
       // started to move, so resting it until the moment is right still flicks); a resting thumb does nothing.
       const all = [...t.samples, { ...p, at: now }];
       const g = classifyGesture(all, T.tapMaxMs, T.tapMaxMovePx, MV.gestures);
@@ -5951,7 +5958,7 @@ export function runGame(
         if (late?.kind === 'move') queueMove(late);
         return;
       }
-      if (catchFrom) return;
+      if (catchFrom || !onPitch(t, padCentre(), ballSnappedAt, PITCH) || pitchNow().length === 0) return;
       lateralTaps = { count: (lateralTaps?.count ?? 0) + 1, at: now };
       return;
     }
