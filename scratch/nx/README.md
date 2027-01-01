@@ -6,3 +6,4 @@ What docs/away/lanes/NX.md and docs/decisions/matchup_matrix.md are built on. 12
 - `same_season.jsonl`: one season of an aged classic league played from the same start in several ways (`def`: as shipped; `def_off`: offenses weigh too; `none`: neither the matrix nor weighing). `same_season_early.jsonl`: the same on earlier builds.
 - `head_to_head.jsonl`: inside one season half the teams do something the others don't; the margin in games between the halves, then the halves swap.
 - `scripts/`: how they were made (esbuild with `--alias:3d_engine/faces.js=vendor/3d_engine/faces.js`; the arms of `half` and `pair` are patched into the built file).
+- `big/`: 32 teams, real schedule, seed 11, build `8a0030ee`: the proposed setup (matrix off, offenses acting on film) and classic, made with lane NS's `slide.ts`.
