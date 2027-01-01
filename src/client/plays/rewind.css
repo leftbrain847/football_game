@@ -15,3 +15,4 @@ button.ui-row.rw-season.off { cursor: default; }
 .rw-done { padding: var(--sp-4); border: 1px solid var(--c-accent-line); border-radius: var(--r-md); background: var(--c-surface-1); }
 .rw-done-title { font-weight: var(--fw-bold); margin: 0 0 var(--sp-1); }
 .rw-done[hidden], .rw-progress[hidden], .rw-stop[hidden] { display: none; }
+.rw-select + .ui-note { margin-top: 8px; }

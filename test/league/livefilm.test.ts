@@ -122,6 +122,7 @@ describe("the Coach's suggestion", () => {
     expect(s[0]!.playId).toBe(good.slice('base.'.length));
     expect(s[0]!.reason).toBe('+0.21 EPA a snap on 3rd–4th and medium, 48 snaps');
     expect(reasonOf(coach, good, 'early-long', base)).toBe('+0.21 EPA a snap overall, 48 snaps');
+    expect(reasonOf({ beliefs: { x: [1, 0.71] } }, 'x', 'early-long', base)).toBe('+0.71 EPA a snap overall, 1 snap');
   });
 
   it('only plays you can call: invented and copied programs are left out', () => {

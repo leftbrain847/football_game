@@ -54,6 +54,8 @@ describe('learning the new rules on the client', () => {
   it('the words: the plain line, then how far it is', () => {
     expect(learnWords({ done: 0, games: 24 })).toBe('Getting the league ready: 24 practice games');
     expect(learnWords({ done: 3, games: 24 })).toBe('Getting the league ready: 24 practice games (3 of 24 played)');
+    // A rule can change in week 4, so it says nothing of the season's start.
+    expect(learnWords({ done: 3, games: 100, traits: 'trial' })).toBe('Teams are trying the game out before they play for real: 3%');
     expect(learnWords({ done: 40, games: 100, traits: 'rules' })).toBe('Teams are practicing your house rules: 40%');
     expect(learnWords({ done: 40, games: 100, traits: 'physics' })).toBe('Teams are practicing your physics changes: 40%');
     expect(chipWords({ season: 1, seasons: 1, year: 2031, stage: 'season', week: 0, weeks: 7, share: 0, secondsLeft: null, learning: { done: 3, games: 24 } })).toBe('Learning the rules · 3 of 24');
