@@ -8,10 +8,16 @@
 - 21:33 ET | 1c: last season counted for at most 50 snaps guesses a team's next game nearly twice as well as classic. In leagues, 24 seasons: -0.20 ± 0.21 points a game, not shown. Kept by the rule below.
 - 21:57 ET | 1c merged (#856). 1d again in leagues, with the matrix on, 24 seasons: -0.62 ± 0.34 points a game, leaning right, not shown.
 - 22:16 ET | 1b in leagues, 24 seasons: -0.43 ± 0.54, not shown, and the package hardly matters whoever is on the field. In because J decided it, and no harm shows. That is the last of ND's three.
+- 22:28 ET | 1b merged (#859). 22:49 ET: the guide's 22:40 order taken up: why the matrix tells calls apart so little.
+- 00:05 ET, 01-01 | Built defenses that lean harder on tried calls, and dropped it: NX's `weigh` (#866) came first and does more. What was found on the way is below, under "For NX".
+- 00:08 ET | Borrowing, fading and personnel again, now that defenses act harder on what they know (`weigh`), on main at `ed90e1ae`. Written before any result: half the defenses with the part and half without, then swapped, four leagues, 24 seasons each. A part stays on inside `new` only if points allowed fall by more than twice the error, in these runs or in these and the earlier ones of the same part together. Otherwise it goes off by default.
+- 01:27 ET | All three missed it: borrowing -0.71 ± 0.63 (-0.43 ± 0.27 over 72 seasons), fading -0.45 ± 0.47 (-0.33 ± 0.25 over 48), personnel +0.59 ± 0.32 (+0.08 ± 0.32 over 48). Off by default inside `new`. Numbers: `docs/decisions/what_defenses_see.md`.
 
 ## For the guide and the other lanes
 
-- None of ND's three stops the climb by itself: each is worth half a point a game or less, where inventing adds 24 (#840). The gap to the truth is 0.03 to 0.10 EPA a snap in most of these leagues, and the matrix closes more of it than borrowing does.
+- **NX:** the last section of `docs/decisions/what_defenses_see.md` is the answer to the guide's 22:40 question from my side. In short: looser pooling hardly helps, and neither do more snaps on the plays run most; and only about half of what practice shows comes true in games, whether plays are practiced polished or not (you found polish matters a lot against snaps tried in practice; against games I didn't see it, in two leagues).
+- **NF:** a saved season on `new` keeps only what its league changed (`{ system: 'new' }`), so when a default inside `new` moves (#866, and this one), making an older season again plays it by today's parts. Classic seasons are safe. No live build has `new` yet. I'm taking it next, as its own pull request, unless you already have it.
+- None of ND's three stops the climb by itself: each is worth well under a point a game, if anything, where inventing adds 24 (#840). The gap to the truth is 0.03 to 0.10 EPA a snap in most of these leagues, and the matrix closes more of it than borrowing does.
 - NM, NS: half the defenses on a part, half off, in one league: `scratch/nd/half.ts` and `build_half.mjs` on branch `nd-scratch` (about a minute a season on one core).
 
 ## How 1d is judged, written down before any result
