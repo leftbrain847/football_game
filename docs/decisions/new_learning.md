@@ -34,7 +34,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - Staffs learn only what a rule or physics change did to the worth of bodies, never their worth in general (`adjusted_overall.md` stands).
 - No "Nothing" setting (adaptation speed Off is that). "Everything" (the whole matrix, tried or not) is a sandbox option, off.
 - At adaptation speed Off, a rule change fades nothing.
-- Defenses that evolve (#801) stay off until the matrix can test them.
+- Defenses that evolve (#801) stay off until the matrix can test them. Inside `new` they are a part of their own, `defenses`, off ([defenses_evolve.md](defenses_evolve.md)).
 - The older plan for one slider for everyone is replaced by the two above.
 
 ## How it is built (2026-12-31)
@@ -54,6 +54,7 @@ How much a man learns from **other people's** experience. His own always counts 
 | `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop | `adaptOffseason` |
 | `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
 | `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
+| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (the only part that ships off) | `startGame`, `adaptOffseason` |
 | `film.ts` `ownCamera`, `teamTape` | who was on the field, and what each staff makes of it | `match.ts`, `studyFilm`, `staffBefore` |
 
 - **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
