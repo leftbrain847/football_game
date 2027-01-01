@@ -58,7 +58,7 @@ Checked against the code at `23b4c2ead` on January 1, 2027. Every section says h
 ### 2. Changes at the line
 `checkTo`, `shownLook` in `adapt/line.ts`; `audiblesOf` in `adapt/audible.ts`; `callFlip` in `adapt/flip.ts` (read)
 
-- **The check:** counts men in the box and men deep, works out which calls line up that way, and may switch to another play from the same formation. Learned, and it never sees the real call. In simmed games no defense shows a disguise, and only a loaded box looks different from the rest, so mostly it goes by how often this defense makes each call.
+- **The check:** counts men in the box and men deep, works out which calls line up that way, and may switch to another play from the same formation. Learned, and it never sees the real call. In simmed games no defense shows a disguise, and only a loaded box looks different from the rest, so mostly it goes by how often its film has each call (on Classic the whole league's film, so not this defense's habits), plus what this defense has called today.
 - **Hot routes and motion:** small fixed chances, not learned. They read the defense's **real call**, not what it shows. That was a shortcut from when they were built (December 13), before an offense could read a look. The fix is built and waiting on J: #940 (the code, off) and #941 (on). With it they go by what the check goes by.
 - **The better back:** on a two-back run he gets the ball half the time when he rates at least 3 points higher. Written, and the one place a rating touches a call.
 - **Flipping a play:** learned by run or pass and by wide side or short side.
