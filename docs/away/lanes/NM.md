@@ -2,7 +2,6 @@
 
 - 17:50 ET, 12-31 | ARMED NM: skills loaded, repo and push access confirmed, orders.md read, wake-ups every 30 minutes.
 - 17:51 ET | Item 1 started: 16 leagues, two at a time, on the machine this lane runs on. No game code is touched.
-
 - 19:10 ET | Two leagues a row done. Invention is what climbs. Early table below.
 - 19:25 ET | Tried the new plays one snap at a time in both control leagues: they are better plays, and the defense has calls that stop them.
 
@@ -30,7 +29,7 @@ Points a game, both teams. "Climb" is seasons 8 to 10 less seasons 1 and 2; each
 | Invention off, copying on | 42 | 45 | 4 (3, 4) | 27 ± 7 | 1.99, 2.21 | 0% |
 | Offense speed Off | 35 | 38 | 3 (0, 6) | 28 ± 5 | 1.41, 1.48 | 0% |
 
-**What it says so far:** the climb comes from new plays. Without them it nearly stops, copying or not. Defenses not recognizing a new play is at most a small part of it. With nothing invented there is nothing much to copy, so this does not say how much copying adds on top.
+**What it says so far:** the climb comes from new plays. Without them it nearly stops, copying or not. Recognition off climbs less in both leagues, but by less than the bar, so that is not shown. With nothing invented there is nothing much to copy, so this does not say how much copying adds on top.
 
 ## Why new plays win, tried one snap at a time
 
