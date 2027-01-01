@@ -5,7 +5,7 @@
  */
 import type { FranchiseState, TeamId } from '../../franchise/types';
 import { emptyTape, type Tape } from '../match';
-import { leagueOf } from '../saved';
+import { adaptNow, leagueOf } from '../saved';
 import { readyFor } from '../season';
 import { withSeasonFilm } from './learn';
 import { ratesOf } from './speed';
@@ -77,7 +77,7 @@ export interface PlayStanding {
 
 /** Where a play stands today: each other staff's film, this season's games so far (`tape`) included, as a game next week would read it. Null in a league without staffs. */
 export function standingOf(state: FranchiseState, pid: string, tape?: Tape): PlayStanding | null {
-  const a = leagueOf(state)?.adapt, n = state.league.teams.length;
+  const a = adaptNow(state), n = state.league.teams.length;
   if (!a) return null;
   // Only this play's line of the film is needed. Each team as if you were next: it has watched what you've shown.
   const l = tape?.plays[pid], live = tape?.live, r = ratesOf(state), n1 = (m: Readonly<Record<string, number>>): Record<string, number> => (m[pid] ? { [pid]: m[pid]! } : {});
