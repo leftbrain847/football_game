@@ -383,12 +383,15 @@ export async function newFileFrom(
   if (!week) return { state, lineage, season: snap.season, week: 0, parts: [] };
   // Re-play the weeks from the world the new file's sim will start from (so its checkpoint fits it).
   const w = yearWorld(state);
-  let j = startYear(asPlayed(w, snap.learning), o.config ?? configOfSnapshot(snap), { log: true });
+  // These weeks go by the parts they were played by; the file's own games, from the next on, by today's (../learning/as_played.ts).
+  const then = asPlayed(w, snap.learning);
+  let j = startYear(then, o.config ?? configOfSnapshot(snap), { log: true });
   // One week at a time: `play` hands back the year with the week's games in.
   const play = o.play ?? (async (x: YearJob) => { let y = x; const at = y.season.week; while (y.stage === 'season' && y.season.week === at && pendingJobs(y).length) y = stepYear(y); return y; });
   while (j.stage === 'season' && j.season.week < week) j = await play(j);
-  // A new file's year is unchanged from its start: its weeks may be played again (`from`).
-  const cp = checkpointOf(j, checkOf(w), { from: gameCheckOf(w) });
+  // A new file's year is unchanged from its start: its weeks may be played again (`from`). Not when the parts moved in between:
+  // half the year by one set and half by another is no year a sim from its start would play.
+  const cp = checkpointOf(j, checkOf(w), then === w ? { from: gameCheckOf(w) } : {});
   if (!cp) return { state, lineage, season: snap.season, week: 0, parts: [] };
   const parts: WeekPart[] = [];
   for (let k = 1; k <= cp.week; k++) { const p = weekLog(j, k); if (p) parts.push({ week: k, log: p.log, rows: p.rows ?? [] }); }

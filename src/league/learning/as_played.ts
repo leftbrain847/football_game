@@ -22,10 +22,10 @@ function saying<W extends Has>(w: W, said: LeagueLearning | undefined): W {
 /**
  * The world to play a season again from: with the parts it was played by (`was`). A part `was` doesn't name came later,
  * so it was off. The world itself when that is what today's defaults give anyway, when it learns by classic, or when its
- * start was stored before this was kept (`was` absent).
+ * start was stored before this was kept (`was` absent, or not a setting of the new system).
  */
 export function asPlayed<W extends Has>(w: W, was: LearningConfig | undefined): W {
-  if (!was || !newLearning(w.franchise)) return w;
+  if (was?.system !== 'new' || !newLearning(w.franchise)) return w;
   const all = fullLearning(was);
   for (const p of LEARNING_PARTS) all[p] = { ...all[p], enabled: was[p]?.enabled === true };
   const said = trimLearning(all);

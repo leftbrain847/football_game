@@ -42,6 +42,9 @@ describe('a season\'s stored start', () => {
     expect('learning' in snap).toBe(false);
     expect(worldOfSnapshot(snap)).toBe(snap.world);
     expect(asPlayed(snap.world, { ...DEFAULT_LEARNING, system: 'new' })).toBe(snap.world);
+    // Nor does a file's damaged word for it change a league on new.
+    const w = league({ system: 'new' });
+    for (const bad of [{}, 'new', null, 7]) expect(asPlayed(w, bad as unknown as typeof DEFAULT_LEARNING)).toBe(w);
   });
   it('on new says every part, while the league\'s own setting stays what it changed', () => {
     const snap = snapshotOf(league({ system: 'new', coaches: 1.5 }), TINY);
@@ -74,6 +77,10 @@ describe('played again after an update moved the parts', () => {
     const { snap, world } = old(), from = franchiseOf(snap.world, 'T2'), f = await newFileFrom(snap, from, { week: 2, key: 'k' });
     const then = shipped(THEN, () => { let j = startYear(world, TINY, { log: true }); while (j.season.week < 2) j = stepYear(j); return j; });
     expect(usableCheckpoint(stored(f.state))!.season.games).toEqual(stored(then.season.games));
+    // Half a year by the old parts and half by today's can't be made again: the year isn't marked as one that can.
+    expect(usableCheckpoint(f.state)!.from).toBeUndefined();
+    const now = snapshotOf(snap.world, TINY, 'T2'), g = await newFileFrom(now, from, { week: 1, key: 'k' });
+    expect(usableCheckpoint(g.state)!.from).toBeDefined();
     expect(sandboxOf(f.state).learning).toEqual({ system: 'new' });
     expect(on(yearWorld(f.state))).toEqual(on(snap.world));
     expect(pendingJobs(resumeYear(yearWorld(f.state), TINY, usableCheckpoint(f.state)!.season)).length).toBeGreaterThan(0);
