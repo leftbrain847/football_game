@@ -370,11 +370,14 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     const made = defenseIdeaFrom(better(usable.filter((e) => e.design.packageId === packageId)), partners, id, rand, { seatsOf: (x) => deepSeats(base, x), base, hits: p.hits }, cfg.mutate);
     if (!made || known.has(defenseText(made.idea))) continue;
     report.tried++;
-    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.playKind}|${defenseText(made.idea)}|${defenseText(made.from)}`;
+    // What it has to beat, and what the staff thinks that saves there.
+    const here = (e: DefenseBookEntry): number => edges(e.design, aim.sit) + addsOn(film, e.design, edges, e.start ?? 0, cfg.call, e.drawn) + (e.drawn?.sit === aim.sit ? e.drawn.gain : 0);
+    const yard = cfg.invent.yardstick === 'best' ? usable.filter((e) => e.design.packageId === packageId).sort((x, y) => here(y) - here(x) || (x.design.id < y.design.id ? -1 : 1))[0]! : null, beat = yard?.design ?? made.from;
+    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.playKind}|${defenseText(made.idea)}|${defenseText(beat)}`;
     const practiced = (from: number, to: number, into: Paired, fresh = false): Paired => {
       const k = `${key}|${fresh ? 'fresh ' : ''}${from}-${to}`, hit = p.memo?.get(`${k}|n`);
       if (hit !== undefined) return [hit, p.memo!.get(`${k}|d`)!, p.memo!.get(`${k}|q`)!];
-      const x = practicePaired(f, aim, made.idea, made.from, fresh ? deriveSeed(pseed, 'fresh') : pseed, from, to, fresh ? 0 : cfg.invent.aimedShare, into);
+      const x = practicePaired(f, aim, made.idea, beat, fresh ? deriveSeed(pseed, 'fresh') : pseed, from, to, fresh ? 0 : cfg.invent.aimedShare, into);
       p.memo?.set(`${k}|n`, x[0]).set(`${k}|d`, x[1]).set(`${k}|q`, x[2]);
       return x;
     };
@@ -388,7 +391,8 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (again.snaps > 0) { x = practiced(0, again.snaps, [0, 0, 0], true); if (!x[0] || !holdsUp(x, again)) continue; }
     // Believed to add to its call what its parent adds to its own, and in its own situation a little more: what practice showed, well doubted (`doubtSnaps`).
     const was = book.find((e) => e.design.id === made.from.id)!, worthNow = r3(addsOn(film, was.design, edges, was.start ?? 0, cfg.call, was.drawn));
-    const drawn = { sit: aim.sit, gain: r3((was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, again.snaps > 0 ? again.doubtSnaps : cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
+    // (Beside the best it has: what that saves there, less what the idea's own call and start already say of it.)
+    const drawn = { sit: aim.sit, gain: r3((yard ? here(yard) - edges(made.idea, aim.sit) - worthNow : was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, again.snaps > 0 ? again.doubtSnaps : cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
     p.names.add(design.name);
     known.add(defenseText(design));
     start.set(id, { d: design, start: worthNow });
