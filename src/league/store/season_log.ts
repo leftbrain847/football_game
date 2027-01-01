@@ -24,6 +24,8 @@ import { DEFAULT_CONDITIONS_CONFIG, DEFAULT_KICKING_CONFIG, type GameSimConfig, 
 import { COL, isKickRow, packWarehouse, PLAY_KINDS, PLAY_LOG, PROGRAM_ORIGINS, SLOTS, unpackWarehouse, type PackedWarehouse, type Warehouse } from '../playlog';
 import { pendingJobs, startYear, stepYear, yearLog } from '../runner';
 import type { LeagueWorld } from '../world';
+import { asPlayed, partsNow } from '../learning/as_played';
+import type { LearningConfig } from '../learning/config';
 import type { TeamId } from '../../franchise/types';
 
 /**
@@ -50,6 +52,8 @@ export interface SeasonSnapshot {
    * snapshot saying how it stood). Absent (a snapshot taken before 2026-12-27): off. See `configOfSnapshot`.
    */
   engineDefaults?: { duAi: boolean; contact?: boolean; moveEv?: boolean; bodies?: boolean; legalBlocks?: boolean; ownMoves?: boolean; overtimeTry?: boolean; noLateKick?: boolean; lastBall?: boolean };
+  /** The new learning's parts the season was played by, every one said (../learning/as_played.ts). Absent: classic, or taken before this was kept. Read by `worldOfSnapshot`. */
+  learning?: LearningConfig;
 }
 
 /** When a season's snapshot is taken. */
@@ -93,15 +97,21 @@ function saidGame(g: GameSimConfig): GameSimConfig {
 
 /** The world as a season begins (before `startYear`), with the settings it will be played under. */
 export function snapshotOf(world: LeagueWorld, config: LeagueSimConfig, userTeamId: TeamId | null = null): SeasonSnapshot {
-  const keep = Math.max(0, config.history.tapeSeasons);
+  const keep = Math.max(0, config.history.tapeSeasons), learning = partsNow(world.franchise);
   return {
     kind: 'season-snapshot', v: 2, season: world.franchise.clock.year, engineVersion: PLAY_LOG.engineVersion, userTeamId,
     world: { ...world, history: keep ? world.history.slice(-keep) : [], hall: [] },
     // Every league switch that plays a part in the football is always written out (never left to the default; `kickStats` isn't one, docs/decisions/kicking_stats.md), and the engine default a config does not carry: see `configOfSnapshot`.
     config: { ...config, game: saidGame(config.game), oneWorth: { ...(config.oneWorth ?? DEFAULT_USAGE_CONFIG.oneWorth) }, ...((config.stay ?? DEFAULT_STAY_CONFIG).enabled ? { stay: { ...(config.stay ?? DEFAULT_STAY_CONFIG) } } : {}), ...((config.word ?? DEFAULT_WORD_CONFIG).enabled ? { word: { ...(config.word ?? DEFAULT_WORD_CONFIG) } } : {}), ...((config.mentor ?? DEFAULT_MENTOR_CONFIG).enabled ? { mentor: { ...(config.mentor ?? DEFAULT_MENTOR_CONFIG) } } : {}), ...((config.coaching ?? DEFAULT_COACHING_CONFIG).enabled ? { coaching: { ...(config.coaching ?? DEFAULT_COACHING_CONFIG) } } : {}), ...((config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG).enabled ? { freaks: { ...(config.freaks ?? DEFAULT_FREAK_CLASS_CONFIG) } } : {}) },
-    engineDefaults: engineDefaultsNow(),
+    engineDefaults: engineDefaultsNow(), ...(learning ? { learning } : {}),
   };
 }
+
+/**
+ * The world a snapshot's season is played again from: as it began, learning by the parts it did then (`configOfSnapshot` has the
+ * rest of its settings). A file that goes on from it goes on by today's, as with every other switch.
+ */
+export const worldOfSnapshot = (snap: Pick<SeasonSnapshot, 'world' | 'learning'>): LeagueWorld => asPlayed(snap.world, snap.learning);
 
 /** One worth as it shipped between its switch-on and the day snapshots began to state it (2026-12-27). */
 const WINDOW_ONE_WORTH: UsageConfig['oneWorth'] = { enabled: true, maxDraftPoints: 7 };
@@ -209,7 +219,7 @@ export function checkEngine(snap: Pick<SeasonSnapshot, 'engineVersion' | 'season
  */
 export function regenerateSeason(snap: SeasonSnapshot, o: { allowOtherEngine?: boolean } = {}): PackedWarehouse {
   checkEngine(snap, o);
-  let j = startYear(snap.world, configOfSnapshot(snap), { log: true });
+  let j = startYear(worldOfSnapshot(snap), configOfSnapshot(snap), { log: true });
   while (pendingJobs(j).length) j = stepYear(j);
   return packWarehouse(yearLog(j)!);
 }
