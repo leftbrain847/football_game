@@ -166,7 +166,9 @@ describe('a summer', () => {
     expect(trimLearning({ system: 'new', ideaBar: 'strict' })).toEqual({ system: 'new' });
     expect(trimLearning({ system: 'new', ideaBar: 'easier' })).toEqual({ system: 'new', ideaBar: 'easier' });
     expect(fullLearning({ ideaBar: 'none' }).ideaBar).toBe('strict');
-    const cfg: AdaptConfig = { ...QUICK, invent: { ...QUICK.invent, maxIdeas: 10 } }, born = (ideaBar: 'strict' | 'easier'): string[] => { const r = summer({ cfg, learning: learn({ ideaBar }) }); return r.report.born; };
+    // Both bars judge the same snaps, so the second summer looks up what the first has played.
+    const practice: PracticeMemo = new Map();
+    const cfg: AdaptConfig = { ...QUICK, invent: { ...QUICK.invent, maxIdeas: 10 } }, born = (ideaBar: 'strict' | 'easier'): string[] => { const r = summer({ cfg, learning: learn({ ideaBar }), practice }); return r.report.born; };
     expect(born('easier').length).toBeGreaterThan(born('strict').length);
   });
 
@@ -174,7 +176,8 @@ describe('a summer', () => {
     const now = learn(), runs = book.filter((p) => p.kind === 'run').map((p) => p.id), gap = { gap: 0.4, error: 0.05, tries: 600 };
     const found = (year: number): LearningNow => ({ ...now, matrix: { v: 1, table: { rules: '{}', year, calls: [], plays: {}, findings: [{ pattern: { play: ['run'], call: [] }, plays: runs, flagged: gap, confirmed: gap, real: true, year }], made: { snaps: 0, weighed: 0, lineups: '', mastery: 0.6, familiarity: 0.5 } } } });
     const tried = (learning: LearningNow): string[] => { const m: PracticeMemo = new Map(); summer({ learning, practice: m }); return [...m.keys()].filter((k) => k.includes('|look|') && k.endsWith('|mine')); }, share = (ks: string[]): number => ks.filter((k) => k.includes('"kind":"run"')).length / ks.length;
-    expect(tried(found(2))).toEqual(tried(now));
-    expect(share(tried(found(1)))).toBeGreaterThan(share(tried(now)));
+    const plain = tried(now);
+    expect(tried(found(2))).toEqual(plain);
+    expect(share(tried(found(1)))).toBeGreaterThan(share(plain));
   });
 });
