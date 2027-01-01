@@ -31,4 +31,4 @@ Play: `node scratch/pl/bundle.mjs <out>.mjs`, then `node <out>.mjs <arm> <seed> 
 ## Added 07:25 ET, before these were played
 
 - **New as it ships on `8a0030ee`** (arm `new`: matrix on, offenses not acting on their film), seeds 11, 12, 13 and 2027, for the 06:25 order's question of how the proposed setup compares with it. PD plays 14 to 17. A gap is called one only past twice its standard error, seed against seed.
-- `compare/` holds the other lanes' lines used by `proposed_table.py`: NM's classic on `8a0030ee` (the comparison), PD's proposed 14 to 17, and NM's and NX's new on `bfdfd717`, which is another build and never goes in the same table.
+- `compare/` holds the other lanes' lines used by `proposed_table.py`: NM's classic on `8a0030ee` (the comparison), and PD's proposed and shipped leagues, seeds 14 to 17. All on `8a0030ee`.
