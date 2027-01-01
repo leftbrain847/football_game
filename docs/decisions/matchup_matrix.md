@@ -4,8 +4,8 @@ Part of the new way of learning ([new_learning.md](new_learning.md)), off with i
 
 ## What a summer does
 
-1. **A look at every play:** each brings 40 snaps its first summer and 15 each summer after; 70% of them then go to the plays the league runs most (`byUse`), which is where a right answer is worth most. They are spread over every coverage and number of rushers, half evenly and half as often as staffs call them, so blitzes get film they never get in games. Every play gets the same downs, spots, luck and pairs of teams, is run as well as the next (`mastery` 0.6) and known as well as the next (`familiarity` 0.5).
-2. **An estimate** (`pool.ts`): a matchup's worth is a sum of parts (kind of play, its family, the men it sends out, the play, the coverage, the rushers, and how they meet), each believed only as far as its snaps go. A matchup nobody tried reads like the ones most like it.
+1. **A look at every play:** each brings 40 snaps its first summer and 15 each summer after; 70% of them then go to the plays the league runs most (`byUse`), which is where a right answer is worth most. They are spread over every coverage and number of rushers, half evenly and half as often as staffs call them, so blitzes get film they never get in games. Every play gets the same downs, spots, luck and pairs of teams. Each is run as well as the league's staffs run it and known as well as its defenses know it, the same on all its snaps and kept with the results (`polish`).
+2. **An estimate** (`pool.ts`): a matchup's worth is a sum of parts (kind of play, its family, the men it sends out, the play, the coverage, the rushers, and how each of those meets the coverage and the rushers), each believed only as far as its snaps go. A matchup nobody tried reads like the ones most like it.
 3. **What stands out** (`find.ts`): any one or two facts about a play ("two backs", "a pass"), alone or with one about the call, that did better than the other plays. It is tried again on 200 to 600 **fresh** snaps beside the other plays on the same calls, downs and luck, and is real only if those alone say so. Its worth is then taken off its snaps, so the next search finds what it doesn't explain. Nothing tells it what to look for.
 4. **An answer:** the two calls the estimate likes best against a real pattern, each tried on fresh snaps.
 5. **Memory:** old snaps count 0.8 as much each year; a real pattern stands 3 summers, then has to be found again; a changed rulebook (the clock alone aside) drops everything, the table for the coming season too.
@@ -21,6 +21,14 @@ Its film still decides; the tries are what thin film is pulled toward (`learning
 - **A play drawn up since** the summer is read by its sort: its kind and the men it sends out.
 - The chooser then weighs each call against the opponent's whole mix, as it always has: it never knows which play is coming.
 
+## How hard a defense acts on it
+
+Knowing more changed almost nothing by itself: a defense leaned only gently toward the call its film liked, and a few dozen lucky or unlucky snaps in one down and distance outvoted the rest. `learning/weigh.ts` (its own switch, `weigh`) makes it lean three times as hard, and wait for 200 snaps, not 20, before a situation counts as much as everything else. Every call still gets made now and then.
+
+Measured by playing the same season of an aged league twice, same men, books and schedule (12 seasons of two leagues, 720 games): points a game fell 4.7 ± 0.7 with the matrix and this (its table as the next change makes it, each play tried at its own polish), 3.3 ± 0.7 with this alone, and 0.1 ± 0.7 (up) with the matrix alone. All 12 seasons came out lower with both. What that does over ten years, once offenses have answered, is being played.
+
+Only defenses got this. Offenses still weigh their film as classic does; the same two changes for them are untested.
+
 ## Who sees it
 
 One matrix for the league, but a staff reads only plays it runs, has film of, or that are in the standard book (`mayRead`), and what it thinks of a call is averaged over those alone. `everything` (a sandbox option, off) opens all of it. `findingsFor(now, staff)` gives the findings a staff may act on.
@@ -30,9 +38,10 @@ One matrix for the league, but a staff reads only plays it runs, has film of, or
 Two 12-team leagues played 10 seasons on classic (seeds 2027 and 11), then the matrix replayed summer by summer.
 
 - **It finds two-back passes without being told.** Seed 2027, both runs of luck: found real after season 3, when the league had three or four of them (+0.35 EPA a snap on 600 fresh snaps), and found again later. By season 9 they were 57% of that league's snaps. In seed 11 they spread only at the end and it named other things.
-- **Whole leagues don't show it helping yet.** Four leagues, 10 seasons each, played on `new` with the matrix and again without it, same seed. Points a game over seasons 8 to 10: 65 with and 81 without, 59 and 63, 67 and 49, 60 and 63. On average 1.5 lower, short of the 3.5 written down first. Which plays happen to be invented moves a league by far more than that, so the fair test is the same season played twice, with and without (lane NX's log).
-- **Practice comes true, in part.** Each summer's table was held against the season after it, in leagues where no staff had read it (18 seasons, each tried twice, `inGames`): a call's edge against a play came true 1.25 times over, a call's worth overall 0.8, a play's own worth 0.4 (staffs run and defenses study what works). The table is scaled by those.
+- **Whole leagues don't show it helping yet.** Four leagues, 10 seasons each, played on `new` with the matrix and again without it, same seed. Points a game over seasons 8 to 10: 65 with and 81 without, 59 and 63, 67 and 49, 60 and 63. On average 1.5 lower, short of the 3.5 written down first. Which plays happen to be invented moves a league by far more than that, so the fair test is the same season played twice, with and without (next section up: "How hard a defense acts on it").
+- **Practice comes true, in part.** Each summer's table was held against the season after it, in leagues where no staff had read it (18 seasons, each tried twice, `inGames`): a call's edge against a play came true 0.9, a call's worth overall 0.65, a play's own worth 0.45 (staffs run and defenses study what works). The table is scaled by those.
 - **The defense has better calls than it makes.** In season 9 of one league, against the 24 plays that made up 85% of its snaps, the calls staffs made allowed 0.57 EPA a snap and one coverage alone 0.40 (120 snaps a matchup). It was called a quarter of the time. Two-man blitzes were the worst calls there, not the best.
+- **Try a play as it is really run.** At first every play was tried half-learned and half-known. In season 9 of one league its matchups then agreed with the real ones (24 plays, 120 snaps a matchup) only 0.6; tried at each play's own polish, 0.98. With that, and a play's own part for each coverage, the table agreed with them 0.49 (two tries: 0.53 and 0.45) where it had been 0.34, for the same snaps, and foretold a third more of the next season's film.
 - **Where to look:** on snaps made up round those results, a defense choosing from a 1,650-snap look spread evenly allowed 0.450, from one aimed at the most run plays 0.429, and with everything known 0.402; with no look, 0.538.
 - **Luck is seldom called real:** with every play equally good, under 0.1 findings a summer (60 made-up summers, `matrix.test.ts`).
 - **A random forest did no better** than the estimate on snaps neither had seen (error taken off at 40 snaps a play, in squared EPA a snap: forest 0.049, estimate 0.048 in one league; forest 0.013, estimate 0.016 in the other), so there is none.

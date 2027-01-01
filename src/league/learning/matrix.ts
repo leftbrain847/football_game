@@ -16,10 +16,11 @@ import { DEFAULT_GAME_CONFIG, deepMerge } from '../../../engine/src';
 import { deriveSeed } from '../../franchise/seeds';
 import { refitEp, type EpModel } from '../adapt/epa';
 import { DEFAULT_ONE_EP, epRulesKey } from '../adapt/ep_table';
-import { DEFAULT_ADAPT_CONFIG, sameFootball } from '../adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, sameFootball, staffBefore } from '../adapt/learn';
 import { programLegal } from '../adapt/legality/view';
 import type { PlayProgram } from '../adapt/program';
-import { DEFAULT_CALLER_CONFIG, callKey } from '../adapt/staff';
+import { ratesOf } from '../adapt/speed';
+import { DEFAULT_CALLER_CONFIG, callKey, familiarity } from '../adapt/staff';
 import type { GameSimConfig } from '../config';
 import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
@@ -28,10 +29,10 @@ import { callShares } from './matrix/calls';
 import { DEFAULT_MATRIX_CONFIG, type MatrixConfig } from './matrix/config';
 import { sortOf, type MatrixMemory, type MatrixTable } from './matrix/memory';
 import { SORT_FACTORS, worthIn, type Pool } from './matrix/pool';
-import { matrixPrep, matrixSnap } from './matrix/practice';
+import { matrixPrep, matrixSnap, type Polish } from './matrix/practice';
 import { firstLook, runMatrix, type MatrixInput, type PlaySnaps, type Snap } from './matrix/run';
 import { callOfKey, type Cell } from './matrix/table';
-import { factsOf, type LearningState } from './state';
+import { factsOf, learningNow, withLearning, type LearningState } from './state';
 
 export { findingsFor, matrixValue, mayRead, type MatrixMemory, type MatrixTable } from './matrix/memory';
 
@@ -106,6 +107,22 @@ export interface MatrixSummer {
 /** A snap's name among the ones played ahead. */
 const snapKey = (s: Snap, year: number): string => `matrix|${year}|${s.play.id}|${s.stage}|${s.i}|${callKey(s.call)}`;
 
+/**
+ * How well each play is run by the staffs that have it, and known by the league's defenses, as the season ended. Which
+ * calls stop a play depends on both: tried half-learned and half-known instead, an aged league's matchups agreed with
+ * the real ones only 0.6 (docs/decisions/matchup_matrix.md).
+ */
+export function polishOf(state: LearningState, x: Pick<MatrixSummer, 'world' | 'tape' | 'game'>, plays: readonly PlayProgram[], cfg: Pick<MatrixConfig, 'mastery' | 'familiarity'>): Record<string, Polish> {
+  const now = learningNow(x.world, state, x.game.engine), rates = ratesOf(x.world.franchise), staffs = Object.values(state.staffs).map((s) => staffBefore(withLearning(s, now), x.tape, undefined, rates)), teams = staffs.length;
+  const run = new Map<string, [number, number]>();
+  for (const s of staffs) for (const e of s.book) { const r = run.get(e.program.id) ?? [0, 0]; run.set(e.program.id, [r[0] + e.mastery, r[1] + 1]); }
+  const to = (v: number): number => Math.round(v * 100) / 100;
+  return Object.fromEntries(plays.map((p) => {
+    const r = run.get(p.id);
+    return [p.id, { mastery: to(r ? r[0] / r[1] : cfg.mastery), familiarity: to(teams ? staffs.reduce((a, s) => a + familiarity(s, p.id, teams), 0) / teams : cfg.familiarity) }];
+  }));
+}
+
 /** All a summer's tries are made of, worked out the same by every thread. Null: the league has no play to try. */
 function laidOut(state: LearningState, x: MatrixSummer, cfg: MatrixConfig) {
   const { world, tape, year, game } = x, rules = JSON.stringify(world.rules), base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), world.rules);
@@ -115,7 +132,8 @@ function laidOut(state: LearningState, x: MatrixSummer, cfg: MatrixConfig) {
   if (!plays.length) return null;
   const film = state.matrixFilm && sameFootball(state.matrixFilm.rules, rules) ? state.matrixFilm : undefined, seed = deriveSeed(world.franchise.seed, 'matrix', year), prep = matrixPrep(world.franchise, world.rules, game, cfg), ep = summerEp(state, tape, game);
   const input: MatrixInput = { plays, year, seed, use: tape.defense, ran: (pid) => tape.plays[pid]?.[0] ?? 0, maxBlitzers: DEFAULT_CALLER_CONFIG.maxBlitzers, ...(film ? { before: { cells: unpackCells(film, byId), findings: state.matrix?.table?.findings ?? [] } } : {}) };
-  return { rules, prep, input, snap: (s: Snap): number => matrixSnap(prep, s.play, s.call, seed, s.stage, s.i, ep, cfg) };
+  const polish = polishOf(state, x, plays, cfg);
+  return { rules, prep, input, polish, snap: (s: Snap): number => matrixSnap(prep, s.play, s.call, seed, s.stage, s.i, ep, polish[s.play.id]!) };
 }
 
 /**
@@ -130,13 +148,13 @@ export function matrixAhead(state: LearningState, x: MatrixSummer, teams: readon
 export function matrixSummer(state: LearningState, x: MatrixSummer, cfg: MatrixConfig = DEFAULT_MATRIX_CONFIG): LearningState {
   const m = laidOut(state, x, cfg);
   if (!m) return state;
-  const { rules, prep, input } = m, { tape, year } = x, { plays } = input;
+  const { rules, prep, input, polish } = m, mean = (k: keyof Polish): number => Math.round((100 * plays.reduce((a, p) => a + polish[p.id]![k], 0)) / plays.length) / 100, { tape, year } = x, { plays } = input;
   const r = runMatrix(input, x.play ?? ((snaps) => snaps.map((s) => x.ahead?.get(snapKey(s, year)) ?? m.snap(s))), cfg);
   const calls = [...new Set(r.cells.map((c) => callKey(c.call)))].sort();
   const { gains, ...worth } = worthTable(r.pool, plays, calls, (pid) => tape.plays[pid]?.[0] ?? 0, callShares(calls.map(callOfKey), tape.defense, 0), cfg.inGames);
   const table: MatrixTable = {
     rules, year, calls, ...worth, ...(cfg.offense ? { gains } : {}), findings: r.findings,
-    made: { snaps: r.snaps, weighed: r.weighed, lineups: prep.lineupId, mastery: cfg.mastery, familiarity: cfg.familiarity },
+    made: { snaps: r.snaps, weighed: r.weighed, lineups: prep.lineupId, mastery: mean('mastery'), familiarity: mean('familiarity') }, polish,
   };
   return { ...state, matrix: { v: 1, table }, matrixFilm: packCells(r.cells, rules) };
 }

@@ -4,6 +4,7 @@
  */
 import type { TeamStaff } from '../../adapt/staff';
 import type { LearningNow, PlayFacts } from '../state';
+import type { Polish } from './practice';
 import type { Finding } from './run';
 
 /** What the tries keep for a season's staffs: plain data (it is saved, and sent to workers with every game). No `table`: nothing tried yet. */
@@ -30,6 +31,8 @@ export interface MatrixTable {
   /** What each play gains over the league's, against the calls as often as staffs make them. Absent: offenses don't go by the tries. */
   gains?: Record<string, number>;
   findings: Finding[];
+  /** How well each play was run, and known, while it was tried. */
+  polish?: Record<string, Polish>;
   /** What the tries were made under: snaps this summer, the pairs of teams, how well plays were run and known. */
   made: { snaps: number; weighed: number; lineups: string; mastery: number; familiarity: number };
 }

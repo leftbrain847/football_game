@@ -43,6 +43,10 @@ export function levelOf(f: Factor, p: PlayProgram, c: MatrixCall): string {
     case 'rushers': return `${c.blitzers}`;
     case 'kind_coverage': return `${playKindOf(p)}|${c.coverage}`;
     case 'kind_rushers': return `${playKindOf(p)}|${c.blitzers}`;
+    case 'men_coverage': return `${p.kind}|${groupOf(p.formation.receivers)}|${c.coverage}`;
+    case 'men_rushers': return `${p.kind}|${groupOf(p.formation.receivers)}|${c.blitzers}`;
+    case 'play_coverage': return `${p.id}|${c.coverage}`;
+    case 'play_rushers': return `${p.id}|${c.blitzers}`;
     case 'play_call': return `${p.id}|${callKey(c)}`;
   }
 }

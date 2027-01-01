@@ -26,6 +26,7 @@ import type { TeamId } from '../../franchise/types';
 import type { DefenseBookEntry } from './defense_book';
 import type { LearningNow } from '../learning/state';
 import { ownFilmOn } from '../learning/film';
+import { weighing } from '../learning/weigh';
 import { callStart, matchupWorth, playStart } from '../learning/matchup';
 import { packageMen, PACKAGE_MEN_DECISION } from '../learning/personnel';
 import type { BorrowMemo } from '../learning/borrow';
@@ -318,7 +319,7 @@ export function callOptions(staff: Pick<TeamStaff, 'style'>, sit: Pick<Situation
  * by) less the average of the calls this staff would make (./defense_evo.ts reads it).
  */
 export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; packageMen?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> }, mixNow?: Readonly<Record<string, number>> | null): DefenseCall {
-  const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive, who = chooserOf(staff.style);
+  const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive, who = chooserOf(staff.style), lean = weighing(staff, who, a);
   const shown = resolveConfig(deepMerge(base, withOffense as DeepPartial<GameConfig>));
   const wr = receiversOnField(shown);
   const ruled = band === 'short' ? c.shortYardagePackage : (c.packageByReceivers[Math.min(wr, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage);
@@ -359,9 +360,9 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
       memo.byKey.set(key, (known = { mean, e }));
     }
     const { mean, e } = known;
-    return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
+    return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, lean.sitSnaps) - mean - offset);
   });
-  const priors = options.map((o) => o.w), chosen = chooseWeights(priors, values, who, a), r = unit(seed, 3);
+  const priors = options.map((o) => o.w), chosen = chooseWeights(priors, values, lean.who, lean.a), r = unit(seed, 3);
   let w = chosen, now = values;
   if (mixNow) {
     // The same value against the mix as it stands now (not kept in the memo: it moves with every snap of the game).
@@ -380,9 +381,9 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
           if (v === undefined) cells.set(pid, (v = matchupWorth(staff, staff.defense[`${key}|${pid}`], key, pid, mean, a.sitPriorSnaps, memo)));
           e += (mixNow[pid]! / nowTotal) * v;
         }
-        return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
+        return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, lean.sitSnaps) - mean - offset);
       });
-      w = chooseWeights(priors, now, who, a);
+      w = chooseWeights(priors, now, lean.who, lean.a);
     }
     if (note) { const o = options[pickIndex(chosen, r)]; note.own = { coverage: o?.coverage ?? 'zone', blitzers: o?.blitzers ?? 0 }; }
   }

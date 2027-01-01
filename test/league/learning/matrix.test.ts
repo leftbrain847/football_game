@@ -17,7 +17,7 @@ import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
 import { callStart, matchupStart, matchupWorth, playStart } from '../../../src/league/learning/matchup';
 import { callKey, counterMemo, type TeamStaff } from '../../../src/league/adapt/staff';
 import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
-import { findingsFor, matrixAhead, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
+import { findingsFor, matrixAhead, matrixSummer, matrixValue, packCells, polishOf, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
 import { factsOf, groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
 import { allCalls, callAt, callShares } from '../../../src/league/learning/matrix/calls';
 import { DEFAULT_MATRIX_CONFIG as CFG } from '../../../src/league/learning/matrix/config';
@@ -281,6 +281,19 @@ describe('a league\'s summer', () => {
     expect(matrixSummer(adapt, { ...x, ahead }, small)).toEqual(straight);
     // And they are what it goes by: none is played again.
     expect(matrixSummer(adapt, { ...x, ahead: new Map([...ahead].map(([k]) => [k, 1])) }, small).matrixFilm!.rows.filter((_, i) => i % 5 === 3).every((v, i, all) => v === 100 * straight.matrixFilm!.rows[i * 5 + 2]! && all.length > 0)).toBe(true);
+  });
+  it('tries each play as well as the league runs it and as well as its defenses know it, and says so', () => {
+    const teams = Object.keys(adapt.staffs), own = { ...pass, id: 'a.1.0' }, half = teams.slice(0, teams.length / 2);
+    const st: LearningState = { ...adapt, staffs: Object.fromEntries(Object.entries(adapt.staffs).map(([t, s]) => [t, half.includes(t) ? { ...s, book: [...s.book.map((e) => ({ ...e, mastery: 1 })), { program: own, mastery: 0.3, since: 1, origin: 'invented' as const }] } : { ...s, book: s.book.map((e) => ({ ...e, mastery: 0.5 })) }])) };
+    const x = { world: { franchise, rules: {} } as unknown as LeagueWorld, tape: emptyTape(), game: game({}) }, at = polishOf(st, x, [pass, own], CFG);
+    expect(at[pass.id]!.mastery).toBeCloseTo(0.75, 2);
+    expect(at[own.id]!.mastery).toBeCloseTo(0.3, 2);
+    // Everybody knows the standard book; nobody has film of the new play, until the season's.
+    expect(at[own.id]!.familiarity).toBe(0);
+    expect(at[pass.id]!.familiarity).toBeGreaterThan(0.3);
+    const seen = polishOf(st, { ...x, tape: { ...emptyTape(), plays: { [own.id]: [4000, 0, 0, 0, 0, 0] } } }, [own], CFG);
+    expect(seen[own.id]!.familiarity).toBeGreaterThan(0.3);
+    expect(summer(st, 1).matrix!.table!.polish).toMatchObject(at);
   });
   it('a league with no plays keeps what it had', () => { const none = { ...adapt, staffs: {} }; expect(summer(none, 1)).toBe(none); });
   it('a changed rulebook drops what was tried, for the coming season and the next summer', () => {
