@@ -10,7 +10,7 @@ Classic tries an idea on 32 snaps and keeps it if it beats the staff's best play
 
 1. **Ideas:** as many as classic tries (1 to 4 a staff, more after a rule change), and never none while the offense is learning. One that can't be lined up is drawn again.
 2. **Half of them start from what stood out in the matrix** ([matchup_matrix.md](matchup_matrix.md)), when something has and the staff runs such a play. Only from the summer after it was found: the threads that practice ahead don't have this summer's tries, and would work on other ideas.
-3. **The defense** is drawn from what this staff's own offense was called against this season, in its own games, with the same backs, tight ends and receivers on the field, leaning on all it met while that is thin (`metCalls`). The same at every setting of the coaches slider. A season nobody filmed by team (played on classic) has only the league's calls to go by.
+3. **The defense** is drawn from what this staff's own offense was called against this season, in its own games, with the same backs, tight ends and receivers on the field, leaning on all it met while that is thin (`metCalls`). With that film the coaches slider makes no difference here. With under 100 such snaps (the season was played mostly on classic, or each team's own film is off) it goes by all the staff's film of the calls instead.
 4. **The yardstick** (its best play of the kind) takes the same downs, spots and luck. The difference is judged, snap by snap.
 5. **First look,** 32 snaps. An idea more than 0.1 behind is cut.
 6. **Fresh snaps,** 160, given up halfway if it is behind. These alone decide: at least 0.1 ahead and at least 1.5 standard errors.

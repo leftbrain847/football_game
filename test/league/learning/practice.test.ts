@@ -15,7 +15,7 @@ import { newLearning, type LearningConfig } from '../../../src/league/learning/c
 import { allCalls, callAt } from '../../../src/league/learning/matrix/calls';
 import { callKey } from '../../../src/league/adapt/staff';
 import { matrixSnap } from '../../../src/league/learning/matrix/practice';
-import { DEFAULT_HONEST, metCalls, practiceIdea, practiceSnaps, type Trial } from '../../../src/league/learning/practice';
+import { DEFAULT_HONEST, metCalls, metFilm, practiceIdea, practiceSnaps, type Trial } from '../../../src/league/learning/practice';
 import { matrixSummer } from '../../../src/league/learning/matrix';
 import { DEFAULT_MATRIX_CONFIG } from '../../../src/league/learning/matrix/config';
 import { gapOf } from '../../../src/league/learning/matrix/find';
@@ -51,15 +51,22 @@ describe('the defense an idea is tried against', () => {
   it('is what its own offense was called against, whatever its defense calls and wherever the slider is', () => {
     const [me, them] = f.league.teams.map((t) => t.id) as [string, string], cam = ownCamera(me, them, game.engine), line = (n: number): TapeLine => [n, 0, 0, 0, 0, 0];
     // They sit in cover 3; this team's own defense blitzes all day, more often than it is on offense.
-    cam.snap(me, 'matchups', `cover3+0|${pass.id}`, line(60));
-    cam.snap(them, 'matchups', `man+2|${pass.id}`, line(90));
-    const tape: Tape = { ...emptyTape(), own: cam.tape, matchups: { [`cover3+0|${pass.id}`]: line(60), [`man+2|${pass.id}`]: line(90) } };
+    cam.snap(me, 'matchups', `cover3+0|${pass.id}`, line(160));
+    cam.snap(them, 'matchups', `man+2|${pass.id}`, line(190));
+    const tape: Tape = { ...emptyTape(), own: cam.tape, matchups: { [`cover3+0|${pass.id}`]: line(160), [`man+2|${pass.id}`]: line(190) } };
     for (const coaches of [0, 1, 2]) {
       const by = learn({ coaches }), staff = studyFilm(f.seed, 2, withLearning(fresh().staffs[me]!, by), tape, C.keep, C);
       // At 1 and up its film of the calls holds both sides of its games.
       if (coaches) expect(staff.defense[`man+2|${pass.id}`]![0]).toBeGreaterThan(0);
       expect(at(metCalls(by, staff, tape, groupOf(pass.formation.receivers), calls, base, C), 'cover3+0')).toBe(1);
     }
+  });
+
+  it('a game or two filmed since a late switch isn\'t taken for a season', () => {
+    const [me, them] = f.league.teams.map((t) => t.id) as [string, string], cam = ownCamera(me, them, game.engine);
+    cam.snap(me, 'matchups', `cover3+0|${pass.id}`, [30, 0, 0, 0, 0, 0]);
+    expect(metFilm({ own: cam.tape }, me)).toBeNull();
+    expect(metFilm({ own: cam.tape }, me, 30)).toEqual({ [`cover3+0|${pass.id}`]: 30 });
   });
 
   it('is the coordinator\'s own odds before there is any film', () => {

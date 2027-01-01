@@ -47,6 +47,8 @@ export interface HonestConfig {
   halfway: boolean;
   /** Kept when the fresh snaps have it ahead by `AdaptConfig.invent.keepMargin`, and by this many standard errors. */
   errors: number;
+  /** Snaps of its own games a staff needs this season before its practice goes by them alone; short of it (the league came to the new system late in a season), by all its film of the calls. */
+  leastMet: number;
   /** Film of a personnel group counts against the staff's film of every play as if it had this many more snaps of that. */
   groupDoubt: number;
   /** Ideas drawn again when one can't be lined up, before the staff gives that one up. */
@@ -55,7 +57,7 @@ export interface HonestConfig {
   fromFound: number;
 }
 
-export const DEFAULT_HONEST: HonestConfig = { look: 1, goOn: -0.1, confirm: 5, halfway: true, errors: 1.5, groupDoubt: 40, redraws: 6, fromFound: 0.5 };
+export const DEFAULT_HONEST: HonestConfig = { look: 1, goOn: -0.1, confirm: 5, halfway: true, errors: 1.5, leastMet: 100, groupDoubt: 40, redraws: 6, fromFound: 0.5 };
 
 export interface InventInput {
   state: FranchiseState; team: TeamId; year: number; seed: number;
@@ -77,17 +79,17 @@ export interface InventInput {
   lore: Record<string, PlayLore>; names: Set<string>; report: OffseasonReport;
 }
 
-/** Snaps of each call against each play (`<call>|<play>`) that a team's offense has met this season, in its own games. Null: none were filmed by team (a season played on classic, or with each team's own film off). */
-export function metFilm(tape: Pick<Tape, 'own'>, team: TeamId): Record<string, number> | null {
+/** Snaps of each call against each play (`<call>|<play>`) that a team's offense has met this season, in its own games. Null: fewer than `least` (a season played on classic, all or most of it, or with each team's own film off). */
+export function metFilm(tape: Pick<Tape, 'own'>, team: TeamId, least: number = DEFAULT_HONEST.leastMet): Record<string, number> | null {
   const out: Record<string, number> = {};
   for (const teams of Object.values(tape.own ?? {})) for (const [k, [n]] of Object.entries(teams[team]?.ball.matchups ?? {})) out[k] = (out[k] ?? 0) + n;
-  return Object.keys(out).length ? out : null;
+  return Object.values(out).reduce((a, n) => a + n, 0) >= least ? out : null;
 }
 
 /**
  * How often this staff's offense has met each of `calls` when it sent out these men: `metFilm` of plays with that
- * personnel, leaning on all of it while there is little of that. Nothing filmed by team: the staff's own film of the calls,
- * which is then the league's. No film at all: the coordinator's own odds on first down. Shares, in `calls`' order.
+ * personnel, leaning on all of it while there is little of that. Too little filmed by team: all the staff's film of the calls,
+ * which is then mostly the league's. No film at all: the coordinator's own odds on first down. Shares, in `calls`' order.
  */
 export function metCalls(now: Pick<LearningNow, 'plays'>, staff: TeamStaff, tape: Pick<Tape, 'own'>, group: string, calls: readonly MatrixCall[], base: GameConfig, cfg: Pick<AdaptConfig, 'caller'>, doubt: number = DEFAULT_HONEST.groupDoubt): number[] {
   const at = new Map(calls.map((c, i) => [callKey(c), i])), mine = calls.map(() => 0), all = calls.map(() => 0);
