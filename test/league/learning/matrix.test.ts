@@ -191,12 +191,23 @@ describe('what a staff goes by', () => {
     const levels = calls.map((_, k) => k / 10), t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels } } }, staff = { ...fresh, learning: m } as unknown as TeamStaff;
     expect(callStart(staff, calls[2]!, 0.1)).toBeCloseTo(0.3, 9);
     expect(callStart(staff, 'nobody calls it', 0.1)).toBe(0.1);
-    expect(callStart({}, calls[2]!, 0.1)).toBe(0.1);
+    expect(callStart(fresh, calls[2]!, 0.1)).toBe(0.1);
     const tried = matrixValue(m, staff, calls[0]!, pass.id, 0.1)!;
     expect(matchupWorth(staff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo((20 + TRIED_SNAPS * tried) / (20 + TRIED_SNAPS), 9);
     // Nothing tried, and a league on classic: as it always was.
     expect(matchupWorth(staff, [20, 20], calls[0]!, 'untried', 0.1, 20)).toBeCloseTo(0.55, 9);
     expect(matchupWorth({ ...staff, learning: undefined } as unknown as TeamStaff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo(0.55, 9);
+  });
+  it('a staff averages a call over the plays it has met: one it never saw tells it nothing, even about the call', () => {
+    const row = calls.map(() => 0), t = now(), new1 = 'a.1.0', c0 = calls[0]!;
+    // The new play beats the first call; the standard one does not.
+    const m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels: row, ran: { [pass.id]: 0.5, [new1]: 0.5 }, plays: { [pass.id]: [-0.3, ...row.slice(1)], [new1]: [0.3, ...row.slice(1)] } } } }, has = { book: [], beliefs: { [new1]: [5, 0] as [number, number] } };
+    expect(callStart({ ...fresh, beliefs: {}, learning: m }, c0, 0.1)).toBeCloseTo(-0.2, 9);
+    expect(callStart({ ...has, learning: m }, c0, 0.1)).toBeCloseTo(0.1, 9);
+    expect(callStart({ ...fresh, beliefs: {}, learning: { ...m, config: { ...config, everything: true } } }, c0, 0.1)).toBeCloseTo(0.1, 9);
+    // And the play itself is weighed once: from the call's own average for this staff.
+    expect(matrixValue(m, { book: [], beliefs: {} }, c0, pass.id, -0.2)).toBeCloseTo(-0.2, 9);
+    expect(matrixValue(m, has, c0, pass.id, 0.1)).toBeCloseTo(-0.2, 9);
   });
   it('an offense starts a play from what it gained in the tries; without them from its book\'s average', () => {
     const t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, gains: { [pass.id]: 0.2 } } } };

@@ -21,6 +21,8 @@ export interface MatrixTable {
   plays: Record<string, number[]>;
   /** What each call allows the league's plays, as often as they are run, over what the calls staffs make allow. */
   levels?: number[];
+  /** Each play's share of the league's snaps: what `levels` and the rows are averaged by. */
+  ran?: Record<string, number>;
   /** The same for a play drawn up since, by its kind and the men it sends out (`sortOf`): what its sort of play is worth. */
   sorts: Record<string, number[]>;
   /** What each play gains over the league's, against the calls as often as staffs make them. Absent: offenses don't go by the tries. */
@@ -37,16 +39,37 @@ export const mayRead = (now: Pick<LearningNow, 'config'>, staff: Pick<TeamStaff,
 /** A play's sort: its kind and its backs, tight ends and receivers. */
 export const sortOf = (f: PlayFacts): string => `${f.kind}|${f.group}`;
 
+/** What each staff's own plays move each call by, kept while its film stands (a game, a summer's study). */
+const lists = new WeakMap<object, Map<string, number>>();
+
+/**
+ * How a call does against the plays this staff knows, over how it does against all the league's: a staff averages over
+ * what it has met, so a play it has never seen tells it nothing, not even about a call.
+ */
+function metOnly(now: LearningNow, m: MatrixTable, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string): number {
+  if (!m.ran || now.config.everything) return 0;
+  let by = lists.get(staff.beliefs);
+  if (!by) lists.set(staff.beliefs, (by = new Map()));
+  const k = `${m.year}|${call}`, was = by.get(k);
+  if (was !== undefined) return was;
+  const at = m.calls.indexOf(call);
+  let all = 0, sum = 0;
+  for (const [pid, share] of Object.entries(m.ran)) if (share > 0 && mayRead(now, staff, pid)) { all += share; sum += share * (m.plays[pid]?.[at] ?? 0); }
+  const v = all > 0 ? sum / all : 0;
+  by.set(k, v);
+  return v;
+}
+
 /** `mean`: what the call allows on this staff's film. */
 export function matrixValue(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pid: string, mean: number): number | null {
   const m = now.matrix?.table, facts = now.plays[pid], v = (m?.plays[pid] ?? (facts && m?.sorts[sortOf(facts)]))?.[m!.calls.indexOf(call)];
-  return v === undefined || !mayRead(now, staff, pid) ? null : mean + v;
+  return v === undefined || !mayRead(now, staff, pid) ? null : mean + v - metOnly(now, m!, staff, call);
 }
 
 /** What a call allows before this staff's own film of it: `pooled`, what every call allows on its film. Null: nothing to go by. */
-export function matrixLevel(now: LearningNow, call: string, pooled: number): number | null {
+export function matrixLevel(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pooled: number): number | null {
   const m = now.matrix?.table, v = m?.levels?.[m.calls.indexOf(call)];
-  return v === undefined ? null : pooled + v;
+  return v === undefined ? null : pooled + v + metOnly(now, m!, staff, call);
 }
 
 /** What a play is worth to the staff that runs it, before its own film: `mean`, what its book averages. Null: nothing to go by. */

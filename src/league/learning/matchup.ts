@@ -23,9 +23,9 @@ export function matchupWorth(staff: TeamStaff, film: Readonly<Belief> | undefine
 }
 
 /** The value a call's film against everything is pulled toward: what was tried, else classic's `pooled` (every call's average). */
-export function callStart(staff: Pick<TeamStaff, 'learning'>, call: string, pooled: number): number {
+export function callStart(staff: Pick<TeamStaff, 'learning' | 'book' | 'beliefs'>, call: string, pooled: number): number {
   const now = staff.learning;
-  return (now?.config.matrix.enabled ? matrixLevel(now, call, pooled) : null) ?? pooled;
+  return (now?.config.matrix.enabled ? matrixLevel(now, staff, call, pooled) : null) ?? pooled;
 }
 
 /** The value a play's own film is pulled toward when its offense weighs it: what was tried, else classic's `mean` (its book's average). */
