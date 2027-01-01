@@ -156,6 +156,15 @@ How much worse each tells good from bad, in four aged leagues of 12 (seeds 11, 1
 - **Halving only practice's second look** (`confirm`) keeps 81% of the good ones (75% to 86%) for 27% fewer snaps. Not timed.
 - **The matrix fails its bar.** By its fourth summer its table agrees with the truth 0.57 on half against 0.64 (bar: within 0.05; short in three leagues of four). The calls it picks still save 94% as much (bar 90%), but that swings from 77% to 102% by league. And in a league of 32's first summer, half leaves no snaps to try again what stood out.
 
+**With the matrix off altogether** (#902, held for J), timed after those, one run each, four workers:
+
+| | 12 teams | 32 teams |
+|---|---|---|
+| As it ships | 53 | 88 |
+| Matrix off | 34 | 74 |
+| Matrix off and practice on half | **18** | **40** |
+| Classic, timed earlier | 10 | 36 |
+
 **If J wants shorter summers, practice at half is the one to take:** it saves 19 to 22 seconds of the wait and costs new plays, not bad ones. It is `look` and `confirm` in `DEFAULT_HONEST`. Not played in whole leagues, so what fewer new plays do to scoring there isn't known.
 
 ## An older season plays again by its own parts (2027-01-01, `src/league/learning/as_played.ts`)

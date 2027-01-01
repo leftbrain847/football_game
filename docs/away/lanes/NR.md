@@ -27,6 +27,7 @@
 - 03:02 ET the whole walk played again on the fix (#884, merged 03:02 ET), in the app at phone size, 32 teams, 5-minute quarters: one season on classic, three on new, two on classic, one on new. No error and no warning in the browser's log; seven seasons in the history; every save opened. Coming back to classic, all 501 plays in the 32 teams' books were the ones they left with, and coming back to new, all 592. The save grows from 4.2 MB to 6.4 in the first season on new and 8 to 9 by the sixth, since both systems' memories are in it.
 - 03:04 ET **bars for half the snaps, written before any result:** the matrix is good enough on half if, by its fourth summer, its table agrees with the truth within 0.05 of what the full one does and the calls it picks save at least nine tenths as much. Practice is good enough on half if ideas that are really worse are kept no more than 3 times in 100 oftener, and ideas truly better by the bar (0.1 points a snap) at least three quarters as often. Four aged leagues. Nothing changes by default whatever comes out.
 - 04:25 ET practicing ideas is what takes the time. On half its snaps a summer's wait falls from 56 to 37 seconds (12 teams) and 78 to 56 (32), it lets in no more bad plays and keeps 76% as many good ones: its bar is met, just. The matrix on half saves 10 to 12 seconds and fails its bar. Borrow, fade and personnel being off saved nothing clear. No default changed; the table is in `docs/decisions/new_learning.md`.
+- 04:40 ET with the matrix off as #902 would have it, a summer is 34 seconds (12 teams) and 74 (32); with practice on half as well, 18 and 40, against classic's 10 and 36.
 
 ## For the guide
 
@@ -37,6 +38,6 @@
 
 ## Questions for J
 
-- Shorter summers: practice new ideas on half the snaps? A third off the wait, and staffs would miss about one good new play in four. As it stands nothing changes.
+- Shorter summers: practice new ideas on half the snaps? A quarter to a third off the wait, and staffs would miss about one good new play in four. With #902 in too, a summer on new takes 18 seconds against classic's 10 for 12 teams, 40 against 36 for 32 (a browser slowed four times). As it stands nothing changes.
 
 Two other calls were made and can be changed: what changed downs or scoring do to the worth of bodies is not practiced (it could teach general worth, which you ruled out), and plays are not tried against calls again at a rule change, since teams gained nothing from it.
