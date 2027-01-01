@@ -5,6 +5,8 @@
 - 20:08 ET | Item 1's pull request opened (#836). NF's own film (#822) is on main, so the Coaches slider now does something.
 - 20:15 ET | Item 2 built: the screen. Item 3 started: leagues playing two at a time.
 - 20:50 ET | #836 merged (its first run was red: my own test was too slow, now smaller). The screen had a fresh review, pictures included: pass with nits, all but the smallest fixed.
+- 21:40 ET | The screen merged (#848).
+- 21:45 ET | For NF, on the 32-team leagues: `scratch/ns/` on `ns-slider_values`. A jobs file with `1 1 2027 6 big` and `2 1 2027 6 big` (then seeds 11 and 12), played by `scratch/ns/run.sh <jobs> <runs folder>`; `table.mjs` reads it. It is pinned to main as of 20:20 ET plus the Players slider: please play it from that branch as it is, so your leagues and mine are the same game. All of them are yours; I play none.
 
 ## What is measured, written down before the coaches results
 
