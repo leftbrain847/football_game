@@ -36,6 +36,8 @@
 - 05:46 ET | The mixed leagues of "yes to everything" are done: table below. Its whole leagues are not played, because strict practice stays and the guide's proposed setup (05:10 ET) is a different one: matrix off, offenses acting, **practice strict**.
 - 05:56 ET | **Classic on `8a0030ee` is not the same league for ten seasons.** Seed 14 is the same through season 7 at least, seed 2027 through season 6, then it drifts (71 points a game against 75), most likely from former players taking coaching jobs (#830, a guess). So all eight classic leagues are being played again on `8a0030ee`, for PL's and PD's leagues to be set against. Results as they finish: `scratch/nm/results_classic_8a0030ee`.
 
+- 06:30 ET | For the 10:00 table, new **as it ships** is also played on `8a0030ee`, all eight seeds, after classic: borrowing, fading and personnel went off by default since `bfdfd717`, so the older leagues can't stand in for it. Then all three setups are on one build.
+
 ## New with the matrix off, honest practice off and offenses acting on film (05:46 ET, `8a0030ee`)
 
 Against classic in one league, four seeds, both halves, five seasons, 1,373 games. Not the proposed setup: practice is off here.
