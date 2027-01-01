@@ -42,6 +42,27 @@ Build `bfdfd717`, whole leagues on New, ten seasons, seeds 11, 12, 13 and 2027, 
 - **32 teams is open** and is NF's table: one seed so far has 1.0 well above 2.0 (62 against 47).
 - Checked: PD's 1.5 leagues and NM's 2.0 leagues, played by their own scripts, end at the same points league for league.
 
+## Both sliders on the proposed setup (07:45 ET)
+
+What J would be saying yes to: New with the matrix off and offenses acting on their film. Build `8a0030ee`, leagues of 12, ten seasons, seeds 11, 12, 13 and 2027. The 1.0 leagues are PL's. "Late" is seasons 8 to 10; each gap is against 1.0 from the same seeds, ± its standard error.
+
+| | Both 1.0 | Coaches 2.0 | Players 0 |
+| --- | --- | --- | --- |
+| Points a game, late | 60 | 66 (+6 ± 4) | 60 (0 ± 6) |
+| Each league (11, 12, 13, 2027) | 54, 57, 69, 62 | 67, 52, 75, 72 | 61, 58, 52, 71 |
+| Climb since seasons 1-2 | 17 | 27 (+9 ± 5) | 19 (+2 ± 6) |
+| Points a drive, late | 2.76 | 2.96 (+0.21 ± 0.13) | 2.61 (-0.14 ± 0.08) |
+| New plays' share of snaps, late | 65% | 78% (+12 ± 3) | 61% (-4 ± 5) |
+| Different plays in the league's books, late | 33 | 38 (+5 ± 5) | 35 (+2 ± 2) |
+| Plays copied a summer | 8 | 10 (+3 ± 1) | 8 (0 ± 1) |
+| Teams' plays alike | 31% (PD's seeds 14 to 17) | 58% | 32% |
+| Teams' defensive calls alike | 41% (the same) | 81% | 45% |
+
+- **The bar was that 2.0 had to score at least 5 a game less. It scores more, if anything,** so Coaches stays at 1.0. My reading, not tested: once offenses act on their film as well, more film helps them as much as it helps defenses.
+- **The alikeness gap is the largest yet:** 81% of defensive calls in common at 2.0, about 41% at 1.0. The 1.0 figure is from other seeds, because PL's script doesn't count it.
+- **Players at 0 makes no difference that shows.**
+- Players at 2.0 is still playing there, and ends about 09:00.
+
 ## The Players slider: 0, 1.0 and 2.0 (06:10 ET)
 
 Build `bfdfd717`, whole leagues of 12 on New, Coaches at 1.0, eight seasons, seeds 11, 12 and 2027. The 2.0 leagues are NE's, played with this lane's script. "Late" is seasons 6 to 8; each gap is against 1.0 from the same seeds, ± its standard error.
