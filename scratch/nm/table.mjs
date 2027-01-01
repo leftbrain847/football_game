@@ -8,6 +8,7 @@ for (const d of readdirSync(dir)) {
   for (const r of L) r.newShare = ((r.byOrigin.invented?.[0] ?? 0) + (r.byOrigin.copied?.[0] ?? 0)) / Object.values(r.byOrigin).reduce((a, b) => a + b[0], 0);
   if (L.length) (arms[L[0].arm] ??= {})[L[0].seed] = L;
 }
+const cmpDir = process.argv[4]; if (cmpDir) for (const d of readdirSync(cmpDir)) { const f = `${cmpDir}/${d}/seasons.jsonl`; if (!existsSync(f)) continue; const L = readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); if (L.length) (arms[L[0].arm] ??= {})[L[0].seed] = L; }
 const mean = (x) => x.reduce((a, b) => a + b, 0) / x.length, sd = (x) => (x.length < 2 ? NaN : Math.sqrt(x.reduce((a, b) => a + (b - mean(x)) ** 2, 0) / (x.length - 1)));
 const early = (L, k) => mean(L.slice(0, 2).map((r) => r[k])), late = (L, k) => mean(L.slice(N - 3, N).map((r) => r[k])), climb = (L, k) => late(L, k) - early(L, k), f = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '-');
 const full = (a) => Object.entries(arms[a] ?? {}).filter(([, L]) => L.length >= N), order = ['control', ...Object.keys(arms).filter((a) => a !== 'control').sort()];

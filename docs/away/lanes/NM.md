@@ -6,7 +6,7 @@
 - 19:25 ET | Tried the new plays one snap at a time in both control leagues: they are better plays, and the defense has calls that stop them.
 
 - 20:13 ET | Sixteen leagues done; item 1's table below. Classic on today's main plays the same two seasons, to the last number, as before the new system landed.
-- 20:35 ET | Started whole leagues on the new system as it stands at `5eecad09` (each team's own film, and the matrix; practice, personnel, borrowing and fading not in yet). An early look only: it runs again once those land.
+- 20:35 ET | Started whole leagues on the new system as it stands at `a8dfe600` (each team's own film, and the matrix; practice, personnel, borrowing and fading not in yet). An early look only: it runs again once those land.
 
 ## What is measured, written down before any result
 
