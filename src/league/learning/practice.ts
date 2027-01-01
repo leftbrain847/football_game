@@ -27,6 +27,7 @@ import type { PlayProgram } from '../adapt/program';
 import { ratesOf } from '../adapt/speed';
 import { bookMean, callKey, callOptions, offenseView, scoreOf, type BookEntry, type TeamStaff } from '../adapt/staff';
 import type { GameSimConfig } from '../config';
+import type { IdeaBar } from './config';
 import type { Tape } from '../match';
 import { allCalls, callAt } from './matrix/calls';
 import { DEFAULT_MATRIX_CONFIG } from './matrix/config';
@@ -58,6 +59,12 @@ export interface HonestConfig {
 }
 
 export const DEFAULT_HONEST: HonestConfig = { look: 1, goOn: -0.1, confirm: 5, halfway: true, errors: 1.5, leastMet: 100, groupDoubt: 40, redraws: 6, fromFound: 0.5 };
+
+/**
+ * The league's choice of how sure to be (`LearningConfig.ideaBar`). `easier` was the loosest setting that kept both an idea
+ * no better than its yardstick, and really worse ones among those kept, under 15% on 274 measured ideas.
+ */
+export const IDEA_BARS: Readonly<Record<IdeaBar, HonestConfig>> = { strict: DEFAULT_HONEST, easier: { ...DEFAULT_HONEST, goOn: -0.3, errors: 0.8 } };
 
 export interface InventInput {
   state: FranchiseState; team: TeamId; year: number; seed: number;
@@ -134,7 +141,7 @@ export function practiceIdea(trial: (stage: 'look' | 'confirm', practices: numbe
 
 const scaled = (m: MutateConfig, k: number | undefined): MutateConfig => (k === undefined ? m : { ...m, maxEdits: Math.max(1, Math.round(m.maxEdits * k)), bendYds: m.bendYds * k });
 
-export function inventNew(now: LearningNow, x: InventInput, H: HonestConfig = DEFAULT_HONEST): { staff: TeamStaff; book: BookEntry[] } | null {
+export function inventNew(now: LearningNow, x: InventInput, H: HonestConfig = IDEA_BARS[now.config.ideaBar]): { staff: TeamStaff; book: BookEntry[] } | null {
   const { team, year, cfg, base, lore, names, report } = x, I = cfg.invent;
   let { staff, book } = x;
   // As `x.score`, but of the staff as it goes: a play just kept is ranked by the film it earned.
