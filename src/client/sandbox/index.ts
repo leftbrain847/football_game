@@ -84,7 +84,8 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** The bar at the foot of the page: what waits to be applied, or what the league plays under now. `rulebook`: its bent rulebook rules. */
 export function applyBarWords(dirty: boolean, n: number, rulebook: number): string {
-  if (dirty) return `${n} change${n === 1 ? '' : 's'} not applied yet`;
+  // Something put back to the standard game is a change too, and leaves nothing to count.
+  if (dirty) return !n ? 'Changes not applied yet' : `${n} change${n === 1 ? '' : 's'} not applied yet`;
   if (n) return `${n} change${n === 1 ? '' : 's'} in effect${rulebook ? `, and ${rulebook} in the rulebook` : ''}`;
   return rulebook ? `${rulebook} rulebook change${rulebook === 1 ? '' : 's'} in effect` : 'Nothing bent: the standard game';
 }

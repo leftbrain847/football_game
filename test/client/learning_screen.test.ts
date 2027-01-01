@@ -53,8 +53,9 @@ describe('the card', () => {
   });
 
   it('back on Classic the sliders go, and come back where they were', () => {
-    const { card } = mount({ system: 'new', players: 2 });
+    const { card, saved } = mount({ system: 'new', players: 2 });
     card.button('Classic').click();
+    expect(saved()).toEqual({});
     expect(card.byClass('sb-range')).toEqual([]);
     card.button('New').click();
     expect(card.byClass('sb-range').map((r) => r.value)).toEqual(['1', '2']);
@@ -111,6 +112,11 @@ describe('on the League rules screen', () => {
     await apply();
     expect(learningOf(f)).toEqual({ ...DEFAULT_LEARNING, system: 'new', coaches: 2 });
     open();
+    // Looked at and put back: nothing to apply. Classic instead of what is saved: something is.
+    card().button('Classic').click();
+    expect(page.app.byClass('sb-applybar-txt')[0]!.textContent).toBe('Changes not applied yet');
+    card().button('New').click();
+    expect(page.app.byClass('sb-applybar-txt')[0]!.textContent).toBe('2 changes in effect');
     card().button('Classic').click();
     await apply();
     expect(learningOf(f).system).toBe('classic');
