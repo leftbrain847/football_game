@@ -8,6 +8,7 @@
 - 21:40 ET | The screen merged (#848).
 - 21:45 ET | For NF, on the 32-team leagues: `scratch/ns/` on `ns-slider_values`. A jobs file with `1 1 2027 6 big` and `2 1 2027 6 big` (then seeds 11 and 12), played by `scratch/ns/run.sh <jobs> <runs folder>`; `table.mjs` reads it. It is pinned to main as of 20:20 ET plus the Players slider: please play it from that branch as it is, so your leagues and mine are the same game. All of them are yours; I play none.
 - 22:50 ET | All leagues started again on main at `a91a087c0`, as ordered: Coaches 1, 2, 0 first, then 0.5 and 1.5, then Players. The 20:00 build's lines are in `scratch/ns/results_2000/` on `ns-slider_values`.
+- 01:20 ET, 1-1 | The rest plays on `bfdfd717`, as ordered, with Coaches 1.0 again there. I put 2.0 right after it: it is the comparison J asked for.
 
 ## What is measured, written down before the coaches results
 
@@ -16,25 +17,40 @@
 - **Counted:** points a game and a drive (first two seasons, last three); how alike teams' plays and calls are (the share of snaps two teams' mixes have in common); how many teams run a new play in its first season and two seasons on; how spread out win shares and margins are.
 - **The bar:** two settings differ when the gap between leagues from the same seed is more than twice its standard error and at least: 5 points a game, 5 points of alikeness, 5% of teams on a new play, or 2 points of win share. Smaller is "not shown". Three leagues a row can only show big differences.
 
-## Coaches 1.0 against 2.0 on `a91a087c0` (00:15 ET)
+## Coaches 1.0 against 2.0 on `bfdfd717` (02:50 ET)
 
-Everything merged by 22:37 ET: borrowing, fading, personnel, the trial, honest practice, the aimed matrix. 12 teams, 8 seasons, seeds 11, 12 and 2027. The gap is against 1.0 from the same seeds, ± its standard error.
+The build where defenses act on what they know and the matrix tries plays as they are really run. 12 teams, 8 seasons, seeds 11, 12 and 2027, three leagues a side. The gap is against 1.0 from the same seeds, ± its standard error.
 
 | Seasons 6-8 | Coaches 1.0 | Coaches 2.0 | Gap |
 | --- | --- | --- | --- |
-| Points a game | 56 | 58 | +2 ± 4, not shown |
-| Points a drive | 2.56 | 2.61 | +0.04 ± 0.13, not shown |
-| New plays' share of snaps | 48% | 54% | +6 ± 7, not shown |
-| Different new plays in use | 11 | 12 | |
-| Teams' plays alike | 52% | 68% | +17 ± 5 |
-| Teams' defensive calls alike | 58% | 79% | +22 ± 2 |
-| A new play he drew up, and a copied one, points a snap | 0.22, 0.24 | 0.23, 0.23 | |
+| Points a game | 53 | 52 | -1 ± 2, not shown |
+| Points a drive | 2.30 | 2.42 | +0.12 ± 0.08, not shown |
+| New plays' share of snaps | 45% | 49% | +4 ± 3, not shown |
+| Different new plays in use | 15 | 17 | |
+| Teams running a new play two seasons on | 30% | 40% | +10 ± 3 |
+| Teams' plays alike | 45% | 62% | +17 ± 2 |
+| Teams' defensive calls alike | 48% | 78% | +30 ± 1 |
+| Win shares, spread between teams | 20 | 20 | 0 ± 2, not shown |
 
-- **1.0 is no longer the worst of both.** On the 20:00 build it scored 8 a game more than 2.0. Here there is no gap to speak of: a new play earns the same at either. Three leagues a row can hide a gap of 5 or so.
-- **What the slider still does is how alike teams are.** At 2.0 two teams share two thirds of their play mix and four fifths of their defensive calls.
-- **So far that speaks for 1.0:** the same scoring, and teams that differ more.
-- **Fewer new plays at every setting:** about 2 kept a summer, 11 or 12 in use late. On the 20:00 build it was 5 and about 28. That is honest practice (#846), not the slider, and part of any lower scoring on this build is that.
-- **Still playing:** the last Coaches 0 league (two of three done: 47 a game, nobody copies, 82% of snaps on opening plays), then 0.5 and 1.5, then Players. #866 and #867 came in since; 1.0 against 2.0 is checked once more on the last build of the night.
+- **Two builds, the same answer.** 1.0 and 2.0 score the same. What 2.0 does is spread new plays faster and make teams alike, defenses most of all.
+- **1.0 looks right as the default, on leagues of 12:** teams keep their own character and it costs nothing in scoring. 32 teams is NF's to answer, and there a staff at 1.0 sees a far smaller share of the film.
+- **Not answered here:** whether staffs at 1.0 play as well as classic's. These leagues have one kind of staff each. NM and PB's mixed leagues test that.
+- Playing now: 1.5 and 0.5 on this build, then Players, then the 1-point rule. After 08:30, 1.0 against 2.0 once more on the morning's main, since that is what J will play.
+
+## All five Coaches settings on `a91a087c0` (finished)
+
+An older build; not to be mixed with the table above. Same seeds, three leagues a row, 8 seasons, each gap against 1.0.
+
+| Coaches | Points a game, seasons 6-8 | New plays' share | Different new plays in use | Copied a summer | Plays alike | Calls alike |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 50 (-7 ± 4) | 19% | 14 | 0 | 45% | 50% |
+| 0.5 | 54 (-2 ± 2) | 47% | 12 | 6 | 50% | 60% |
+| 1.0 | 56 | 48% | 11 | 8 | 52% | 58% |
+| 1.5 | 59 (+3 ± 5) | 55% | 14 | 9 | 59% | 74% |
+| 2.0 | 58 (+2 ± 4) | 54% | 12 | 10 | 68% | 79% |
+
+- No scoring gap passes the bar. On this build 1.0 is no longer the worst of both, as it was on the 20:00 one.
+- Fewer new plays than on the 20:00 build at every setting (about 2 kept a summer, against 5). That is honest practice (#846), not the slider, and part of any lower scoring is that.
 
 ## The Coaches slider on the 20:00 build (finished; not to be mixed with what follows)
 
