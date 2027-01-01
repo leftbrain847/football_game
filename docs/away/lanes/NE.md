@@ -17,6 +17,7 @@
 - 02:35 ET the league-wide tryout missed its bar: #885. Queue done.
 - 03:07 ET new order: Players at 2.0, three leagues. Done 03:40 ET, below.
 - 04:08 ET new order: 32 teams, seed 13, Coaches at 1.0 and 2.0. Done 04:48 ET, below.
+- 05:10 ET new order: the proposed setup against classic in one league. Done 05:57 ET, below.
 
 ## Why a defense that wins in practice didn't win in games
 
@@ -95,6 +96,24 @@ Lane NS's script, build `bfdfd717`, Players at 1.0, six seasons. Season lines: `
 | Teams' defensive calls alike | 47% | 84% |
 
 - **No gap in scoring here:** 1 point, where seed 2027 had about 15. Season 6 alone is 6 points apart; that is one season of one league.
+
+## The proposed setup against classic, in one league (order of 05:10 ET)
+
+New with the matrix off and offenses acting on their film too, the rest as shipped, Coaches and Players 1.0. Build `8a0030ee`, 12 teams, five seasons, half the teams on each, then the halves swapped. Lane NM's script and bar: better or worse means at least 1.5 points a game and more than twice the error. Offenses acting on their film isn't a league setting yet, so the script turns it on; no default changed. Checked first: with nobody on new the league is classic's, to the last number, over two seasons.
+
+| Seed | New against classic, points a game | The two halves |
+| --- | --- | --- |
+| 11 | +2.2 | -0.4, +4.8 |
+| 12 | -1.7 | -2.8, -0.7 |
+| 13 | +1.4 | +3.9, -1.2 |
+| 2027 | -1.1 | -1.9, -0.4 |
+| **Average** | **+0.2 ± 1.0** | 1,380 games, 48% won by new |
+
+- **No clear difference:** level with classic, by the bar. Lane ND's four seeds are the other half of the answer.
+- **Against new as shipped:** the same four seeds were -1.5 ± 1.0 in NM's leagues, on an older build (`bfdfd717`), so the two can't be set side by side. It points the right way and no more.
+- **Which side of the ball:** new's offenses score 1.0 ± 1.1 more, and its defenses allow 0.8 ± 0.6 more. Neither is shown.
+- **New plays** were 23 to 72% of snaps in seasons 4 and 5, with 27 to 46 different plays in a league. That is both halves' together, so it says nothing of new alone.
+- Scripts and season lines: branch `ne-proposed` (`mix_prop_a`, `mix_prop_b`; `scratch/ne/proposed/`).
 
 ## The two older branches
 
