@@ -1,6 +1,6 @@
-"""The pairs, with and without the matrix: python3 scratch/pl/pairs.py (reads scratch/pl/results). Only pairs with both leagues at ten seasons count; gap = without less with."""
-import glob, json, os, statistics as st
-D = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results')
+"""The pairs, with and without the matrix: python3 scratch/pl/pairs.py [results folder]. Only pairs with both leagues at ten seasons count; gap = without less with."""
+import glob, json, os, statistics as st, sys
+D = os.path.join(os.path.dirname(os.path.abspath(__file__)), sys.argv[1] if len(sys.argv) > 1 else 'results')
 L = {}
 for f in glob.glob(D + '/*.jsonl'):
     arm, seed = os.path.basename(f)[:-6].rsplit('-', 1)

@@ -12,3 +12,10 @@ The guide's order of 2026-12-31, 21:35 ET. Scripts are NM's (`nm-scoring_climb`)
 - **How sure:** NX's four leagues ran from 16 points for it to 18 against, so four here will settle only a large effect. Eight is better. Seeds are added in order, all finished ones are counted, and none is dropped. NX's leagues were on an older build: never in one table with these.
 
 Play: `node scratch/pl/bundle.mjs <out>.mjs`, then `node <out>.mjs <arm> <seed> 10 <folder>`; it picks up where it stopped.
+
+## Second round (the guide's 00:55 order, written before any of these leagues was played)
+
+- **Build:** `bfdfd717`: defenses act on what they know (#866) and the matrix tries plays as they are really run (#867). Results in `results/`; the first round's, on `a91a087c`, are in `results_a91a087c/` (seeds 41 to 44 finished; 45 stopped at season 3 or so on the guide's order and is not counted).
+- **Leagues:** seeds 41 to 44 again, each with and without the matrix, 10 seasons. Same script, same bar: over 3.5 points a game lower with it over seasons 8 to 10, and more than twice the error.
+- **Beside it, as the guide asked:** new plays' share of snaps and different plays in the league. Fewer points bought with fewer plays is not a win.
+- **With NX's four** (11, 12, 13, 2027, same build, same bar) the eight may be read together, since build and settings are the same. Whether NX's script plays the same schedule is checked first. Each four is also shown alone.
