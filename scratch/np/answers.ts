@@ -1,5 +1,5 @@
 /**
- * Do kept ideas beat the best answer, or only the calls their staff met? (branch only) node answers.mjs <league folder> <out.jsonl>
+ * Do kept ideas beat the best answer, or only the calls their staff met? (branch only) node answers.mjs <league folder> <out.jsonl> (picks up where it stopped)
  * Each kept play and the play it was measured by (the staff's best of its kind that summer), same mastery, same downs, luck
  * and pairs of teams, on fresh snaps, against: the calls the staff met; the matrix's own best call for that play; and the best
  * call found by trying all 33 (found on other snaps than it is scored on).
@@ -19,7 +19,7 @@ const load = (y: number): any => (existsSync(`${dir}/summer${y}.json.gz`) ? JSON
 const only = (k: number): number[] => calls.map((_, i) => (i === k ? 1 : 0)), mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
 const at = (s: any) => { const a = adaptInUse(s.world)!, now = learningNow(s.world, a, s.ruled.game.engine)!, base = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, s.ruled.game.engine), s.world.rules); return { a, now, base }; };
 // The play each kept idea had to beat, as of the summer it was drawn up.
-const yards = new Map<string, PlayProgram>(), born = new Set<string>();
+const yards = new Map<string, PlayProgram>(), born = new Set<string>(existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { id: string }).id) : []);
 for (let y = 1; ; y++) {
   const s = load(y); if (!s) break;
   const { a, now, base } = at(s), year = s.season.year;
