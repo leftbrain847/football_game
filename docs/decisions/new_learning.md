@@ -43,6 +43,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - **Two memories:** `LeagueWorld.adapt` is classic's, `LeagueWorld.adaptNew` the new system's (`state.ts`). `new` starts from what classic knew. `adaptInUse(world)` is the one making the calls.
 - **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes, and copies among the plays it knows. It draws up nothing, since that would cost every summer's practice twice for plays nobody runs. So a league back on classic has its film whole, but not the plays it might have invented meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
 - **How it travels:** `learningNow(world)` once a season, on `Coaching.learning`, then on each staff (`TeamStaff.learning`), so games, workers and the summer have it without another argument. It is never saved. Classic: absent.
+- **On by default inside `new`:** honest practice, own film, the matrix, acting on what is known (`weigh`) and working out a change. Off: borrowing, fading and personnel ([missed their bar](what_defenses_see.md)) and defenses that evolve.
 - **The hooks**, one file a part, each giving back classic's answer until its lane fills it in:
 
 | File | Asked | By |
@@ -54,7 +55,7 @@ How much a man learns from **other people's** experience. His own always counts 
 | `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop ([honest_practice.md](honest_practice.md)) | `adaptOffseason` |
 | `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
 | `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
-| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (the only part that ships off) | `startGame`, `adaptOffseason` |
+| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (ships off) | `startGame`, `adaptOffseason` |
 | `film.ts` `ownCamera`, `teamTape` | who was on the field, and what each staff makes of it | `match.ts`, `studyFilm`, `staffBefore` |
 
 - **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.

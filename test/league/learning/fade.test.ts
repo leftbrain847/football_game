@@ -5,7 +5,7 @@ import { fullLearning, type LeagueLearning } from '../../../src/league/learning/
 import type { LearningNow } from '../../../src/league/learning/state';
 import { emptyTape, type Tape, type TapeLine } from '../../../src/league/match';
 
-const now = (l: LeagueLearning = {}): LearningNow => ({ config: fullLearning({ system: 'new', ...l }), plays: {} });
+const now = (l: LeagueLearning = {}): LearningNow => ({ config: fullLearning({ system: 'new', fade: { enabled: true }, ...l }), plays: {} });
 const film = (n: number): Tape => ({ ...emptyTape(), teams: { them: { fresh: [n, 0, 0, 0, 0, 0] as TapeLine } } });
 const last = { old: 700, older: 300 };
 const share = (m: Record<string, number>, pid: string): number => (m[pid] ?? 0) / Object.values(m).reduce((a, b) => a + b, 0);

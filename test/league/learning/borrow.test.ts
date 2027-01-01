@@ -9,7 +9,7 @@ import { matchupStart } from '../../../src/league/learning/matchup';
 import type { LearningNow, PlayFacts } from '../../../src/league/learning/state';
 
 const now = (l: LeagueLearning = {}): LearningNow => ({
-  config: fullLearning({ system: 'new', matrix: { enabled: false }, ...l }),
+  config: fullLearning({ system: 'new', borrow: { enabled: true }, matrix: { enabled: false }, ...l }),
   plays: Object.fromEntries(([['d1', 'dropback', '1-1-3'], ['d2', 'dropback', '1-1-3'], ['d3', 'dropback', '2-1-2'], ['d4', 'dropback', '2-1-2'], ['run', 'runInside', '1-1-3'], ['odd', 'screen', '0-0-5']] as const).map(([id, kind, group]) => [id, { kind, group } satisfies PlayFacts])),
 });
 /** Poach holds dropback passes and is run over; zone is middling at both. */
