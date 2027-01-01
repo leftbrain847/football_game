@@ -6,6 +6,7 @@ J, 2026-12-30, on a new play surprising at every difficulty (#737): "innovative 
 - **Those games are film now.** Each keeps its play lines (`PlayedGame.film`) and goes on the season's tape as any league game does (`resultOf`).
 - **Who saw it knows it better.** A snap adds a team's share of the league's film to everyone; the defense that faced it gets 2 snaps' worth more, your next opponent 1 (`DEFAULT_WATCHED`, `readyFor`). It lasts past the season and fades with the rest of their film (`TeamStaff.watched`).
 - **Within the game too:** each time you run a play yourself, that defense knows it better for the rest of the game (`PlayGameOptions.live`). Snaps the staffs call are the league's own: a game only watched is, snap for snap, the simmed one.
+- **Their snaps count the same way** (2026-12-31): with no call of yours on defense, a play they repeated was lined up as if your men had never seen it, then recorded as if they had. On All-Pro the snap you saw could end differently from the one in the box score; on the other levels the lesson was lost. `lineUp` now says a person plays the snap before it is lined up (`SnapOverride.person`).
 - **Playoffs:** other playoff games leave no film, as before; yours is watched by the games of later rounds that come after it and studied after the season.
 - **Exhibitions** teach the defense during the game and nobody afterwards.
 - **Adaptation speed** scales all of it: nothing at Off, half at Slow, double at Fast ([adaptation_speed.md](adaptation_speed.md)).

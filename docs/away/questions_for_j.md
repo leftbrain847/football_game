@@ -2,4 +2,4 @@
 
 Each with a recommendation and the default taken.
 
-- #605, their defense moves men to where you keep throwing: switch it on? Recommended: yes. Default: held.
+- In Learn to play, should good timing always win, or use the real odds? Recommended and default: good timing always wins.

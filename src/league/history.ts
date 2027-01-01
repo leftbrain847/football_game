@@ -4,6 +4,7 @@
  * nothing here is generated or scripted. Kept small on purpose: 200 seasons must fit in a save.
  */
 import type { SpeedStamp } from './adapt/speed';
+import type { LearningStamp } from './learning/stamp';
 import type { SchemeMove } from './adapt/scheme';
 import { addLines, KICK_KEYS, type StatKey, type StatLine } from '../franchise/career/stats';
 import { fullName, overall } from '../franchise/player';
@@ -78,6 +79,8 @@ export interface SeasonSummary {
   depth?: DepthNote[];
   /** The speeds the league adapted at (./adapt/speed.ts), each from its week on (100: the playoffs). Absent: Normal throughout. */
   speeds?: SpeedStamp[];
+  /** What the league learned by (./learning/stamp.ts), each from its week on. Absent: classic throughout. */
+  learning?: LearningStamp[];
   /** Adaptive league: what the staffs did that offseason and how varied the books are. */
   adapt?: { invented: number; tried: number; copied: number; dropped: number; born: string[]; died: string[]; books: { distinct: number; meanBook: number; overlap: number; invented: number; base: number }; schemes?: Record<string, number>; schemeMoves?: SchemeMove[] };
 }
@@ -172,6 +175,7 @@ export function summarize(state: FranchiseState, s: LeagueSeason, cfg: LeagueSim
     injuries: { league: inj.league, teams },
     ...(depth.length ? { depth } : {}),
     ...(s.speeds?.length ? { speeds: s.speeds } : {}),
+    ...(s.learning?.length ? { learning: s.learning } : {}),
     year: s.year, champion: s.champion, runnerUp, records,
     playoffs: s.playoffs.map((g) => ({ r: g.round, h: g.home, a: g.away, s: g.score, ot: g.ot })),
     averages: averagesOf(s), leaders, archetypes: archetypesOf(state), tape: { ...withoutUsage(s.tape), matchups: keyMatchups(s.tape, cfg.history.matchupShare) }, rules,
@@ -205,12 +209,12 @@ export function isNotable(c: CareerTotals, cfg: LeagueSimConfig = DEFAULT_LEAGUE
 
 /**
  * The season's film without who played where (`Tape.usage`), the win-probability samples (`Tape.wp`) or the side record
- * (`Tape.sides`), the defense designs' snaps (`Tape.defDesigns`) or where throws came down (`Tape.landings`, `Tape.faced`): the staffs read the first two once, after the season, and the defense reads the side record only
+ * (`Tape.sides`), the defense designs' snaps (`Tape.defDesigns`) where throws came down (`Tape.landings`, `Tape.faced`) or each team's own film (`Tape.own`): the staffs read the first two once, after the season, and the defense reads the side record only
  * within its own season (`staffsOf`); the history keeps the rest.
  */
 function withoutUsage(t: Tape): Tape {
-  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.live && !t.epBy) return t;
-  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, live: _v, epBy: _e, ...rest } = t;
+  if (!t.usage && !t.wp && !t.sides && !t.defDesigns && !t.landings && !t.faced && !t.live && !t.epBy && !t.own) return t;
+  const { usage: _u, wp: _w, sides: _s, defDesigns: _d, landings: _l, faced: _f, live: _v, epBy: _e, own: _o, ...rest } = t;
   // Which of its own defenses each staff played (./adapt/defense_evo.ts) is read once too, after the season.
   return t.faced && rest.decisions ? { ...rest, decisions: Object.fromEntries(Object.entries(rest.decisions).filter(([k]) => !k.startsWith(`${EVO_DECISION}@`))) } : rest;
 }

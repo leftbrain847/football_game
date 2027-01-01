@@ -12,7 +12,7 @@ import { draftOf, withPosPrefs } from '../../franchise/draft';
 import { autoDepthChart } from '../../franchise/generate';
 import type { FranchiseState } from '../../franchise/types';
 import { withRules, type RuleValue } from '../rulebook';
-import { applySandbox, reshapePlayers, rulebookPart, sandboxEngine, sandboxOf, type SandboxSettings } from '../sandbox';
+import { applySandbox, leagueEngine, reshapePlayers, rulebookPart, sandboxEngine, sandboxOf, type SandboxSettings } from '../sandbox';
 import { leagueFor, leagueOf, withLeague } from '../saved';
 import { DEFAULT_LAB_PREFS, type LabPrefsConfig } from './config';
 import { labOf, labPrefs, rulesKey, withLab, type LabRecord, type LabResult } from './index';
@@ -28,7 +28,7 @@ export const setupRules = (state: FranchiseState): DeepPartial<GameConfig> => le
  * value) over the league's rulebook, and the sandbox's engine settings on top.
  */
 export function rulesOf(state: FranchiseState, sandbox: SandboxSettings, rulebook: Record<string, RuleValue> = {}): DeepPartial<GameConfig> {
-  const book = withRules(rulebookPart(setupRules(state), sandboxEngine(sandboxOf(state))), rulebook), engine = sandboxEngine(sandbox);
+  const book = withRules(rulebookPart(setupRules(state), sandboxEngine(sandboxOf(state))), rulebook), engine = leagueEngine(sandbox, { rules: setupRules(state), sandbox: sandboxOf(state) });
   return (Object.keys(engine).length ? deepMerge(engine as GameConfig, book as GameConfig) : book) as DeepPartial<GameConfig>;
 }
 

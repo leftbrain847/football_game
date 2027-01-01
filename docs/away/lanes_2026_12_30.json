@@ -1,0 +1,288 @@
+{
+ "held_min": 45,
+ "quiet_min": 90,
+ "lanes": [
+  {
+   "lane": "WF",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wf-",
+   "done": false
+  },
+  {
+   "lane": "WT",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wt-",
+   "done": false
+  },
+  {
+   "lane": "WO",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wo-",
+   "done": false
+  },
+  {
+   "lane": "WW",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ww-",
+   "done": false
+  },
+  {
+   "lane": "WP",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wp-",
+   "done": false
+  },
+  {
+   "lane": "WB",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wb-",
+   "done": false
+  },
+  {
+   "lane": "WS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ws-",
+   "done": false
+  },
+  {
+   "lane": "WR",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wr-",
+   "done": false
+  },
+  {
+   "lane": "IM",
+   "repo": "leftbrain847/football_game",
+   "prefix": "im-",
+   "done": false
+  },
+  {
+   "lane": "KN",
+   "repo": "leftbrain847/football_game",
+   "prefix": "kn-",
+   "done": false
+  },
+  {
+   "lane": "FC",
+   "repo": "leftbrain847/football_game",
+   "prefix": "fc-",
+   "done": false
+  },
+  {
+   "lane": "B1",
+   "repo": "leftbrain847/football_game",
+   "prefix": "b1-",
+   "done": false
+  },
+  {
+   "lane": "B2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "b2-",
+   "done": false
+  },
+  {
+   "lane": "B3",
+   "repo": "leftbrain847/football_game",
+   "prefix": "b3-",
+   "done": false
+  },
+  {
+   "lane": "B4",
+   "repo": "leftbrain847/football_game",
+   "prefix": "b4-",
+   "done": false
+  },
+  {
+   "lane": "CF",
+   "repo": "leftbrain847/football_game",
+   "prefix": "cf-",
+   "done": false
+  },
+  {
+   "lane": "M1",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m1-",
+   "done": false
+  },
+  {
+   "lane": "M2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m2-",
+   "done": false
+  },
+  {
+   "lane": "M3",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m3-",
+   "done": false
+  },
+  {
+   "lane": "M4",
+   "repo": "leftbrain847/football_game",
+   "prefix": "m4-",
+   "done": false
+  },
+  {
+   "lane": "SC",
+   "repo": "leftbrain847/football_game",
+   "prefix": "sc-",
+   "done": false
+  },
+  {
+   "lane": "PS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ps2-",
+   "done": false
+  },
+  {
+   "lane": "FT",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ft-",
+   "done": false
+  },
+  {
+   "lane": "WJ",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wj-",
+   "done": false
+  },
+  {
+   "lane": "LD",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ld-",
+   "done": false
+  },
+  {
+   "lane": "RS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "rs-",
+   "done": false
+  },
+  {
+   "lane": "TF",
+   "repo": "leftbrain847/football_game",
+   "prefix": "tf-",
+   "done": false
+  },
+  {
+   "lane": "LA",
+   "repo": "leftbrain847/football_game",
+   "prefix": "la-",
+   "done": false
+  },
+  {
+   "lane": "WD",
+   "repo": "leftbrain847/football_game",
+   "prefix": "wd-",
+   "done": false
+  },
+  {
+   "lane": "SG",
+   "repo": "leftbrain847/football_game",
+   "prefix": "sg-",
+   "done": false
+  },
+  {
+   "lane": "DC",
+   "repo": "leftbrain847/football_game",
+   "prefix": "dc-",
+   "done": false
+  },
+  {
+   "lane": "LT",
+   "repo": "leftbrain847/football_game",
+   "prefix": "lt-",
+   "done": false
+  },
+  {
+   "lane": "QA",
+   "repo": "leftbrain847/football_game",
+   "prefix": "qa-",
+   "done": false
+  },
+  {
+   "lane": "H1",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h1-",
+   "done": false
+  },
+  {
+   "lane": "H2",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h2-",
+   "done": false
+  },
+  {
+   "lane": "H3",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h3-",
+   "done": false
+  },
+  {
+   "lane": "H4",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h4-",
+   "done": false
+  },
+  {
+   "lane": "H5",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h5-",
+   "done": false
+  },
+  {
+   "lane": "H6",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h6-",
+   "done": false
+  },
+  {
+   "lane": "H7",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h7-",
+   "done": false
+  },
+  {
+   "lane": "H8",
+   "repo": "leftbrain847/football_game",
+   "prefix": "h8-",
+   "done": false
+  },
+  {
+   "lane": "DE",
+   "repo": "leftbrain847/football_game",
+   "prefix": "de-",
+   "done": false
+  },
+  {
+   "lane": "DB",
+   "repo": "leftbrain847/football_game",
+   "prefix": "db-",
+   "done": false
+  },
+  {
+   "lane": "AS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "as-",
+   "done": false
+  },
+  {
+   "lane": "SD",
+   "repo": "leftbrain847/football_game",
+   "prefix": "sd-",
+   "done": false
+  },
+  {
+   "lane": "CO",
+   "repo": "leftbrain847/football_game",
+   "prefix": "co-",
+   "done": false
+  },
+  {
+   "lane": "KS",
+   "repo": "leftbrain847/football_game",
+   "prefix": "ks-",
+   "done": false
+  }
+ ]
+}

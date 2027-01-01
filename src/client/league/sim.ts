@@ -240,6 +240,7 @@ export function simSeasons(state: FranchiseState, seasons: number, onProgress: (
         let j = cp ? resumeYear(w, cfg, cp.season, { log: !!sink, logs: partsToLogs(parts.filter((p) => p.week <= cp!.week || (over && p.week === PLAYOFF_WEEK))) }) : startYear(w, cfg, { log: !!sink });
         if (picks?.picks.length) j = { ...j, draft: picks.picks };
         if (summer) j = { ...j, summer };
+        if (user) j = { ...j, team: user };
         // Playoff games a paused year already played, kept as played when the file changed since (an unchanged one
         // plays them again: the same games).
         let kept: AheadGame[] = cp?.bracket?.results && !exact ? bracketAhead(j, cp.bracket.results) : [];

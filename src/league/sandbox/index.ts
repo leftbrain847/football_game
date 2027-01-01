@@ -12,13 +12,15 @@ import { DEFAULT_GAME_CONFIG, deepMerge, ruleProblems, type CustomRule, type Dee
 import type { FranchiseState } from '../../franchise/types';
 import { CUSTOM_PRESET, RULEBOOK, copyRule, ruleValue, withRule, withRules, type RuleValue } from '../rulebook';
 import type { LeagueWorld } from '../world';
+import type { AdaptState } from '../adapt/learn';
 import { SANDBOX_LIMITS } from './config';
 import { trimSpeed, type LeagueSpeed } from '../adapt/speed';
+import { fullLearning, trimLearning, type LeagueLearning } from '../learning/config';
 import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
 import { physicsLayer, trimPhysics, type PhysicsValues } from './physics';
 import { PRACTICE, practiceSnapsOf } from './practice';
 import { remembered, reshapePlayers, tidyBook } from './memory';
-import { shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
+import { bodiesPastStandard, shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
 
 export * from './config';
 export * from './dist';
@@ -34,6 +36,8 @@ export interface SandboxSettings {
   coaches?: CoachShape;
   /** How fast each side of the league adapts (../adapt/speed.ts); a side left out is Normal. */
   speed?: LeagueSpeed;
+  /** The league's way of learning and its sliders (../learning/config.ts), only what differs from the defaults; absent: classic. */
+  learning?: LeagueLearning;
   physics?: PhysicsValues;
   houseRules?: CustomRule[];
   /** Chance per tick an AI carrier laterals (0: never, today's). Lateral house rules need some laterals to fire. */
@@ -58,6 +62,8 @@ export function tidySandbox(s: SandboxSettings): SandboxSettings {
   if (Object.keys(coaches).length) out.coaches = coaches;
   const speed = trimSpeed(s.speed);
   if (Object.keys(speed).length) out.speed = speed;
+  const learning = trimLearning(s.learning);
+  if (Object.keys(learning).length) out.learning = learning;
   const physics = s.physics ? trimPhysics(s.physics) : {};
   if (Object.keys(physics).length) out.physics = physics;
   if (s.houseRules?.length) out.houseRules = s.houseRules.map((r) => ({ ...r, when: r.when.map((c) => ({ ...c })), then: { ...r.then } }));
@@ -101,6 +107,21 @@ export function sandboxEngine(s: SandboxSettings): DeepPartial<GameConfig> {
   return out as DeepPartial<GameConfig>;
 }
 
+/**
+ * `sandboxEngine` for a league that has played: `was`, its rules and sandbox so far. Any shape at all widens the engine's
+ * count of pounds (`body.maxUnits`), which is a new game to everyone who learns from film, so five more pounds on a
+ * receiver made the whole league start over. The new learning system (../learning/config.ts) writes it only for bodies
+ * past the standard limits. A league that already plays with it keeps it, and one that has done without goes on so after a
+ * switch back to classic: changing how a league learns never changes its game.
+ */
+export function leagueEngine(s: SandboxSettings, was: { rules: DeepPartial<GameConfig>; sandbox: SandboxSettings }): DeepPartial<GameConfig> {
+  const engine = sandboxEngine(s), l = fullLearning(s.learning);
+  if (engine.body?.maxUnits === undefined || bodiesPastStandard(s.players) || was.rules.body?.maxUnits !== undefined) return engine;
+  if (!(l.system === 'new' && l.change.enabled) && shapeIsEmpty(was.sandbox.players)) return engine;
+  const { body: { maxUnits: _wide, ...body }, ...rest } = engine;
+  return { ...rest, ...(Object.keys(body).length ? { body } : {}) };
+}
+
 const at = (o: unknown, path: readonly string[]): unknown => path.reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
 
 /**
@@ -129,13 +150,14 @@ export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshape
   let franchise = remembered(w.franchise);
   if (opts.reshapeNow) franchise = reshapePlayers(franchise, t.players ?? {});
   franchise = tidyBook(withSandbox(franchise, t));
-  const engine = sandboxEngine(t);
+  const engine = leagueEngine(t, { rules: w.rules, sandbox: sandboxOf(w.franchise) });
   // The commissioner's rules as set by hand (not what the old sandbox wrote), on top of the sandbox's engine part: where
   // both write a path (a touchback spot the field length scales), the commissioner's own pick wins.
   const book = rulebookPart(w.rules, sandboxEngine(sandboxOf(w.franchise)));
   const rules = (Object.keys(engine).length ? deepMerge(engine as GameConfig, book) : book) as DeepPartial<GameConfig>;
-  const adapt = w.adapt ? shapeStaffs(w.adapt, w.franchise.seed, t.coaches ?? {}, sandboxOf(w.franchise).coaches) : w.adapt;
-  return { ...w, franchise, rules, adapt };
+  const shaped = (a: AdaptState): AdaptState => shapeStaffs(a, w.franchise.seed, t.coaches ?? {}, sandboxOf(w.franchise).coaches);
+  // Both systems' staffs are the same coaches (../learning/state.ts).
+  return { ...w, franchise, rules, adapt: w.adapt ? shaped(w.adapt) : w.adapt, ...(w.adaptNew ? { adaptNew: shaped(w.adaptNew) } : {}) };
 }
 
 /** `applySandbox` with the rulebook picks a preset made (`book`, rulebook id → value) put into the league's rulebook first: what Apply does. */

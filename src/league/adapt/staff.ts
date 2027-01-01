@@ -24,6 +24,10 @@ import {
 } from '../../../engine/src';
 import type { TeamId } from '../../franchise/types';
 import type { DefenseBookEntry } from './defense_book';
+import type { LearningNow } from '../learning/state';
+import { ownFilmOn } from '../learning/film';
+import { matchupStart } from '../learning/matchup';
+import { packageMen, PACKAGE_MEN_DECISION } from '../learning/personnel';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
 import { situationOf } from './epa';
 import { programLegal } from './legality/view';
@@ -93,6 +97,8 @@ export interface TeamStaff {
   known?: Record<string, number>;
   /** Snaps of a play its defense has watched closely (`WatchedConfig`): faced in games a person played. Absent: none, and no snap changes. */
   watched?: Record<string, number>;
+  /** The new system's own count of how well its defense knows each play (../learning/film.ts), in its own snaps. Absent: never counted; classic never reads it. */
+  seen?: Record<string, number>;
   /**
    * Its offense's own copy of the calls-against-plays film (`defense`), once the two sides learn at different speeds:
    * what its reads of a game and its checks at the line go by (./ingame.ts, ./line.ts). Absent: `defense`, as ever.
@@ -110,6 +116,8 @@ export interface TeamStaff {
    * call's package (`defenseDesignFor`). Absent: none, and no snap changes.
    */
   defenseBook?: DefenseBookEntry[];
+  /** The new system (../learning/state.ts), while a game or a summer of a league that learns by it runs. Never saved. Absent: classic. */
+  learning?: LearningNow;
 }
 
 export interface CallerConfig {
@@ -300,21 +308,24 @@ export function callOptions(staff: Pick<TeamStaff, 'style'>, sit: Pick<Situation
  * blitzer count (other counts up to `maxBlitzers` novel). The value is the EPA the film says each allows against the
  * opponent's mix (each matchup shrunk toward the call's mean), plus how it does in this situation against its mean,
  * negated. So the scheme sets where a staff starts, the film moves it, and when the offenses move on, so does it.
- * `sk` overrides the situation key (a try: `TRY_SITUATION`). `note.packageSituation` gets the package's situation.
+ * `sk` overrides the situation key (a try: `TRY_SITUATION`). `note.packageSituation` gets the package's situation
+ * (`note.packageMen`: the new system's own, ../learning/personnel.ts).
  * `mixNow` (./ingame.ts: the opponent's mix as of now, the season's film blended with what it has called in this game)
  * stands in for `oppMix` in the value, and nothing else changes: the same film values it, the same chooser weighs it,
  * the same draw picks. With it, `note.own` gets the call the same draw would have made from `oppMix` alone. Absent or
  * null: the call as it always was. `note.values`, a map to fill, gets what each call is worth here (the value it was weighed
  * by) less the average of the calls this staff would make (./defense_evo.ts reads it).
  */
-export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> }, mixNow?: Readonly<Record<string, number>> | null): DefenseCall {
+export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, withOffense: DeepPartial<LayeredConfig>, oppMix: Readonly<Record<string, number>>, seed: number, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, memo: CounterMemo = counterMemo(), sk: string = situationOf(sit, base), note?: { packageSituation?: string; packageMen?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> }, mixNow?: Readonly<Record<string, number>> | null): DefenseCall {
   const c = base.defenseCaller, band = yardageBand(sit.distance, base), a = cfg.adaptive, who = chooserOf(staff.style);
   const shown = resolveConfig(deepMerge(base, withOffense as DeepPartial<GameConfig>));
   const wr = receiversOnField(shown);
   const ruled = band === 'short' ? c.shortYardagePackage : (c.packageByReceivers[Math.min(wr, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage);
   const pkgs = packageOptions(c), psit = packageSituation(wr, band);
   if (note) note.packageSituation = psit;
-  const packageId = pkgs.length > 1 ? decide(staff.decisions, PACKAGE_DECISION, psit, pkgs, rulePriors(pkgs, ruled, a), who, unit(seed, 4), a, true) : ruled;
+  const men = staff.learning?.config.personnel.enabled ? packageMen(staff.learning, shown, band) : null;
+  if (note && men !== null) note.packageMen = men;
+  const packageId = pkgs.length > 1 ? decide(staff.decisions, men === null ? PACKAGE_DECISION : PACKAGE_MEN_DECISION, men ?? psit, pkgs, rulePriors(pkgs, ruled, a), who, unit(seed, 4), a, true) : ruled;
   const options = callOptions(staff, sit, base, cfg);
   // Expected EPA allowed by each option, shrunk hierarchically: against this opponent's mix (each matchup shrunk toward
   // the option's overall mean, that toward every call's pooled mean), plus how the option does in this situation
@@ -342,7 +353,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
       let e = mean;
       if (mixTotal > 0) {
         e = 0;
-        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], mean, a.sitPriorSnaps);
+        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean), a.sitPriorSnaps);
       }
       memo.byKey.set(key, (known = { mean, e }));
     }
@@ -365,7 +376,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
         let e = 0;
         for (const pid in mixNow) {
           let v = cells.get(pid);
-          if (v === undefined) cells.set(pid, (v = shrink(staff.defense[`${key}|${pid}`], mean, a.sitPriorSnaps)));
+          if (v === undefined) cells.set(pid, (v = shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean), a.sitPriorSnaps)));
           e += (mixNow[pid]! / nowTotal) * v;
         }
         return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
@@ -423,13 +434,15 @@ export function withWatched<T extends Pick<TeamStaff, 'watched'>>(staff: T, play
 }
 
 /** How well `staff` knows program `pid` (0–1), in a league of `teams`; `more`: snaps of it studied closely on top (this game's own). */
-export function familiarity(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): number {
-  const x = ((staff.known ? staff.known[pid] : staff.beliefs[pid]?.[0]) ?? 0) / Math.max(1, teams) + (pid.startsWith('base.') ? cfg.baseKnown : 0) + (staff.watched?.[pid] ?? 0) + more;
+export function familiarity(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched' | 'seen' | 'learning'>, pid: string, teams: number, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): number {
+  // The new system counts a staff's own snaps, whole (../learning/film.ts).
+  const own = staff.seen && ownFilmOn(staff) ? staff.seen[pid] ?? 0 : null;
+  const x = (own ?? ((staff.known ? staff.known[pid] : staff.beliefs[pid]?.[0]) ?? 0) / Math.max(1, teams)) + (pid.startsWith('base.') ? cfg.baseKnown : 0) + (staff.watched?.[pid] ?? 0) + more;
   return x / (x + cfg.halfSnaps);
 }
 
 /** The defense's engine layer for one snap against `pid`: reactions scaled by familiarity (empty when it's off). */
-export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): DeepPartial<GameConfig> {
+export function familiarityLayer(staff: Pick<TeamStaff, 'beliefs' | 'known' | 'watched' | 'seen' | 'learning'>, pid: string, teams: number, base: GameConfig, cfg: FamiliarityConfig = DEFAULT_FAMILIARITY, more = 0): DeepPartial<GameConfig> {
   return cfg.enabled ? familiarityLayerOf(familiarity(staff, pid, teams, cfg, more), base, cfg) : {};
 }
 

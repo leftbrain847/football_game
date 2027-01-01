@@ -138,7 +138,7 @@ function boardTable(nav: Nav, rows: ReturnType<typeof positionBoard>['rows'], gr
   const cols = group.columns.slice(0, BOARD_COLUMNS);
   return table([{ label: '#' }, { label: 'Player' }, { label: 'Team' }, ...cols.map((c) => ({ label: STAT_WORDS[c].short, num: true }))],
     rows.map((r, i) => ({
-      cells: [String(i + 1), faceName(nav, r.player_id, r.name, group.positions.length > 1 ? r.position : null), nav.src.vocabulary.team(r.team).abbr, ...r.values.slice(0, cols.length).map(statCell)],
+      cells: [String(i + 1), faceName(nav, r.player_id, r.name, group.positions.length > 1 || group.anyone ? r.position : null), nav.src.vocabulary.team(r.team).abbr, ...r.values.slice(0, cols.length).map(statCell)],
       go: () => nav.go({ k: 'player', id: r.player_id }),
     })), `${group.label}, ${season}: ranked by ${STAT_WORDS[group.columns[0]!].long.toLowerCase()}`);
 }
@@ -268,13 +268,13 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
   const i = rs.findIndex((r) => r.season === at);
   const book = i >= 0 ? seasonBook(rs[i]!, team, stories, src.vocabulary) : [];
   const step = (d: number): HTMLElement => { const t = rs[i + d]?.season; return t === undefined ? el('span') : link(d < 0 ? `‹ ${t}` : `${t} ›`, () => nav.swap({ k: 'team', team, season: t }), 'ins-step'); };
-  const origin = (b: (typeof book)[number]): string => (b.origin === 'own' ? 'its own' : b.origin === 'user' ? '✎ designer' : b.origin === 'copied' && b.from ? `from ${src.vocabulary.team(b.from).abbr}` : '–');
+  const origin = (b: (typeof book)[number]): string => (b.origin === 'own' ? 'their own' : b.origin === 'user' ? '✎ designer' : b.origin === 'copied' && b.from ? `from ${src.vocabulary.team(b.from).abbr}` : '–');
   return el('div', {}, [
     section('The staff', [
       ...(styleKpis ? [styleKpis] : []),
       el('p', { className: 'ins-note', text: `${p.invented.length} play${p.invented.length === 1 ? '' : 's'} drawn up, ${copiesWords(p.copiesEarned)}; first to copy ${p.firstCopies.length} of other staffs' plays.${p.copiedFrom.length ? ` Took most from ${p.copiedFrom.slice(0, 3).map((x) => `${src.vocabulary.team(x.team).name} (${x.plays})`).join(', ')}.` : ''}` }),
-    ], { note: st ? `Its coach as he stands now.${st.schemeMix.length ? ` The calls he leans to most: ${st.schemeMix.slice(0, 3).map((m) => `${schemeWords(m.call)} (${m.weight.toFixed(1)} times the usual)`).join(', ')}.` : ''}` : undefined }),
-    p.invented.length ? section('Plays it drew up', [table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Life' }, { label: 'Copied by', num: true }],
+    ], { note: st ? `Their coach as he is now.${st.schemeMix.length ? ` The calls he leans to most: ${st.schemeMix.slice(0, 3).map((m) => `${schemeWords(m.call)} (${m.weight.toFixed(1)} times the usual)`).join(', ')}.` : ''}` : undefined }),
+    p.invented.length ? section('Plays they drew up', [table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Life' }, { label: 'Copied by', num: true }],
       [...p.invented].sort((a, b) => b.copies.length - a.copies.length || a.born - b.born).slice(0, 12).map((x) => ({ cells: [`${x.user ? '✎ ' : ''}${x.name}`, src.vocabulary.family(x.family), lifeWords(x), String(x.copies.length)], go: playGo(nav, x.id) ?? undefined })))],
     { note: p.invented.length > 12 ? `The 12 most copied of ${p.invented.length}.` : undefined }) : null,
     p.firstCopies.length ? section('First to copy', [el('div', { className: 'ins-chiprow' }, p.firstCopies.slice(0, 12).map((x) => link(`${x.play.name} (${x.play.by ? src.vocabulary.team(x.play.by).abbr : '–'}, ${x.season})`, playGo(nav, x.play.id) ?? (() => nav.go({ k: 'play', id: x.play.id })), 'ins-pill')))]) : null,
@@ -283,7 +283,7 @@ export function staffSection(nav: Nav, team: string, season?: number): HTMLEleme
       chartBox((w) => lineChart({ seasons: books.map((b) => b.season), series: [{ label: 'Plays beyond the standard book', slot: 1, values: books.map((b) => b.plays) }], fmt: (x) => String(Math.round(x)), label: 'Plays beyond the standard book each season', min: 0, ring: at }, w, 120), { onPick: (k) => nav.swap({ k: 'team', team, season: books[k]!.season }) }),
       book.length ? table([{ label: 'Play' }, { label: 'Concept' }, { label: 'Came from' }], book.map((b) => ({ cells: [b.name, b.family ? src.vocabulary.family(b.family) : '–', origin(b)], go: (b.key.startsWith('p:') ? playGo(nav, b.key.slice(2)) : null) ?? undefined })))
         : el('p', { className: 'ins-note', text: 'Only the standard book that season.' }),
-    ], { note: 'The plays it ran that season beyond the standard book (those are run by every team). Tap a season on the chart, or step.' }) : null,
+    ], { note: 'The plays they ran that season beyond the standard book (those are run by every team). Tap a season on the chart, or step.' }) : null,
   ].filter((x): x is HTMLElement => !!x));
 }
 

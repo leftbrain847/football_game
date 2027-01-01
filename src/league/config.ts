@@ -234,6 +234,7 @@ export interface HistoryConfig {
 
 import type { AdjustedConfig } from './adjusted/config';
 import type { FreakClassConfig } from '../franchise/outliers';
+import type { CoachingConfig } from './mind/coaching';
 import type { MentorConfig } from './mind/mentor';
 import type { MovedSnapsConfig } from './moved_snaps';
 import type { StayConfig } from './mind/stay';
@@ -274,6 +275,12 @@ export interface LeagueSimConfig {
    * states it when it is on; one that does not is played again with it off (store/season_log.ts).
    */
   mentor?: MentorConfig;
+  /**
+   * The best of those coaches go on to run a side of the ball, then a team, and bring their football along
+   * (./mind/coaching.ts, docs/decisions/a_coaching_life.md); it needs `mentor` on. Absent: `DEFAULT_COACHING_CONFIG`
+   * (off as shipped). A season snapshot states it when it is on; one that does not is played again with it off.
+   */
+  coaching?: CoachingConfig;
   /**
    * A man has a say when his deal ends (./mind/stay.ts, docs/decisions/he_has_a_say.md). Absent: `DEFAULT_STAY_CONFIG` (on as
    * shipped). A season snapshot states it; one that does not was played with it off, and is again (store/season_log.ts).

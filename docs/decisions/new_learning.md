@@ -1,0 +1,77 @@
+# New learning beside the old, with a way back
+
+J, 2026-12-31: "Build and iterate on slider values. This new rules engine is a big change - I want a point documented that I can roll back to/ switch away from if needed. I intend to abandon the old system if this looks good, but just in case."
+
+## Three ways back
+
+1. **Switch a league back.** `LearningConfig.system` is `classic` (today's learning, the default) or `new`. Classic keeps recording its own film and memory even while `new` is making the calls, so a league switched back carries on with its film whole (what it doesn't do meanwhile: "How it is built"). `new` keeps its state under its own key and never writes classic's.
+2. **Switch it off for everyone.** The default stays `classic` until J says otherwise by pull request number. With it, every game and pinned result is the one it was, bit for bit.
+3. **Go back in the code.** Branch `before_new_learning` is main at `3954327785897722bc3391de9ce21e1fa1b0d59b`, the last commit before any of this, all checks green. Never push to it or delete it. The live page then was build `b33ebf25`.
+
+Classic is removed only in its own pull request, after J says so.
+
+## The two sliders (J, 2026-12-31: "Coaches slider and players slider. Both default to 1.0"; "Your defaults sound fine to me")
+
+How much a man learns from **other people's** experience. His own always counts in full. Adaptation speed is separate: how fast he learns.
+
+| | 0 | 1.0 (default) | 2.0 |
+|---|---|---|---|
+| **Coaches** | Only plays they ran themselves | Both sides of every game they played; they scout the next opponent and may copy plays they faced | Every league game counts like their own (about what classic does) |
+| **Players** | Only his own tries | The league's lesson at his position is worth 24 tries (exactly classic) | Worth 48 |
+
+- **Coaches, 0 to 1:** the other side of their own games counts by the slider's value.
+- **Coaches, 1 to 2:** other teams' games count by `w = (G^(c-1) - 1) / (G - 1)`, with `G` the league's games over the team's own. So 1.5 is halfway by feel in any size of league (4 times the film of 1.0 in a 32-team league), where a straight line would give 2.5 times by 1.1.
+- **Players:** `DEFAULT_SHARED_FILM.tries` times the slider (`learning/players.ts`). `moveWon`'s lesson (how often a move beats its odds) has no tries of its own, so there: under 1 a man starts that share of the way to the league's average; over 1 he starts at the average and is surer of it (`oddsWeight`). Doubling the wins instead would have had him believe twice what the league found.
+- Both are numbers in config. The range, the curve and the meaning of 1.0 may be tuned from measurements; the reason goes here.
+- A saved league with no setting is `classic`. New leagues too, until J switches the default.
+- The settings screen says what 1.0 means and what moving either way does, in plain words.
+
+## Decided by J, 2026-12-31
+
+- Small fixes are tried before the matrix. Coaches invent every summer at every slider setting; ideas are tested against the defenses that staff has faced.
+- Staffs learn only what a rule or physics change did to the worth of bodies, never their worth in general (`adjusted_overall.md` stands).
+- No "Nothing" setting (adaptation speed Off is that). "Everything" (the whole matrix, tried or not) is a sandbox option, off.
+- At adaptation speed Off, a rule change fades nothing.
+- Defenses that evolve (#801) stay off until the matrix can test them.
+- The older plan for one slider for everyone is replaced by the two above.
+
+## How it is built (2026-12-31)
+
+- **The setting:** `extra.sandbox.learning`, beside the speeds, only what differs from `DEFAULT_LEARNING` (`src/league/learning/config.ts`). Each season's record says what it was learned by, from which week (`stamp.ts`).
+- **Two memories:** `LeagueWorld.adapt` is classic's, `LeagueWorld.adaptNew` the new system's (`state.ts`). `new` starts from what classic knew. `adaptInUse(world)` is the one making the calls.
+- **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes, and copies among the plays it knows. It draws up nothing, since that would cost every summer's practice twice for plays nobody runs. So a league back on classic has its film whole, but not the plays it might have invented meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
+- **How it travels:** `learningNow(world)` once a season, on `Coaching.learning`, then on each staff (`TeamStaff.learning`), so games, workers and the summer have it without another argument. It is never saved. Classic: absent.
+- **The hooks**, one file a part, each giving back classic's answer until its lane fills it in:
+
+| File | Asked | By |
+|---|---|---|
+| `personnel.ts` `packageMen` | the situation a package is learned by | `callCounter` |
+| `matchup.ts`: `matrix.ts` `matrixValue`, then `borrow.ts` `borrowed` | the value a thin matchup starts from | `callCounter` |
+| `matrix.ts` `matrixSummer` | a summer's tries, before the staffs' own; kept in `LearningState.matrix`, read from `LearningNow.matrix` | `afterSeason` |
+| `fade.ts` `fadedMix` | what a defense expects in season | `mixInSeason` |
+| `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop | `adaptOffseason` |
+| `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
+| `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
+| `film.ts` `ownCamera`, `teamTape` | who was on the field, and what each staff makes of it | `match.ts`, `studyFilm`, `staffBefore` |
+
+- **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
+- **The test that holds it together** (`test/league/learning_switch.test.ts`): `new` with every part off plays classic's games and summers exactly. A part that leaks fails it.
+
+## Each team's own film (2026-12-31, `src/league/learning/film.ts`)
+
+- **What is kept:** every snap goes on the league's tape as before, and on both teams' own (`Tape.own`), with the ball and without. It is read in season and once in the summer, then dropped.
+- **Whose side is a man's own:** an offense's own plays, a defense's own calls. "The other side" is what was run at that defense and what was called at that offense.
+- **A staff's own snaps count once.** Classic counts them twice in the summer, over everyone's; here "own" is what the slider is about.
+- **Knowing a play** (what makes a defense react faster) is counted in the staff's own snaps: 30 times faced is 43% known in any league, where classic's share of the league's film made it 2% in one of 32 teams. Its own offense's snaps count by the slider; other teams' snaps past 1.0, one team's share.
+- **Scouting:** at every setting a defense knows what its next opponent has run this season, a snap for a snap (`FilmConfig.scouted`), and its season's play mix as before.
+- **Games you play:** still worth two snaps each to the defense that faced them, one of them its own film.
+- **Copying:** up to 1.0 a play must have been run at the staff (`copyProof`, 6 snaps as the slider counts them, so none at 0); past it the bar rises to classic's as the film does. Schemes are copied from defenses it has met.
+- **A rule change** cuts film from before it, and what a staff remembers from other years, to the share classic keeps after one (15%), from the next game on. A clock change cuts nothing. A side at speed Off forgets nothing.
+- **Weeks played on classic** count whole for everyone, so a league that switches part-way loses nothing. A play seen only there needs classic's proof to be copied, and a defense knows it by one team's share. Whole years on classic teach the new system's memory the same way.
+- **A game you play** leaves the same film for each team as a simmed one (`callsOnly`), less who carried it and the decisions, as in classic. Only the extra worth of those snaps isn't cut by a rule change in the same season. One played on classic before a mid-season switch has no such film: everyone studies it, and the extra for having faced or scouted it is a snap smaller than classic's until the next season.
+- **Not by the slider:** what points and the clock are worth, and what a position or a body is worth on the field (`usage/`), which stay the league's.
+
+## A change to the league (lane NR, 2026-12-31)
+
+- **A small shape edit is no new game.** Any saved player shape widened the engine's count of pounds (`body.maxUnits` 3 to 5), even for five more pounds or a speed change, and that made every staff drop most of its film and relearn what points are worth. With `new`, it is written only when a shape lets someone be lighter than 150 lb or heavier than 380 lb (`leagueEngine`, `src/league/sandbox/index.ts`).
+- **Switching systems never changes the game.** A league that already plays with the wider count keeps it on `new`, and one that started without it keeps going without it on classic. Otherwise the switch itself would have cost both memories their film.

@@ -104,25 +104,25 @@ export type LookNumber = (typeof LOOK_NUMBERS)[number]['id'];
  * What luck alone does: how far a number strays (one standard deviation) between leagues that started as the very same
  * league under the same rules, in their first, second and third season. Measured, not chosen: sims/look_luck.ts,
  * docs/decisions/look_ahead.md. It grows: which staff finds which play first is luck, and by the third season one league
- * scores 23 a team and another 33 with nothing changed. Seasons past the third weren't measured, so nothing is called clear in them.
+ * scores 24 a team and another 31 with nothing changed. Seasons past the third weren't measured, so nothing is called clear in them.
  */
 export interface LookLuck { numbers: Record<LookNumber, readonly [number, number, number]>; bodies: Partial<Record<Position, { weightLb: number; heightIn: number }>>; play: number }
 export const LOOK_LUCK: LookLuck = {
   numbers: {
-    points: [0.33, 0.54, 4.4],
-    runShare: [3.7, 3.7, 6.5],
-    ypc: [0.16, 0.18, 0.32],
-    ypa: [0.084, 0.22, 0.79],
-    compPct: [1.2, 1.2, 1.2],
-    sacks: [0.23, 0.23, 0.79],
-    ints: [0.11, 0.11, 0.11],
-    brokenTackles: [0.33, 0.33, 0.94],
-    plays: [0.76, 0.76, 1.6],
+    points: [0.37, 1.1, 3.5],
+    runShare: [4.1, 4.1, 4.8],
+    ypc: [0.13, 0.13, 0.24],
+    ypa: [0.058, 0.3, 0.61],
+    compPct: [1.1, 1.1, 1.3],
+    sacks: [0.13, 0.13, 0.56],
+    ints: [0.13, 0.13, 0.13],
+    brokenTackles: [0.29, 0.62, 1.0],
+    plays: [0.87, 0.87, 0.96],
   },
   bodies: {
-    QB: { weightLb: 1.4, heightIn: 0.20 }, RB: { weightLb: 1.2, heightIn: 0.14 }, WR: { weightLb: 0.7, heightIn: 0.14 }, TE: { weightLb: 0.6, heightIn: 0.05 }, OT: { weightLb: 1.1, heightIn: 0.05 }, OG: { weightLb: 0.5, heightIn: 0.10 }, C: { weightLb: 1.0, heightIn: 0.13 }, DE: { weightLb: 0.8, heightIn: 0.13 }, DT: { weightLb: 1.1, heightIn: 0.13 }, LB: { weightLb: 0.9, heightIn: 0.05 }, CB: { weightLb: 0.7, heightIn: 0.13 }, S: { weightLb: 0.4, heightIn: 0.13 }, K: { weightLb: 0.7, heightIn: 0.10 }, P: { weightLb: 1.5, heightIn: 0.10 },
+    QB: { weightLb: 0.8, heightIn: 0.19 }, RB: { weightLb: 1.1, heightIn: 0.13 }, WR: { weightLb: 1.0, heightIn: 0.22 }, TE: { weightLb: 0.8, heightIn: 0.06 }, OT: { weightLb: 1.2, heightIn: 0.08 }, OG: { weightLb: 0.5, heightIn: 0.13 }, C: { weightLb: 1.0, heightIn: 0.08 }, DE: { weightLb: 1.2, heightIn: 0.13 }, DT: { weightLb: 0.9, heightIn: 0.08 }, LB: { weightLb: 0.8, heightIn: 0.06 }, CB: { weightLb: 0.8, heightIn: 0.15 }, S: { weightLb: 0.6, heightIn: 0.10 }, K: { weightLb: 0.8, heightIn: 0.14 }, P: { weightLb: 0.9, heightIn: 0.17 },
   },
-  play: 0.08,
+  play: 0.09,
 };
 
 /** A yearly number in one season. `luck`: how far apart luck alone can put the two sides that season (null: not measured, past the third). */

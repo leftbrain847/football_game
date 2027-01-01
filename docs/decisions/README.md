@@ -47,6 +47,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
 - [Passing it down](passing_it_down.md): in the offseason a good older man speeds the growth of the young ones at his position, by his leadership and the Mentor label; some stay on as coaches; on (`LeagueSimConfig.mentor`).
+- [A coaching life](a_coaching_life.md): the best position coaches go on to run a side of the ball, then a team, on what they did, and bring the football they know; off (`LeagueSimConfig.coaching`).
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
@@ -145,6 +146,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Your coach learns, and suggests](your_coach_learns_and_suggests.md): the live log now measures each scrimmage snap's EPA as a league game does (`snapEpa`, the league's EP model via `runGame`'s `ep`;
 - [Build space](build_space.md): the player files (body, morphs, motions: glTF, JSON and binaries) go into the bundle gzipped and base64-encoded (`?gz` imports, the `gzInlin
 - [Draft room list](draft_room_list.md): the rookie class was always 19 to 24 as the room shows ages (the draft year);
+- [Where a man was drafted](draft_records.md): a new league’s made-up picks are one draft a year, and a full draft’s pick stays on the man.
 - [Daily Gauntlet](daily_gauntlet.md): `src/league/gauntlet/` (pure;
 - [Gauntlet draft, picks that decide it](gauntlet_draft_picks_that_decide_it.md): both gauntlets.
 - [Long bombs](long_bombs.md): a snap-stage bend (`bombs`, badge 🚀 Bombs, group `flight`) from existing levers only: the sandbox's throw speed at its planned top (40 yd/s,
@@ -206,21 +208,27 @@ One file per topic. Read the file for the area you're changing before you change
 - [Kick returns](kick_returns.md): 2026-12-29: returns on in simmed games, the three kickoff rules, why too many go all the way (chasers blocked in the back) and the rule that stops it (off, waiting for J), rates beside football's with sources, pins.
 - [Kicking stats](kicking_stats.md): 2026-12-30 (J): every field goal, extra point and punt on the line of the man who kicked it, any position; what no stat covers yet; old leagues say when counting began; no score, play or roster moves.
 - [Teams practice a rule change](trait_practice.md): J (2026-12-28): under house rules every trait at every position is tested on paired practice snaps scored with and without the rules; what two runs agree on goes into every man's worth (draft, free agency, depth charts). No trait is named.
+- [Pitch in the middle of the d-pad](pitch_button.md): J, 2026-12-31: a tap laterals only on PITCH, there only while a teammate can take it, asleep for a moment after the snap.
 - [Teams practice a physics change](physics_practice.md): the same nudged practice snap played under the league's physics and the standard ones from one seed; what two runs agree on goes where house-rule practice goes. No dial is named. Not the size of the field.
 - [Faster checks](faster_checks.md): J (2026-12-28): the test suite is split over 12 runners and a newer PR push cancels the old run; J (2026-12-29): a PR runs only the tests it can reach, main runs them all.
 - [How long a season takes](season_speed.md): J (2026-12-28): seasons run faster with every result the same; how a season is timed (`sims/time.ts`), the table, and what was done.
 - [Defenses evolve the way offenses do](defenses_evolve.md): J, 2026-12-30: a staff holds a book of whole defenses, crosses and edits them, practices each idea in the situation it was drawn for, keeps the promising ones, and real games and copying decide; on by #801 on J's word.
 - [Defenses see where the ball goes and draw up answers](defenses_learn.md): J, 2026-12-29: where every throw lands goes on film, and a defense moves men toward what is being hit, practices it, keeps it only if it gives up fewer points; ships off until its switch-on PR.
+- [The ball held in the arm](ball_held.md): J, 2026-12-31: ball, forearm and hand as one piece against the ribs, at most half an inch in; it never changes arms in a move; it stays in the arm down, sliding and after the whistle. Drawing only.
 - [Loading tips](loading_tips.md): J, 2026-12-30: one shared piece on every wait, a tip that is true today and where to find it, and a line about a player you follow; how to add or change a tip
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Try it first](try_it_first.md): J, 2026-12-30: rules, physics and bodies tried together on a throwaway copy of the league, 12, 24 or 100 games each way and Play more; always plain that nobody in the league has changed.
 - [Look ahead](look_ahead.md): J, 2026-12-30: two copies of the league played on 3, 5 or 10 seasons, with the changes and without, then the two histories side by side; the copies are deleted, the league only read.
+- [Lessons read at a glance](glance_cards.md): 2026-12-31: a card with a picture for every lesson and drill, four words at most in play beside what they are about, and after a miss the same picture with the right touch lit.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
 - [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; on. What each part of the defense really goes by.
 - [The player card says more](player_card_parts.md): 2026-12-30, from the hidden parts list: a man's star style, where he came from and what he leans on, each counted or worked out from the code that acts on it.
 - [Rare bodies in every draft class](rare_bodies.md): 2026-12-30, from the hidden parts list: a league's own draft classes never rolled for the five rare bodies, so they died out; now they can, at the same chance; on.
+- [Moves in the lessons and drills](drill_moves.md): 2026-12-31: a won truck or stiff-arm lands on touch, a won spin goes round the man, a move more than half a second early is wasted; lessons and drills only, and what the real game would need.
 - [Adaptation speed](adaptation_speed.md): J, 2026-12-30: Off, Slow, Normal or Fast for each side of the ball, in each league's rules; everything that adapts, whose it is, and what each speed does to it.
 - [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
 - [The defenses a staff starts with](base_defenses.md): J, 2026-12-30: 23 whole defenses as data, what each is for, and whether it does it (paired snaps, with the ones dropped); off with the rest of defenses that evolve.
+- [New learning beside the old, with a way back](new_learning.md): J, 2026-12-31: one new way of learning, off beside today's; the three ways back; what the coaches and players sliders mean at 0, 1.0 and 2.0.
+- [The matchup matrix and the pattern finder](matchup_matrix.md): each summer the league's plays are tried against defensive calls, similar plays pooled, what stands out tried again on fresh snaps; part of the new learning, off; what it found and what it costs.

@@ -124,6 +124,8 @@ export interface SchemeSeason {
   allowed: Readonly<Record<TeamId, number>>;
   /** Each team's play mix this season (`AdaptState.mix`). */
   mix: Readonly<Record<TeamId, Record<string, number>>>;
+  /** Whose defenses a staff has seen for itself (../learning/film.ts `metBy`); null: everyone's. Absent: everyone's, as in classic. */
+  met?: (team: TeamId) => ReadonlySet<TeamId> | null;
 }
 
 /** A staff whose defense is another named scheme after an offseason than before it, or that copied one: `from` and `to` the names, `of` whose it took from. */
@@ -143,7 +145,7 @@ export function evolveSchemes(staffs: Readonly<Record<TeamId, TeamStaff>>, seaso
     const film = filmTarget(st.defense, facedMix(t, season.games, season.mix), cfg) ?? old;
     let target = film, of: TeamId | undefined;
     // Copying a better defense's scheme.
-    const peers = allowed.filter((x) => x !== t).slice(0, cfg.peers);
+    const met = season.met?.(t), peers = allowed.filter((x) => x !== t && (!met || met.has(x))).slice(0, cfg.peers);
     if (peers.length && (season.allowed[t] ?? -Infinity) > median && hashUnit(seed, 'scheme-copy', year, t) < st.style.copycat * rate) {
       const from = peers[Math.floor(hashUnit(seed, 'scheme-peer', year, t) * peers.length) % peers.length]!;
       of = from;

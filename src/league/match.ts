@@ -90,6 +90,8 @@ import { NORMAL_RATES, type AdaptRates } from './adapt/speed';
 import { addSide, DEFAULT_SIDE_CONFIG, type SideFilm } from './adapt/side';
 import { callCounter, callOptions, callProgram, counterMemo, DEFAULT_CALLER_CONFIG, DEFAULT_FAMILIARITY, DEFAULT_WATCHED, familiarity, familiarityLayer, callKey, offenseView, PACKAGE_DECISION, playWeights, TRY_SITUATION, unit as saltedUnit, type BookEntry, type FamiliarityConfig, type TeamStaff } from './adapt/staff';
 import { decisionKey, pickIndex } from './adapt/choose';
+import { PACKAGE_MEN_DECISION } from './learning/personnel';
+import { mergeOwn, ownCamera, ownFilmOn, type OwnKind, type OwnTape } from './learning/film';
 import { DEFAULT_INGAME_CONFIG, type InGameConfig, SEEN_CALL, emptyFilm, emptyReads, filmMemo, mixNow, playEdges, playWeightsNow, tendencyNow, type FilmMemo, type InGameFilm, type ReadCounts } from './adapt/ingame';
 import { CHECK_DECISION, DEFAULT_LINE_CHECK_CONFIG, callsBehind, checkTo, lookValues, shownLook } from './adapt/line';
 import { clockForces, clockShape, DEFAULT_LATE_CONFIG, lateFactors, lateHurries, lateKick, kneelsToEnd, lateKneel, lateMode, lateNoPunt, latePlaysFirst, lateSetUpKick, lateSnapSeconds, lateView, lateWeights, type LateMode } from './adapt/late';
@@ -228,6 +230,8 @@ export interface Tape {
    * faced it. Simmed games leave it absent, so a league nobody plays in is what it was; the slim history drops it.
    */
   live?: Record<TeamId, Record<TeamId, Record<string, number>>>;
+  /** Each team's own film (./learning/film.ts), by the football played: only games of a league on the new system leave it; the history drops it. */
+  own?: OwnTape;
 }
 
 /** Attempts and wins (a move that beat its man). */
@@ -315,6 +319,7 @@ export function mergeTape(a: Tape, b: Tape): Tape {
     }
     out.live = live;
   }
+  if (a.own || b.own) out.own = mergeOwn(a.own, b.own);
   const u = mergeUsage(a.usage, b.usage);
   if (u) out.usage = u;
   for (const [t, lines] of Object.entries(b.teams ?? {})) {
@@ -516,6 +521,12 @@ export interface SnapOverride {
    * given the step is the sim's own, bit for bit. Absent: a team an override speaks for decides for itself.
    */
   staff?: true;
+  /**
+   * A person plays this step's snap: his inputs come at the end, so a peek before them is told here, and lines up the
+   * very snap the step runs (what this game taught the defense, no audible, no check at the line). Not reported in
+   * `StepResult.override`; a step given only this and its team is a person's snap with the sim's calls.
+   */
+  person?: true;
 }
 
 /** The slow snap's play clock: the AI tempo's slow end (`clock.ai.milkSeconds`), never more than is on the play clock. */
@@ -795,10 +806,10 @@ function checkInputs(g: readonly TimedInput[] | undefined, playId: string | unde
 }
 
 /** Does a person play this snap (his call, his inputs or the screen's layers on it), or is it the sim's own? */
-const personOn = (ov: SnapOverride | undefined): boolean => !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || ov.against !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
+const personOn = (ov: SnapOverride | undefined): boolean => !!ov && (ov.person === true || ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || ov.against !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
 
-/** The fields of an override besides its team and whose step it is (`StepResult.override`). */
-export type OverrideField = Exclude<keyof SnapOverride, 'team' | 'staff'>;
+/** The fields of an override besides its team, whose step it is and that a person plays it (`StepResult.override`). */
+export type OverrideField = Exclude<keyof SnapOverride, 'team' | 'staff' | 'person'>;
 
 /** A staff's book entry by program id, called as `callProgram` would have called it with this seed. */
 function programCall(staff: TeamStaff, id: string, seed: number): { entry: BookEntry; layer: DeepPartial<LayeredConfig> } {
@@ -867,6 +878,10 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const calls: GameResult['calls'] = [{ run: 0, pass: 0 }, { run: 0, pass: 0 }];
   // With one source on, every reader below reads the game's table (`ecfg`), so the model they are handed is empty.
   const tape = emptyTape(), ep: EpModel = oneEp ? {} : o.ep ?? {}, teams = state.league.teams.length, fam = o.familiarity ?? DEFAULT_FAMILIARITY;
+  // Each team's own film (./learning/film.ts), in a league on the new system: every line below goes on it as well, by who had the ball.
+  const camera = o.staffs?.some((x) => ownFilmOn(x.staff)) ? ownCamera(home, away, cfgSim.engine) : null;
+  if (camera) tape.own = camera.tape;
+  const filmed = (ball: Team, kind: OwnKind, key: string, line: TapeLine): TapeLine => { camera?.snap(ball === 0 ? home : away, kind, key, line); return line; };
   // Every caller picks the side of its call (./adapt/flip.ts): a staff from its film, the engine's caller by the prior.
   const flipCfg = DEFAULT_FLIP_CONFIG, sideCfg = DEFAULT_SIDE_CONFIG;
   // Each defensive staff's film and its opponent's mix, worked out once for the game (they don't change in it).
@@ -1014,7 +1029,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   const filmWp = (): void => {
     if (!wpFourth) return;
     const dwp = wpFor(wpFourth.model, wpFourth.team) - wpFourth.before;
-    addTapeLine((tape.decisions ??= {}), wpFourth.key, [1, 0, dwp > 0 ? 1 : 0, 0, 0, tapeEpa(dwp * DEFAULT_DECISIONS_CONFIG.wp.pointsPerWp)]);
+    addTapeLine((tape.decisions ??= {}), wpFourth.key, filmed(wpFourth.team, 'decisions', wpFourth.key, [1, 0, dwp > 0 ? 1 : 0, 0, 0, tapeEpa(dwp * DEFAULT_DECISIONS_CONFIG.wp.pointsPerWp)]));
     wpFourth = null;
   };
   const step = (after: SeriesState, ev: ReturnType<typeof clockEventOfKick>): void => { clock = afterPlay(series, after, clock, ev, cfg); series = after; };
@@ -1125,7 +1140,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       finished = true;
       const refused = refusedNow.length ? { refused: refusedNow } : {};
       if (!ov) return refusedNow.length ? { ...r, override: { applied: [], ignored: [], ...refused } } : r;
-      const given = (Object.keys(ov) as (keyof SnapOverride)[]).filter((k): k is OverrideField => k !== 'team' && k !== 'staff' && ov[k] !== undefined);
+      const given = (Object.keys(ov) as (keyof SnapOverride)[]).filter((k): k is OverrideField => k !== 'team' && k !== 'staff' && k !== 'person' && ov[k] !== undefined);
       return { ...r, override: { applied: given.filter((k) => used.has(k)), ignored: given.filter((k) => !used.has(k)), ...refused } };
     } catch (e) {
       broken ??= e instanceof Error ? e : new Error(String(e));
@@ -1257,7 +1272,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     if (call !== 'go') return { ...head, kind: 'kick' as const, offense, call, fourth };
     const raw = playSetupOf(sr, s), sit = sr.drive;
     let dcall: DefenseCall, pc: ResolvedConfig, playId: string, entry: BookEntry | null = null;
-    const pkgNote: { packageSituation?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
+    const pkgNote: { packageSituation?: string; packageMen?: string; own?: Pick<DefenseCall, 'coverage' | 'blitzers'>; values?: Map<string, number> } = {};
     let latKey: string | null = null, latLayer: DeepPartial<LayeredConfig> | null = null;
     let flipK: string | null = null, flipLayer: DeepPartial<LayeredConfig> | null = null;
     // The side the call ran to, for the offense's side record (staffs only), and the defense's lean on it.
@@ -1464,7 +1479,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
     let audible: Audible | null = null;
     const acfg = cfgSim.audible ?? DEFAULT_AUDIBLE_CONFIG;
     // A snap a person plays (his play, defense, inputs or layers, on either side) has no audibles: the screen draws that snap itself, from his calls.
-    const personPlays = !!ov && (ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
+    const personPlays = !!ov && (ov.person === true || ov.play !== undefined || ov.theirPlay !== undefined || ov.defense !== undefined || !!ov.inputs?.length || !!ov.layers?.length);
     if (entry && acfg.enabled && !personPlays) {
       const prog = entry.program, sim = simInputs(playId, carrierIdOf(prog), motionsOf(prog));
       let eng: ReturnType<typeof presnapView> | undefined;
@@ -1563,7 +1578,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         }
         if (fourthKey) {
           const d = series.drive, e = kickEpa(ep, d, offense, k, ecfg);
-          addTapeLine((tape.decisions ??= {}), fourthKey, [1, 0, k.kick.good ? 1 : 0, 0, 0, tapeEpa(e)]);
+          addTapeLine((tape.decisions ??= {}), fourthKey, filmed(offense, 'decisions', fourthKey, [1, 0, k.kick.good ? 1 : 0, 0, 0, tapeEpa(e)]));
         }
         step(k.series, clockEventOfKick(k.kick, cfg));
         if (k.kick.good && call === 'fieldGoal' && !over()) kickOff(s * 31);
@@ -1620,28 +1635,29 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // film staffs learn plays from (the play, its situation, its matchup, the team's mix). The call it met is still filmed.
       // A kneel or a spike is nobody's play and met no defense: on no film at all.
       const real = !P.clockPlay, ownPick = real && !P.clockPicked;
-      if (ownPick) addTapeLine(tape.plays, playId, line);
+      if (ownPick) addTapeLine(tape.plays, playId, filmed(offense, 'plays', playId, line));
       if (real) addTapeLine(tape.defense, dk, line);
-      if (ownPick) addTapeLine(tape.matchups, `${dk}|${playId}`, line);
-      if (ownPick) addTapeLine(tape.sits, `${playId}@${sk}`, line);
-      if (real) addTapeLine(tape.defSits, `${dk}@${sk}`, line);
+      if (ownPick) addTapeLine(tape.matchups, `${dk}|${playId}`, filmed(offense, 'matchups', `${dk}|${playId}`, line));
+      if (ownPick) addTapeLine(tape.sits, `${playId}@${sk}`, filmed(offense, 'sits', `${playId}@${sk}`, line));
+      if (real) addTapeLine(tape.defSits, `${dk}@${sk}`, filmed(offense, 'defSits', `${dk}@${sk}`, line));
       if (ownPick) addTapeLine((tape.teams[team] ??= {}), playId, line);
       if (sky && real) addTapeLine((tape.skies ??= {}), `${sky.sky}|${play.call.type === 'run' ? 'run' : 'pass'}`, line);
       if (o.staffs && real) {
-        const dec = (tape.decisions ??= {});
-        if (fourthKey) addTapeLine(dec, fourthKey, line);
-        if (pkgNote.packageSituation !== undefined) addTapeLine(dec, decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId), line);
-        if (latKey) addTapeLine(dec, latKey, line);
-        if (flipK) addTapeLine(dec, flipK, line);
-        if (P.designO) addTapeLine(dec, decisionKey(DESIGN_DECISION, playId, P.designO), line);
+        const dec = (tape.decisions ??= {}), decided = (key: string): void => addTapeLine(dec, key, filmed(offense, 'decisions', key, line));
+        if (fourthKey) decided(fourthKey);
+        if (pkgNote.packageSituation !== undefined) decided(decisionKey(PACKAGE_DECISION, pkgNote.packageSituation, dcall.packageId));
+        if (pkgNote.packageMen !== undefined) decided(decisionKey(PACKAGE_MEN_DECISION, pkgNote.packageMen, dcall.packageId));
+        if (latKey) decided(latKey);
+        if (flipK) decided(flipK);
+        if (P.designO) decided(decisionKey(DESIGN_DECISION, playId, P.designO));
         // By the play that was really run: a check at the line can turn a run into a pass.
-        if (P.evoFilm && ownPick && entry) addTapeLine(dec, evoKey(evoCell(P.evoFilm.sit, entry.program.kind, P.evoFilm.packageId), P.evoFilm.option), line);
+        if (P.evoFilm && ownPick && entry) decided(evoKey(evoCell(P.evoFilm.sit, entry.program.kind, P.evoFilm.packageId), P.evoFilm.option));
         // The side apart from the play (a call and its mirror are one play above): whichever way it actually ran.
         if (side) addSide(((tape.sides ??= {})[team] ??= {}), side.sit, pc.formation.mirror, line);
         // The defense design played on this snap, by the team that defended (on film once enough snaps are on it).
         if (designId) addTapeLine(((tape.defDesigns ??= {})[offense === 0 ? away : home] ??= {}), designId, line);
         // The look it read at the line and whether it checked: what came of it, by the look (so film can say if checking pays).
-        if (P.line) addTapeLine(dec, decisionKey(CHECK_DECISION, P.line.look, P.line.to === null ? 'stay' : 'check'), line);
+        if (P.line) decided(decisionKey(CHECK_DECISION, P.line.look, P.line.to === null ? 'stay' : 'check'));
       }
       const landing = LAND.enabled && ownPick ? landingOf(play, counted) : null;
       if (EVO.enabled && ownPick && entry) addTapeLine(((tape.faced ??= {})[offense === 0 ? away : home] ??= {}), facedKey(sk, playKindOf(entry.program)), line);
@@ -1649,7 +1665,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       const first = counted.find((e) => e.type === 'handoff' || e.type === 'directSnap' || e.type === 'scramble' || e.type === 'catch');
       const spot = !first ? null : first.type === 'scramble' ? first.qbId : first.type === 'catch' ? first.receiverId : first.toId;
       const who = spot ? onField[spot] : undefined;
-      if (who?.body) addTapeLine(tape.carriers, `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`, line);
+      const carrier = who?.body && `${who.position}:${Math.floor(who.body.weightLb / cfgSim.weightBinLb) * cfgSim.weightBinLb}`;
+      if (carrier) addTapeLine(tape.carriers, carrier, filmed(offense, 'carriers', carrier, line));
       tapeMoves(tape, counted, onField, cfgSim.weightBinLb);
       if (tape.usage && real) { const thrown = counted.find((e) => e.type === 'throw'); recordSnap(tape.usage, uses, onField, tapeEpa(epa), spot ?? (thrown?.type === 'throw' ? thrown.receiverId : null)); }
       // Each AI decision made for a player this snap earns the snap's EPA in his record (a defender's, negated: `creditOf`).
@@ -1727,9 +1744,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const r2 = applyTwoPoint(series, t.state, cfg2, opt?.points, { drive: { offense: scorer, down: raw2.down, distance: raw2.distance, yardsToGoal: raw2.yardsToGoal, spotX: raw2.spotX ?? series.drive.spotX, plays: 0 }, events: t.events });
         if (tryKey && e2) {
           const pts: TapeLine = [1, 0, r2.kick.good ? 1 : 0, r2.kick.good ? 1 : 0, 0, tapeEpa(r2.kick.points)];
-          addTapeLine((tape.decisions ??= {}), tryKey, pts);
-          addTapeLine(tape.sits, `${id2}@${TRY_SITUATION}`, pts);
-          addTapeLine(tape.defSits, `${callKey(d2c)}@${TRY_SITUATION}`, pts);
+          addTapeLine((tape.decisions ??= {}), tryKey, filmed(scorer, 'decisions', tryKey, pts));
+          addTapeLine(tape.sits, `${id2}@${TRY_SITUATION}`, filmed(scorer, 'sits', `${id2}@${TRY_SITUATION}`, pts));
+          addTapeLine(tape.defSits, `${callKey(d2c)}@${TRY_SITUATION}`, filmed(scorer, 'defSits', `${callKey(d2c)}@${TRY_SITUATION}`, pts));
         }
         if (logW) logRow({ n, kind: 1, offense: scorer, raw: raw2, layerSeed: e2 ? ((s * 29) ^ 0x2545f491) >>> 0 : 0, playId: id2, entry: e2, dcall: d2c, famV: famOf(o.staffs?.[scorer === 0 ? 1 : 0].staff, id2, taughtTry(id2)), extra: extra2, onField: p2.onField, outcome: r2.kick.good ? 2 : 0, yards: t.state.result?.yards ?? 0, epa: 0, play: t.state, events: t.events, inputs: inputs2 });
         step(r2.series, clockEventOfKick(r2.kick, cfg));
@@ -1737,7 +1754,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
         const press = mineT?.kick?.length ? mineT.kick : [], own = [...skyOn(scorer), ...press];
         if (press.length) used.add('kick');
         const x = extraPoint(series, press.length ? resolved(...own) : kickCfg[scorer], s * 19, kick[scorer].kicker);
-        if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]);
+        if (tryKey) addTapeLine((tape.decisions ??= {}), tryKey, filmed(scorer, 'decisions', tryKey, [1, 0, x.kick.good ? 1 : 0, 0, 0, tapeEpa(x.kick.points)]));
         logKick(n, 'extraPoint', series, s * 19, kickMen[scorer]!.kicker, x, own);
         boxKick(kickMen[scorer]!.kicker, x.kick);
         step(x.series, clockEventOfKick(x.kick, cfg));

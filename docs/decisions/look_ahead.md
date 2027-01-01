@@ -28,13 +28,13 @@ The last three rows are worked out from the first two. A day earlier the slowed 
 
 ## What luck does, measured
 
-`sims/look_luck.ts` plays the very same league, nothing changed, under other seeds: four leagues, three seasons each, on 2026-12-30's football (another four on that morning's gave much the same; the defenses that landed that night aren't in it, and are being measured). How far one league strays (one standard deviation), in its first, second and third season:
+`sims/look_luck.ts` plays the very same league, nothing changed, under other seeds: four leagues, three seasons each, on the football of 2026-12-31 (the defenses' own book and ideas, rare bodies in every class). How far one league strays (one standard deviation), in its first, second and third season:
 
 | | 1st | 2nd | 3rd |
 | --- | --- | --- | --- |
-| Points a team a game | 0.33 | 0.54 | 4.4 |
-| Runs, share of calls | 3.7 | 1.2 | 6.5 |
-| Yards a pass | 0.08 | 0.22 | 0.79 |
-| Yards a run | 0.16 | 0.18 | 0.32 |
+| Points a team a game | 0.37 | 1.06 | 3.49 |
+| Runs, share of calls | 4.08 | 2.53 | 4.77 |
+| Yards a pass | 0.06 | 0.3 | 0.61 |
+| Yards a run | 0.13 | 0.1 | 0.24 |
 
-The third season is the story: one league scored 23.5 points a team a game and another 33.3 with nothing changed between them, because some leagues' coaches find the deep go route and pass it round (0% of snaps in the first season, 13 to 38% in the third). Two sides are called clearly apart at 3 × √2 of these (`LOOK_LUCK`; a season never counts as steadier than the one before). Starters' bodies hardly move by luck (about 1 lb, 0.1 in). Measured at the standard clock: a shorter one scores less, so there the line is on the careful side. Four leagues is few, so the third-season figures are rough; seasons past the third weren't measured, so nothing in them is called clear, and the page says so. With nine numbers and a few seasons, luck will now and then pass the line too; it says that as well.
+The third season is the story: one league scored 23.8 points a team a game and another 31.0 with nothing changed between them, and in the two that ran away one play had taken a third or more of all snaps: the deep go (none in the first season, 38% in the third, 29.0 points) in one, the quick slant (33%, 31.0 points) in the other. Two sets of four on the football of the day before gave much the same (23.5 to 33.3 the second time), so the new defenses don't end it by the third season. Two sides are called clearly apart at 3 × √2 of these (`LOOK_LUCK`; a season never counts as steadier than the one before). Starters' bodies hardly move by luck (about 1 lb, 0.1 in). Measured at the standard clock: a shorter one scores less, so there the line is on the careful side. How the rest of `LOOK_LUCK` is worked out: a body's figure is the larger of its second and third season's (the first is the same men), at least 0.3 lb and 0.05 in; `play` is the root mean square of the third-season spread over the concepts averaging more than 5% of snaps. Measured just before a man's word and a team's name began to count in the summer (#686), which can move later seasons a little. Four leagues is few, so the third-season figures are rough; seasons past the third weren't measured, so nothing in them is called clear, and the page says so. With nine numbers and a few seasons, luck will now and then pass the line too; it says that as well.

@@ -22,11 +22,11 @@ import { teamName, type TeamSpec } from '../../teams';
 import {
   draftRoomOf, gameKey, liveInjuries, outWords, playedFor, recordWords, seasonDraftFrom, seasonView, summerNext, teamHurt, withAutoDraft, withDeals, withPlayed, withSeasonDraft, withStep, withSummerDone, wordOf, type PlayedGame, type ScheduleRow, type SeasonStop, type SeasonView,
 } from '../../league/myseason';
-import { PLAYOFF_WEEK, rankTeams, readyFor, type GameJob, type TeamRecord } from '../../league/season';
+import { PLAYOFF_WEEK, rankTeams, type GameJob, type TeamRecord } from '../../league/season';
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
-import { runGame } from '../game/screen';
+import { runGame, yourLevels } from '../game/screen';
 import { playedOfResult, seasonGame, simRest } from './league_run';
 import { learnFirst } from '../league/learn_first';
 import type { Warehouse } from '../../league/playlog';
@@ -35,7 +35,7 @@ import { addLiveFilm, liveFilmOf } from '../../league/livefilm';
 import { franchiseMilestones } from './milestones';
 import { DEFAULT_SCOUT_CONFIG, scoutSnapOf, withScouted, type ScoutSnap } from '../../game/scout_report';
 import { scoutButton, scoutOf, scoutPage } from './scout';
-import { mixInSeason, withSeasonFilm } from '../../league/adapt/learn';
+import { mixInSeason, staffBefore } from '../../league/adapt/learn';
 import { ratesOf } from '../../league/adapt/speed';
 import type { LeagueSeason } from '../../league/season';
 import { el, render } from '../ui';
@@ -151,7 +151,7 @@ export function seasonStaffOf(state: FranchiseState, season: LeagueSeason, me: T
   const base = liveStaffOf(state, me, opp);
   if (!base || !season.tape) return base;
   const r = ratesOf(state);
-  return { staff: readyFor(withSeasonFilm(base.staff, season.tape, undefined, r), season.tape, me, r.defense), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense), ...(base.rates ? { rates: base.rates } : {}) };
+  return { staff: staffBefore(base.staff, season.tape, me, r), opponentMix: mixInSeason(base.opponentMix, season.tape, me, undefined, r.defense, base.staff.learning), ...(base.rates ? { rates: base.rates } : {}) };
 }
 
 /** The last week of the season the file holds, to tell when a run has saved another; null between seasons. */
@@ -402,7 +402,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         actions.push(button('Play ▸', () => play(v, job), 'primary'));
         if (v.stage === 'playoffs') actions.push(button('Sim my game', () => run({ myGame: true, skip: gameKey(job), draft: true }, year)));
         else actions.push(button('Sim week', () => run({ week: (job.week ?? 0) + 1 }, year)), button('Sim to my next game', () => run({ myGame: true, skip: gameKey(job), draft: true }, year)));
-        const scout = scoutButton(scoutOf(o.state(), job, me), (r) => { render(scoutPage(r, { them: teamName(teamOf(opp)), week: weekLabel(job.week ?? v.season.week + 1), back: returnTo(draw) })); window.scrollTo(0, 0); });
+        const scout = scoutButton(scoutOf(o.state(), job, me, yourLevels()), (r) => { render(scoutPage(r, { them: teamName(teamOf(opp)), week: weekLabel(job.week ?? v.season.week + 1), back: returnTo(draw) })); window.scrollTo(0, 0); });
         if (scout) actions.push(scout);
       }
       actions.push(button('Sim to end of season', () => run({ draft: true }, year), 'quiet'));

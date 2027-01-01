@@ -63,6 +63,8 @@ export interface TwoThumbsConfig {
   flickLine: string;
   /** The smaller line under it: where the flicks go, and what a tap does. */
   more: string;
+  /** The one line after a miss. */
+  again: string;
   /** The card's button (a tap anywhere on the card does the same). */
   go: string;
   /** The help sheet's row for the two-thumb way. */
@@ -76,6 +78,7 @@ export const DEFAULT_TWO_THUMBS: TwoThumbsConfig = {
   steerLine: '{steer} thumb steers.',
   flickLine: '{flick} thumb flicks a move.',
   more: 'Flick anywhere off the stick: the pad bottom right shows how. Up and back hurdles, down and back slides.',
+  again: 'Wait for him. Flick as he closes.',
   go: 'Tap to go',
   helpAction: 'Two thumbs',
   helpHow: 'One thumb steers on the dial, the other flicks a move anywhere off it (drawn above):',

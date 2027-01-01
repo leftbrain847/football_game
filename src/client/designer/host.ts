@@ -11,7 +11,7 @@ import { DEFAULT_GAME_CONFIG, deepMerge, type GameConfig } from '../../../engine
 import type { FranchiseState } from '../../franchise';
 import {
   benchedDesigns, defenseBookEntries, defenseDesignsOf, defenseViolationsOf, deleteDesign, designsOf, giveDefenseDesign,
-  giveDesign, leagueOf, leagueProgramOf, leagueRulesOf, legalityOf, newDefenseDesign, newDefenseDesignId, newDesign,
+  adaptNow, giveDesign, leagueOf, leagueProgramOf, leagueRulesOf, legalityOf, newDefenseDesign, newDefenseDesignId, newDesign,
   newDesignId, programOf, saveDesign, takeBack, takeBackDefenseDesign, teamsBehind, teamsWith, tryProgram, useDefenseDesign,
   DEFAULT_DEFENSE_BOOK, DEFAULT_DEFENSE_USE, callsLeft, defenseTitle, designsUsed, type DefenseDesign, type DefenseUse, type PlayDesign, type Tryout,
 } from '../../league';
@@ -175,7 +175,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
   }
 
   /** Your team's own hold on this design (the version in its book), when it has it. */
-  const mine = (s: FranchiseState, id: string): BookEntry | undefined => leagueOf(s)?.adapt?.staffs[s.userTeamId ?? '']?.book.find((e) => e.origin === 'user' && (e.program.id === id || e.program.id.startsWith(`${id}-`)));
+  const mine = (s: FranchiseState, id: string): BookEntry | undefined => adaptNow(s)?.staffs[s.userTeamId ?? '']?.book.find((e) => e.origin === 'user' && (e.program.id === id || e.program.id.startsWith(`${id}-`)));
   return {
     get owner() { return o.state().league.name; },
     hero: HOST_WORDS.franchiseHero,
@@ -211,7 +211,7 @@ export function franchisePlayHost(o: FranchiseHostOptions): PlayHost {
       keep: (d) => { const ok = copyToLibrary(storage(), d); toast(ok ? HOST_WORDS.savedToLibrary : HOST_WORDS.libraryFull, ok ? 'plain' : 'bad'); },
     },
     links: (d, back) => {
-      const lore = leagueOf(o.state())?.adapt?.lore ?? {};
+      const lore = adaptNow(o.state())?.lore ?? {};
       const ids = Object.keys(lore).filter((id) => id === d.id || id.startsWith(`${d.id}-`)).sort((a, b) => lore[a]!.born - lore[b]!.born || (a < b ? -1 : 1));
       const links = ids.flatMap((id, i) => {
         const go = o.openPlay?.(id, back);

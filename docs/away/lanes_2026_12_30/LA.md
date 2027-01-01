@@ -11,7 +11,8 @@
 - New screens for QA: League rules, Try it first (the Look ahead card under it); the Look ahead page while it runs, paused and done; the row on League rules; the chip.
 - 02:40 PT, 12-31 | main merged in after #773. Timed again: a season is slower to play than a day before. In a browser slowed to a quarter 2,330 s against 1,850; in node 285 games took 505 s against 281 in `season_speed.md` (another machine, so only roughly). **For FC and the guide.** The waits on the page are the new ones: 3 seasons is about 50 minutes on a fast phone or computer and about 4 hours on a slow phone.
 - 03:00 PT | #803 open. A third fresh review found that an offseason longer than two minutes with nothing heard is taken for a stall and started over, for ever. Fixed for Look ahead (15 minutes). **For the guide: by reading, the league's own sim has the same fault on main** (`SIM_JOB.stallMs`, `src/client/league/job.ts`): with one worker at a slow phone's speed the offseason is about 3 minutes, so a season may never end there. Not touched here: it needs its own PR.
-- Next: what luck does, measured again with tonight's defenses, as a small PR of its own.
+- 02:55 PT | #803 merged: Look ahead is on main.
+- 03:55 PT | luck measured again with the new defenses and rare bodies: a league with nothing changed can still run away in its third season: from about 21 points a team a game, four of them reached 23.8, 24.5, 29.0 and 31.0. It isn't only the deep go, as I wrote above: the 29.0 league ran it on 38% of snaps, the 31.0 league ran a quick slant on 33%. The table on the page now uses these. **LA has nothing left.**
 
 ## Questions for J
 

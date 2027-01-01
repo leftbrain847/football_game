@@ -1,8 +1,9 @@
 /** Roster's All time section: the hall of fame (and its pages), career leaders, and the insight People pages. */
 import { careerWords } from '../franchise/career';
 import { kicksNote } from '../franchise/kicking';
+import { coachedLines } from '../franchise/coach';
 import { countOf, type FranchiseState } from '../../franchise';
-import { hallRows, leagueOf, type AlmanacSource, type HallRow } from '../../league';
+import { hallRows, adaptNow, leagueOf, type AlmanacSource, type HallRow } from '../../league';
 import { facePortrait } from '../faces';
 import { drawPage, leagueSource } from '../insight';
 import { peopleTab } from '../insight/people';
@@ -29,11 +30,11 @@ export interface AllTimeOptions {
 
 const almanacOf = (f: FranchiseState): AlmanacSource | null => {
   const l = leagueOf(f);
-  return l ? { franchise: f, history: l.history, hall: l.hall, adapt: l.adapt } : null;
+  return l ? { franchise: f, history: l.history, hall: l.hall, adapt: adaptNow(f) } : null;
 };
 
 function hallPage(state: FranchiseState, r: HallRow): HTMLElement {
-  const last = r.teams[r.teams.length - 1], words = careerWords(r.entry.line), note = kicksNote(state, r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
+  const last = r.teams[r.teams.length - 1], words = careerWords(r.entry.line), note = kicksNote(state, r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [], coached = coachedLines(state, r.entry.id);
   const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
   return el('div', { className: 'rh-hallpage' }, [
     el('div', { className: 'cr-head' }, [
@@ -48,6 +49,7 @@ function hallPage(state: FranchiseState, r: HallRow): HTMLElement {
     ]),
     sec('Career', ...(words.length ? [...words.map((x) => el('p', { text: x })), ...kicks] : kicks.length ? kicks : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don’t reach.' })])),
     ...(r.honours.length ? [sec('Honours', el('ul', {}, r.honours.map((x) => el('li', { text: x }))))] : []),
+    ...(coached.length ? [sec('Coaching', ...coached)] : []),
     ...(r.moments.length ? [sec('Memory', el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })]))))] : []),
   ]);
 }
