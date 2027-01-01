@@ -43,6 +43,11 @@ Two 12-team leagues after six seasons (seeds 2027 and 11), frozen; 220 games eac
 - **How many ideas it takes,** on those two leagues frozen after season 10 (132 games each way, the two best given to every staff), points a game: none new -1.0 and -4.2, 96 ideas -3.0 and -2.5, 160 over three generations -2.1 and -4.4, 300 ideas **-4.6 and -6.4** (each ± 2).
 - **The last setting, and its bar, written at 01:15 ET before it ran:** 240 ideas a summer in the one situation played most. Four leagues (2027, 11, 12, 13), ten seasons, the same build with it and without. It passes if seasons 8 to 10 are at least 5 points a game lower on average, by more than twice the standard error, and new plays' share of snaps isn't more than 5 points lower. If it misses, this stops here and its code stays off main.
 
+## The two older branches
+
+- **`as-evo_speed`:** every line of its code is on main (it went in with lane DE's pull requests). Only its test wasn't: #801 has the newer copy.
+- **`db-wire_books`:** not on main: staffs picking their 12 starting defenses by their scheme and their men (`defense_start.ts`, its test and its measuring script), in place of a random half. It clashes with main and would need wiring again. **Left:** it only changes where staffs start, and these defenses are off.
+
 ## For the guide
 
 - `test/game/presentation/top_play.test.ts` ("a new game (Play again) has no top play until it has one") went red once on #851 and once on a dependabot branch tonight. "Play again" draws a random seed (`screen.ts`, `newGame(randomSeed()...)` by the final card's buttons), so now and then the one snap doesn't end the quarter (my reading of it; not reproduced). Nothing to do with either change. It wants a seed of its own in the test or the screen: a change to a test, so not mine to make tonight.
