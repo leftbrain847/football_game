@@ -10,6 +10,8 @@ import { speedOf, trimSpeed } from '../../league/adapt/speed';
 import { SPEED_WHEN } from '../../league/adapt/speed_words';
 import { speedCard } from './speed';
 import { fullLearning, trimLearning } from '../../league/learning/config';
+import { madeOn } from '../../league/learning/made_on';
+import { learningCount } from '../../league/learning/words';
 import { learningCard } from './learning';
 import { markRoute } from '../shell/shell';
 import {
@@ -162,7 +164,7 @@ export function mountSandbox(root: HTMLElement, ctx: SandboxContext): () => void
   }
   function changeCount(): number {
     const t = tidySandbox(draft);
-    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.speed ?? {}).length + (t.learning?.system ? Object.keys(t.learning).length : 0) + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + (t.practiceSnaps ? 1 : 0) + Object.keys(book).length;
+    return Object.values(t.players ?? {}).reduce((a, m) => a + Object.keys(m ?? {}).length, 0) + Object.keys(t.coaches ?? {}).length + Object.keys(t.speed ?? {}).length + (league ? learningCount(t.learning, madeOn(ctx.state!())) : 0) + Object.keys(t.physics ?? {}).length + (t.houseRules?.length ?? 0) + (t.aiLaterals ? 1 : 0) + (t.practiceSnaps ? 1 : 0) + Object.keys(book).length;
   }
 
   async function applyNow(): Promise<void> {

@@ -4,8 +4,8 @@ J, 2026-12-31: "Build and iterate on slider values. This new rules engine is a b
 
 ## Three ways back
 
-1. **Switch a league back.** `LearningConfig.system` is `classic` (today's learning, the default) or `new`. Classic keeps recording its own film and memory even while `new` is making the calls, so a league switched back carries on with its film whole (what it doesn't do meanwhile: "How it is built"). `new` keeps its state under its own key and never writes classic's.
-2. **Switch it off for everyone.** The default stays `classic` until J says otherwise by pull request number. With it, every game and pinned result is the one it was, bit for bit.
+1. **Switch a league back.** `LearningConfig.system` is `classic` or `new` (League rules, Coaches tab). Classic keeps recording its own film and memory even while `new` is making the calls, so a league switched back carries on with its film whole (what it doesn't do meanwhile: "How it is built"). `new` keeps its state under its own key and never writes classic's.
+2. **Make new leagues classic again.** One word: `NEW_LEAGUE.system` in `src/league/learning/made_on.ts`. Leagues already made keep what they have. A save or a league in code that says nothing is `classic` either way, so every pinned result is the one it was, bit for bit.
 3. **Go back in the code.** Branch `before_new_learning` is main at `3954327785897722bc3391de9ce21e1fa1b0d59b`, the last commit before any of this, all checks green. Never push to it or delete it. The live page then was build `b33ebf25`.
 
 Classic is removed only in its own pull request, after J says so.
@@ -23,7 +23,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - **Coaches, 1 to 2:** other teams' games count by `w = (G^(c-1) - 1) / (G - 1)`, with `G` the league's games over the team's own. So 1.5 is halfway by feel in any size of league (4 times the film of 1.0 in a 32-team league), where a straight line would give 2.5 times by 1.1.
 - **Players:** `DEFAULT_SHARED_FILM.tries` times the slider (`learning/players.ts`). `moveWon`'s lesson (how often a move beats its odds) has no tries of its own, so there: under 1 a man starts that share of the way to the league's average; over 1 he starts at the average and is surer of it (`oddsWeight`). Doubling the wins instead would have had him believe twice what the league found.
 - Both are numbers in config. The range, the curve and the meaning of 1.0 may be tuned from measurements; the reason goes here.
-- A saved league with no setting is `classic`. New leagues too, until J switches the default.
+- A saved league with no setting is `classic`. A league made on the new-franchise screen starts on `new`, both sliders at 1.0 ("The default for new leagues", below).
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
 - **The screen** (League rules, Coaches tab, under adaptation speed; `src/client/sandbox/learning.ts`, words in `learning/words.ts`): Classic or New, a line on switching back, and on New both sliders in tenths with 1.0 marked. The line under a slider is worked out from the numbers the code uses, so a retuned curve changes the words too. The game has one look (dark), so there is no light version.
 - **On the record:** a season whose way of learning changed is marked like one whose speed or rules did: in the trends, the rulebook's list of changes and the almanac, with the week when it was during a season (`learningEdits`).
@@ -144,3 +144,12 @@ If it has to be shorter on one thread, the cheapest thing to test first is `maxS
 ## What's left before `new` is the default
 
 - **An older season on `new`, made again, is played by today's parts.** A saved season keeps only what its league changed (`{ system: 'new' }`, in `snapshotOf`, `src/league/store/season_log.ts`), not which parts were on or their numbers, and `configOfSnapshot` restores neither. So when a default inside `new` moves (#866, #877), its games come out different. Seen: week 2 of the same season, scores differ with borrowing, fading and personnel on and off. Classic seasons are safe, and no live build has `new` yet. To fix: keep the whole setting and the parts' numbers with the season, and play it again by those; a season that doesn't say was played before this was kept. Best done once the numbers stop moving.
+
+## The default for new leagues (2027-01-01, `src/league/learning/made_on.ts`)
+
+J, 2027-01-01, 01:57 ET: "New doesn't need to beat old across the board to merge - I just need to be able to roll back." The pull request that does it is held for his yes, by number.
+
+- **Only the new-franchise screen asks** (`newLeague`, `src/client/franchise/new_league.ts`). Every league that exists stays on Classic until its owner switches it.
+- **The Monthly Challenge stays on Classic:** everyone plays the same league and its answer is counted from the sim.
+- **A league remembers what it was made on** (`extra.madeOn`), so its screens call that its standard: nothing is "bent" in a fresh league on New, and "Classic learning" is, if he picks it. Starting on New isn't listed as a change in the trends or the rulebook.
+- **League setup:** Classic or New is no rule to study, so a league with nothing else changed goes to its draft without running the lab, and his pick stays through "Standard rules".
