@@ -9,6 +9,24 @@
 - 22:40 ET, 12-31 | The guide's order of 21:35 taken up: the new learning with and without defenses that evolve. The bar was on the branch before any league was played.
 - 00:58 ET, 1-1 | Done, results below: they don't help. They stay off.
 - 01:00 ET | The guide's order of 00:55 started: defenses acting harder on what they know (`weigh`), on and off, build `bfdfd717`, seeds 21 to 24.
+- 02:55 ET | Done, results below: fewer points on average, but not shown by the bar. This machine is free.
+
+## Defenses acting harder on what they know (`weigh`), on and off
+
+**It points the right way and misses the bar.** Build `bfdfd717`, new learning as shipped against the same with `weigh` off, seeds 21 to 24, ten seasons. The bar was on the branch before any league was played.
+
+| | Seasons 1-2 | Seasons 8-10 (seeds 21, 22, 23, 24) | Climb | Points a drive, late | New plays' share, late | Different plays in the league |
+| --- | --- | --- | --- | --- | --- | --- |
+| `weigh` on (as shipped) | 41 | 61.8 (61, 59, 63, 64) | 21 | 2.58 | 63% | 41, 49, 28, 38 |
+| `weigh` off | 41 | 66.9 (73, 67, 69, 58) | 26 | 3.00 | 69% | 39, 42, 38, 35 |
+
+- **The bar:** at least 5 points a game fewer over seasons 8 to 10, and more than twice the standard error. **What came:** 5.0 fewer, ± 3.7. Big enough, not steady enough: three leagues had 6 to 12 fewer, one had 5 more.
+- **Not bought by poorer offenses,** by the limits set beforehand: new plays' share is 6 points lower (the limit was 10), and leagues hold as many different plays on average (39 each way).
+- Points a drive, shown but not the measure: 0.42 fewer, ± 0.15.
+- **Read with NX's paired test** (3.3 ± 0.7 fewer in one season): that it helps within a season is shown there. That it lasts ten seasons is likely, not shown.
+- Scoring still climbs 21 points with it on. It doesn't settle scoring.
+
+Scripts and numbers: `scratch/pd/weigh/` on branch `pd-evolve_runs`.
 
 ## Defenses that evolve, with and without
 
@@ -39,6 +57,7 @@ Scripts and every league's numbers: `scratch/pd/` on branch `pd-evolve_runs`.
 
 ## For the guide
 
+- PD's machine is free from 02:55 ET. If more on `weigh` is worth it, seeds 25 to 28 on the same build are the obvious next four (about 1 hour 45). Not started: adding leagues until a bar is met is how a bar stops meaning anything, so it should be your call, with a bar for all eight.
 - `Hud.coveredTop()` reads the see-through HIKE layer, not the top row, so it always answers "the whole screen". Only the lessons' camera reads it, capped at half. Left alone: fixing it moves the lessons' framing.
 
 ## Questions for J
