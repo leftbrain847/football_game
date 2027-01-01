@@ -15,7 +15,7 @@
 - 00:15 ET the guide's question, why a defense that wins in practice doesn't win in games: answered below. What came of it is built, off: one tryout for the whole league.
 
 - 02:35 ET the league-wide tryout missed its bar: #885. Queue done.
-- 03:07 ET new order: Players at 2.0, three leagues. Done 03:55 ET, below.
+- 03:07 ET new order: Players at 2.0, three leagues. Done 03:40 ET, below.
 
 ## Why a defense that wins in practice didn't win in games
 
