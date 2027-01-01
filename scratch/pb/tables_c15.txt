@@ -1,0 +1,19 @@
+mix_c15 PB: 4 pairs, margin 0.70 ± 0.27 by pair, ± 0.78 by league [(14, 0.1), (15, 0.9), (16, 1.3), (17, 0.5)]; seasons 1-2 1.9 ± 0.1, 4-5 -0.3 ± 0.3 by pair, ± 1.1 by league [-0.9, -0.2, 0.7, -0.7]; points a game y1-2 39.9, y4-5 52.2; new plays' share of snaps in y5 50%
+mix_c15 PB+NM: 4 pairs, margin 0.70 ± 0.27 by pair, ± 0.78 by league [(14, 0.1), (15, 0.9), (16, 1.3), (17, 0.5)]; seasons 1-2 1.9 ± 0.1, 4-5 -0.3 ± 0.3 by pair, ± 1.1 by league [-0.9, -0.2, 0.7, -0.7]; points a game y1-2 39.9, y4-5 52.2; new plays' share of snaps in y5 50%
+  mix_c15 new's six teams after 5 seasons: 12.2 different new plays in their books, 5.7 a team, 1.0 of them its own
+  mix_c15 classic's six teams after 5 seasons: 15.9 different new plays in their books, 7.2 a team, 2.1 of them its own
+  mix_c15 new less classic, different plays: -3.6 ± 1.3 [-1, 1, -4, 0, -5, -10, -5, -5]
+1.5 against 1.0:
+all five: old -1.1, now 0.7 ± 0.3 by pair, ± 0.8 by league, pairs [0.1, 0.9, 1.3, 0.5]; change +1.8 ± 0.3
+seasons 1-2: old -1.0, now 1.9 ± 0.1 by pair, ± 1.1 by league, pairs [1.8, 1.6, 2.2, 2.2]; change +2.9 ± 0.7
+seasons 4-5: old -2.1, now -0.3 ± 0.3 by pair, ± 1.1 by league, pairs [-0.9, -0.2, 0.7, -0.7]; change +1.8 ± 0.2
+new scores a game, seasons 4-5, all its games: old 24.2, now 24.9
+new allows a game, seasons 4-5, all its games: old 25.4, now 25.1
+classic scores a game, seasons 4-5, all its games: old 27.1, now 27.2
+classic allows a game, seasons 4-5, all its games: old 25.9, now 27.1
+all five: 1 to 1.5: +1.81 ± 0.31 [2.1, 1.6, 2.5, 1.1]
+all five: 1.5 to 2: +1.29 ± 0.63 [1.6, 0.5, 0.1, 2.9]
+all five: 1 to 2: +3.11 ± 0.44 [3.6, 2.1, 2.6, 4.0]
+seasons 4-5: 1 to 1.5: +1.80 ± 0.17 [2.2, 1.4, 1.8, 1.9]
+seasons 4-5: 1.5 to 2: +2.87 ± 1.56 [2.4, -0.5, 2.5, 7.1]
+seasons 4-5: 1 to 2: +4.67 ± 1.67 [4.6, 0.9, 4.2, 9.0]
