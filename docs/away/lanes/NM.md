@@ -19,6 +19,8 @@
 
 - 23:40 ET | **The four whole leagues on new, everything merged, are done: scoring still climbs, 17 points against classic's 24.** That is under the bar. First table below. The sixteen mixed leagues are playing.
 
+- 01:10 ET, 1-1 | By the guide's order, `a91a087c` stops here: seeds 11, 13 and 2027 are done, seed 12 is not played on it. The same eight mixed leagues start on `bfdfd717` (defenses act harder on what they know, and the matrix tries plays as they are really run). **Written before it starts:** the same bar as before, and seasons 4 and 5 are also read on their own, by the same bar. Evolving defenses are skipped.
+
 ## The number to read first: does scoring settle on new? (23:40 ET, `a91a087c`)
 
 Every part that was on main at 22:40 ET, defaults as shipped inside new: coaches 1.0, players 1.0, evolving defenses off. Four leagues, ten seasons each, against the same four on classic.
