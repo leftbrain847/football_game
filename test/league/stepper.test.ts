@@ -56,19 +56,22 @@ const EXPECTED: Record<string, [string, string]> = {
   // and logs: the league they are played in is simmed for a year first, and a team there was behind in overtime and punted
   // (`fourthDown.overtimeLastBall`). The other two fixes move none. The seven standard ones stand, logs too. Ablation = that
   // default off returns every one.
-  'standard 1': ['a5c5c13bff98e328:8757', 'f00abf867eaabea2:32229'],
-  'standard 2': ['88ed5e4eae65e617:9060', 'd2b8cc30b90b6121:32067'],
-  'standard 3': ['0ab13ac8a9fce9ae:9336', '5fecc30ed09eef97:31948'],
-  'standard full length': ['fc672bb5a7bfb4c8:17364', 'bfbf13352d900b1e:104650'],
-  'standard overtime': ['d1d0b6eb6d892731:12691', '7c3df7f6c7be14aa:39481'],
+  // Hot routes and motion go by the look, never the call (J, 2027-01-01, docs/decisions/ai_audibles.md): one result moved (`adaptive 3`),
+  // and the logs of `adaptive 1`, `2` and `3`, whose snaps changed; every other log moved with the stamp alone (byte counts unchanged). Ablation = `reads: 'call'`
+  // under the previous stamp returns every previous pin.
+  'standard 1': ['a5c5c13bff98e328:8757', '26c17188f22137b2:32229'],
+  'standard 2': ['88ed5e4eae65e617:9060', '1990feb252d634a0:32067'],
+  'standard 3': ['0ab13ac8a9fce9ae:9336', '0112f24c1b911f94:31948'],
+  'standard full length': ['fc672bb5a7bfb4c8:17364', 'd4b771bb3e727311:104650'],
+  'standard overtime': ['d1d0b6eb6d892731:12691', 'fd40b29ca53f71ec:39481'],
   // New with the `return` kind of play (2026-12-29): kicks run back, stated on.
-  'standard kicks run back': ['b8050a2f1531cd77:13225', 'da03ad8247021e12:55313'],
-  'standard xfl + house rule': ['9066f4473a5f7b81:12560', 'f0a3a47ee6fea1b4:41030'],
-  'adaptive 0': ['1c4f76d63ab6db75:13723', 'd07bfcfe43dae343:41811'],
-  'adaptive 1': ['450b2d631941a342:14310', '7d1fdb20c89b8b3a:42897'],
-  'adaptive 2': ['16d7f2e9d8d17fde:17154', '3c53d097e3e939f1:49410'],
-  'adaptive 3': ['4d9b6ef17beb3798:13131', '927e86232c14cead:41233'],
-  'adaptive injuries + rotation': ['eb69245d18e3f084:22975', '31ac3fea9a535562:57689'],
+  'standard kicks run back': ['b8050a2f1531cd77:13225', 'c41303fc5f3695b1:55313'],
+  'standard xfl + house rule': ['9066f4473a5f7b81:12560', 'ab18a940824cf8b1:41030'],
+  'adaptive 0': ['1c4f76d63ab6db75:13723', '08ac5a2c6334f311:41811'],
+  'adaptive 1': ['450b2d631941a342:14310', '50629dc46f18c456:42806'],
+  'adaptive 2': ['16d7f2e9d8d17fde:17154', '93b94158fb9fc064:49580'],
+  'adaptive 3': ['1a3901c90fa22d03:13069', 'a1b943889a932de4:41033'],
+  'adaptive injuries + rotation': ['eb69245d18e3f084:22975', '8d258b54dbc6d6be:57689'],
 };
 
 const games = [...parityGames(), returnsGame()];

@@ -20,7 +20,7 @@ Checked against the code at `23b4c2ead` on January 1, 2027. Every section says h
 |---|---|
 | [Play call](#1-play-call) | Who is on the field, how good the defense is |
 | [Check at the line](#2-changes-at-the-line) | Anything past men in the box and men deep |
-| [Hot routes and motion](#2-changes-at-the-line) | Nothing: **told the real call** |
+| [Hot routes and motion](#2-changes-at-the-line) | The defense's real call (only its look) |
 | [Who the defense sends out](#3-defense-who-goes-on-the-field) | Backs and tight ends |
 | [Coverage and blitz](#4-defense-coverage-and-blitz) | **The offense's formation** |
 | [Reacting to the play](#5-defense-how-fast-it-reacts) | Nothing: **told the real play** |
@@ -59,7 +59,7 @@ Checked against the code at `23b4c2ead` on January 1, 2027. Every section says h
 `checkTo`, `shownLook` in `adapt/line.ts`; `audiblesOf` in `adapt/audible.ts`; `callFlip` in `adapt/flip.ts` (read)
 
 - **The check:** counts men in the box and men deep, works out which calls line up that way, and may switch to another play from the same formation. Learned, and it never sees the real call. In simmed games no defense shows a disguise, and only a loaded box looks different from the rest, so mostly it goes by how often its film has each call (on Classic the whole league's film, so not this defense's habits), plus what this defense has called today.
-- **Hot routes and motion:** small fixed chances, not learned. They read the defense's **real call**, not what it shows. That was a shortcut from when they were built (December 13), before an offense could read a look. The fix is built and waiting on J: #940 (the code, off) and #941 (on). With it they go by what the check goes by.
+- **Hot routes and motion:** small fixed chances, not learned. Since 2027-01-01 they go by what the check goes by, never the real call. (Before that they were told the real call, a shortcut from when they were built, before an offense could read a look.)
 - **The better back:** on a two-back run he gets the ball half the time when he rates at least 3 points higher. Written, and the one place a rating touches a call.
 - **Flipping a play:** learned by run or pass and by wide side or short side.
 

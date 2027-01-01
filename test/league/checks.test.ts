@@ -217,7 +217,8 @@ describe('a league game with the checks on', () => {
   });
 
   it('each check is on the game\'s row (the snap, the play first called, the look shown), counted in the view and on the tape', () => {
-    const { run, result: r } = checkOn(), wh = r.log!, checks = wh.games[0]!.checks!;
+    // A game with a few checks in it (about one a game, and the shared game of seed 77 has none).
+    const run = adaptiveWith(checksGame(true, false, 240), pair, 83), r = played(run).result, wh = r.log!, checks = wh.games[0]!.checks!;
     expect(checks.length).toBeGreaterThan(0);
     const counts = run.view().checks!;
     expect(counts[0][1] + counts[1][1]).toBe(checks.length);

@@ -4,7 +4,7 @@
  * designed run. Pure and seeded: each change is a side draw on the snap's seed (its own salt, so no play roll moves),
  * every number is in `AudibleConfig`, and the league's rules have the last word: the caller passes `legal`, which
  * `plan()` (match.ts) answers with `lineChangeViolations`, so an audible never lines up an illegal formation.
- * With `reads` at `look` it never knows the call (J, 2027-01-01: "Hot routes shouldn't see the opposing defense"): it has the calls that line up
+ * It never knows the call (J, 2027-01-01: "Hot routes shouldn't see the opposing defense"): it has the calls that line up
  * the way this defense does, by how often they are made (./line.ts `callsBehind`), and acts as often as they are a blitz,
  * or man. So a disguise fools it, and a look its film doesn't know gets no hot route and no motion.
  * Only the AI's offense audibles, on snaps nobody plays (match.ts). `enabled: false` is today's football bit for bit.
@@ -17,13 +17,14 @@ import type { LineChange } from './legality/line_change';
 export interface AudibleConfig {
   /** Off: no staff audibles (every snap is the call as made). */
   enabled: boolean;
-  /** What it goes by: `look`, what the defense shows; `call`, the call itself, as ever. `call` until its re-pin. */
+  /** What it goes by: `look`, what the defense shows; `call`, the call itself, as it was before 2027-01-01 (kept to measure against). */
   reads: 'look' | 'call';
   /** Salt of the first draw on the snap seed; each audible kind adds its own offset (hot +0, motion +1, carrier +2, which receiver +3), so no other draw moves. */
   salt: number;
   /**
    * Hot route: expecting pressure (`minBlitzers` or more rushers sent beyond the line, or one of `coverages`), a pass
-   * play's deepest route (at least `minRouteYds` of depth, run by a man in `roles`) becomes `routeId`, with this chance.
+   * play's deepest route (at least `minRouteYds` of depth, run by a man in `roles`) becomes `routeId`, with this chance
+   * times the share of the look that is such a call.
    */
   hot: { chance: number; minBlitzers: number; coverages: string[]; roles: string[]; minRouteYds: number; routeId: string };
   /**
@@ -37,7 +38,7 @@ export interface AudibleConfig {
 }
 
 /**
- * Defaults: on; a hot route (a slant for the deepest route) on 10% of pass snaps that face a blitz; a back in motion (jet,
+ * Defaults: on; a hot route (a slant for the deepest route) on 10% of pass snaps whose look is a blitz; a back in motion (jet,
  * shiftOut or orbit) on 4% of snaps against man (`man`, `cover1`) looks; the better back carries on 50% of two-back runs
  * when he is 3 points better; salts 41-44. Measured (PR #241 A7, docs/decisions/ai_audibles.md): with `reads` at `call`, forced on every eligible
  * snap a hot route gains +0.64 yd a snap (a blitzed pass; not measured on `look`) and a motion +0.04 (nothing); in 14 seeded seasons these chances
@@ -46,7 +47,7 @@ export interface AudibleConfig {
  */
 export const DEFAULT_AUDIBLE_CONFIG: AudibleConfig = {
   enabled: true,
-  reads: 'call',
+  reads: 'look',
   salt: 41,
   hot: { chance: 0.1, minBlitzers: 1, coverages: ['runBlitz'], roles: ['WR', 'TE'], minRouteYds: 12, routeId: 'slant' },
   motion: { chance: 0.04, coverages: ['man', 'cover1'], roles: ['RB'], motionIds: ['jet', 'shiftOut', 'orbit'] },

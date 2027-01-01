@@ -93,6 +93,7 @@ describe('audiblesOf: what the offense changes by what it sees', () => {
 describe('the look, never the call (J, 2027-01-01: "Hot routes shouldn\'t see the opposing defense")', () => {
   const look = lookOf('fourVerticals'), hot = sure({ hot: { ...DEFAULT_AUDIBLE_CONFIG.hot, chance: 1 }, motion: { ...DEFAULT_AUDIBLE_CONFIG.motion, chance: 0 } });
   const share = (calls: Record<string, number> | null): number => Array.from({ length: 1000 }, (_, i) => audiblesOf(hot, { ...sight({ seed: i * 7919 + 1 }), calls: () => calls }, () => look, yes)).filter(Boolean).length / 1000;
+  it('goes by the look, by default', () => { expect(DEFAULT_AUDIBLE_CONFIG.reads).toBe('look'); });
   it('goes hot as often as the look is a blitz', () => {
     expect(share({ 'zone+1': 0.3, 'zone+0': 0.7 })).toBeGreaterThan(0.24);
     expect(share({ 'zone+1': 0.3, 'zone+0': 0.7 })).toBeLessThan(0.36);
