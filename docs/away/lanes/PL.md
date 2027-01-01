@@ -3,7 +3,30 @@
 - 18:00 ET armed: away-run and ship-pr loaded, push access confirmed, no orders for PL. 3D_engine's catalog has no piece that holds a ball in the arm.
 - 19:18 ET item 1 built and held: #824, the ball, forearm and hand as one piece against the ribs. Three rounds of independent review; the last passed.
 - 19:18 ET item 2 built and held: #825, PITCH in the middle of the d-pad and nowhere else. Reviewed, passed.
+- 20:19 ET both merged on J's 19:59 call (#824, #825).
+- 22:42 ET the guide's 21:35 order taken up: new with and without the matrix, build `a91a087c`. Bar written first, on branch `pl-matrix_runs`.
+- 01:26 ET, 01-01 four pairs in: the matrix is not shown to help (below). Seeds 45 to 48 are playing.
 - Pictures for both are on branch `pl-pictures`, not for main.
+
+## Does the matrix help? Not shown, four pairs (01:26 ET, `a91a087c`)
+
+Whole leagues on new, 12 teams, 10 seasons, seeds 41 to 44, each played twice: as shipped, and with only the matrix off. Points are both teams' together. "Gap" is without less with, so over 0 speaks for the matrix; ± is one standard error.
+
+| | With the matrix | Without | Gap (each pair) | ± |
+| --- | --- | --- | --- | --- |
+| Points a game, seasons 8-10 | 61.5 | 58.5 | -3.0 (3.8, -10.9, -10.0, 5.0) | 4.3 |
+| Climb from seasons 1-2 | 19.3 | 16.4 | -2.9 (4.4, -12.4, -9.1, 5.5) | 4.6 |
+| Points a drive, seasons 8-10 | 2.81 | 2.70 | -0.11 (0.17, -0.44, -0.59, 0.42) | 0.24 |
+| New plays' share of snaps, seasons 8-10 | 66% | 61% | -5 (-5, -10, -4, -1) | 2 |
+| Different plays in the league, last summer | 37 | 39 | 2 (3, 4, 5, -3) | 2 |
+| Ideas kept, ten seasons | 22 | 24 | 2 (2, 4, 5, -3) | 2 |
+| A summer, seconds (one core) | 71 | 51 | -21 (-22, -12, -22, -26) | 3 |
+
+- **The bar was** over 3.5 points a game lower with it, and more than twice the error. It came out 3.0 higher, with an error of 4.3. So no help is shown, and no harm either: two leagues went each way.
+- **With NX's four** (1.5 lower with it, on an older build, so not one table) no set of four has cleared the bar.
+- **What it does cost** is time: about 20 seconds more a summer, in every pair.
+- **Both ways still climb,** 16 to 19 points a game over ten seasons. The matrix is not what makes new climb less than classic.
+- **By the guide's 22:40 rule** (a part that doesn't help after four leagues stays off) it would go off by default inside new. NX's part, so NX's or the guide's call; four more pairs are coming first.
 
 ## For the guide
 
