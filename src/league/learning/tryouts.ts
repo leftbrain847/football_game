@@ -47,7 +47,7 @@ export interface TryoutsConfig {
   keep: number;
 }
 
-export const DEFAULT_TRYOUTS: TryoutsConfig = { cells: 2, held: 24, ideasEach: 4, ideas: 64, rounds: [{ snaps: 18, share: 1 }, { snaps: 54, share: 0.3 }, { snaps: 180, share: 0.08 }], atLeast: 4, pairs: 6, margin: 0.05, errors: 1.5, keep: 0.3 };
+export const DEFAULT_TRYOUTS: TryoutsConfig = { cells: 1, held: 24, ideasEach: 24, ideas: 240, rounds: [{ snaps: 14, share: 1 }, { snaps: 40, share: 0.2 }, { snaps: 180, share: 0.03 }], atLeast: 4, pairs: 6, margin: 0.05, errors: 1.5, keep: 0.3 };
 
 /** What a tryout showed: snaps, points a snap given up less than the staffs' own calls on them, and how sure that is. */
 export interface Shown { snaps: number; saved: number; error: number }

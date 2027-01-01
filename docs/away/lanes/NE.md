@@ -35,7 +35,13 @@ Two 12-team leagues after six seasons (seeds 2027 and 11), frozen; 220 games eac
 
 - **It is football, not a hole in the engine.** "Copper Ladder" is a man defense with one safety over the middle and the other 10 yards wide and 9 deep, reading the passer. The league's most run play makes 4.9 yards against it and 12.6 against the defense it came from; the second, 5.5 and 6.4; it gives up two more yards to the outside run.
 - **Where nothing stands out it doesn't help** (league 11).
-- **Not shown by this:** what offenses do next. Those games are one frozen season. Whole leagues are running.
+- **Not shown by this:** what offenses do next. Those games are one frozen season.
+
+## Whole leagues with that tryout
+
+- **First setting** (two situations, about 35 ideas a summer, half of them where it matters): ten seasons, seeds 2027 and 11, seasons 8 to 10 at 72 and 57 points. NM's leagues on new without it, on a slightly older build: 71 and 52. No help. It kept about one idea in 35.
+- **How many ideas it takes,** on those two leagues frozen after season 10 (132 games each way, the two best given to every staff), points a game: none new -1.0 and -4.2, 96 ideas -3.0 and -2.5, 160 over three generations -2.1 and -4.4, 300 ideas **-4.6 and -6.4** (each ± 2).
+- **The last setting, and its bar, written at 01:15 ET before it ran:** 240 ideas a summer in the one situation played most. Four leagues (2027, 11, 12, 13), ten seasons, the same build with it and without. It passes if seasons 8 to 10 are at least 5 points a game lower on average, by more than twice the standard error, and new plays' share of snaps isn't more than 5 points lower. If it misses, this stops here and its code stays off main.
 
 ## For the guide
 
