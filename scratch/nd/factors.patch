@@ -1,0 +1,51 @@
+diff --git a/src/league/learning/matrix/config.ts b/src/league/learning/matrix/config.ts
+index edebbce5c..68287de37 100644
+--- a/src/league/learning/matrix/config.ts
++++ b/src/league/learning/matrix/config.ts
+@@ -5,7 +5,7 @@
+  */
+ 
+ /** What the pooled estimate is a sum of: each says which snaps share it. In the order they are fitted. */
+-export const FACTORS = ['kind', 'family', 'personnel', 'play', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers', 'play_call'] as const;
++export const FACTORS = ['kind', 'family', 'personnel', 'play', 'coverage', 'rushers', 'call', 'kind_coverage', 'kind_rushers', 'play_coverage', 'play_rushers', 'play_call'] as const;
+ export type Factor = (typeof FACTORS)[number];
+ 
+ export interface MatrixConfig {
+@@ -95,7 +95,7 @@ export interface FindConfig {
+ export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
+   maxSnaps: 3000, lookShare: 0.55, looks: 40, again: 15, byUse: 0.7, keep: 0.8, stands: 3, evenCalls: 0.5,
+   mastery: 0.6, familiarity: 0.5, lineups: 4,
+-  doubt: { kind: 120, family: 120, personnel: 120, play: 120, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, play_call: 200 },
++  doubt: { kind: 120, family: 120, personnel: 120, play: 120, coverage: 240, rushers: 180, call: Infinity, kind_coverage: 200, kind_rushers: 200, play_coverage: Infinity, play_rushers: Infinity, play_call: 200 },
+   sweeps: 12, inGames: { play: 0.4, matchup: 1.25, call: 0.8 }, filmWorth: 60, offense: false,
+   find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 1.8, callErrors: 3, most: 8, overlap: 0.5, confirm: 200, confirmMost: 600, goOnErrors: 1, confirmGap: 0.05, confirmErrors: 2, answers: 2, answerSnaps: 150 },
+ };
+diff --git a/src/league/learning/matrix/pool.ts b/src/league/learning/matrix/pool.ts
+index 4c1debd6f..f87879e88 100644
+--- a/src/league/learning/matrix/pool.ts
++++ b/src/league/learning/matrix/pool.ts
+@@ -45,7 +45,7 @@ export function fitPool(cells: readonly Cell[], cfg: Pick<MatrixConfig, 'doubt'
+ }
+ 
+ /** What is known of a play nobody has tried, from what sort of play it is alone: every part but its own. */
+-export const SORT_FACTORS: readonly Factor[] = ['kind', 'personnel', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers'];
++export const SORT_FACTORS: readonly Factor[] = ['kind', 'personnel', 'coverage', 'rushers', 'call', 'kind_coverage', 'kind_rushers'];
+ 
+ /** What a snap of this play against this call is worth, as far as the matrix knows. A part never seen adds nothing. `of`: the parts to go by. */
+ export function worthIn(pool: Pool, play: PlayProgram, call: MatrixCall, of: readonly Factor[] = FACTORS): number {
+diff --git a/src/league/learning/matrix/table.ts b/src/league/learning/matrix/table.ts
+index cd6d88193..ce0debb67 100644
+--- a/src/league/learning/matrix/table.ts
++++ b/src/league/learning/matrix/table.ts
+@@ -41,8 +41,11 @@ export function levelOf(f: Factor, p: PlayProgram, c: MatrixCall): string {
+     case 'play': return p.id;
+     case 'coverage': return c.coverage;
+     case 'rushers': return `${c.blitzers}`;
++    case 'call': return callKey(c);
+     case 'kind_coverage': return `${playKindOf(p)}|${c.coverage}`;
+     case 'kind_rushers': return `${playKindOf(p)}|${c.blitzers}`;
++    case 'play_coverage': return `${p.id}|${c.coverage}`;
++    case 'play_rushers': return `${p.id}|${c.blitzers}`;
+     case 'play_call': return `${p.id}|${callKey(c)}`;
+   }
+ }

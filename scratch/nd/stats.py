@@ -2,7 +2,9 @@ import json,sys,statistics as st
 from collections import defaultdict
 d=defaultdict(list)
 for l in open('/tmp/nd/half.jsonl'):
-    r=json.loads(l); a,b=r['on'],r['off']
+    r=json.loads(l)
+    if r['tag']=='lead': continue
+    a,b=r['on'],r['off']
     d[r['tag']].append((r['dir'][-2:],r['y'],r['flip'],a['pts']/a['g']-b['pts']/b['g'],a['epa']/a['n']-b['epa']/b['n'],a['yds']/a['n']-b['yds']/b['n'],a['wins']/a['g']-.5))
 for t,v in d.items():
     # swap pairs: average the two flips of a league-season, which takes the teams out

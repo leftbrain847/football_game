@@ -1,0 +1,315 @@
+/tmp/nd/aged-21 plays 51
+/tmp/nd/aged-22 plays 44
+
+miss
+look 1650 | as is                          0.2877   0.294 0.282
+look 1650 | all halved                     0.2883   0.297 0.280
+look 1650 | all a quarter                  0.2990   0.310 0.288
+look 1650 | call 120                       0.2878   0.296 0.280
+look 1650 | call 60                        0.2899   0.299 0.280
+look 1650 | cov 60 rush 60 call 100        0.2893   0.300 0.279
+look 1650 | play x cov 100                 0.2843   0.289 0.280
+look 1650 | play x cov 50                  0.2861   0.290 0.282
+look 1650 | play_call 60                   0.2850   0.291 0.279
+look 1650 | calls + own 100                0.2886   0.303 0.275
+look 1650 | calls + own 60                 0.2972   0.315 0.279
+look 1650 | calls + own 30                 0.3237   0.348 0.299
+even 1650 | as is                          0.2770   0.282 0.272
+even 1650 | all halved                     0.2751   0.282 0.268
+even 1650 | all a quarter                  0.2837   0.293 0.274
+even 1650 | call 120                       0.2760   0.282 0.270
+even 1650 | call 60                        0.2778   0.284 0.271
+even 1650 | cov 60 rush 60 call 100        0.2760   0.282 0.270
+even 1650 | play x cov 100                 0.2732   0.278 0.268
+even 1650 | play x cov 50                  0.2746   0.280 0.269
+even 1650 | play_call 60                   0.2735   0.279 0.268
+even 1650 | calls + own 100                0.2701   0.278 0.262
+even 1650 | calls + own 60                 0.2779   0.290 0.266
+even 1650 | calls + own 30                 0.3064   0.326 0.287
++top10 even | as is                        0.2640   0.266 0.262
++top10 even | all halved                   0.2620   0.264 0.260
++top10 even | all a quarter                0.2709   0.272 0.270
++top10 even | call 120                     0.2637   0.270 0.258
++top10 even | call 60                      0.2659   0.274 0.258
++top10 even | cov 60 rush 60 call 100      0.2641   0.272 0.256
++top10 even | play x cov 100               0.2593   0.260 0.258
++top10 even | play x cov 50                0.2642   0.266 0.262
++top10 even | play_call 60                 0.2583   0.260 0.256
++top10 even | calls + own 100              0.2695   0.278 0.261
++top10 even | calls + own 60               0.2886   0.304 0.273
++top10 even | calls + own 30               0.3311   0.357 0.306
++race | as is                              0.2769   0.280 0.274
++race | all halved                         0.2754   0.279 0.271
++race | all a quarter                      0.2830   0.287 0.279
++race | call 120                           0.2770   0.283 0.271
++race | call 60                            0.2784   0.286 0.271
++race | cov 60 rush 60 call 100            0.2766   0.284 0.269
++race | play x cov 100                     0.2749   0.276 0.274
++race | play x cov 50                      0.2801   0.281 0.279
++race | play_call 60                       0.2744   0.278 0.271
++race | calls + own 100                    0.2769   0.284 0.270
++race | calls + own 60                     0.2872   0.297 0.278
++race | calls + own 30                     0.3147   0.328 0.301
+even+top10 | as is                         0.2611   0.263 0.259
+even+top10 | all halved                    0.2601   0.261 0.259
+even+top10 | all a quarter                 0.2708   0.272 0.270
+even+top10 | call 120                      0.2600   0.264 0.256
+even+top10 | call 60                       0.2617   0.267 0.256
+even+top10 | cov 60 rush 60 call 100       0.2598   0.264 0.255
+even+top10 | play x cov 100                0.2571   0.257 0.257
+even+top10 | play x cov 50                 0.2624   0.263 0.262
+even+top10 | play_call 60                  0.2557   0.257 0.254
+even+top10 | calls + own 100               0.2652   0.268 0.262
+even+top10 | calls + own 60                0.2841   0.291 0.277
+even+top10 | calls + own 30                0.3266   0.341 0.312
+
+spread
+look 1650 | as is                          0.1176   0.146 0.089
+look 1650 | all halved                     0.1627   0.196 0.129
+look 1650 | all a quarter                  0.2163   0.251 0.182
+look 1650 | call 120                       0.1292   0.160 0.099
+look 1650 | call 60                        0.1415   0.173 0.110
+look 1650 | cov 60 rush 60 call 100        0.1515   0.187 0.116
+look 1650 | play x cov 100                 0.1339   0.162 0.106
+look 1650 | play x cov 50                  0.1552   0.183 0.128
+look 1650 | play_call 60                   0.1284   0.156 0.100
+look 1650 | calls + own 100                0.1826   0.220 0.146
+look 1650 | calls + own 60                 0.2149   0.253 0.177
+look 1650 | calls + own 30                 0.2767   0.317 0.236
+even 1650 | as is                          0.1267   0.150 0.104
+even 1650 | all halved                     0.1696   0.196 0.143
+even 1650 | all a quarter                  0.2201   0.249 0.192
+even 1650 | call 120                       0.1385   0.161 0.117
+even 1650 | call 60                        0.1501   0.172 0.129
+even 1650 | cov 60 rush 60 call 100        0.1581   0.180 0.137
+even 1650 | play x cov 100                 0.1397   0.162 0.118
+even 1650 | play x cov 50                  0.1581   0.180 0.136
+even 1650 | play_call 60                   0.1368   0.159 0.115
+even 1650 | calls + own 100                0.1903   0.214 0.167
+even 1650 | calls + own 60                 0.2227   0.248 0.197
+even 1650 | calls + own 30                 0.2858   0.316 0.255
++top10 even | as is                        0.1534   0.172 0.135
++top10 even | all halved                   0.1980   0.217 0.179
++top10 even | all a quarter                0.2489   0.266 0.232
++top10 even | call 120                     0.1667   0.187 0.146
++top10 even | call 60                      0.1774   0.199 0.156
++top10 even | cov 60 rush 60 call 100      0.1804   0.203 0.157
++top10 even | play x cov 100               0.1778   0.197 0.158
++top10 even | play x cov 50                0.2046   0.226 0.184
++top10 even | play_call 60                 0.1732   0.191 0.156
++top10 even | calls + own 100              0.2422   0.271 0.213
++top10 even | calls + own 60               0.2863   0.320 0.252
++top10 even | calls + own 30               0.3572   0.398 0.316
++race | as is                              0.1338   0.160 0.107
++race | all halved                         0.1760   0.203 0.149
++race | all a quarter                      0.2235   0.249 0.198
++race | call 120                           0.1420   0.168 0.116
++race | call 60                            0.1503   0.177 0.123
++race | cov 60 rush 60 call 100            0.1563   0.185 0.127
++race | play x cov 100                     0.1598   0.185 0.135
++race | play x cov 50                      0.1867   0.211 0.162
++race | play_call 60                       0.1508   0.175 0.127
++race | calls + own 100                    0.2029   0.229 0.176
++race | calls + own 60                     0.2369   0.263 0.211
++race | calls + own 30                     0.2958   0.323 0.269
+even+top10 | as is                         0.1574   0.171 0.144
+even+top10 | all halved                    0.2026   0.217 0.189
+even+top10 | all a quarter                 0.2539   0.268 0.240
+even+top10 | call 120                      0.1691   0.183 0.156
+even+top10 | call 60                       0.1782   0.191 0.165
+even+top10 | cov 60 rush 60 call 100       0.1813   0.195 0.168
+even+top10 | play x cov 100                0.1810   0.194 0.168
+even+top10 | play x cov 50                 0.2072   0.221 0.193
+even+top10 | play_call 60                  0.1771   0.190 0.165
+even+top10 | calls + own 100               0.2456   0.265 0.227
+even+top10 | calls + own 60                0.2888   0.312 0.266
+even+top10 | calls + own 30                0.3584   0.387 0.329
+
+allow none
+look 1650 | as is                          0.4910   0.571 0.411
+look 1650 | all halved                     0.4800   0.559 0.401
+look 1650 | all a quarter                  0.4725   0.553 0.392
+look 1650 | call 120                       0.4820   0.556 0.408
+look 1650 | call 60                        0.4808   0.552 0.410
+look 1650 | cov 60 rush 60 call 100        0.4774   0.550 0.405
+look 1650 | play x cov 100                 0.4868   0.570 0.403
+look 1650 | play x cov 50                  0.4824   0.570 0.395
+look 1650 | play_call 60                   0.4865   0.567 0.406
+look 1650 | calls + own 100                0.4745   0.551 0.398
+look 1650 | calls + own 60                 0.4723   0.550 0.394
+look 1650 | calls + own 30                 0.4662   0.551 0.382
+even 1650 | as is                          0.5005   0.587 0.414
+even 1650 | all halved                     0.4891   0.575 0.403
+even 1650 | all a quarter                  0.4800   0.568 0.392
+even 1650 | call 120                       0.4800   0.561 0.399
+even 1650 | call 60                        0.4707   0.550 0.392
+even 1650 | cov 60 rush 60 call 100        0.4697   0.549 0.390
+even 1650 | play x cov 100                 0.4946   0.583 0.407
+even 1650 | play x cov 50                  0.4899   0.579 0.400
+even 1650 | play_call 60                   0.4962   0.585 0.408
+even 1650 | calls + own 100                0.4650   0.546 0.384
+even 1650 | calls + own 60                 0.4581   0.539 0.377
+even 1650 | calls + own 30                 0.4570   0.538 0.376
++top10 even | as is                        0.4807   0.567 0.394
++top10 even | all halved                   0.4695   0.559 0.380
++top10 even | all a quarter                0.4620   0.556 0.368
++top10 even | call 120                     0.4772   0.567 0.388
++top10 even | call 60                      0.4798   0.572 0.387
++top10 even | cov 60 rush 60 call 100      0.4732   0.565 0.382
++top10 even | play x cov 100               0.4712   0.566 0.377
++top10 even | play x cov 50                0.4661   0.565 0.367
++top10 even | play_call 60                 0.4755   0.565 0.386
++top10 even | calls + own 100              0.4656   0.565 0.366
++top10 even | calls + own 60               0.4673   0.569 0.366
++top10 even | calls + own 30               0.4677   0.569 0.366
++race | as is                              0.4686   0.544 0.393
++race | all halved                         0.4554   0.531 0.380
++race | all a quarter                      0.4450   0.523 0.367
++race | call 120                           0.4530   0.520 0.386
++race | call 60                            0.4491   0.515 0.384
++race | cov 60 rush 60 call 100            0.4473   0.513 0.381
++race | play x cov 100                     0.4619   0.542 0.381
++race | play x cov 50                      0.4566   0.541 0.372
++race | play_call 60                       0.4604   0.538 0.383
++race | calls + own 100                    0.4417   0.514 0.369
++race | calls + own 60                     0.4377   0.513 0.363
++race | calls + own 30                     0.4351   0.513 0.357
+even+top10 | as is                         0.4855   0.578 0.393
+even+top10 | all halved                    0.4721   0.569 0.375
+even+top10 | all a quarter                 0.4628   0.564 0.362
+even+top10 | call 120                      0.4732   0.570 0.376
+even+top10 | call 60                       0.4700   0.569 0.371
+even+top10 | cov 60 rush 60 call 100       0.4659   0.562 0.370
+even+top10 | play x cov 100                0.4734   0.572 0.374
+even+top10 | play x cov 50                 0.4674   0.568 0.366
+even+top10 | play_call 60                  0.4781   0.577 0.380
+even+top10 | calls + own 100               0.4552   0.556 0.354
+even+top10 | calls + own 60                0.4505   0.554 0.347
+even+top10 | calls + own 30                0.4474   0.550 0.345
+none |                                     0.5448   0.648 0.442
+
+allow own
+look 1650 | as is                          0.4487   0.533 0.365
+look 1650 | all halved                     0.4444   0.529 0.360
+look 1650 | all a quarter                  0.4400   0.524 0.356
+look 1650 | call 120                       0.4477   0.531 0.364
+look 1650 | call 60                        0.4479   0.532 0.364
+look 1650 | cov 60 rush 60 call 100        0.4460   0.529 0.363
+look 1650 | play x cov 100                 0.4438   0.531 0.356
+look 1650 | play x cov 50                  0.4402   0.530 0.350
+look 1650 | play_call 60                   0.4455   0.531 0.360
+look 1650 | calls + own 100                0.4400   0.527 0.353
+look 1650 | calls + own 60                 0.4373   0.527 0.348
+look 1650 | calls + own 30                 0.4338   0.525 0.342
+even 1650 | as is                          0.4499   0.534 0.366
+even 1650 | all halved                     0.4462   0.531 0.361
+even 1650 | all a quarter                  0.4424   0.528 0.356
+even 1650 | call 120                       0.4477   0.532 0.364
+even 1650 | call 60                        0.4469   0.530 0.363
+even 1650 | cov 60 rush 60 call 100        0.4459   0.529 0.363
+even 1650 | play x cov 100                 0.4470   0.533 0.361
+even 1650 | play x cov 50                  0.4446   0.533 0.357
+even 1650 | play_call 60                   0.4481   0.534 0.363
+even 1650 | calls + own 100                0.4427   0.528 0.357
+even 1650 | calls + own 60                 0.4410   0.527 0.355
+even 1650 | calls + own 30                 0.4410   0.526 0.356
++top10 even | as is                        0.4411   0.531 0.352
++top10 even | all halved                   0.4346   0.527 0.342
++top10 even | all a quarter                0.4292   0.524 0.335
++top10 even | call 120                     0.4424   0.534 0.351
++top10 even | call 60                      0.4446   0.537 0.352
++top10 even | cov 60 rush 60 call 100      0.4412   0.533 0.350
++top10 even | play x cov 100               0.4333   0.529 0.337
++top10 even | play x cov 50                0.4294   0.528 0.331
++top10 even | play_call 60                 0.4361   0.529 0.343
++top10 even | calls + own 100              0.4337   0.532 0.336
++top10 even | calls + own 60               0.4343   0.535 0.334
++top10 even | calls + own 30               0.4355   0.535 0.336
++race | as is                              0.4437   0.530 0.358
++race | all halved                         0.4389   0.526 0.352
++race | all a quarter                      0.4347   0.522 0.347
++race | call 120                           0.4421   0.527 0.357
++race | call 60                            0.4416   0.527 0.356
++race | cov 60 rush 60 call 100            0.4403   0.525 0.355
++race | play x cov 100                     0.4372   0.528 0.347
++race | play x cov 50                      0.4333   0.527 0.340
++race | play_call 60                       0.4393   0.528 0.351
++race | calls + own 100                    0.4347   0.523 0.346
++race | calls + own 60                     0.4325   0.522 0.343
++race | calls + own 30                     0.4312   0.521 0.341
+even+top10 | as is                         0.4413   0.532 0.351
+even+top10 | all halved                    0.4342   0.528 0.340
+even+top10 | all a quarter                 0.4292   0.525 0.333
+even+top10 | call 120                      0.4404   0.532 0.349
+even+top10 | call 60                       0.4402   0.532 0.348
+even+top10 | cov 60 rush 60 call 100       0.4382   0.529 0.347
+even+top10 | play x cov 100                0.4340   0.531 0.337
+even+top10 | play x cov 50                 0.4307   0.530 0.332
+even+top10 | play_call 60                  0.4367   0.531 0.342
+even+top10 | calls + own 100               0.4321   0.528 0.337
+even+top10 | calls + own 60                0.4316   0.527 0.336
+even+top10 | calls + own 30                0.4315   0.526 0.337
+none |                                     0.4481   0.540 0.356
+
+allow real
+look 1650 | as is                          0.4604   0.544 0.377
+look 1650 | all halved                     0.4592   0.544 0.375
+look 1650 | all a quarter                  0.4580   0.543 0.373
+look 1650 | call 120                       0.4599   0.544 0.376
+look 1650 | call 60                        0.4597   0.543 0.376
+look 1650 | cov 60 rush 60 call 100        0.4592   0.543 0.376
+look 1650 | play x cov 100                 0.4575   0.544 0.371
+look 1650 | play x cov 50                  0.4551   0.544 0.366
+look 1650 | play_call 60                   0.4590   0.545 0.374
+look 1650 | calls + own 100                0.4561   0.543 0.369
+look 1650 | calls + own 60                 0.4543   0.543 0.366
+look 1650 | calls + own 30                 0.4523   0.543 0.361
+even 1650 | as is                          0.4592   0.544 0.375
+even 1650 | all halved                     0.4573   0.544 0.371
+even 1650 | all a quarter                  0.4553   0.544 0.367
+even 1650 | call 120                       0.4585   0.543 0.374
+even 1650 | call 60                        0.4582   0.543 0.374
+even 1650 | cov 60 rush 60 call 100        0.4576   0.542 0.373
+even 1650 | play x cov 100                 0.4575   0.545 0.370
+even 1650 | play x cov 50                  0.4562   0.545 0.367
+even 1650 | play_call 60                   0.4586   0.544 0.373
+even 1650 | calls + own 100                0.4562   0.542 0.370
+even 1650 | calls + own 60                 0.4555   0.542 0.369
+even 1650 | calls + own 30                 0.4557   0.543 0.369
++top10 even | as is                        0.4572   0.543 0.371
++top10 even | all halved                   0.4544   0.543 0.366
++top10 even | all a quarter                0.4509   0.542 0.360
++top10 even | call 120                     0.4567   0.543 0.371
++top10 even | call 60                      0.4566   0.543 0.370
++top10 even | cov 60 rush 60 call 100      0.4560   0.542 0.370
++top10 even | play x cov 100               0.4513   0.544 0.359
++top10 even | play x cov 50                0.4478   0.544 0.351
++top10 even | play_call 60                 0.4543   0.543 0.365
++top10 even | calls + own 100              0.4504   0.542 0.359
++top10 even | calls + own 60               0.4495   0.542 0.357
++top10 even | calls + own 30               0.4523   0.542 0.363
++race | as is                              0.4584   0.543 0.374
++race | all halved                         0.4563   0.542 0.370
++race | all a quarter                      0.4538   0.541 0.366
++race | call 120                           0.4574   0.542 0.373
++race | call 60                            0.4570   0.541 0.373
++race | cov 60 rush 60 call 100            0.4567   0.541 0.373
++race | play x cov 100                     0.4543   0.543 0.366
++race | play x cov 50                      0.4516   0.543 0.361
++race | play_call 60                       0.4557   0.543 0.368
++race | calls + own 100                    0.4532   0.540 0.366
++race | calls + own 60                     0.4520   0.540 0.364
++race | calls + own 30                     0.4535   0.541 0.366
+even+top10 | as is                         0.4570   0.543 0.370
+even+top10 | all halved                    0.4540   0.543 0.365
+even+top10 | all a quarter                 0.4508   0.543 0.359
+even+top10 | call 120                      0.4564   0.543 0.369
+even+top10 | call 60                       0.4562   0.543 0.369
+even+top10 | cov 60 rush 60 call 100       0.4556   0.542 0.369
+even+top10 | play x cov 100                0.4529   0.545 0.361
+even+top10 | play x cov 50                 0.4510   0.546 0.356
+even+top10 | play_call 60                  0.4548   0.544 0.366
+even+top10 | calls + own 100               0.4521   0.543 0.361
+even+top10 | calls + own 60                0.4509   0.543 0.358
+even+top10 | calls + own 30                0.4511   0.544 0.358
+none |                                     0.4595   0.542 0.377

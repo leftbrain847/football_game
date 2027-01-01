@@ -3,6 +3,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, pendingJobs, playJob, startYear, withResults, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { applySandbox, sandboxOf } from '../../src/league/sandbox';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { COL, PLAY_KINDS, outcomeOf } from '../../src/league/playlog';
 const [, , dir, seasons, part, flip, baseL, tag, reseed] = process.argv as string[], D = DEFAULT_LEAGUE_SIM_CONFIG;
 const cfg: LeagueSimConfig = { ...D, calendar: { ...D.calendar, regularSeasonWeeks: 11 }, schedule: { ...D.schedule, gamesPerSeason: 10, byeWindow: { first: 3, last: 9 } }, playoffs: { ...D.playoffs, perConference: 4, byes: 0 } };
@@ -24,4 +26,6 @@ for (let y = 0; y < Number(seasons); y++) {
   }
   appendFileSync('/tmp/nd/half.jsonl', JSON.stringify({ tag, dir, flip, y, reseed, ...o }) + '\n');
   w = finishYear(j).world!;
+  // A lead-in: the league's first summer on the new system, kept for every arm to start from.
+  if (process.env['KEEP']) { mkdirSync(process.env['KEEP'], { recursive: true }); writeFileSync(`${process.env['KEEP']}/world.json.gz`, gzipSync(JSON.stringify({ done: y, world: w }))); }
 }
