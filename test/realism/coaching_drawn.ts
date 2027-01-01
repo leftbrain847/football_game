@@ -17,7 +17,7 @@ const DEF = new Set(['DE', 'DT', 'LB', 'CB', 'S']);
 export const best = (w: LeagueWorld, t: string, def: boolean): number => mean(w.franchise.rosters[t]!.active.map((id) => w.franchise.players[id]!).filter((p) => DEF.has(p.position) === def && p.position !== 'K' && p.position !== 'P').map(overall).sort((a, b) => b - a).slice(0, 12));
 
 /** A year whose scores are drawn: a point and a half for each point of overall between the two units, and a game's luck. */
-export function drawnYear(w: LeagueWorld, cfg: LeagueSimConfig, seed: number): LeagueWorld {
+export function drawnYear(w: LeagueWorld, cfg: LeagueSimConfig, seed: number, team?: string): LeagueWorld {
   const s = newSeason(w.franchise, cfg), str = Object.fromEntries(w.franchise.league.teams.map((t) => [t.id, [best(w, t.id, false), best(w, t.id, true)] as const]));
   for (const g of s.schedule.games) {
     const pts = (o: string, d: string, k: string): number => Math.max(0, Math.round(23 + 1.5 * (str[o]![0] - str[d]![1]) + 9.5 * hashNormal(seed, 'pts', s.year, g.week, g.home, k)));
@@ -28,7 +28,7 @@ export function drawnYear(w: LeagueWorld, cfg: LeagueSimConfig, seed: number): L
   for (const [t, r] of Object.entries(w.franchise.rosters)) for (const id of r.active) s.players[id] = { team: t, gp: 17, line: {} };
   s.week = cfg.calendar.regularSeasonWeeks;
   s.champion = Object.entries(s.records).sort((a, b) => b[1].w - a[1].w || b[1].pf - b[1].pa - a[1].pf + a[1].pa)[0]![0];
-  return afterSeason(w, s, ruledOf(w, cfg), cfg, undefined, ACFG);
+  return afterSeason(w, s, ruledOf(w, cfg), cfg, undefined, ACFG, team ? { team } : {});
 }
 
 /** How far apart the staffs are: each leaning's spread between teams. */

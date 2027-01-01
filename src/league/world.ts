@@ -94,8 +94,6 @@ export interface LeagueWorld {
   coaches?: Coaches;
   /** Former players who coach, and what they did in it (mind/coaching.ts), written only with its switch on. */
   coaching?: CoachingLife;
-  /** The person's team, while a franchise of his is in the sim (./saved.ts; never saved): its staff is his. Only the coaching reads it. */
-  mine?: TeamId;
   /** Free agents: seasons in a row nobody signed them. */
   unsigned: Record<PlayerId, number>;
   /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next game played on. */
@@ -402,7 +400,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
       season: season.year, year, before: w.franchise, records: season.records, taughtBefore: w.taught ?? {}, taught, coaches,
       retired: new Map([...hall, ...kept].filter((e) => coached.has(e.id)).map((e) => [e.id, e] as const).concat(r.retired.map((p) => [p.id, retiredEntry(p, careers[p.id] ?? noCareer(p))] as const))),
       ...(w.adapt ? { styles: Object.fromEntries(Object.entries(adaptInUse(w)!.staffs).map(([t, s]) => [t, s.style])) } : {}),
-      starters: cfg.trades.starters, held: w.mine ?? null,
+      starters: cfg.trades.starters, held: draft.team ?? null,
     }, K, acfg.caller);
     coaching = y.life; coaches = y.coaches;
   }
@@ -496,7 +494,7 @@ export function simYear(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_S
 
 /** Everything after the last game: the history, careers, the offseason, and (adaptive) the staffs' offseason. */
 export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueSimConfig, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, x: AfterSeasonOptions = {}): LeagueWorld {
-  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(x.draft ? { picks: x.draft } : {}), ...(x.summer ? { summer: x.summer } : {}) });
+  const { summary, usage, model, o } = beforeStaffs(w, season, ruled, cfg, fcfg, acfg, { ...(x.draft ? { picks: x.draft } : {}), ...(x.summer ? { summer: x.summer } : {}), ...(x.team ? { team: x.team } : {}) });
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
@@ -567,6 +565,8 @@ export interface AfterSeasonOptions {
   draft?: readonly DraftPick[];
   /** The person's word on the summer (src/league/myseason/summer.ts). None: his staff decides. */
   summer?: SummerCalls;
+  /** The person's team: its staff is his, so the coaches' rise leaves it alone (./mind/coaching.ts). None: every team is the league's. */
+  team?: TeamId;
 }
 
 /** The offseason up to the staffs' own (the history, careers, the ledger, usage, the franchise's offseason). */
