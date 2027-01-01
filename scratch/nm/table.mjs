@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 const dir = process.argv[2], N = Number(process.argv[3] ?? 10), arms = {};
 for (const d of readdirSync(dir)) {
   const f = d.endsWith('.jsonl') ? `${dir}/${d}` : `${dir}/${d}/seasons.jsonl`;
-  if (!existsSync(f)) continue;
+  if (!existsSync(f) || /^(why|answers)-/.test(d)) continue;
   const L = readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   for (const r of L) r.newShare = ((r.byOrigin.invented?.[0] ?? 0) + (r.byOrigin.copied?.[0] ?? 0)) / Object.values(r.byOrigin).reduce((a, b) => a + b[0], 0);
   if (L.length) (arms[L[0].arm] ??= {})[L[0].seed] = L;
