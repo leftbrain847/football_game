@@ -105,5 +105,11 @@ A league on `new` tries itself out before its next game when it is new, when its
 
 Both clear the bar. In the league that pays for runs, teams with a trial ran on 90% of plays in the first three weeks; those without on 63 to 68%. Four leagues a row is not many, and both halves play the same season, so it says a team with a trial beats one without, not that the league scores more.
 
+**And at a rule change?** The same test in leagues two seasons old, when runs of five yards begin to pay two points (seeds 11 to 14, same bar, written first): 13.7, 7.3, 6.0, 13.9, an average of **+10.2 points a game**, error 2.1. Teams with a trial ran on 89% of plays that season, the rest on 77%. That is the trial's film and the putting right of old film together; which does more was not measured.
+
+**What it costs:** in a browser slowed four times, on one thread, a 16-team league's trial after a change took 264 seconds. The app shares the games over its workers, so about a quarter of that with four (worked out, not timed on a phone). The page is never busy for more than about 2 seconds at a time.
+
+**Plays tried against calls before the first game: built, measured, not kept.** The [matrix](matchup_matrix.md) is made in the summer, so a new league has none in its first season and a changed one none until the next summer. Making one right after the trial did not help the teams that read it, every team having had its trial: -3.0, -0.3, -2.1 and +1.0 points a game in new leagues (average -1.1, error 0.9), and -1.2, -2.2, +0.3 and +3.2 at a rule change in leagues ten seasons old (average 0.0, error 1.2). It is on branch `nr-tries_at_change`, working and tested, if the matrix ever gets sharper.
+
 **Bodies under a changed rulebook: tried, not built.** The same finished play can be valued in both games (four downs or three) and the nudged pairs compared as for a house rule. At 2,000 snaps twice, three downs showed nothing above luck in a first league, while a league that had changed nothing came within a hair of trusting "better backs all round" (3.5 standard errors, the bar is 4): what points are worth is itself measured with error, and that error lets general worth in. Staffs must never learn that, so changed downs and scoring say nothing about bodies.
 

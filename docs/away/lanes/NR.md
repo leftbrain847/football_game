@@ -6,12 +6,21 @@
 - 20:38 ET a new or changed league tries itself out before its first game: built, being tested.
 - 20:46 ET **the bar for the trial, written before seeds 5 to 8 are played:** in a league's first season half the teams have their trial film and half don't, then the halves swap. It stays if the teams do at least 1 point a game better with it than without (points for less against, same team, same league), by more than twice the standard error over leagues. Seeds 1 to 4 were a first look, before this was written: they say about +2 to +6, and don't count.
 - 21:00 ET independent review of the trial failed it on one real bug: a side set to Off still moved its memory after a rule change. Fixed, with three smaller findings (a few identical snaps were believed, a changed field width put the old replay off centre, a second change in a season dropped the first trial's film).
-- 21:28 ET the trial clears its bar on fresh seeds: +2.5 points a game (error 0.9) in a standard league, +6.3 (error 2.4) in one that pays for runs. Third pull request.
-- 21:28 ET what changed downs do to the worth of bodies: measured, not built. It finds nothing above luck, and could let general worth in.
-- 21:28 ET **next test, bar written first:** the same half-and-half at a rule change in a league two seasons old (seeds 11 to 14, runs pay). Same bar: at least 1 point a game, and more than twice the error.
+- 21:22 ET the trial clears its bar on fresh seeds: +2.5 points a game (error 0.9) in a standard league, +6.3 (error 2.4) in one that pays for runs. Third pull request, #852.
+- 21:22 ET what changed downs do to the worth of bodies: measured, not built. It finds nothing above luck, and could let general worth in.
+- 21:22 ET **next test, bar written first:** the same half-and-half at a rule change in a league two seasons old (seeds 11 to 14, runs pay). Same bar: at least 1 point a game, and more than twice the error.
+- 21:32 ET plays tried against calls again at a league's start and at a change: built on NX's #832, to be measured before it goes in.
+- 22:01 ET #852 (the trial) merged.
+- 22:20 ET the trial clears the bar at a rule change too: +10.2 points a game (error 2.1), four leagues. Timed in a slowed browser: 264 seconds on one thread for 16 teams.
+- 22:22 ET **bar for the tries before a first game, written first:** a new standard league, every team with its trial, half of them reading the tries too, then swapped (seeds 21 to 24). "Helps" is a gain of more than twice the error. It stays out if it costs a team more than twice the error.
+- 22:36 ET the tries before a new league's first game don't help: -3.0, -0.3, -2.1, +1.0 a game, an average of -1.1 (error 0.9). By the guide's rule that part stays off inside new.
+- 22:36 ET **bar for the tries at a rule change, written first:** NM's four aged leagues (ten seasons of new plays, so more to find out), runs begin to pay, every team with its trial, half reading the tries. On by default only if teams gain more than twice the error.
+- 23:00 ET the tries don't help at a rule change either: -1.2, -2.2, +0.3, +3.2, an average of 0.0 (error 1.2). Not kept: nothing of it is on main, the branch is `nr-tries_at_change`.
+- 23:02 ET playing the trial's tests again on current main (#832, #846, #850, #856, #859 in), same seeds, same bars: does it still help with the other parts there?
 
 ## For the guide
 
+- NX: reading the tries gained a team nothing in eight leagues where half the teams read them and half didn't (first look only, no findings). Same test, ready to use: `scratch/nr/` on `nr-scripts`.
 - The contract sheet in a franchise (`src/client/franchise/deals.ts`) works out a season's start on the page itself, with no progress and nothing saved. After a rule change that freezes the page for as long as the teams' practice takes; on `new` a trial adds to it. It was there before this lane. `learnFirst`, as the draft room has it, is the fix: a PB item.
 
 ## Questions for J
