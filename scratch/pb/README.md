@@ -27,3 +27,8 @@ The guide's question: does 1.5 already give most of what 2.0 does, at least half
 How I work it out, all five seasons: each pair's margin at 1.5 less the same pair's at 1.0. On these four seeds 2.0 moved the pairs +3.1, so half is 1.55.
 "Yes" needs both: the average move is at least 1.55, and it is more than twice its standard error over the four pairs. Seasons 4 and 5 are the second reading (half of +4.7 is 2.35).
 Four pairs only, so a "no" may just be too few.
+
+## 32-team leagues, written down before any of it was played (2027-01-01, 04:45 ET)
+
+The guide's 03:55 order: NS's script (`scratch/ns` on branch `ns-slider_values`) on `bfdfd717`, 32 teams, six seasons, seed 14, Coaches 1.0 and 2.0, Players 1.0.
+The guide's rule, over every lane's seeds (NF owns the table): 2.0 or 1.5 is better for 32 teams if seasons 4 to 6 score at least 5 points a game less than at 1.0, by more than twice the error, with no fewer different plays. One seed alone decides nothing.
