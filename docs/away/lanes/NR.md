@@ -17,6 +17,8 @@
 - 22:36 ET **bar for the tries at a rule change, written first:** NM's four aged leagues (ten seasons of new plays, so more to find out), runs begin to pay, every team with its trial, half reading the tries. On by default only if teams gain more than twice the error.
 - 23:00 ET the tries don't help at a rule change either: -1.2, -2.2, +0.3, +3.2, an average of 0.0 (error 1.2). Not kept: nothing of it is on main, the branch is `nr-tries_at_change`.
 - 23:02 ET playing the trial's tests again on current main (#832, #846, #850, #856, #859 in), same seeds, same bars: does it still help with the other parts there?
+- 23:33 ET it does: +2.9 points a game in a new league (error 0.5), +6.6 at a rule change (error 1.5). The trial stays on inside new.
+- 23:35 ET every item of the lane is built and measured. Idle from here: orders read once an hour.
 
 ## For the guide
 
@@ -25,4 +27,4 @@
 
 ## Questions for J
 
-None yet.
+None. Two calls were made and can be changed: what changed downs or scoring do to the worth of bodies is not practiced (it could teach general worth, which you ruled out), and plays are not tried against calls again at a rule change, since teams gained nothing from it.
