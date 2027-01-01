@@ -17,8 +17,10 @@ export const DEFAULT_TAPE_SEASONS = 3;
  * What a slimmed season may weigh in a save (held by a test): a base for the league-wide parts (leaders, playoffs,
  * play lines) plus a share per team (records, who ran what). Measured: about 10 KB a season for 32 teams (42 KB with
  * the full film), 6 KB for 4 (7.2 KB once the season leaders and notes counted every carrier move, 2026-12-05).
+ * An alarm for bloat, not a cap: nothing in the game stops at it. Ordinary 4-team seasons run 6.7 to 8.4 KB (more than half
+ * of it the season leaders), so the base leaves a fifth of room over the largest seen (J, 2027-01-01: "10k go", for 4 teams).
  */
-export const SLIM_BUDGET = { baseBytes: 6300, bytesPerTeam: 300 };
+export const SLIM_BUDGET = { baseBytes: 8800, bytesPerTeam: 300 };
 
 /** A season summary as far as its film goes (history.ts `SeasonSummary`). */
 export interface FilmOf { tape: Tape; runBy?: Record<string, number> }
