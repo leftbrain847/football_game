@@ -13,7 +13,7 @@
  *
  * The same rules for every team but one: the person's own (`held`) neither hires nor loses anyone.
  *
- * Pure. No snap reads any of it but through the style. Off (as shipped) nothing calls it.
+ * Pure. No snap reads any of it but through the style. Off, nothing calls it.
  */
 import { COVERAGE_TYPES, type CoverageType } from '../../../engine/src';
 import { overall } from '../../franchise/player';
@@ -51,7 +51,7 @@ export interface CoachingConfig {
 }
 
 export const DEFAULT_COACHING_CONFIG: CoachingConfig = {
-  enabled: false,
+  enabled: true,
   window: 3, poor: 0.25,
   seasons: { side: 3, head: 3 },
   mark: { taught: 0.4, full: 0.5, group: 0.3, side: 0.3 },
