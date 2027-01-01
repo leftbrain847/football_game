@@ -5,7 +5,7 @@
  * play exactly (src/client/plays/recall.ts: it is kept, so no re-sim) and plays its film; it is then seen and the
  * next one takes its place on the next visit.
  */
-import { adaptNow, leagueOf, unpackWarehouse, worthALook, type Warehouse, type WorthPick } from '../../league';
+import { adaptTold, leagueOf, unpackWarehouse, worthALook, type Warehouse, type WorthPick } from '../../league';
 import { simVocabulary, snapFacts, snapFilm } from '../../league/insight';
 import { lineageOf } from '../../league/store/chunks';
 import type { FranchiseState } from '../../franchise';
@@ -53,7 +53,7 @@ export function worthALookSection(state: FranchiseState, store: () => Promise<Pl
     const kept = await keptAlong(s, lineageOf(state));
     const picks = worthALook(kept, new Set(seenPlays()));
     if (!picks.length) { box.remove(); return; }
-    const l = leagueOf(state), vocab = simVocabulary({ franchise: state, adapt: adaptNow(state) });
+    const l = leagueOf(state), vocab = simVocabulary({ franchise: state, adapt: adaptTold(state) });
     const bySeason = new Map(kept.map((k) => [k.season, k])), unpacked = new Map<number, Warehouse>();
     const whOf = (season: number): Warehouse => { let w = unpacked.get(season); if (!w) { w = unpackWarehouse(bySeason.get(season)!.plays); unpacked.set(season, w); } return w; };
     box.querySelector('.ds-skeleton')?.remove();

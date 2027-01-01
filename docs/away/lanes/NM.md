@@ -12,11 +12,11 @@ Classic is today's game. "New as it ships" is the new learning as it stands on m
 | Climb less than classic's | | 7 ± 4 | 6 ± 3 |
 | Snaps from new plays, seasons 8 to 10 | 80% | 52% | 68% |
 | Different plays in the league after ten seasons | 55 | 38 | 37 |
-| Against classic teams in one league, points a game | | -1.3 ± 0.6 (on `bfdfd717`) | -0.2 ± 0.6 |
+| Against classic teams in one league, points a game | | **-1.7 ± 0.7, worse** | -0.2 ± 0.7, level |
 
 1. **Scoring still climbs on all three.** Nothing built tonight stops it. The bar, written before any result, was 10 points less climb and more than twice the error; neither setup meets it.
 2. **New probably climbs somewhat less than classic.** On this build neither gap is quite twice its error. On the midnight build, with eight leagues as well, it was 7 ± 2. New ends lower in seven leagues of eight, the proposed setup in six.
-3. **The proposed setup is the better of the two new ones.** It scores and climbs about the same as new as it ships (2 ± 3 and 1 ± 2 apart), with more new plays on the field (68% of late snaps against 52%, a gap of 15 ± 4), and it plays level with classic where shipped new trailed. That last comparison is across two builds.
+3. **The proposed setup looks like the better of the two new ones.** Shipped new loses to classic head to head, by the bar written beforehand. The proposed setup is level with it. Seed against seed the proposed setup does 1.5 ± 0.7 points a game better than shipped new, right at twice its error, so nearly shown and not quite. It scores and climbs about the same (2 ± 3 and 1 ± 2 apart), with more new plays on the field (68% of late snaps against 52%, a gap of 15 ± 4).
 4. **New costs variety:** about 37 different plays in a league after ten seasons against 55.
 5. **Why it climbs:** new plays. With none drawn up the climb all but stops (3 points), and they gain about 3.7 yards more a snap than the opening passes even against a defense that knows them. The defense has a call that stops most of them, a different one for different plays.
 
@@ -25,7 +25,7 @@ Each league, points a game in seasons 8 to 10 (seeds 11, 12, 13, 14, 15, 16, 17,
 - New as it ships 53, 42, 73, 57, 58, 67, 57, 62
 - The proposed setup 54, 57, 69, 65, 52, 60, 66, 62
 
-Whose leagues: classic NM; the proposed setup PL (11, 12, 13, 2027) and PD (14 to 17); new as it ships NM (11, 12, 13, 2027) and PD (14 to 17). PD played classic 14 to 17 too, and every number matched NM's. Head to head: NM and PB for shipped new, NE and ND for the proposed setup. How long summers take is in NR's log.
+Whose leagues: classic NM; the proposed setup PL (11, 12, 13, 2027) and PD (14 to 17); new as it ships NM (11, 12, 13, 2027) and PD (14 to 17). PD played classic 14 to 17 too, and every number matched NM's. Head to head, all on the same build: NM for shipped new, NE and ND for the proposed setup, 16 leagues and about 2,800 games each; the error is over leagues. Shipped new's loss is all offense, 1.8 ± 0.4 points a game behind classic's; its defenses are level. How long summers take is in NR's log.
 
 ## Log
 
@@ -68,6 +68,11 @@ Whose leagues: classic NM; the proposed setup PL (11, 12, 13, 2027) and PD (14 t
 - 06:30 ET | For the 10:00 table, new **as it ships** is also played on `8a0030ee`, all eight seeds, after classic: borrowing, fading and personnel went off by default since `bfdfd717`, so the older leagues can't stand in for it. Then all three setups are on one build.
 
 - 08:00 ET | The one table for J is at the top of this file: classic, new as it ships and the proposed setup on one build, eight seeds each.
+
+- 08:05 ET | One gap left in that table: head to head, shipped new was played on an older build than the proposed setup. Started the same eight seeds of shipped new against classic on `8a0030ee`. Written first: the same bar, and shipped new and the proposed setup are called different only past twice the error, seed against seed.
+
+- 09:36 ET | Shipped new against classic on `8a0030ee`, eight seeds, is done and in the table at the top. It is worse than classic by the bar (-1.7 ± 0.7). The midnight build had said -1.3 ± 0.6, just short.
+- 09:40 ET | Lane NM's queue is done. Nothing held, nothing waiting for a yes. Hourly wake-ups from here.
 
 ## New with the matrix off, honest practice off and offenses acting on film (05:46 ET, `8a0030ee`)
 

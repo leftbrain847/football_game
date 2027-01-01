@@ -3,7 +3,7 @@ import { careerWords } from '../franchise/career';
 import { kicksNote } from '../franchise/kicking';
 import { coachedLines } from '../franchise/coach';
 import { countOf, type FranchiseState } from '../../franchise';
-import { hallRows, adaptNow, leagueOf, type AlmanacSource, type HallRow } from '../../league';
+import { hallRows, adaptTold, leagueOf, type AlmanacSource, type HallRow } from '../../league';
 import { facePortrait } from '../faces';
 import { drawPage, leagueSource } from '../insight';
 import { peopleTab } from '../insight/people';
@@ -30,7 +30,7 @@ export interface AllTimeOptions {
 
 const almanacOf = (f: FranchiseState): AlmanacSource | null => {
   const l = leagueOf(f);
-  return l ? { franchise: f, history: l.history, hall: l.hall, adapt: adaptNow(f) } : null;
+  return l ? { franchise: f, history: l.history, hall: l.hall, adapt: adaptTold(f) } : null;
 };
 
 function hallPage(state: FranchiseState, r: HallRow): HTMLElement {

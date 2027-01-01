@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anyRewindable, defaultFileName, pickRow, REWIND_WORDS, rewindTimeline, weekChoices, type TimelineSeason } from '../../src/league/store/timeline';
+import { anyRewindable, defaultFileName, pickRow, REWIND_WORDS, rewindTimeline, weekChoices, weeksDiffer, type TimelineSeason } from '../../src/league/store/timeline';
 
 const H: TimelineSeason[] = [
   { year: 2026, champion: 'a', records: { a: [12, 5, 0], u: [6, 11, 0] } },
@@ -46,6 +46,17 @@ describe('rewind timeline', () => {
       { week: 0, label: REWIND_WORDS.start }, { week: 1, label: 'After week 1' }, { week: 2, label: 'After week 2' }, { week: 3, label: 'After week 3 · before the playoffs' },
     ]);
     expect(weekChoices({ weeks: 0, now: false })).toHaveLength(1);
+  });
+
+  it('says when a season changed part-way, so its weeks may come out differently', () => {
+    const choices = [2026, 2027, 2028, 2029].map((season) => ({ season, weeks: 17 })), history = [{ ...H[0]!, changedWhilePlayed: false }, { ...H[1]!, changedWhilePlayed: true }, H[2]!];
+    const said = (changedNow: boolean, week: number): number[] => rewindTimeline({ ...base, history, choices, playedWeeks: 4, changedNow }).filter((r) => weeksDiffer(r, week)).map((r) => r.season);
+    expect(said(false, 3)).toEqual([2027]);
+    expect(said(true, 3)).toEqual([2029, 2027]);
+    // Its start is the same start, whatever came after.
+    expect(said(true, 0)).toEqual([]);
+    expect(weeksDiffer({ season: 2027, changed: true }, 3)).toBe(REWIND_WORDS.changed(2027));
+    expect(weeksDiffer(null, 3)).toBeNull();
   });
 
   it('default name: team, season and week, within the length', () => {

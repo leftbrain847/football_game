@@ -10,6 +10,7 @@
 - 04:24 ET all four pairs in on `bfdfd717`: no help shown. It agrees with NX, who recommends the matrix off (#902, held for J). This lane is free again.
 - 04:29 ET #904 merged. 05:42 ET the guide's 05:10 order: the proposed setup as whole leagues on `8a0030ee`, seeds 11, 12, 13 and 2027, bar written first.
 - 07:16 ET my four are in, and PD's four: it misses the bar (below). Now playing new as it ships on the same build and seeds, for the 06:25 question.
+- 08:45 ET those are in, and PD's: the table below has all three, for NM's 10:00 table. The lines are on `pl-matrix_runs`.
 - Pictures for both are on branch `pl-pictures`, not for main.
 
 ## Does scoring settle on the proposed setup? Not by the bar (07:20 ET, `8a0030ee`, eight leagues a side)
@@ -19,8 +20,11 @@ What J would be saying yes to, played as one thing: new as on main, the matrix o
 | | Seasons 1-2 | Seasons 8-10 | Climb | New plays' share, late | Different plays at the end |
 | --- | --- | --- | --- | --- | --- |
 | Classic | 43 | 66 (60 to 81) | 23 (14 to 36) | 80% | 55 (49 to 65) |
+| New as it ships | 42 | 59 (42 to 73) | 17 (5 to 29) | 52% | 38 (31 to 47) |
 | Proposed | 43 | 61 (52 to 69) | 17 (8 to 24) | 68% | 37 (27 to 50) |
 | Classic less proposed | | 5.5 ± 3.4 | **6.0 ± 3.3** | 13 ± 5 | 18 ± 3 |
+| Classic less new as it ships | | 7.3 ± 3.4 | 6.6 ± 3.6 | 28 ± 6 | 17 ± 3 |
+| Proposed less new as it ships | | 1.8 ± 2.8 | 0.6 ± 2.4 | **15 ± 4** | -2 ± 2 |
 
 Climb less than classic's, each seed (11, 12, 13, 2027, then 14 to 17): 15, 2, -10, 15, 7, 9, 14, -3.
 
@@ -28,7 +32,9 @@ Climb less than classic's, each seed (11, 12, 13, 2027, then 14 to 17): 15, 2, -
 - **Scoring still climbs,** about 17 points a game over ten seasons.
 - **The price in variety is real:** about 18 fewer different plays in the league at the end, in all eight.
 - My four alone: 5.3 ± 6.0. PD's alone: 6.8 ± 3.6.
-- **Against new as it ships today:** not answered here. The only such leagues finished are on another build, so they don't go beside these. Mine and PD's on this build are playing.
+- **Against new as it ships, scoring is the same as far as eight leagues can see:** 0.6 ± 2.4 more climb, 1.8 ± 2.8 points a game more late. A cost under about 5 points would not show here, so this doesn't contradict NX's finding that offenses acting on their film win back part of what defenses take.
+- **What the two changes do buy is use of new plays:** 15 points more of the late snaps, more in all eight leagues. Not more different plays, though.
+- **New as it ships misses the bar too:** 6.6 ± 3.6 less climb than classic.
 - **For anyone setting this up by hand:** on this build `weigh.offense` is a constant, not a league setting. Given as a setting it is silently dropped. My script switches it on for the run and writes it on every season's line.
 
 ## Does the matrix help? No sign of it, on the current build either (04:24 ET, `bfdfd717`)

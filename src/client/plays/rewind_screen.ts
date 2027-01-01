@@ -7,7 +7,7 @@
  */
 import { leagueOf, usableCheckpoint } from '../../league';
 import type { FranchiseState } from '../../franchise';
-import { anyRewindable, defaultFileName, pickRow, REWIND_WORDS, rewindTimeline, weekChoices, type TimelineRow } from '../../league/store/timeline';
+import { anyRewindable, defaultFileName, pickRow, REWIND_WORDS, rewindTimeline, weekChoices, weeksDiffer, type TimelineRow } from '../../league/store/timeline';
 import { teamName } from '../../teams';
 import { button, skeleton } from '../ds/components';
 import { appBar, emptyState, hero, page, toast } from '../kit';
@@ -54,8 +54,9 @@ export function openRewind(o: RewindScreenOptions): void {
     const st = o.state();
     const choices = await playsStore().then((store) => rewindChoices(store, st)).catch(() => null);
     const l = leagueOf(st);
+    const now = l ? usableCheckpoint(st) : null;
     const rows = rewindTimeline({
-      history: l?.history ?? [], current: st.clock.year, playedWeeks: l ? usableCheckpoint(st)?.week ?? 0 : 0, user: st.userTeamId,
+      history: l?.history ?? [], current: st.clock.year, playedWeeks: now?.week ?? 0, changedNow: !!now && now.from === undefined, user: st.userTeamId,
       teamName: (id) => { const t = st.league.teams.find((x) => x.id === id); return t ? teamName(t) : id; }, choices,
     });
     if (body.isConnected) body.replaceChildren(...view(rows));
@@ -74,6 +75,9 @@ export function openRewind(o: RewindScreenOptions): void {
     name.setAttribute('aria-label', 'Name of the new file');
     name.addEventListener('input', () => { edited = name.value.trim() !== ''; });
     const pointHead = el('h3', { text: '' });
+    const differ = el('p', { className: 'ui-note' });
+    differ.setAttribute('aria-live', 'polite');
+    const sayDiffer = (): void => { const t = weeksDiffer(at, week); differ.textContent = t ?? ''; differ.hidden = !t; };
     const fillName = (): void => { if (!edited && at) name.value = defaultFileName(tname, at.season, week); };
     const fillWeeks = (): void => {
       week = 0;
@@ -81,8 +85,9 @@ export function openRewind(o: RewindScreenOptions): void {
       weekSel.disabled = !at?.rewindable;
       pointHead.textContent = at ? `2. When in ${at.season}` : '2. When';
       fillName();
+      sayDiffer();
     };
-    weekSel.addEventListener('change', () => { week = Number(weekSel.value); fillName(); });
+    weekSel.addEventListener('change', () => { week = Number(weekSel.value); fillName(); sayDiffer(); });
 
     // 1. the timeline
     const rowEls = rows.map((r) => {
@@ -171,7 +176,7 @@ export function openRewind(o: RewindScreenOptions): void {
       ...(none ? [emptyState('⟲', 'Nothing to go back to yet', REWIND_WORDS.none)] : []),
       el('section', { className: 'lg-sec lg-bare' }, [el('h2', { text: '1. Pick a season' }), el('div', { className: 'ui-list rw-timeline' }, rowEls.map((x) => x.b))]),
       ...(none ? [] : [
-        el('section', { className: 'lg-sec ui-card' }, [pointHead, weekSel]),
+        el('section', { className: 'lg-sec ui-card' }, [pointHead, weekSel, differ]),
         el('section', { className: 'lg-sec ui-card' }, [el('h3', { text: '3. Name the new file' }), name]),
         el('section', { className: 'lg-sec rw-go' }, [el('div', { className: 'rw-go-btns' }, [start, stop]), bar, status, tips, done]),
       ]),
