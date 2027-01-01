@@ -9,6 +9,7 @@
 - 21:45 ET | For NF, on the 32-team leagues: `scratch/ns/` on `ns-slider_values`. A jobs file with `1 1 2027 6 big` and `2 1 2027 6 big` (then seeds 11 and 12), played by `scratch/ns/run.sh <jobs> <runs folder>`; `table.mjs` reads it. It is pinned to main as of 20:20 ET plus the Players slider: please play it from that branch as it is, so your leagues and mine are the same game. All of them are yours; I play none.
 - 22:50 ET | All leagues started again on main at `a91a087c0`, as ordered: Coaches 1, 2, 0 first, then 0.5 and 1.5, then Players. The 20:00 build's lines are in `scratch/ns/results_2000/` on `ns-slider_values`.
 - 01:20 ET, 1-1 | The rest plays on `bfdfd717`, as ordered, with Coaches 1.0 again there. I put 2.0 right after it: it is the comparison J asked for.
+- 05:35 ET | The Players 0.5 and 1.5 leagues are dropped: that build isn't the one J would get. Instead both sliders are tried on the proposed setup (`8a0030ee`, matrix off, offenses acting on their film): Coaches 2.0 first, seeds 11, 12, 13 and 2027, ten seasons, beside PL's 1.0 leagues, then Players 0 and 2.0. Bar written first: `scratch/ns/proposed/README.md` on branch `ns-proposed`.
 
 ## What is measured, written down before the coaches results
 
@@ -40,6 +41,25 @@ Build `bfdfd717`, whole leagues on New, ten seasons, seeds 11, 12, 13 and 2027, 
 - **Recommendation: keep 1.0** in leagues of this size. It gives teams of their own character, and nothing here says it costs anything in an all-New league. What it does cost is against classic staffs (NM: 2.0 wins there, 1.0 loses), who never share a league with New ones.
 - **32 teams is open** and is NF's table: one seed so far has 1.0 well above 2.0 (62 against 47).
 - Checked: PD's 1.5 leagues and NM's 2.0 leagues, played by their own scripts, end at the same points league for league.
+
+## The Players slider: 0, 1.0 and 2.0 (06:10 ET)
+
+Build `bfdfd717`, whole leagues of 12 on New, Coaches at 1.0, eight seasons, seeds 11, 12 and 2027. The 2.0 leagues are NE's, played with this lane's script. "Late" is seasons 6 to 8; each gap is against 1.0 from the same seeds, ± its standard error.
+
+| | Players 1.0 | 0 | 2.0 |
+| --- | --- | --- | --- |
+| Points a game, late | 53 | 55 (+2 ± 2) | 60 (+7 ± 4) |
+| Each league (11, 12, 2027) | 49, 50, 61 | 55, 52, 59 | 58, 50, 73 |
+| Points a drive, late | 2.30 | 2.44 (+0.14 ± 0.11) | 2.50 (+0.20 ± 0.09) |
+| New plays' share of snaps, late | 45% | 52% (+7 ± 6) | 53% (+8 ± 5) |
+| Different new plays in use, late | 15 | 16 (+1 ± 2) | 16 (+1 ± 2) |
+| Teams' plays alike | 45% | 45% (0 ± 4) | 45% (0 ± 1) |
+| Teams' defensive calls alike | 48% | 46% (-2 ± 3) | 42% (-6 ± 1) |
+| Win shares, spread between teams | 20 | 20 (0 ± 1) | 21 (+1 ± 1) |
+
+- **This slider does little that three leagues can show.** Neither end differs from 1.0 by the bar in scoring, and both ends sit above it, which looks more like 1.0's leagues landing low than like the slider.
+- The one gap past the bar: at 2.0 teams' defensive calls are a little less alike. I have no reason for it, and one in a dozen rows can come up by luck.
+- **Recommendation: keep 1.0.** It is classic's own weight, and nothing here argues for another.
 
 ## Coaches 1.0 against 2.0 on `bfdfd717` (02:50 ET)
 
@@ -104,9 +124,12 @@ Win shares and margins are spread about the same at every setting (no gap passes
 - **Above 1.0, it settles because new plays earn less.** More is copied, and each new play makes 0.14 to 0.21 a snap against 0.25 to 0.29. That fits defenses learning from the whole league's film (my reading: nothing here tests it on its own).
 - **1.0 is the worst of both on this build:** enough to copy a good play you were beaten by, too little film to stop it. Borrowing and the aimed matrix are meant to fill that gap, so the same leagues are playing again on main at `a91a087c0`.
 
-## First finding: a rule that pays for hurdles
+## A rule that pays for hurdles works at every setting
 
-With a house rule worth 6 points a hurdle, 98% of ball carriers' moves are hurdles in the **first** season, whether Players is at 0 or at 1 (one league each). Carriers work out what a rule pays by themselves, before anyone has learned anything, so the slider isn't what makes such a rule work. A 1-point rule is being tried next, where there is more left to learn. (My first try at it played with no rule at all: the script used an older build. Caught before any of it was reported, and those leagues are counted as what they were.)
+- **Worth 6 points:** 98% of ball carriers' moves are hurdles in the first season, at Players 0 and at 1.0 (one league each, 20:00 build).
+- **Worth 1 point:** the same. 98% in season 1 and in season 3, at Players 0, 1.0 and 2.0 (three leagues each, `bfdfd717`). Without such a rule it is 5 to 7%.
+- **Why:** carriers work out what a rule pays by themselves, before anyone has learned anything. J's old trouble, a hurdle rule that changed nobody's play, is gone for that reason, not because of shared film, so Players at 0 doesn't bring it back.
+- **Not tried:** something a carrier can't work out for himself, like changed physics. That is where shared film should matter most (a guess).
 
 ## Questions for J
 
