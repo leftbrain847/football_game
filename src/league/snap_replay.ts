@@ -9,10 +9,10 @@ import type { PreparedSnap } from './match';
 export type Series = Parameters<typeof applyPlay>[0];
 export type Ruled = ReturnType<typeof applyPlay>;
 export const outcomeOf = (x: Ruled): string => x.last?.outcome ?? 'continue';
-export const valueOf = (snap: PreparedSnap, series: Series, x: Ruled, ep: EpModel): number =>
+export const valueOf = (snap: Pick<PreparedSnap, 'offense'>, series: Series, x: Ruled, ep: EpModel): number =>
   snapEpa(ep, series.drive, outcomeOf(x), { down: x.drive.down, distance: x.drive.distance, yardsToGoal: x.drive.yardsToGoal, sameOffense: x.drive.offense === snap.offense });
 /** The snap played out under `pc`: how it ended, and the same end ruled with no house rules. */
-export function playedOut(snap: PreparedSnap, series: Series, setup: PlaySetup, pc: ResolvedConfig): { ruled: () => Ruled; plain: () => Ruled } | null {
+export function playedOut(snap: Pick<PreparedSnap, 'inputs'>, series: Series, setup: PlaySetup, pc: ResolvedConfig): { ruled: () => Ruled; plain: () => Ruled } | null {
   const events: SimEvent[] = [];
   const r = runPlay({ config: pc, setup, inputs: [...snap.inputs], inputsAt: (s) => { events.push(...s.events); return []; }, log: false });
   events.push(...r.state.events);

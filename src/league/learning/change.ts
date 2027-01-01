@@ -48,7 +48,8 @@ export function* changing(w: LeagueWorld, now: LearningConfig, cfg: LeagueSimCon
   const was: TrialWas | undefined = engine ? { engine, ep: a.epKey === epRulesKey(engine) ? a.ep : {} } : undefined;
   const ctx: GameContext = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}), learnBase: w.tendencies ?? {} }, newSeason(w.franchise, ruled));
   const jobs = trialJobs(w.franchise, rules, was, { ...DEFAULT_TRIAL, ...cfg.trial });
-  let all: TrialGame = { film: {}, moved: {} };
+  // This season's film from before another change stays on it, and counts for as little as any from other rules.
+  let all: TrialGame = { film: a.trial?.year === year ? a.trial.film ?? {} : {}, moved: {} };
   for (const [g, job] of jobs.entries()) {
     const handed = dealt ? yield { ctx, job, next: (n) => jobs.slice(g + 1, g + 1 + n) } : null;
     if (dealt && !handed) throw new Error('a trial game was asked for and not handed back');

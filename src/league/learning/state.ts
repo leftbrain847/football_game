@@ -42,7 +42,7 @@ export interface LearningNow {
   /** What the tries have shown (./matrix.ts), once there are any. */
   matrix?: MatrixMemory;
   /** The games its teams tried it out in before this season (./trial.ts), when it was new or had changed. */
-  trial?: TrialNow;
+  trial?: TrialNow | undefined;
 }
 
 export const groupOf = (receivers: readonly string[]): string => ['RB', 'TE', 'WR'].map((r) => receivers.filter((x) => x === r).length).join('-');

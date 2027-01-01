@@ -82,7 +82,10 @@ describe('what it leaves the staffs', () => {
     expect(on.adaptNew!.trial).toEqual({ ...first().adaptNew!.trial!, film: undefined });
     expect(learningNow(on)!.trial).toBeUndefined();
     const all = (x: LeagueWorld): number => Object.values(x.adaptNew!.staffs).reduce((a, s) => a + Object.values(s.beliefs).reduce((b, v) => b + v[0], 0), 0);
-    expect(all(on)).toBeGreaterThan(all(without) + 100);
+    // Once: every snap in a team's trial games, its own side and the other's, overall and by situation.
+    const film = Object.values(first().adaptNew!.trial!.film!).flatMap((t) => Object.values(t)), lines = film.flatMap((f) => [f.ball.plays, f.ball.sits, f.without.plays, f.without.sits]).flatMap((m) => Object.values(m)).reduce((a, l) => a + l[0], 0);
+    expect(all(on) - all(without)).toBeGreaterThan(0.97 * lines);
+    expect(all(on) - all(without)).toBeLessThan(1.03 * lines);
     expect(practiceDue(on, SMALL)).toBe(false);
   });
 });
@@ -93,13 +96,24 @@ describe('what a change did', () => {
     expect(believed(moved['runInside'], all)).toBeGreaterThan(0.1);
     expect(believed(moved['dropback'], all)).toBeLessThan(-0.05);
     const team = w.franchise.league.teams[0]!.id, now = learningNow(w)!, run = Object.keys(now.plays).find((k) => now.plays[k]!.kind === 'runInside')!, pass = Object.keys(now.plays).find((k) => now.plays[k]!.kind === 'dropback')!;
-    const knew = { ...w.adaptNew!.staffs[team]!, beliefs: { [run]: [100, 0], [pass]: [100, 0] }, defense: { [`man+0|${run}`]: [100, 0], 'man+0@early-long': [100, 0] } } as Parameters<typeof putRight>[0], right = putRight(knew, now);
+    const knew = { ...w.adaptNew!.staffs[team]!, beliefs: { [run]: [100, 0], [pass]: [100, 0] }, defense: { [`man+0|${run}`]: [100, 0], 'man+0@early-long': [100, 0] } } as Parameters<typeof putRight>[0], right = putRight(knew, now, { offense: 1, defense: 1 });
     expect(now.oldRules).toBe(true);
     expect(right.beliefs[run]![1]).toBeCloseTo(100 * believed(moved['runInside'], all), 6);
     expect(right.beliefs[pass]![1]).toBeLessThan(0);
     expect(right.defense[`man+0|${run}`]![1]).toBe(right.beliefs[run]![1]);
     expect(right.defense['man+0@early-long']).toEqual([100, 0]);
     expect(right.beliefs[run]![0]).toBe(100);
+    // Each side at its own speed: one that learns nothing keeps what it has, a slow one goes part of the way.
+    const still = putRight(knew, now, { offense: 0, defense: 1 }), slow = putRight(knew, now, { offense: 0.5, defense: 0.5 });
+    expect([still.beliefs, still.callFilm, still.defense]).toEqual([knew.beliefs, knew.defense, right.defense]);
+    expect(slow.beliefs[run]![1]).toBeCloseTo(right.beliefs[run]![1] / 2, 6);
+  });
+
+  it('a second change in one season keeps the first trial\'s film, as film of other rules', { timeout: 120_000 }, () => {
+    const cfg = { ...SMALL, trial: { games: 4, perTeam: 1 } }, w = withSeasonStart(fresh(), cfg), twice = withSeasonStart(setRules(w, { sport: { series: { downsPerSeries: 3 } } }), cfg);
+    const [one, two] = [w, twice].map((x) => x.adaptNew!.trial!);
+    expect(Object.keys(two!.film!).length).toBe(2);
+    expect(two!.film).toMatchObject(one!.film!);
   });
 
   it('a new league under the standard rules has nothing to compare with', () => {
@@ -110,6 +124,8 @@ describe('what a change did', () => {
     expect(believed([100, 5, 200], [1000, 0, 2000])).toBe(0);
     expect(believed([1000, 300, 290], [4000, 0, 4000])).toBeGreaterThan(0.29);
     expect(believed(undefined, [10, 0, 1])).toBe(0);
+    // Two snaps the change left alone, in a league where most snaps move.
+    expect(believed([2, 0, 0], [1000, 500, 1500])).toBe(0);
   });
 });
 

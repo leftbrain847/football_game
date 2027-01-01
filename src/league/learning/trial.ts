@@ -46,7 +46,7 @@ export function trialJobs(state: FranchiseState, rules: string, was: TrialWas | 
 }
 
 /** What a snap came to for the offense under these settings, its house rules' points with it, by what points are worth in that game. */
-function worth(snap: PreparedSnap, series: Series, pc: ResolvedConfig, ep: EpModel): number | null {
+function worth(snap: Pick<PreparedSnap, 'setup' | 'inputs' | 'offense'>, series: Series, pc: ResolvedConfig, ep: EpModel): number | null {
   const x = playedOut(snap, series, snap.setup, pc);
   if (!x) return null;
   const ruled = x.ruled();
@@ -61,13 +61,15 @@ const count = (m: Record<string, Moved>, k: string, v: number): void => { const 
 export function* trialGame(ctx: GameContext, job: PracticeJob): Generator<PracticeSnap, void, void> {
   const was = job.was, game = startJob(ctx, { home: job.home, away: job.away, seed: job.seed, injuries: [] }), ep = ctx.coaching?.ep ?? {}, plays = ctx.coaching?.learning?.plays ?? {};
   const back = was && unbender(ctx.game.engine ?? {}, was.engine), before = deepMerge(DEFAULT_GAME_CONFIG, (was?.engine ?? {}) as GameConfig).sport, moved: Record<string, Moved> = {};
+  // As far from the middle of the old field as of this one.
+  const aside = back ? (before.field.widthYds - deepMerge(DEFAULT_GAME_CONFIG, (ctx.game.engine ?? {}) as GameConfig).sport.field.widthYds) / 2 : 0;
   for (let n = 1; ; n++) {
     const next = back ? game.peek() : null;
     if (back && next?.kind === 'snap' && next.snap.kind === 'scrimmage' && !next.snap.config.clockPlays.call) {
       const { snap, series } = next, { down, yardsToGoal } = series.drive;
       // A spot the old game didn't have (a fourth down of three, a longer field) can't be played in it.
       if (down <= before.series.downsPerSeries && yardsToGoal < before.field.lengthYds) {
-        const a = worth(snap, series, snap.config, ep), b = a === null ? null : worth(snap, series, back(snap.config), was!.ep);
+        const a = worth(snap, series, snap.config, ep), b = a === null ? null : worth({ ...snap, setup: aside && snap.setup.spotX !== undefined ? { ...snap.setup, spotX: snap.setup.spotX + aside } : snap.setup }, { ...series, drive: { ...series.drive, spotX: series.drive.spotX + aside } }, back(snap.config), was!.ep);
         if (a !== null && b !== null) { count(moved, 'all', a - b); const kind = plays[snap.playId]?.kind; if (kind) count(moved, kind, a - b); }
       }
     }
