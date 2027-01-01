@@ -54,6 +54,8 @@ const ARMS = {
   // The same two with new's half at Coaches 2.0 (lane PB).
   mix_c2_a: { learning: { system: 'new', coaches: 2 }, half: 0 },
   mix_c2_b: { learning: { system: 'new', coaches: 2 }, half: 1 },
+  mix_c15_a: { learning: { system: 'new', coaches: 1.5 }, half: 0 },
+  mix_c15_b: { learning: { system: 'new', coaches: 1.5 }, half: 1 },
   // Checks of the mixing itself: nobody on new must be the classic league, everybody on new the new one.
   mix_none: { learning: { system: 'new' }, half: -1 },
   mix_all: { learning: { system: 'new' }, half: 9 },
