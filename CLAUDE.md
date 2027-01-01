@@ -86,4 +86,6 @@ The game lets a player chase whatever they're curious about, as small or as deep
 
 ### Decisions
 
+How coaches, defenses, players and front offices decide: start at `docs/learning_map.md`. A PR that changes one of those decisions updates its section there.
+
 Every decision made for this app lives in `docs/decisions/`, one file per topic; `docs/decisions/README.md` is the index, one line each. Before changing an area, read its decision file. Record a new decision in its topic file (or a new one) and add a line to the index. Never write decisions into this file: every session loads it in full, so it stays under 15 KB.
