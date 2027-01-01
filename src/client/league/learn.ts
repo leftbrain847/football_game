@@ -22,7 +22,7 @@ import { learningRules, learnsFirst, NOT_GAMES, practiceGames, rulesToLearn } fr
 
 /** "Getting the league ready: 24 practice games", and how far it is once a game is done (the rules may be the standard ones). */
 export function learnWords(l: EpLearning): string {
-  if (l.traits === 'trial') return `Teams are trying the game out before the season: ${l.done}%`;
+  if (l.traits === 'trial') return `Teams are trying the game out before they play for real: ${l.done}%`;
   if (l.traits) return `Teams are practicing your ${l.traits === 'physics' ? 'physics changes' : 'house rules'}: ${l.done}%`;
   const games = `${l.games} practice game${l.games === 1 ? '' : 's'}`;
   return l.done > 0 ? `Getting the league ready: ${games} (${l.done} of ${l.games} played)` : `Getting the league ready: ${games}`;

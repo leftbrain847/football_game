@@ -101,7 +101,7 @@ A league on `new` tries itself out before its next game when it is new, when its
 - **What it doesn't get:** nothing about who carried the ball or how big he was. Trial snaps don't count as plays faced, so a new idea still surprises the first time it counts, nor as proof for copying a play.
 - **How long it lasts:** for the season's games, then the summer's study folds it into what the staffs know and it is dropped. A league switched to classic before that summer loses it.
 - **Bodies and attributes:** what a house rule or a change of physics did to them is still the teams' practice (`trait_practice.ts`), the same for both systems. Changed downs or scoring are not practiced for bodies.
-- **Workers:** a trial's games are dealt out like the teams' practice, and end in the same league either way. The page says "Teams are trying the game out before the season".
+- **Workers:** a trial's games are dealt out like the teams' practice, and end in the same league either way. The page says "Teams are trying the game out before they play for real" (not "before the season": a rule can change in week 4).
 
 **Does it help?** In a 12-team league's first season half the teams had their trial film and half didn't, then the halves swapped (`coaches` 1, full-length quarters, 10 games a team). Points a game better off with it, same team in the same league, net of points against; the bar (1 point, and twice the standard error) was on file before these seeds were played:
 
