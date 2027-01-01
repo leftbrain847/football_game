@@ -12,6 +12,9 @@ Branch `nx-all_held` at `d015fd862` (main with #886, #902, #907 and #914 in), 39
 - 09:42 | **The wait after a rule change said the wrong thing** in the middle of a season: three downs from week 4 gave "Teams are trying the game out before the season". It now says "before they play for real". 94 seconds here, with a second league playing on the same two cores.
 - 09:50 | **Going back to a week of a season that changed part-way** (the switch, a rule, a trade, a game of yours) starts a file whose weeks differ from the ones you had: in 2028 after week 5 Harrisburg was 2-3, and 3-2 in the new file, since its weeks are simmed again as the season began. That is so for every kind of change and isn't new, but nothing said it. The page says so now.
 - 09:50 | The Coach's suggestion said "1 snaps". Fixed.
+- 10:07 | #937 merged: the three wordings above. **The test branch has neither #935 nor #937:** take main in again before J's build is cut.
+- 10:05 | **A second game by hand, in 2031, back on New after two summers on Classic** (49 plays): no error, the result counted, the film whole (47 snaps), and the coach offers a play his staff drew up since the switch.
+- 10:06 | **A league that never switched is unchanged.** The same new 32-team league (seed 21, standard rules, Classic) played by the code from before the new learning (`before_new_learning`) and by the test branch: every score, the season's film, and after the summer every playbook, every coach's memory and every roster are the same, to the last number.
 
 ## Questions for J
 
