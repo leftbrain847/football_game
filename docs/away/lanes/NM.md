@@ -17,6 +17,22 @@
 - 22:45 ET | Two leagues each on the joined build: below. Stopped there, because every part is now on main.
 - 22:55 ET | On `a91a087c` (all parts in) a league with nobody on new is still today's classic, to the last number, over two seasons. Started on it: whole leagues on new, the four usual seeds, ten seasons; then the same eight mixed leagues, without and with evolving defenses.
 
+- 23:40 ET | **The four whole leagues on new, everything merged, are done: scoring still climbs, 17 points against classic's 24.** That is under the bar. First table below. The sixteen mixed leagues are playing.
+
+## The number to read first: does scoring settle on new? (23:40 ET, `a91a087c`)
+
+Every part that was on main at 22:40 ET, defaults as shipped inside new: coaches 1.0, players 1.0, evolving defenses off. Four leagues, ten seasons each, against the same four on classic.
+
+| | Seasons 1-2 | Seasons 8-10 | Climb (seeds 11, 12, 13, 2027) | Points a drive, early and late | New plays' share of snaps, late |
+| --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 67 | 24 (23, 22, 13, 38) | 1.94, 2.97 | 79% |
+| New | 42 | 59 | 17 (11, 9, 19, 28) | 1.87, 2.63 | 56% |
+
+- **Not settled.** New climbs 7 points a game less, ± 4. The bar, written first, was 10 and twice the error. Three leagues of four climb less, one climbs more.
+- **It ends lower in all four but one:** 52, 51, 62 and 71 points against 62, 63, 59 and 83.
+- **Part of the gain is fewer new plays, not better defense.** Staffs try just as many ideas, but honest practice keeps under a third as many (12 to 21 a league over ten seasons, against 41 to 69), and they copy less than half as often. Teams' books end up more alike: 27 to 36 different plays in the league against 53 to 62. How much of the 7 points that explains isn't separated.
+- **A summer takes longer:** 32 to 47 seconds on this machine against 8 to 14 on classic, for 12 teams.
+
 ## What is measured, written down before any result
 
 - **Leagues:** 12 teams, 10 games each plus playoffs (63 games a season), 10 seasons, full-length quarters, the game as shipped at `b4907154`.
