@@ -10,7 +10,8 @@
 - 18:55 ET | Item 2 is #818, HELD: it changes how hard defenses play you on every level but All-Pro. Two fresh reviews failed it first; all fixed. Pictures are in this lane's chat.
 - 19:00 ET | #818 went red: on Pro, the default, the same run all quarter was no longer noticed, which the quarter report's test asks for. Pro was too soft; made firmer. The test is as it was.
 - 19:27 ET | #818 green on every run.
-- 19:50 ET | #818 measured, 60 games a cell: on Pro a player who calls one play over and over gets 0.5 to 0.6 yards a snap back; at Hall of Fame he loses 0.1 to 0.2, too small to be sure. Every item in lane PB is built; #818 waits on J.
+- 19:50 ET | #818 measured, 60 games a cell: on Pro a player who calls one play over and over gets 0.5 to 0.6 yards a snap back; at Hall of Fame he loses 0.1 to 0.2, too small to be sure.
+- 19:45 ET | #818 merged by the guide on J's 19:44 approval. Everything in lane PB is on main.
 
 ## Questions for J
 
@@ -19,4 +20,3 @@
    - Snow hardly counts: only its light wind touches a kick. A good kicker (70, 70) from 74 in full snow has 9% into the wind, 13% with it, and 17% across it: a crosswind widens the spread, which makes a hopeless kick better.
    - Real NFL: the longest ever is 68 yards. From 60 and over, 14 of 37 (38%) in the last three seasons. From 65 and over, 1 of 21 from 2001 to September 2021. From 70 and over, none of the seven tried up to 2021 went in. ([Post-Gazette](https://www.post-gazette.com/sports/steelers/2026/06/26/nfl-field-goals-record-longest-kicks-boswell-little-tucker-mclaughlin/stories/202606180074/), [ESPN, 2021](https://africa.espn.com/nfl/story/_/id/32294240/a-70-yard-field-goal-how-big-hitters-make-nfl-record-moving-target))
    - Recommendation: keep the odds to about 62 yards and make them fall off fast after that (about 1% at 74), and let snow and cold take yards off a kick. **Default taken:** nothing changed, since it moves league results and pinned tests.
-2. **#818, their defense reads you by your difficulty.** Recommendation: merge. You play on Pro unless you changed it, and Pro gets a little softer than today: one run over and over is caught after 5 calls, not 3. To approve: "OK to merge football_game #818". **Default taken:** held.
