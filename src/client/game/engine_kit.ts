@@ -246,8 +246,9 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         else if (act && loop.startsWith(act.name)) motion.setAction(loop, { speed: input.speedMps / body.scale, rate: act.rate, ...(acts!.fresh ? { restart: true, ...(act.from ? { from: act.from } : {}) } : {}) });
         else motion.setAction(loop, { speed: stride(r.pick.speed), rate: loop === 'ready' || loop === 'qb_set' ? swayRate(input.id ?? '') : r.pick.rate, ...(r.pick.restart ? { restart: true } : {}), ...(r.pick.from ? { from: r.pick.from } : {}), ...(input.fade !== undefined ? { fade: input.fade } : {}) });
         playing = f ? `${f.action} (forced)` : r.pick.action;
-        const does = f ? f.action : r.pick.action;
-        ballArm = input.ball ? stepBallArm(ballArm, does, input.nearMan ?? null, dtS) : { ...newBallArm(), forS: ballArm.forS };
+        // (Let go of, it stays that arm's until the arm has come away.)
+        if (input.ball) ballArm = stepBallArm(ballArm, f ? f.action : loop, input.nearMan ?? null, dtS);
+        else if (holding <= 0) ballArm = newBallArm();
         ballTo = ballSideOf(FOOTBALL_BALL_HAND[f ? f.action : r.pick.action], ballTo);
         ballSide = holder ? ballArm.side : ballSideStep(ballSide, ballTo, dtS, cfg.ballSwapS);
         // A catch's finish has it in his hands at once (it arrived there); a passer brings it up to his chest.
@@ -266,7 +267,6 @@ export async function loadEngineKit(): Promise<PlayerKit> {
         if (gaze && (fig.level ?? 0) < 2) gaze.look(f ? null : (mv?.look ?? null), dtS);
         if (girth !== 1) widen();
         inArm = holder && holding > 0 ? holder.hold(ballArm.side, tuckEase(holding) * tuckEase(tucked), lastBall) : null;
-        if (!input.ball) inArm = null;
       },
       // The field picks his level from how big he is drawn (src/game/figure_detail.ts), not 3d_engine's metres from the eye.
       detail: {
@@ -299,7 +299,7 @@ export async function loadEngineKit(): Promise<PlayerKit> {
       throwHand: () => (hands.right ? hands.right.getWorldPosition(handAt) : null),
       ballSide: () => ballSide,
       playing: () => playing,
-      held: () => (inArm ? { ...inArm, share: tuckEase(tucked) } : null),
+      held: () => (inArm ? { ...inArm, share: tuckEase(tucked), grip: tuckEase(holding) } : null),
       caught() {
         // Winding up: it is in his throwing hand.
         if (playing === 'throw' && hands.right) return { at: hands.right.getWorldPosition(handsAt), tucked: 0 };

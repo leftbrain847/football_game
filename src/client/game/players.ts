@@ -134,9 +134,10 @@ export interface PlayerFigure {
   animate(input: FigureInput, movedM: number, dtS: number): void;
   /**
    * The ball in his arm (`FigureInput.ball`): where it is, how it is turned, and how much of the way there he has it
-   * (0 still in his hands … 1 held to his ribs). Null: he hasn't got it, or this kit doesn't hold it (the carry's spot).
+   * (0 still in his hands … 1 held to his ribs). `grip`: how far his arm has come to it, or still has its shape after he
+   * let go (0 … 1). Null: his arm is his own, or this kit doesn't hold it (the carry's spot).
    */
-  held?(): { at: { x: number; y: number; z: number }; quat: any; share: number } | null;
+  held?(): { at: { x: number; y: number; z: number }; quat: any; share: number; grip: number } | null;
   /** Where his ball hand is (world metres), when the kit knows its bones. */
   hand?(side?: 'left' | 'right'): { x: number; y: number; z: number } | null;
   /**

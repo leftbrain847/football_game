@@ -25,6 +25,10 @@ export interface BallHoldConfig {
   /** Forearm's middle line from the ball's skin (m), and the wrist ahead of the ball's middle (m). */
   forearmM: number;
   wristM: number;
+  /** The same for a smaller man: this much further ahead per unit of size under 1 (the ball doesn't shrink with his hand). */
+  smallM: number;
+  /** His upper arm's own thickness from its middle line, kept off the ball, m. */
+  upperM: number;
   /** Where the elbow points, on the rest pose. */
   pole: V3;
   /** How far the hand turns in over the nose (degrees). */
@@ -50,13 +54,15 @@ export const BALL_HOLD: BallHoldConfig = {
   along: [-0.28, 0.1, 0.95],
   forearmM: 0.03,
   wristM: 0.1,
+  smallM: 0.2,
+  upperM: 0.055,
   pole: [0.55, -0.6, -0.55],
   curlDeg: 32,
   grip: { base: [8, -4, 15], tip: [24, 8, 11] },
   sinkM: 0.005,
   kneeM: 0.5,
   cellM: 0.03,
-  rounds: 4,
+  rounds: 6,
 };
 
 /** Bones the trunk's skin hangs on; the arms' own skin is not something the ball is kept out of. */
@@ -214,7 +220,7 @@ export function createBallHold(o: { skeleton: any; meshes: () => any[]; twoBoneI
         for (let r = 0; r < c.rounds; r++) {
           dir(c.under, sx, under).addScaledVector(along, -under.dot(along)).normalize();
           if (s === main) { axis.copy(along); clear(ball); }
-          W.copy(at).addScaledVector(under, D).addScaledVector(along, c.wristM * k);
+          W.copy(at).addScaledVector(under, D).addScaledVector(along, c.wristM * k + c.smallM * Math.max(0, 1 - k));
           // The elbow: on the circle both bones reach, on the pole's side.
           off.subVectors(W, S);
           const d = Math.min(l1 + l2 - 1e-4, Math.max(Math.abs(l1 - l2) + 1e-4, off.length()));
@@ -222,6 +228,14 @@ export function createBallHold(o: { skeleton: any; meshes: () => any[]; twoBoneI
           const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
           E.copy(pole).addScaledVector(off, -pole.dot(off)).normalize().multiplyScalar(h).addScaledVector(off, a).add(S);
           along.subVectors(W, E).normalize();
+          if (s !== main || r === c.rounds - 1) continue;
+          // Squeezed up against his own upper arm (stooping), it goes ahead of it.
+          p.subVectors(E, S);
+          const t = Math.min(1, Math.max(0, off.subVectors(at, S).dot(p) / p.lengthSq()));
+          off.subVectors(at, p.multiplyScalar(t).add(S));
+          const near = off.length(), a1 = off.dot(axis) / Math.max(near, 1e-6), skinM = 1 / Math.sqrt((1 - a1 * a1) / (ball.radiusM * ball.radiusM) + (a1 * a1) / (ball.halfLengthM * ball.halfLengthM));
+          const deep = skinM + c.upperM * k - near;
+          if (deep > 0) at.addScaledVector(off, deep / Math.max(near, 1e-6));
         }
       };
       const place = (s: Side, w: number): void => {

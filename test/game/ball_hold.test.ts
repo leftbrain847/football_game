@@ -10,9 +10,9 @@ import type { PlayerFigure, PlayerKit } from '../../src/client/game/players';
 import { newTeam, resolveUniform } from '../../src/teams';
 
 const BALL = DEFAULT_MARKS.ball, HALF_INCH = 0.0127, DT = 1 / 60;
-/** A small receiver, a back, a big quarterback, a lineman with a fumble. */
-const BODIES = [[69, 175, 'WR'], [70, 205, 'RB'], [77, 245, 'QB'], [76, 320, 'OT']] as const;
-const MOVES = ['carry', 'juke', 'juke_r', 'spin', 'spin_l', 'stiff_arm', 'truck', 'hurdle', 'stumble', 'stumble_l', 'slide', 'plant_l_carry', 'plant_r_carry', 'brake_carry', 'fall_right', 'fall_left'];
+/** The smallest receiver, a small one, two backs, a big quarterback, a lineman with a fumble. */
+const BODIES = [[66, 150, 'WR'], [69, 175, 'WR'], [70, 205, 'RB'], [70, 240, 'RB'], [77, 245, 'QB'], [76, 320, 'OT']] as const;
+const MOVES = ['carry', 'juke', 'juke_r', 'spin', 'spin_l', 'stiff_arm', 'stiff_arm_l', 'truck', 'hurdle', 'stumble', 'stumble_l', 'slide', 'plant_l_carry', 'plant_r_carry', 'brake_carry', 'fall_right', 'fall_left'];
 
 let kit: PlayerKit;
 beforeAll(async () => {
@@ -30,10 +30,10 @@ function figure([heightIn, weightLb, position]: readonly [number, number, string
 
 /** Run, then `action` for `s` seconds: `see` each frame of it. */
 function play(f: PlayerFigure, action: string, s: number, see: (t: number) => void, man: { left: number; ahead: number } | null = null): void {
-  const lead = 40;
+  const lead = 130;
   for (let i = 0; i < lead + s * 60; i++) {
     const on = i >= lead;
-    f.animate({ action: 'carry', role: 'RB', speedMps: on && /slide|fall/.test(action) ? 0 : 6, carrying: true, move: null, timeMs: i * 16, tick: i, ball: BALL, nearMan: man, force: { action: on ? action : 'carry' } } as never, 0, DT);
+    f.animate({ action: 'carry', role: 'RB', speedMps: on && /slide|fall/.test(action) ? 0 : 6, carrying: true, move: null, timeMs: i * 16, tick: i, ball: BALL, nearMan: on ? (man && { left: -man.left, ahead: man.ahead }) : man, force: { action: on ? action : 'carry' } } as never, 0, DT);
     if (on) see((i - lead) * DT);
   }
 }
@@ -60,33 +60,38 @@ function sunk(f: PlayerFigure, on: RegExp): number {
 const chestOf = (f: PlayerFigure): any => { let c: any; f.root.traverse((b: any) => { if (b.isBone && b.name === 'Spine1') c = b; }); return c; };
 
 describe('the ball held in the arm', () => {
-  it('sits against him, never more than half an inch in: not in his trunk, a rising knee, or the arm and hand round it', () => {
+  // A man near on one side puts the ball in the other arm; from the move on he is on the ball's side, tempting a change.
+  it.each([['left', { left: -2, ahead: 2 }], ['right', { left: 2, ahead: 2 }]] as const)('in his %s arm: never more than half an inch into his trunk, a rising knee, or the arm and hand round it', (name, man) => {
+    const over: string[] = [];
     for (const body of BODIES) {
       const f = figure(body);
       for (const move of MOVES) {
-        const arm = new Set<number>(), reach = new Set<string>();
+        const arm = new Set<number>(), reach = new Set<string>(), own = move === (name === 'left' ? 'stiff_arm_l' : 'stiff_arm');
         let k = 0;
         play(f, move, 0.9, (t) => {
           if (k++ % 4) return;
-          const at = `${body.join(' ')}, ${move} at ${t.toFixed(2)} s`, side = f.ballSide!() > 0 ? 'Left' : 'Right';
-          expect(sunk(f, /^(Hips|LowerBack|Spine1?)$/), `${at}: trunk`).toBeLessThanOrEqual(HALF_INCH);
-          expect(sunk(f, /Leg$/), `${at}: legs`).toBeLessThanOrEqual(HALF_INCH);
-          expect(sunk(f, new RegExp(`^${side}(Arm|ForeArm|Hand.*|FingerBase)$|^${side[0]}Thumb$`)), `${at}: arm`).toBeLessThanOrEqual(HALF_INCH);
+          const side = f.ballSide!() > 0 ? 'Left' : 'Right', parts = { trunk: /^(Hips|LowerBack|Spine1?)$/, legs: /Leg$/, arm: new RegExp(`^${side}(Arm|ForeArm|Hand.*|FingerBase)$|^${side[0]}Thumb$`) };
+          // The stiff-arm with the ball's own arm: it is in both hands on its way across, then held in the other.
+          if (own && t < 0.16) return;
+          for (const [part, on] of Object.entries(parts)) { const m = sunk(f, on); if (m > HALF_INCH) over.push(`${body.join(' ')}, ${move} at ${t.toFixed(2)} s, ${part}: ${(m * 1000).toFixed(1)} mm`); }
           const held = f.held!()!, hand = f.hand!()!;
           expect(held.share).toBe(1);
           reach.add(Math.hypot(hand.x - held.at.x, hand.y - held.at.y, hand.z - held.at.z).toFixed(3));
           arm.add(f.ballSide!());
-        });
-        expect([...arm], `${move}: one arm throughout`).toHaveLength(1);
-        expect(reach.size, `${move}: the hand never moves on the ball`).toBe(1);
+        }, man);
+        // Running on, he may change arms once the man is on that side; in a move, never.
+        if (move !== 'carry') expect([...arm], `${move}: one arm throughout`).toEqual([(name === 'left') !== own ? 1 : -1]);
+        if (move !== 'carry') expect(reach.size, `${move}: the hand never moves on the ball`).toBe(1);
       }
       f.dispose();
     }
+    expect(over).toEqual([]);
   }, 120000);
 
   it('moves with his chest: no hop from one frame to the next', () => {
     const f = figure([70, 205, 'RB']), chest = chestOf(f), at = new THREE.Vector3();
-    for (const move of MOVES) {
+    // (The stiff-arm with the ball's own arm has its own test: there it crosses.)
+    for (const move of MOVES.filter((m) => m !== 'stiff_arm_l')) {
       let was: any = null, most = 0;
       play(f, move, 1.2, () => {
         const h = f.held!()!;
