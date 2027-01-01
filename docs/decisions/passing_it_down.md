@@ -1,5 +1,7 @@
 # Passing it down
 
+(What the coaches it leaves behind go on to do: [a coaching life](a_coaching_life.md).)
+
 J, 2026-12-29, on who a man is: "impacts decisions - not on field play. And the user should be able to understand the impacts." Leadership and the Mentor label ("Young players at his position develop faster") did nothing. Now, behind `LeagueSimConfig.mentor` (`DEFAULT_MENTOR_CONFIG`, **on**), they do what they say. The rule is `src/league/mind/mentor.ts`.
 
 - **Who teaches whom.** In the offseason every man still growing and short of his ceiling is taught by one man: on his team, at his position, older, better than he is today, with five finished seasons. Of those, the one who adds most. A practice squad man learns but doesn't teach.

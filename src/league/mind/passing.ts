@@ -12,6 +12,7 @@ import { DEFAULT_LEAGUE_SIM_CONFIG, type LeagueSimConfig } from '../config';
 import { growthRate, growthShown } from '../develop';
 import { leagueOf } from '../saved';
 import { characterIn } from './know';
+import { jobNow } from './coaching';
 import { DEFAULT_MENTOR_CONFIG, lessonsOf, sureGiven, sureOf, teachingShare, type Lesson, type PositionCoach, type TaughtRow } from './mentor';
 
 /** Overall points a year, from the least to the most it can be by what you know. */
@@ -99,7 +100,7 @@ export function taughtSummary(rows: readonly TaughtRow[]): string | null {
 
 /** Who has taught a man so far, most first: teachers still in the league, or coaching in it. */
 export function teachersOf(state: FranchiseState, id: PlayerId): { name: string; times: number; points: number; sure: number }[] {
-  const l = leagueOf(state), coach = new Map(Object.values(l?.coaches ?? {}).flat().map((c) => [c.id, c.name] as const));
+  const l = leagueOf(state), coach = new Map([...Object.values(l?.coaches ?? {}).flat(), ...Object.values(l?.coaching?.men ?? {}).filter(jobNow)].map((c) => [c.id, c.name] as const));
   return Object.entries(l?.taught ?? {}).flatMap(([t, rows]) => {
     const r = rows.find((x) => x[0] === id), p = state.players[t], name = p ? fullName(p) : coach.get(t);
     return r && name ? [{ name, times: r[2], points: r[3] / 10, sure: sureGiven([r]) }] : [];

@@ -150,7 +150,7 @@ export const staleAt = (keepOnRuleChange: number, rates: AdaptRates): AdaptRates
 export function teamTape(film: Tape, team: TeamId, now: LearningNow, stale: AdaptRates): TeamTape {
   const out: TeamTape = { ...film, plays: {}, sits: {}, carriers: {}, matchups: {}, defSits: {}, decisions: {}, seen: {} };
   const own = film.own ?? {}, parts = Object.entries(own);
-  const { near, far } = weightsAt(now.config.coaches, gamesOver(film, team, now.teams));
+  const { near, far } = weightsAt(now.config.coaches, gamesOver(film, team, (now.teams ?? 1)));
   const calls: Pick<Tape, 'matchups' | 'defSits'> | null = near < 1 ? { matchups: {}, defSits: {} } : null;
   const put = (m: Record<string, TapeLine>, lines: Readonly<Record<string, OwnLine>> | undefined, w: number): void => {
     if (!lines || !w) return;
@@ -173,7 +173,7 @@ export function teamTape(film: Tape, team: TeamId, now: LearningNow, stale: Adap
     byside(me?.ball.decisions, { offense: o * mine, defense: d * other });
     byside(me?.without.decisions, { offense: o * other, defense: d * mine });
     // Knowing a play: every snap faced, its own offense's by the slider, and of everyone else's what a staff can take in (one team's share).
-    const shared = far / Math.max(1, now.teams);
+    const shared = far / Math.max(1, (now.teams ?? 1));
     count(me?.without.plays, d * (1 - shared)); count(me?.ball.plays, d * (near - shared)); count(all?.plays, d * shared);
   }
   const rest = unowned(film);
@@ -181,7 +181,7 @@ export function teamTape(film: Tape, team: TeamId, now: LearningNow, stale: Adap
     const lines = (kind: OwnKind): Record<string, OwnLine> => Object.fromEntries(Object.entries(rest[kind] ?? {}).map(([k, l]) => [k, [l[0], l[5]]]));
     for (const kind of OWN_KINDS) put(out[kind]!, lines(kind), 1);
     if (calls) for (const kind of ['matchups', 'defSits'] as const) put(calls[kind], lines(kind), 1);
-    count(lines('plays'), 1 / Math.max(1, now.teams));
+    count(lines('plays'), 1 / Math.max(1, (now.teams ?? 1)));
     out.shared = Object.fromEntries(Object.entries(rest.plays).map(([k, l]) => [k, l[0]]));
   }
   if (calls) out.offenseCalls = calls;

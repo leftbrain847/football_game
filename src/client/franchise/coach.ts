@@ -3,13 +3,16 @@
  * from the matchup. The words and sizes are src/league/adapt/coach.ts's. DOM and localStorage only.
  */
 import { ratesOf } from '../../league/adapt/speed';
-import type { FranchiseState, TeamId } from '../../franchise';
+import type { FranchiseState, PlayerId, TeamId } from '../../franchise';
 import { coachOf, coachTraits, type CoachTrait } from '../../league/adapt/coach';
 import type { LearnedCall } from '../../game/coach_learned';
-import { leagueOf } from '../../league';
+import { coachEntry, coachingStory, staffPeople } from '../../league/mind/coaching_words';
+import { taughtBy } from '../../league/mind/passing';
+import { hallRows, leagueOf } from '../../league';
 import { card } from '../ds/components';
 import { sheet } from '../kit';
 import { el } from '../ui';
+import { coachLines, numberNow, retiredParts } from './retired';
 import './franchise.css';
 
 export const COACH_UI = {
@@ -46,13 +49,41 @@ export function meetCoachCard(world: string, state: FranchiseState, me: TeamId):
   return box;
 }
 
+/** Who a coach was as a player, and his jobs since, in a sheet over the staff he is on: what his page says. */
+export function openCoach(state: FranchiseState, id: PlayerId): void {
+  const l = leagueOf(state), e = coachEntry(state, id);
+  if (!l || !e) return;
+  const r = hallRows({ franchise: state, history: l.history, hall: [e], adapt: l.adapt })[0]!;
+  const { body } = sheet(e.name);
+  for (const part of retiredParts(r, { team: state.league.teams.find((t) => t.id === e.teams.at(-1)) ?? null, hall: l.hall.some((x) => x.id === id), number: numberNow(state, r), coaches: coachLines(state, r), taught: taughtBy(state, id) })) body.appendChild(part);
+}
+
+/** The former players on a team's staff, each a tap from who he was; null when there is none (or nobody's coaching is kept). */
+export function staffList(state: FranchiseState, team: TeamId): HTMLElement | null {
+  const men = staffPeople(state, team);
+  if (!men.length) return null;
+  return el('div', { className: 'co-staff' }, [
+    el('p', { className: 'ui-note', text: men.length === 1 ? 'On the staff, once a player in this league:' : 'On the staff, once players in this league:' }),
+    ...men.map((m) => {
+      const kids = [el('span', { className: 'co-staff-who' }, [el('b', { text: m.name }), el('span', { text: m.title })]), el('span', { className: 'ui-note', text: `${m.was}.` })];
+      if (!coachEntry(state, m.id)) return el('div', { className: 'co-staff-row' }, [el('span', { className: 'co-staff-txt' }, kids)]);
+      const b = el('button', { className: 'co-staff-row', onClick: () => openCoach(state, m.id) }, [el('span', { className: 'co-staff-txt' }, kids), el('span', { className: 'fr-chev', text: '›' })]);
+      b.setAttribute('aria-label', `${m.name}, ${m.title}: who he was as a player`);
+      return b;
+    }),
+  ]);
+}
+
+/** His coaching in lines, under a hall of famer's career; none when he never coached. */
+export const coachedLines = (state: FranchiseState, id: PlayerId): HTMLElement[] => coachingStory(state, id).map((text) => el('p', { text }));
+
 /** The coach across the field, in one line; a tap opens the rest of him. */
 export function rivalCoachRow(state: FranchiseState, them: TeamId, name: string): HTMLElement | null {
   const style = coachOf(state, them);
   if (!style) return null;
   const list = coachTraits(style, false, ratesOf(state)), word = (id: CoachTrait['id']): string | undefined => list.find((t) => t.id === id)?.word;
   const d = word('scheme'), line = [word('runLean'), ...(d ? [`${d} defense`] : [])].join(' · ');
-  const b = el('button', { className: 'co-rival', onClick: () => { sheet(`${name}: coach`).body.appendChild(traitLines(list)); } }, [
+  const b = el('button', { className: 'co-rival', onClick: () => { const { body } = sheet(`${name}: coach`); for (const part of [staffList(state, them), traitLines(list)]) if (part) body.appendChild(part); } }, [
     el('span', { className: 'co-rival-k', text: 'Their coach' }), el('span', { className: 'co-rival-v', text: line }), el('span', { className: 'fr-chev', text: '›' }),
   ]);
   b.setAttribute('aria-label', `Their coach: ${line}`);

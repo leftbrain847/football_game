@@ -17,12 +17,12 @@ import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
 import { filmKey } from './film';
 import { newLearning, type LearningConfig } from './config';
-import type { MatrixMemory } from './matrix';
+import { matrixNow, type MatrixFilm, type MatrixMemory } from './matrix';
 
 /** The new system's memory: classic's shape, plus what its parts keep. A part adds its own optional field here and its name to `EXTRAS`. */
-export type LearningState = AdaptState & { matrix?: MatrixMemory };
+export type LearningState = AdaptState & { matrix?: MatrixMemory; matrixFilm?: MatrixFilm };
 /** The fields of `LearningState` the shared offseason doesn't know: carried from one year to the next as they are. */
-const EXTRAS: readonly (keyof LearningState)[] = ['matrix'];
+const EXTRAS: readonly (keyof LearningState)[] = ['matrix', 'matrixFilm'];
 
 /** What a play is, for a staff that thinks in kinds of play: its kind (../adapt/play_kinds.ts) and the men it sends out ("1-1-3": backs, tight ends, receivers). */
 export interface PlayFacts { kind: PlayKind; group: string }
@@ -32,8 +32,8 @@ export interface LearningNow {
   config: LearningConfig;
   /** Every play in the league, by program id. A summer's own new ideas aren't in it: `factsOf` the program. */
   plays: Readonly<Record<string, PlayFacts>>;
-  /** Teams in the league. */
-  teams: number;
+  /** Teams in the league. Absent (a hand-made one, in a test): one. */
+  teams?: number;
   /** The football now played (./film.ts `filmKey`): film from another is worth less. Absent: not said, all of it counts whole. */
   filmKey?: string;
   /** What the staffs remember from before this season is about other rules than these. */
@@ -45,7 +45,7 @@ export interface LearningNow {
 export const groupOf = (receivers: readonly string[]): string => ['RB', 'TE', 'WR'].map((r) => receivers.filter((x) => x === r).length).join('-');
 export const factsOf = (p: PlayProgram): PlayFacts => ({ kind: playKindOf(p), group: groupOf(p.formation.receivers) });
 
-type Held = Pick<LeagueWorld, 'adapt' | 'adaptNew'> & Partial<Pick<LeagueWorld, 'rules'>> & { franchise: Pick<LeagueWorld['franchise'], 'extra'> };
+type Held = Pick<LeagueWorld, 'adapt' | 'adaptNew'> & { /** The league's rulebook now: what was tried under another isn't carried. Absent: taken as the same. */ rules?: LeagueWorld['rules'] } & { franchise: Pick<LeagueWorld['franchise'], 'extra'> };
 
 /** The memory making the league's calls: classic's, or the new system's when the league learns by it. Null: a standard league. */
 export const adaptInUse = (w: Held): LearningState | null => (w.adapt && w.adaptNew && newLearning(w.franchise) ? w.adaptNew : w.adapt);
@@ -57,8 +57,11 @@ export function learningNow(w: Held, a: LearningState | null = adaptInUse(w), en
   const plays: Record<string, PlayFacts> = {};
   for (const l of Object.values(a.lore)) plays[l.program.id] = factsOf(l.program);
   for (const st of Object.values(a.staffs)) for (const e of st.book) plays[e.program.id] ??= factsOf(e.program);
-  const oldRules = w.rules !== undefined && !sameFootball(a.rulesKey, JSON.stringify(w.rules));
-  return { config, plays, teams: Object.keys(a.staffs).length, ...(engine !== undefined ? { filmKey: filmKey(engine) } : {}), ...(oldRules ? { oldRules: true as const } : {}), ...(a.matrix ? { matrix: a.matrix } : {}) };
+  const rules = w.rules && JSON.stringify(w.rules), oldRules = rules !== undefined && !sameFootball(a.rulesKey, rules);
+  return {
+    config, plays, teams: Object.keys(a.staffs).length, ...(engine !== undefined ? { filmKey: filmKey(engine) } : {}), ...(oldRules ? { oldRules: true as const } : {}),
+    ...(a.matrix ? { matrix: rules !== undefined ? matrixNow(a.matrix, rules) : a.matrix } : {}),
+  };
 }
 
 /** A staff carrying the new system into a game or a summer; the staff itself without it. */

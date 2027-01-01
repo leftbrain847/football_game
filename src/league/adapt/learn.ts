@@ -236,7 +236,7 @@ export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Ta
     return staff.seen && rates.defense ? { ...out, seen: seenAfter(staff.seen, Object.fromEntries(Object.entries(tape.plays).map(([pid, l]) => [pid, l[0] / Math.max(1, Object.keys(tape.teams).length)])), keepAll, cfg, rates.defense) } : out;
   }
   // The new system: this staff's own film (../learning/film.ts), every snap counted by whose it was, none twice.
-  const mine = teamTape(tape, staff.teamId, now, staleAt(cfg.keepOnRuleChange, rates)), was = seenBefore(staff, now.teams);
+  const mine = teamTape(tape, staff.teamId, now, staleAt(cfg.keepOnRuleChange, rates)), was = seenBefore(staff, (now.teams ?? 1));
   const seen = rates.defense ? seenAfter(was, mine.seen, keepAll, cfg, rates.defense) : was;
   return { ...watchedAfter(studiedFilm(seed, year, staff, mine, keepAll, { ...cfg, ownWeight: 1 }, rates), tape, keepAll, cfg, rates), seen };
 }
@@ -391,8 +391,8 @@ export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = 
 export function staffBefore(staff: TeamStaff, film: Tape, them?: TeamId, rates: AdaptRates = NORMAL_RATES, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamStaff {
   const now = ownFilmOn(staff);
   if (!now) return readyFor(withSeasonFilm(staff, film, cfg, rates), film, them, rates.defense);
-  const stale = staleAt(cfg.keepOnRuleChange, rates), st = now.oldRules ? remembered(staff, stale, now.teams) : staff, mine = teamTape(film, staff.teamId, now, stale), rate = cfg.inSeasonFilm * rates.defense;
-  const seen = plusSeen(plusSeen(seenBefore(st, now.teams), mine.seen, rate), them === undefined ? {} : scoutedPlays(film, them, now, stale.defense), rate);
+  const stale = staleAt(cfg.keepOnRuleChange, rates), st = now.oldRules ? remembered(staff, stale, (now.teams ?? 1)) : staff, mine = teamTape(film, staff.teamId, now, stale), rate = cfg.inSeasonFilm * rates.defense;
+  const seen = plusSeen(plusSeen(seenBefore(st, (now.teams ?? 1)), mine.seen, rate), them === undefined ? {} : scoutedPlays(film, them, now, stale.defense), rate);
   return readyFor({ ...withSeasonFilm(st, mine, cfg, rates), seen }, film, them, rates.defense);
 }
 
@@ -610,7 +610,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     const legalBase = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
     const copycat = st.style.copycat * ro, eager = Math.max(1, copycat), needs = eager > 1 ? proof / eager : proof;
     // The new system copies what its own film shows it (../learning/film.ts): plays it has met, until the slider lets it see everyone's.
-    const now = ownFilmOn(st), mine = now && teamTape(tape, t, now, NORMAL_RATES), shown = mine ? mine.plays : tape.plays, enough = now ? copyProof(now.config.coaches, gamesOver(tape, t, now.teams), needs) : needs;
+    const now = ownFilmOn(st), mine = now && teamTape(tape, t, now, NORMAL_RATES), shown = mine ? mine.plays : tape.plays, enough = now ? copyProof(now.config.coaches, gamesOver(tape, t, (now.teams ?? 1)), needs) : needs;
     // (A season played on classic is everyone's film, so a play on it needs classic's proof.)
     const proven = (pid: string, n: number): boolean => { const all = mine?.shared?.[pid] ?? 0; return n - all >= enough || (all > 0 && all >= needs); };
     const candidates = Object.entries(shown).filter(([pid, l]) => !have.has(pid) && lore[pid] && proven(pid, l[0]))
