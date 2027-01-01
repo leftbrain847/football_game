@@ -27,6 +27,22 @@
 - 02:50 ET | **At Coaches 2.0, new beats classic head to head, and passes the bar.** Section below.
 - 02:50 ET | Started: whole leagues on new at Coaches 2.0, the four usual seeds, ten seasons, `bfdfd717`. Written first: the same bar as item 1, and new plays' share and the number of different plays beside the points.
 
+- 03:28 ET | The four whole leagues at Coaches 2.0 are done: section below, raw lines in `scratch/nm/results_c2_bfdfd717` for NS's table.
+- 03:35 ET | Started: classic and new (Coaches 1.0) in four more whole leagues, seeds 14 to 17, ten seasons, `bfdfd717`. Four leagues a row left ± 4 on the number J reads first; eight will narrow it. **Written first:** the same bar as item 1, over all eight seeds, with NX's leagues at 1.0 for the first four.
+
+## Whole leagues at Coaches 2.0 (03:28 ET, `bfdfd717`)
+
+Four leagues, ten seasons, against classic from the same seeds (11, 12, 13, 2027).
+
+| | Seasons 1-2 | Seasons 8-10 | Climb | New plays' share, late | Different plays at the end | Two teams' books alike |
+| --- | --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 67 (62, 63, 59, 83) | 24 (23, 22, 13, 38) | 79% | 53, 54, 62, 61 | 33 to 48% |
+| New, Coaches 2.0 | 39 | 55 (47, 58, 56, 59) | 16 (7, 21, 14, 22) | 59% | 41, 30, 38, 45 | 46 to 66% |
+
+- **Still not settled by the bar:** the climb is 8 ± 5 less, and the bar is 10 and twice the error.
+- **Scoring ends lower in all four leagues, by 12 points on average.** Here better defense is part of it, going by the head-to-head leagues below; fewer new plays is the other part. They aren't separated.
+- New at Coaches 1.0 on the same build is NX's run; the three settings side by side are in NS's log.
+
 ## At Coaches 2.0 new beats classic (02:50 ET, `bfdfd717`)
 
 The same mixed leagues, seeds and build; only new's half sees more: every league game counts like its own, which is what classic's half sees. Error over leagues, as the bar asks.
@@ -198,4 +214,4 @@ Some, not enough: even with the film trusted 5 times as hard, these leagues sit 
 
 ## Questions for J
 
-1. **Should new leagues start with Coaches at 2.0 rather than 1.0?** At 1.0, where a staff sees only its own games, new's teams lose to classic's by about 1.4 points a game. At 2.0, where it sees every game as classic does, they win by about 2, because their defenses are better. You chose 1.0 as "their own games", so this is yours to decide. Recommendation: 2.0 as the default, and the slider stays. Default taken: nothing changed, 1.0 as you set it. These are 12-team leagues, where 1.0 is a sixth of the league's film; in a 32-team league it is a sixteenth, so the cost there may be larger (not measured here).
+None. An earlier version asked whether Coaches should start at 2.0. NS's table answers it: in a league that is all on new, 1.0 and 2.0 score the same, and at 1.0 teams keep more of their own character. 2.0 wins only against classic staffs, which never share a league with new ones outside these tests. 1.0 can stay as you set it.
