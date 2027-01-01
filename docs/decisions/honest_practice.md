@@ -36,13 +36,57 @@ Ideas from two 12-team leagues' summers, each tried 200 to 300 snaps beside its 
 - These leagues were played on classic, so the ideas met the league's calls, not each team's own.
 - It isn't meant to slow scoring: what climbs is good new plays (lane NM), and this keeps those.
 
-## In leagues (2026-12-31)
+## In leagues
 
-Two 12-team leagues of 8 seasons on the new learning, before the parts that help defenses borrow and forget, with this part on and off. Points a game, both teams; the climb is seasons 6 to 8 less seasons 1 and 2. Only 10 points or more was to count, set after two seasons of the first league had been seen.
+Points a game are for both teams. ± is one standard error. The climb is the last three seasons less the first two; it was to count at 10 points and two errors, set beforehand.
 
-| League | Climb, honest | Climb, classic's test | Kept of ideas tried, honest | Classic's test |
+**The evening's build** (`105c59bad` with this part added: no borrowing, fading or later matrix), 12 teams, 8 seasons, this part on and off:
+
+| League | Climb, on | Climb, off | New plays kept of those tried, on | Off |
 | --- | --- | --- | --- | --- |
 | 2027 | 33 | 39 | 24 of 296 | 57 of 295 |
 | 11 | 12 | 22 | 15 of 224 | 32 of 224 |
+| 12 | 9 | 24 | 11 of 160 | 25 of 160 |
+| 13 | 7 | 23 | 13 of 192 | 40 of 192 |
 
-Both climbed less, by 6 and 10, neither by the bar: not shown, and two leagues can't settle it. Both still climb. Staffs kept fewer than half as many new plays. A whole summer took 56 to 81 seconds on one core of a busy machine, against 32 to 39.
+It climbed 11.8 ± 2.5 less, past the bar, with fewer than half as many new plays.
+
+**Everything merged by 22:40 ET** (`a91a087c`), ten seasons, seeds 11, 12, 13 and 2027. Classic and the strict bar are lane NM's leagues. Shares, different plays and points are late in the league (seasons 8 to 10; books after season 10).
+
+| | Climb | Points late | New plays' share of snaps | Different plays in the league | New plays kept a league |
+| --- | --- | --- | --- | --- | --- |
+| Classic | 24 | 67 | 80% | 53 to 62 | 56 |
+| New, honest practice as shipped (strict) | 17 | 59 | 56% | 27 to 36 | 16 |
+| New, honest practice off | 20 | 61 | 66% | 45 to 65 | 46 |
+
+- **On that build it no longer slows the climb by anything that can be shown:** 2.9 ± 1.6 points less than with it off. The 11.8 of the earlier build did not repeat.
+- **It does cost variety.** About a third as many new plays are kept, and the league runs half as many different ones. Their share of snaps is 9.9 ± 3.0 points lower; 10 was to count, so by that bar it just misses.
+- **It isn't all of the drop from classic:** with it off, new plays still get 14 ± 2 points less of the snaps than on classic.
+
+## An easier bar (`LearningConfig.ideaBar`, 2027-01-01)
+
+`strict` is the default and is everything above. `easier` is there to be measured until J picks: cut at the first look only when more than 0.3 behind, then at least 0.1 and 0.8 standard errors ahead on the fresh snaps. It was chosen on the 274 measured ideas, before any league of it was played, as the loosest setting that kept both kinds of bad idea under 15%.
+
+| On the measured ideas (first set, later set) | Classic's test | Strict | Easier |
+| --- | --- | --- | --- |
+| Keeps an idea no better than its yardstick | 32%, 34% | 4% | 14% |
+| Of what it keeps, really worse | 30%, 52% | 4%, 9% | 10%, 18% (12% together) |
+| Good ideas (better by over 0.1) caught | 69%, 60% | 58%, 47% | 75%, 67% |
+| Keeps, of 100 | 26, 18 | 14, 6 | 20, 10 |
+
+So it catches more good ideas than classic's test and far fewer bad ones. In the later set alone, where good ideas are rare, more than 15% of what it keeps is really worse. Its leagues are playing.
+
+## Do kept plays beat the best answer? (2026-12-31)
+
+No: they beat the calls their staff met, and nothing better than that is shown. All 33 kept plays of those two leagues that a later matrix had tried, each beside the play it was measured by: the same mastery, downs and luck, 300 fresh snaps a cell, four pairs of teams. Points a snap for the offense, averaged over the plays, with the standard error.
+
+| Defense | Kept play | The play it beat | Kept play ahead by |
+| --- | --- | --- | --- |
+| Calls that staff met | 0.51 | 0.34 | 0.17 ± 0.04 |
+| The matrix's pick for the play | 0.35 | 0.23 | 0.12 ± 0.09 (not shown) |
+| The best of all 33 calls, found on other snaps | 0.02 | 0.06 | -0.04 ± 0.06 |
+
+- **A good answer takes the whole edge away,** and every one of the 33 had a call that did better than the ones met, 0.49 ± 0.05 a snap on average. The best call differs from play to play.
+- **The matrix's pick gets about a third of that** (0.16 ± 0.06). It was the best call found for 3 of the 33, and for 14 it did worse than the calls already made. This is the matrix before #832, which looks hardest at the plays run most; not tried again since.
+- **A real defense gets less than the last row:** it has to guess which play is coming.
+- Ideas are left as they are. What is missing is the defense finding its answer, not a harder test for the offense.
