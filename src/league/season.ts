@@ -15,9 +15,13 @@ import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { DEFAULT_KICK_STATS, DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from './config';
 import { mergeTendencies, type DeepPartial, type GameConfig, type Tendencies } from '../../engine/src';
 import { emptyTape, mergeTape, playGame, startGame, type GameResult, type GameRun, type GameStaff, type Tape } from './match';
-import { DEFAULT_WATCHED, withWatched, type TeamStaff } from './adapt/staff';
-import { DEFAULT_ADAPT_CONFIG, mixInSeason, withSeasonFilm } from './adapt/learn';
+import type { TeamStaff } from './adapt/staff';
+import { DEFAULT_ADAPT_CONFIG, staffBefore, mixInSeason } from './adapt/learn';
+export { readyFor } from './adapt/learn';
 import { NORMAL_RATES, isNormal, rateAt, stampSpeed, type AdaptRates, type SpeedStamp } from './adapt/speed';
+import { stampLearning, type LearningStamp } from './learning/stamp';
+import { withLearning, type LearningNow } from './learning/state';
+import { playersFilm } from './learning/players';
 import type { EpModel } from './adapt/epa';
 import type { SeasonBoot } from './ep_bootstrap';
 import type { WpModel } from './adapt/wp';
@@ -44,6 +48,8 @@ export interface Coaching {
   rot?: Record<TeamId, Partial<Record<ChartSlot, RotLine>>>;
   /** How fast each side learns (./adapt/speed.ts), when the league is set to anything but Normal. */
   rates?: AdaptRates;
+  /** The new system (./learning/state.ts), when the league learns by it. Absent: classic. */
+  learning?: LearningNow;
 }
 
 /**
@@ -53,17 +59,8 @@ export interface Coaching {
 export function staffsOf(c: Coaching | undefined, home: TeamId, away: TeamId, film: Tape = emptyTape()): readonly [GameStaff, GameStaff] | undefined {
   if (!c) return undefined;
   const r = c.rates ?? NORMAL_RATES, at = isNormal(r) ? {} : { rates: r };
-  const one = (me: TeamId, them: TeamId): GameStaff => ({ staff: readyFor(withSeasonFilm(c.staffs[me]!, film, DEFAULT_ADAPT_CONFIG, r), film, them, r.defense), opponentMix: mixInSeason(c.mix[them], film, them, DEFAULT_ADAPT_CONFIG, r.defense), ...sidesOf(film, them, r.defense), ...at });
+  const one = (me: TeamId, them: TeamId): GameStaff => ({ staff: staffBefore(withLearning(c.staffs[me]!, c.learning), film, them, r), opponentMix: mixInSeason(c.mix[them], film, them, DEFAULT_ADAPT_CONFIG, r.defense, c.learning), ...sidesOf(film, them, r.defense), ...at });
   return [one(home, away), one(away, home)];
-}
-
-/** A staff before a game against `them`: what its defense faced in games a person played this season, and what `them` has shown in them (`WatchedConfig`), at the rate defenses learn. */
-export function readyFor(staff: TeamStaff, film: Pick<Tape, 'live'>, them: TeamId, rate = 1): TeamStaff {
-  if (!film.live || rate <= 0) return staff;
-  let out = staff;
-  for (const by of Object.values(film.live)) out = withWatched(out, by[staff.teamId], DEFAULT_WATCHED.faced * rate);
-  for (const plays of Object.values(film.live[them] ?? {})) out = withWatched(out, plays, DEFAULT_WATCHED.scouted * rate);
-  return out;
 }
 
 /** The opponent's side record this season (`Tape.sides`), for the defense's lean, counted at the rate defenses learn; nothing when it has none yet, or they don't. */
@@ -113,7 +110,7 @@ export interface GameContext {
 export function withFilm(ctx: GameContext, s: LeagueSeason): GameContext {
   const c = ctx.coaching ? { ...ctx, film: s.tape, ...(s.charts ? { charts: s.charts } : {}) } : ctx;
   if (!ctx.learnBase) return c;
-  const own = addRecords(ctx.learnBase, learnedAt(s.learned, ctx.franchise.players, ctx.coaching?.rates)), shared = ctx.game.sharedFilm ?? DEFAULT_SHARED_FILM;
+  const own = addRecords(ctx.learnBase, learnedAt(s.learned, ctx.franchise.players, ctx.coaching?.rates)), leagueFilm = ctx.game.sharedFilm ?? DEFAULT_SHARED_FILM, shared = ctx.coaching?.learning ? playersFilm(ctx.coaching.learning, leagueFilm) : leagueFilm;
   // Each rostered player's record starts from what the league's film says each choice earns at his position.
   return { ...c, tendencies: shared.enabled ? withLeagueFilm(own, rosteredPositions(ctx.franchise), { oddsTries: ctx.game.engine.moves?.ai?.ev?.record?.priorTries, ...shared }) : own };
 }
@@ -235,6 +232,8 @@ export interface LeagueSeason {
   word?: StartWeeks;
   /** The speeds the league adapted at (./adapt/speed.ts), each from its week on. Absent: Normal throughout. */
   speeds?: SpeedStamp[];
+  /** What the league learned by (./learning/stamp.ts), each from its week on. Absent: classic throughout. */
+  learning?: LearningStamp[];
   /** The writer's year in progress (./writer/desk.ts), when one covers the person's team. No game reads it. */
   writer?: WriterDesk;
 }
@@ -249,7 +248,7 @@ export function newSeason(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_
   const schedule = generateSchedule({ league: state.league, year, seed: deriveSeed(state.seed, 'schedule', year), config: cfg.schedule, calendar: cfg.calendar });
   const records: Record<TeamId, TeamRecord> = {};
   for (const t of state.league.teams) records[t.id] = emptyRecord();
-  return stampSpeed<LeagueSeason>({ year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape(), injuries: carriedInjuries(state), rounds: playoffRounds(state, cfg), ...((cfg.game.kickStats ?? DEFAULT_KICK_STATS).enabled ? { kicks: true as const } : {}) }, state);
+  return stampLearning(stampSpeed<LeagueSeason>({ year, schedule, week: 0, games: [], records, players: {}, seeds: null, playoffs: [], champion: null, tape: emptyTape(), injuries: carriedInjuries(state), rounds: playoffRounds(state, cfg), ...((cfg.game.kickStats ?? DEFAULT_KICK_STATS).enabled ? { kicks: true as const } : {}) }, state), state);
 }
 
 /** The franchise as the next games see it: who is hurt right now. */

@@ -17,6 +17,14 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## Orders
 
+- 19:35 ET | NX, ND, NP, NE | NM's early table (#826, two leagues a row, so not settled): scoring climbs because the new plays are truly better, and the defense has calls that stop most of them but too little film to find them. So the lever is **defenses finding answers**, and never fewer or weaker ideas.
+- 19:35 ET | NX | First use of the matrix: for the plays a defense faces most, the calls that answer them, one- and two-man blitzes included (film is thinnest there). Score the mix a defense would really call while it has to guess the play, not the best call for a known play. A staff gets this only for plays it has faced.
+- 19:35 ET | ND | Do 1d (borrow from similar plays) first: it is the quickest way to answers on thin film. Then 1c, then 1b.
+- 19:35 ET | NP | Still build honest practice, but don't expect it to slow scoring by itself, and don't tune it to.
+- 19:35 ET | NE | You start at 21:00, not 23:30: defenses that invent matter more now.
+- 19:35 ET | PC | #819 clashes with main, so its full tests never ran. Bring main in, once, and get it green. It stays held.
+- 19:35 ET | all | GitHub's machines are backed up. No new pull request while yours is still waiting for a machine, unless it is a fix for a red main.
+
 ## Takeovers
 
 ## Released

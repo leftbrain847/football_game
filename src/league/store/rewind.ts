@@ -20,6 +20,7 @@ import type { FranchiseState, TeamId } from '../../franchise/types';
 import type { DeepPartial, GameConfig } from '../../../engine/src';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig, type LeagueSimConfig } from '../config';
 import { epRulesKey } from '../adapt/ep_table';
+import { adaptInUse } from '../learning/state';
 import { bootToPlay, type EpLearning } from '../ep_bootstrap';
 import type { EpModel } from '../adapt/epa';
 import type { Dealt } from '../trait_practice';
@@ -230,6 +231,9 @@ export function withYearRecord(w: LeagueWorld, year: number, o: { eras: readonly
  */
 export const NOT_GAMES = ['explore', 'watch', INTERVIEWS_KEY, WRITER_KEY, PHONE_KEY] as const;
 
+/** A check of a whole world, without whose team is the person's (`mine`): that is said to the sim, never saved, and says nothing of what was played. */
+export const worldCheckOf = ({ mine: _mine, ...w }: LeagueWorld): number => checkOf(w);
+
 /** A check of everything in the world a game, the sim or the offseason reads (`checkOf` minus `NOT_GAMES` and follows). */
 export function gameCheckOf(w: LeagueWorld): number {
   const extra: Record<string, unknown> = { ...w.franchise.extra };
@@ -246,7 +250,7 @@ export function gameCheckOf(w: LeagueWorld): number {
     if (Object.values(rest).every((v) => (Array.isArray(v) ? v.length === 0 : isObj(v) && Object.keys(v).length === 0))) delete extra['career'];
     else extra['career'] = rest;
   }
-  return checkOf({ ...w, franchise: { ...w.franchise, extra } });
+  return worldCheckOf({ ...w, franchise: { ...w.franchise, extra } });
 }
 
 /** The world a year starts from, as the sim builds it: the franchise without its year in progress. */
@@ -260,7 +264,7 @@ export const yearWorld = (state: FranchiseState): LeagueWorld => worldOf(without
 export function carryYear(state: FranchiseState, world: LeagueWorld = yearWorld(state)): FranchiseState {
   const cp = checkpointIn(state);
   if (!cp || cp.year !== world.franchise.clock.year) return state;
-  const check = checkOf(world);
+  const check = worldCheckOf(world);
   if (cp.check === check) return state;
   // A rule changed: from the next game on (the games before keep theirs on record).
   const eras = cp.eras ? erasWith(cp.eras, cp.week + 1, world.rules) : undefined;
@@ -277,7 +281,7 @@ export function carryYear(state: FranchiseState, world: LeagueWorld = yearWorld(
 /** The checkpoint, if it still fits the file (the same year, from the same world); else null. */
 export function usableCheckpoint(state: FranchiseState, world: LeagueWorld = yearWorld(state)): YearCheckpoint | null {
   const cp = checkpointIn(state);
-  return cp && cp.year === world.franchise.clock.year && cp.check === checkOf(world) ? cp : null;
+  return cp && cp.year === world.franchise.clock.year && cp.check === worldCheckOf(world) ? cp : null;
 }
 
 /**
@@ -309,7 +313,7 @@ export function epToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_
 export function practiceGames(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): { franchise: FranchiseState; game: GameSimConfig; seed: number; games: number } | null {
   if (!rulesToLearn(state, cfg)) return null;
   const w = yearWorld(state), game = ruledOf(w, cfg).game;
-  const sim = epStartDue(w, game) ? bootToPlay(w.franchise, w.adapt, game) : null;
+  const sim = epStartDue(w, game) ? bootToPlay(w.franchise, adaptInUse(w), game) : null;
   return sim ? { franchise: w.franchise, game, ...sim } : null;
 }
 
@@ -328,7 +332,7 @@ export function* learningRules(state: FranchiseState, cfg: LeagueSimConfig = DEF
   if (!rulesToLearn(state, cfg)) return state;
   const w = yearWorld(state), started = yield* (epStarting(w, ruledOf(w, cfg).game, played) as Generator<EpLearning, LeagueWorld, unknown>);
   const world = yield* practicing(started, cfg, dealt);
-  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}) });
+  return withLeague(state, { ...leagueFor(state), ...(world.ep ? { ep: world.ep } : {}), ...(world.traits ? { traits: world.traits } : {}), ...(world.physicsTraits ? { physicsTraits: world.physicsTraits } : {}), ...(world.adaptNew ? { adaptNew: world.adaptNew } : {}) });
 }
 
 // --- going back -------------------------------------------------------------------------------------------------
@@ -386,7 +390,7 @@ export async function newFileFrom(
   const play = o.play ?? (async (x: YearJob) => { let y = x; const at = y.season.week; while (y.stage === 'season' && y.season.week === at && pendingJobs(y).length) y = stepYear(y); return y; });
   while (j.stage === 'season' && j.season.week < week) j = await play(j);
   // A new file's year is unchanged from its start: its weeks may be played again (`from`).
-  const cp = checkpointOf(j, checkOf(w), { from: gameCheckOf(w) });
+  const cp = checkpointOf(j, worldCheckOf(w), { from: gameCheckOf(w) });
   if (!cp) return { state, lineage, season: snap.season, week: 0, parts: [] };
   const parts: WeekPart[] = [];
   for (let k = 1; k <= cp.week; k++) { const p = weekLog(j, k); if (p) parts.push({ week: k, log: p.log, rows: p.rows ?? [] }); }

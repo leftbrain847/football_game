@@ -33,6 +33,14 @@ describe('people: players', () => {
     expect(b.rows[0]!.values[0]).toBe(1200);
   });
 
+  it('whoever kicks is on the kickers’ board, and whoever punts on the punters’', () => {
+    const rows = [row(1, 'k', 'K', { fg_made: 20, fg_att: 25 }), row(1, 'q', 'QB', { fg_made: 22, fg_att: 30, passing_yards: 3000 }), row(1, 'p', 'WR', { punts: 40, punt_yards: 1800 } as object)];
+    const board = (id: string) => positionBoard(rows, POSITION_GROUPS.find((g) => g.id === id)!).rows.map((r) => [r.player_id, ...r.values]);
+    expect(board('K')).toEqual([['q', 22, 30], ['k', 20, 25]]);
+    expect(board('P')).toEqual([['p', 1800, 40]]);
+    expect(board('QB').map((r) => r[0])).toEqual(['q']);
+  });
+
   it('a career: seasons, ranks, titles, totals, the league leads', () => {
     const s1 = [row(1, 'x', 'WR', { receiving_yards: 800, recent_team: 'a' }), row(1, 'y', 'WR', { receiving_yards: 1000 })];
     const s2 = [row(2, 'x', 'WR', { receiving_yards: 1100, recent_team: 'b' }), row(2, 'y', 'WR', { receiving_yards: 1000 })];

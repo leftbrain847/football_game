@@ -23,7 +23,7 @@ import { deriveSeed } from '../../franchise/seeds';
 import { hashNormal, hashUnit } from '../../franchise/trade';
 import type { FranchiseState, TeamId } from '../../franchise/types';
 import { seeded } from '../../teams';
-import { CLOCK_PRESET_PATHS } from '../clock_presets';
+import { withoutClock } from '../clock_presets';
 import { DEFAULT_LEAGUE_SIM_CONFIG, type GameSimConfig } from '../config';
 import { type Tape, type TapeLine } from '../match';
 import { DEFAULT_PREFS_CONFIG, type PrefsConfig } from './prefs';
@@ -44,7 +44,11 @@ import { learnDefenses } from './defense_learn';
 import { DEFAULT_LANDING_CONFIG, hitSpots } from './landing';
 import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { NORMAL_RATES, keepAt, ratesOf, sideOfDecision, type AdaptRates } from './speed';
-import { DEFAULT_CALLER_CONFIG, DEFAULT_WATCHED, withWatched, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff } from './staff';
+import { fadedMix } from '../learning/fade';
+import { DEFAULT_FILM, copyProof, gamesOver, metBy, ownFilmOn, plusSeen, scoutedPlays, seenBefore, staleAt, teamTape, type TeamTape } from '../learning/film';
+import { inventNew } from '../learning/practice';
+import { withLearning, withoutLearning, type LearningNow } from '../learning/state';
+import { DEFAULT_CALLER_CONFIG, DEFAULT_WATCHED, withWatched, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff, type WatchedConfig } from './staff';
 
 export interface AdaptConfig {
   /** Share of last year's beliefs kept before this season's film is added (old film fades). */
@@ -225,8 +229,26 @@ const snapsKnown = (staff: Pick<TeamStaff, 'beliefs' | 'known'>): Record<string,
  * at the offense's, what its calls allowed, its packages and how well it knows a play (`TeamStaff.known`) at the defense's.
  */
 export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, rates: AdaptRates = NORMAL_RATES): TeamStaff {
-  return watchedAfter(studiedFilm(seed, year, staff, tape, keepAll, cfg, rates), tape, keepAll, cfg, rates);
+  const now = ownFilmOn(staff);
+  if (!now) {
+    const out = watchedAfter(studiedFilm(seed, year, staff, tape, keepAll, cfg, rates), tape, keepAll, cfg, rates);
+    // The new system's memory while classic makes the calls: the season's film is everyone's, so it knows its plays by one team's share.
+    return staff.seen && rates.defense ? { ...out, seen: seenAfter(staff.seen, Object.fromEntries(Object.entries(tape.plays).map(([pid, l]) => [pid, l[0] / Math.max(1, Object.keys(tape.teams).length)])), keepAll, cfg, rates.defense) } : out;
+  }
+  // The new system: this staff's own film (../learning/film.ts), every snap counted by whose it was, none twice.
+  const mine = teamTape(tape, staff.teamId, now, staleAt(cfg.keepOnRuleChange, rates)), was = seenBefore(staff, (now.teams ?? 1));
+  const seen = rates.defense ? seenAfter(was, mine.seen, keepAll, cfg, rates.defense) : was;
+  return { ...watchedAfter(studiedFilm(seed, year, staff, mine, keepAll, { ...cfg, ownWeight: 1 }, rates), tape, keepAll, cfg, rates), seen };
 }
+
+/** How well a defense knows each play a year on (`TeamStaff.seen`): what it knew faded, the season's added. */
+function seenAfter(was: Readonly<Record<string, number>>, season: Readonly<Record<string, number>>, keepAll: number, cfg: AdaptConfig, rate: number): Record<string, number> {
+  const k = keepAt(keepAll, rate), f = Math.pow(10, cfg.round.snaps), kept = Object.fromEntries(Object.entries(was).flatMap(([pid, n]) => (n * k >= 1 ? [[pid, n * k]] : [])));
+  return Object.fromEntries(Object.entries(plusSeen(kept, season, rate)).map(([pid, n]) => [pid, Math.round(n * f) / f]));
+}
+
+/** What a game a person played adds to how well a defense knows a play, on top of its film: the new system's film has each snap faced once already, and all the next opponent has shown. */
+export const watchedMore = (staff: Pick<TeamStaff, 'learning'>): WatchedConfig => (ownFilmOn(staff) ? { faced: Math.max(0, DEFAULT_WATCHED.faced - 1), scouted: Math.max(0, DEFAULT_WATCHED.scouted - DEFAULT_FILM.scouted) } : DEFAULT_WATCHED);
 
 /** What a defense faced in games a person played, after a season: last year's faded like the rest of its film, this year's added. */
 function watchedAfter(staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig, rates: AdaptRates): TeamStaff {
@@ -234,7 +256,7 @@ function watchedAfter(staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptC
   const { watched: was, ...rest } = staff, k = keepAt(keepAll, rates.defense), kept: Record<string, number> = {}, f = Math.pow(10, cfg.round.snaps);
   for (const [pid, n] of Object.entries(was ?? {})) if (n * k >= 1) kept[pid] = n * k;
   let out: TeamStaff = Object.keys(kept).length ? { ...rest, watched: kept } : rest;
-  for (const by of Object.values(tape.live ?? {})) out = withWatched(out, by[staff.teamId], DEFAULT_WATCHED.faced * rates.defense);
+  for (const by of Object.values(tape.live ?? {})) out = withWatched(out, by[staff.teamId], watchedMore(staff).faced * rates.defense);
   if (out.watched) out = { ...out, watched: Object.fromEntries(Object.entries(out.watched).map(([p, n]) => [p, Math.round(n * f) / f])) };
   return out;
 }
@@ -242,9 +264,9 @@ function watchedAfter(staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptC
 function studiedFilm(seed: number, year: number, staff: TeamStaff, tape: Tape, keepAll: number, cfg: AdaptConfig, rates: AdaptRates): TeamStaff {
   const both = studied(seed, year, staff, tape, keepAll, cfg, rates);
   // Apart, the offense keeps its own film of what each call allows (one that isn't learning reads nothing, but learns on from there once it does again).
-  const apart = rates.offense !== rates.defense, tidied = (m: Record<string, Belief>): Record<string, Belief> => tidy(m, cfg);
+  const calls = (tape as Partial<TeamTape>).offenseCalls, apart = rates.offense !== rates.defense || !!calls, tidied = (m: Record<string, Belief>): Record<string, Belief> => tidy(m, cfg);
   const callsWere = staff.callFilm ?? (apart ? staff.defense : undefined);
-  let callFilm = callsWere && (rates.offense > 0 ? tidied(callsStudied(callsWere, tape, keepAll, rates.offense, cfg)) : { ...callsWere });
+  let callFilm = callsWere && (rates.offense > 0 ? tidied(callsStudied(callsWere, calls ? { ...tape, ...calls } : tape, keepAll, rates.offense, cfg)) : { ...callsWere });
   if (callFilm && !apart && rates.offense > 0 && sameFilm(callFilm, both.defense)) callFilm = undefined;
   // A side that isn't learning keeps what it has, to the snap.
   const { callFilm: _c, ...rest } = both;
@@ -321,6 +343,7 @@ export function pruneDeadFilm(staffs: Record<string, TeamStaff>, live: ReadonlyS
   for (const st of Object.values(staffs)) {
     for (const k of Object.keys(st.beliefs)) { const p = programOfKey(k, false); if (p !== null && !live.has(p)) delete st.beliefs[k]; }
     for (const k of Object.keys(st.known ?? {})) if (!live.has(k)) delete st.known![k];
+    if (st.seen) st.seen = Object.fromEntries(Object.entries(st.seen).filter(([k]) => live.has(k)));
     if (st.watched) st.watched = Object.fromEntries(Object.entries(st.watched).filter(([k]) => live.has(k)));
     if (rates.offense) for (const k of Object.keys(st.callFilm ?? {})) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.callFilm![k]; }
     if (rates.defense) for (const k of Object.keys(st.defense)) { const p = programOfKey(k, true); if (p !== null && !live.has(p)) delete st.defense[k]; }
@@ -347,9 +370,10 @@ export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = 
     seen = { known };
   }
   // And so is what its offense knows of the calls it meets.
-  if (w > 0 && (staff.callFilm || w !== wd)) {
+  const calls = (film as Partial<TeamTape>).offenseCalls ?? film;
+  if (w > 0 && (staff.callFilm || w !== wd || calls !== film)) {
     const callFilm = { ...(staff.callFilm ?? staff.defense) };
-    for (const src of [film.matchups, film.defSits]) for (const [k, l] of Object.entries(src)) callFilm[k] = add(callFilm[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
+    for (const src of [calls.matchups, calls.defSits]) for (const [k, l] of Object.entries(src)) callFilm[k] = add(callFilm[k] ?? [0, 0], [l[0], l[5] / 100], w) as Belief;
     seen.callFilm = callFilm;
   }
   if (!film.decisions) return { ...staff, beliefs, defense, ...seen };
@@ -358,9 +382,48 @@ export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = 
   return { ...staff, beliefs, defense, decisions, ...seen };
 }
 
-/** An opponent's tendencies as a staff knows them in season: last season's mix plus every snap he has shown this season (`rate`: how fast its defense learns). */
-export function mixInSeason(lastSeason: Readonly<Record<string, number>> | undefined, film: Tape, team: TeamId, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, rate = 1): Record<string, number> {
+/**
+ * A staff before a game against `them` (none: as it stands): what it knew on opening day, the season's film so far as it counts it, and what
+ * `them` has shown. Classic: the league's film (`withSeasonFilm`), and close watching of games a person played
+ * (`readyFor`). The new system: its own film and what the next opponent has run (../learning/film.ts); after a rule
+ * change what it remembers from before counts as little as it will the summer after.
+ */
+export function staffBefore(staff: TeamStaff, film: Tape, them?: TeamId, rates: AdaptRates = NORMAL_RATES, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamStaff {
+  const now = ownFilmOn(staff);
+  if (!now) return readyFor(withSeasonFilm(staff, film, cfg, rates), film, them, rates.defense);
+  const stale = staleAt(cfg.keepOnRuleChange, rates), st = now.oldRules ? remembered(staff, stale, (now.teams ?? 1)) : staff, mine = teamTape(film, staff.teamId, now, stale), rate = cfg.inSeasonFilm * rates.defense;
+  const seen = plusSeen(plusSeen(seenBefore(st, (now.teams ?? 1)), mine.seen, rate), them === undefined ? {} : scoutedPlays(film, them, now, stale.defense), rate);
+  return readyFor({ ...withSeasonFilm(st, mine, cfg, rates), seen }, film, them, rates.defense);
+}
+
+/** A staff with only this share of its film left, by side. */
+function remembered(staff: TeamStaff, left: AdaptRates, teams: number): TeamStaff {
+  const all = (m: Readonly<Record<string, Belief>>, k: (key: string) => number): Record<string, Belief> => Object.fromEntries(Object.entries(m).map(([key, b]) => [key, fade(b, k(key)) as Belief])), o = (): number => left.offense, d = (): number => left.defense;
+  const n = (m: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v * left.defense]));
+  return {
+    ...staff, beliefs: all(staff.beliefs, o), defense: all(staff.defense, d),
+    ...(staff.callFilm ? { callFilm: all(staff.callFilm, o) } : left.offense !== left.defense ? { callFilm: all(staff.defense, o) } : {}),
+    ...(staff.decisions ? { decisions: all(staff.decisions, (k) => left[sideOfDecision(k)]) } : {}), ...(staff.known ? { known: n(staff.known) } : {}), seen: n(seenBefore(staff, teams)), ...(staff.watched ? { watched: n(staff.watched) } : {}),
+  };
+}
+
+/** A staff before a game against `them`: what its defense faced in games a person played this season, and what `them` has shown in them (`WatchedConfig`), at the rate defenses learn. */
+export function readyFor(staff: TeamStaff, film: Pick<Tape, 'live'>, them?: TeamId, rate = 1): TeamStaff {
+  if (!film.live || rate <= 0) return staff;
+  const by = watchedMore(staff);
+  let out = staff;
+  for (const plays of Object.values(film.live)) out = withWatched(out, plays[staff.teamId], by.faced * rate);
+  for (const plays of Object.values((them !== undefined && film.live[them]) || {})) out = withWatched(out, plays, by.scouted * rate);
+  return out;
+}
+
+/** An opponent's tendencies as a staff knows them in season: last season's mix plus every snap he has shown this season (`rate`: how fast its defense learns; `learning`: the new system's own way, ../learning/fade.ts). */
+export function mixInSeason(lastSeason: Readonly<Record<string, number>> | undefined, film: Tape, team: TeamId, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, rate = 1, learning?: LearningNow): Record<string, number> {
   const out: Record<string, number> = { ...(lastSeason ?? {}) }, w = cfg.inSeasonFilm * rate;
+  if (w > 0 && learning?.config.fade.enabled) {
+    const faded = fadedMix(learning, out, Object.fromEntries(Object.entries(film.teams[team] ?? {}).map(([pid, l]) => [pid, (l as TapeLine)[0] * w])));
+    if (faded) return faded;
+  }
   if (w > 0) for (const [pid, l] of Object.entries(film.teams[team] ?? {})) out[pid] = (out[pid] ?? 0) + (l as TapeLine)[0] * w;
   return out;
 }
@@ -467,21 +530,12 @@ export interface AdaptOffseasonOptions {
   practice?: PracticeMemo;
   /** Only these staffs (the rest are left out of the result): a host working out practice scores ahead, a share per thread. */
   teams?: readonly TeamId[];
+  /** The new system (../learning/state.ts), when this is its summer. Absent: classic's. */
+  learning?: LearningNow;
 }
 
 /** The same settings in one key order: a rulebook put together again holds them in another, and nothing changed. */
 const inOrder = (v: unknown): unknown => (Array.isArray(v) ? v.map(inOrder) : typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, inOrder(x)])) : v);
-
-/** A rulebook without its game clock (every path the clock rule writes, and what that leaves empty). */
-function withoutClock(rules: DeepPartial<GameConfig>): unknown {
-  const drop = (o: unknown, [k, ...rest]: readonly string[]): unknown => {
-    if (typeof o !== 'object' || o === null || k === undefined || !(k in o)) return o;
-    const { [k]: v, ...others } = o as Record<string, unknown>;
-    const left = rest.length ? drop(v, rest) : undefined;
-    return left === undefined || (typeof left === 'object' && left !== null && !Object.keys(left).length) ? others : { ...o, [k]: left };
-  };
-  return CLOCK_PRESET_PATHS.reduce<unknown>(drop, rules);
-}
 
 /**
  * Do two rulebooks (as `AdaptState.rulesKey` keeps them) play the same football? A change to the clock alone is not a
@@ -542,7 +596,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   const only = o.teams ? new Set(o.teams) : null;
   const teamIds = state.league.teams.map((t) => t.id).filter((t) => !only || only.has(t));
   for (const t of teamIds) {
-    let st = studyFilm(seed, year, a.staffs[t]!, tape, keep, cfg, rates);
+    let st = studyFilm(seed, year, withLearning(a.staffs[t]!, o.learning), tape, keep, cfg, rates);
     const own = tape.teams[t] ?? {}, ownTotal = Object.values(own).reduce((x, l) => x + l[0], 0) || 1;
     // Mastery: practice plus reps.
     let book: BookEntry[] = st.book.map((e) => ({ ...e, mastery: Math.min(1, e.mastery + ro * cfg.mastery.practice + ro * cfg.mastery.perShare * ((own[e.program.id]?.[0] ?? 0) / ownTotal)) }));
@@ -555,14 +609,19 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     // The league's formation rules (as of next season): a play they make illegal is never copied or invented.
     const legalBase = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
     const copycat = st.style.copycat * ro, eager = Math.max(1, copycat), needs = eager > 1 ? proof / eager : proof;
-    const candidates = Object.entries(tape.plays).filter(([pid, l]) => !have.has(pid) && lore[pid] && l[0] >= needs)
+    // The new system copies what its own film shows it (../learning/film.ts): plays it has met, until the slider lets it see everyone's.
+    const now = ownFilmOn(st), mine = now && teamTape(tape, t, now, NORMAL_RATES), shown = mine ? mine.plays : tape.plays, enough = now ? copyProof(now.config.coaches, gamesOver(tape, t, (now.teams ?? 1)), needs) : needs;
+    // (A season played on classic is everyone's film, so a play on it needs classic's proof.)
+    const proven = (pid: string, n: number): boolean => { const all = mine?.shared?.[pid] ?? 0; return n - all >= enough || (all > 0 && n >= needs); };
+    const candidates = Object.entries(shown).filter(([pid, l]) => !have.has(pid) && lore[pid] && proven(pid, l[0]))
       .map(([pid]) => pid).filter((pid) => score(pid) > median(lore[pid]!.program.kind) + cfg.copy.margin && fits(state, t, lore[pid]!.program, speedMedian, cfg) && programLegal(lore[pid]!.program, legalBase))
       .sort((x, y) => score(y) - score(x) || (x < y ? -1 : 1));
+    const met = now ? metBy(tape, t, now.config.coaches) : null;
     let copied = 0;
     for (const pid of candidates) {
       if (copied >= (eager > 1 ? Math.round(cfg.copy.max * eager) : cfg.copy.max)) break;
       if (hashUnit(seed, 'copy', year, t, pid) >= copycat) continue;
-      const from = Object.entries(tape.teams).filter(([, m]) => m[pid]).sort((x, y) => (y[1][pid]![0] - x[1][pid]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
+      const from = Object.entries(tape.teams).filter(([x, m]) => m[pid] && (!met || met.has(x) || !!mine?.shared?.[pid])).sort((x, y) => (y[1][pid]![0] - x[1][pid]![0]) || (x[0] < y[0] ? -1 : 1))[0]?.[0];
       const parent = lore[pid]!.parent;
       book.push({ program: lore[pid]!.program, mastery: cfg.mastery.copied, since: year, origin: 'copied', ...(from ? { from } : {}), ...(parent ? { parent } : {}) });
       copied++;
@@ -574,7 +633,9 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     const rand = seeded(deriveSeed(seed, 'ideas', year, t));
     const fieldBase = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
     const yard: Partial<Record<'run' | 'pass', number>> = {};
-    for (let i = 0; i < ideas; i++) {
+    const drawnUp = o.learning?.config.practice.enabled ? inventNew(o.learning, { state, team: t, year, seed, staff: st, book, tape, ep, rules, game, cfg, base: fieldBase, ideas, changed, score, prep: () => prepOf(t), ...(memo ? { memo } : {}), lore, names, report }) : null;
+    if (drawnUp) { st = drawnUp.staff; book = drawnUp.book; }
+    for (let i = 0; i < (drawnUp ? 0 : ideas); i++) {
       const parents = [...book].sort((x, y) => score(y.program.id) - score(x.program.id)).slice(0, Math.max(4, Math.ceil(book.length / 2))).map((e) => e.program);
       // The idea keeps its first parent's id until it's renamed: that's its lineage. A user's design stays the user's:
       // what a staff grows from it is the staff's own.
@@ -654,5 +715,6 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
   // The defense book: designs on film are picked up (nothing happens for a league with no defense designs).
   const shelf = defenseBookOf(a), held: AdaptState = (EVO.enabled && rd > 0) || Object.keys(bornDefenses).length ? { ...a, defenses: { ...shelf, lore: { ...shelf.lore, ...evoLore, ...bornDefenses } } } : a;
   const dd = held.defenses ? defenseOffseason(held, staffs, tape, year, seed, teamIds, deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules), proof, cfg, undefined, rd) : null;
-  return { adapt: { staffs: dd ? dd.staffs : staffs, lore, mix, ep, ...(wp ? { wp } : {}), ...(dd ? { defenses: dd.defenses } : {}), rulesKey, ...(epKey !== undefined ? { epKey } : {}) }, report };
+  const after = dd ? dd.staffs : staffs;
+  return { adapt: { staffs: o.learning ? withoutLearning(after) : after, lore, mix, ep, ...(wp ? { wp } : {}), ...(dd ? { defenses: dd.defenses } : {}), rulesKey, ...(epKey !== undefined ? { epKey } : {}) }, report };
 }

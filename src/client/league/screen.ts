@@ -5,12 +5,13 @@
  * in Film, rules in Design, simming on Team. Everything here comes from src/league/almanac.ts; this file only lays it
  * out. Text goes in as text; charts are SVG trees (draw.ts) with classes for colour (league.css).
  */
-import { leagueOf, seasonRows, seasonPage, loreRow, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
+import { adaptNow, leagueOf, seasonRows, seasonPage, loreRow, loreRows, playsOfTheYear, copycats, diversity, hallRows, num, type AlmanacSource, type LeaderTag, type LoreRow, type HallRow, type TeamTag } from '../../league';
 import type { FranchiseState, PlayerId } from '../../franchise';
 import { facePortrait } from '../faces';
 import { careerWords } from '../franchise/career';
 import { kicksNote } from '../franchise/kicking';
 import { segmented } from '../ds/components';
+import { coachedLines } from '../franchise/coach';
 import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs, teamBandEl } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -102,7 +103,7 @@ const chev = (): HTMLElement => { const c = el('span', { className: 'fr-chev', t
 export function openLeague(o: LeagueScreenOptions): void {
   const source = (): AlmanacSource | null => {
     const s = o.state(), l = leagueOf(s);
-    return l && l.history.length ? { franchise: s, history: l.history, hall: l.hall, adapt: l.adapt } : null;
+    return l && l.history.length ? { franchise: s, history: l.history, hall: l.hall, adapt: adaptNow(s) } : null;
   };
   /** A team in the league as it is now (for its colours), if it's still there. */
   const teamOf = (t: TeamTag | null | undefined) => (t ? o.state().league.teams.find((x) => x.id === t.id) : undefined);
@@ -403,7 +404,7 @@ export function openLeague(o: LeagueScreenOptions): void {
    * insight pages it was opened from (its family tree link goes on from there).
    */
   function play(r: LoreRow, out: () => void, backLabel: string, from: NavMemo | null = null): void {
-    const l = leagueOf(o.state()), program = l?.adapt?.lore[r.id]?.program;
+    const l = leagueOf(o.state()), program = adaptNow(o.state())?.lore[r.id]?.program;
     const record = program ? loadPlayRecord(o.state(), program).catch(() => null) : null;
     const views = program && record ? playViews(program, l?.rules ?? {}, record) : null;
     // A play nobody runs any more stands nowhere.
@@ -453,7 +454,7 @@ export function openLeague(o: LeagueScreenOptions): void {
     if (src) void insightSource(src).then(async (from) => {
       // Every season it was run, by the plays kept here or by the league's history (which outlives them).
       const seasons = [...new Set([...from.rollups().filter((x) => x.programTeams[`p:${id}`]).map((x) => x.season), ...src.history.filter((h) => (h.tape.plays[id]?.[0] ?? 0) > 0).map((h) => h.year)])].sort((a, b) => a - b);
-      const story = playSpread(id, leagueOf(s)?.adapt ?? null, designsOf(s), from.rollups());
+      const story = playSpread(id, adaptNow(s), designsOf(s), from.rollups());
       if (!story) { names.replaceChildren(); return; }
       const n: SpreadNames = {
         team: (t) => from.vocabulary.team(t).name, call: from.vocabulary.call, you: s.userTeamId,
@@ -472,7 +473,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   // --- hall of fame (a retired player's page; the list is in Roster) -------------------------------------------------
   function hallPage(r: HallRow, back: () => void): void {
     const lastTeam = teamOf(r.teams[r.teams.length - 1]);
-    const words = careerWords(r.entry.line), note = kicksNote(o.state(), r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
+    const words = careerWords(r.entry.line), note = kicksNote(o.state(), r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [], coached = coachedLines(o.state(), r.entry.id);
     const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
     page(back, 'Back', 'Hall of fame', r.entry.name,
       el('div', { className: 'cr-head' }, [
@@ -487,6 +488,7 @@ export function openLeague(o: LeagueScreenOptions): void {
       ]),
       sec('Career', ...(words.length ? [...words.map((x) => el('p', { text: x })), ...kicks] : kicks.length ? kicks : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
       ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
+      ...(coached.length ? [sec('Coaching', ...coached)] : []),
       // What the league remembers of him, newest first (kept when he went into the hall).
       ...(r.moments.length ? [sec('Memory', el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })]))))] : []),
     );

@@ -19,6 +19,7 @@ import { POSITION_SPECS, POSITIONS, RATING_FLOOR, type Position } from './positi
 import { baselineOf, DRAWN_RATING_KEYS, jumpingOf, overallOf } from './ratings';
 import { deriveSeed, playerIdOf } from './seeds';
 import { DEFAULT_OUTLIER_CONFIG, maybeOutlier, type OutlierConfig } from './outliers';
+import { withPastDrafts } from './past_drafts';
 import { newFranchise } from './state';
 import type { DepthChart, FranchiseState, Player, TeamId } from './types';
 
@@ -226,6 +227,11 @@ export interface FranchiseOptions {
   /** First season (defaults to the league's). */
   year?: number;
   userTeamId?: TeamId | null;
+  /**
+   * Make one draft a year of the men's made-up picks (past_drafts.ts): `held`, every draft up to this season's is over;
+   * `to_come`, this season's is still to be held. Absent: each man's pick is made up on his own, as it always was.
+   */
+  pastDrafts?: 'held' | 'to_come';
   /** Rare outlier bodies (outliers.ts); applied after normal generation from each player's own seed. */
   outliers?: OutlierConfig;
 }
@@ -250,5 +256,5 @@ export function generateFranchise(seed: number, o: FranchiseOptions = {}, gen: G
     state.depthCharts[teamId] = autoDepthChart(state, teamId, gen);
   }
   // Every rostered player is under contract, some deals partway through (contracts/).
-  return withContracts(state);
+  return withContracts(o.pastDrafts ? withPastDrafts(state, o.pastDrafts === 'to_come') : state);
 }

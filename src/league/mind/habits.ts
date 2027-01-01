@@ -45,7 +45,8 @@ const WORDS: Partial<Record<DecisionId, { of: string; does: Readonly<Record<stri
   catchPoint: { of: 'throws near him', does: { man: 'Plays the man, not the ball' } },
 };
 
-const MEN: Record<Position, string> = {
+/** The men at a position, as a sentence names them. */
+export const MEN: Readonly<Record<Position, string>> = {
   QB: 'quarterbacks', RB: 'backs', WR: 'receivers', TE: 'tight ends', OT: 'tackles', OG: 'guards', C: 'centers', DE: 'ends', DT: 'defensive tackles', LB: 'linebackers', CB: 'corners', S: 'safeties', K: 'kickers', P: 'punters',
 };
 

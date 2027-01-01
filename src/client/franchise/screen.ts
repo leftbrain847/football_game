@@ -156,7 +156,7 @@ function showModes(onExit: () => void, seed: number, league: LeagueSpec, team: T
 /** Step 3: the league is made and saved, then its rules (every start), then the draft room or the hub. */
 async function build(onExit: () => void, seed: number, league: LeagueSpec, team: TeamSpec, mode: StartMode): Promise<void> {
   await loading(`Building ${teamName(team)}`, 'A new league: every roster, coach and schedule, made fresh.');
-  const state = withNewDecides(startFranchise(seed, mode, { leagueSpec: league, userTeamId: team.id }));
+  const state = withNewDecides(startFranchise(seed, mode, { leagueSpec: league, userTeamId: team.id, pastDrafts: mode === 'pre_draft' ? 'to_come' : 'held' }));
   // Saved at once, so the rules, the draft and depth chart edits have a slot to land in.
   const b = await saves(), free = freeSlot(await listSlots(b));
   let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';

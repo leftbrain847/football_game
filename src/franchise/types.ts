@@ -79,6 +79,11 @@ export interface Player {
   personality: Record<PersonalityKey, number>;
   traits: TraitId[];
   draft: DraftInfo | null;
+  /**
+   * His pick in the draft of every player the league began with (`DraftState.kind` 'full'), which is no rookie draft:
+   * contracts and prices never read it. `null`: he was in it and nobody took him. Absent: the league had none.
+   */
+  startup?: DraftInfo | null;
   /** Hurt and out (`weeksOut` > 0), or null. Contracts are still reserved. */
   injury: Injury | null;
   contract: Contract | null;

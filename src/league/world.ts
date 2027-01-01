@@ -14,6 +14,12 @@ import { practiceChosen, practiceConfig } from './sandbox/practice';
 import { isAsk, practicingTraits, traitKey, type Dealt, type Practiced } from './trait_practice';
 import type { TraitState } from './usage/traits';
 import type { EpModel } from './adapt/epa';
+import { newLearning } from './learning/config';
+import { adaptInUse, classicTape, idleStudy, learningNow, withExtras, type LearningNow, type LearningState } from './learning/state';
+import { changeDue, changing } from './learning/change';
+import { matrixSummer } from './learning/matrix';
+import { metBy, staleAt, teamTape } from './learning/film';
+import type { Tape } from './match';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import { addCareers, isNotable, retiredEntry, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
@@ -35,8 +41,9 @@ import { answerFor, DEFAULT_STAY_CONFIG, stayFacts, withStayBook, type StayAnswe
 import { taughtGain } from './develop';
 import { DEFAULT_MENTOR_CONFIG, earnedLabel, lessonsOf, withCoaches, withLessons, type Coaches, type Taught } from './mind/mentor';
 import { countWeek, countsWeeks, heldMen, holdSpots, settleVows, vowsAfterSigning, wordReader, wordRules, wordTerms } from './mind/word';
+import { coachesArrive, coachingYear, DEFAULT_COACHING_CONFIG, emptyCoaching, jobNow, type CoachingLife } from './mind/coaching';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
-import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptState, type PracticeMemo } from './adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptOffseasonOptions, type AdaptState, type PracticeMemo } from './adapt/learn';
 import { isNormal, rateAt, ratesOf, type AdaptRates } from './adapt/speed';
 import type { TeamId } from '../franchise/types';
 import { POSITIONS, type Position } from '../franchise/positions';
@@ -85,12 +92,21 @@ export interface LeagueWorld {
   /** Passing it down (mind/mentor.ts), written only with the switch on: who each teacher in the league, coaching, or remembered (`hall`, `kept`) has taught, and each team's coaches who used to play for it. */
   taught?: Taught;
   coaches?: Coaches;
+  /** Former players who coach, and what they did in it (mind/coaching.ts), written only with its switch on. */
+  coaching?: CoachingLife;
+  /** The person's team, while a franchise of his is in the sim (./saved.ts; never saved): its staff is his. Only the coaching reads it. */
+  mine?: TeamId;
   /** Free agents: seasons in a row nobody signed them. */
   unsigned: Record<PlayerId, number>;
   /** The commissioner's rulebook: overrides on the engine's game (rules, physics, bodies), from the next game played on. */
   rules: DeepPartial<GameConfig>;
   /** The adaptive league (staffs that learn, invent and copy), or null: every team plays the engine's standard book. */
   adapt: AdaptState | null;
+  /**
+   * The new system's own memory (./learning/state.ts, docs/decisions/new_learning.md), once the league has had a summer on
+   * it. `adapt` stays classic's, whichever makes the calls (`adaptInUse`). Absent: the league has never learned by it.
+   */
+  adaptNew?: LearningState;
   /**
    * One expected-points source (./ep_bootstrap.ts): the coming season's start (the game it is about, the bootstrap's
    * samples by situation: about 100 pairs of numbers), kept so nothing works it out twice. Absent: off, or not worked out yet.
@@ -154,7 +170,7 @@ export const epStartOf = (w: LeagueWorld, game: GameSimConfig): SeasonBoot | und
  */
 const epCarried = (w: LeagueWorld, game: GameSimConfig): LeagueWorld['ep'] | undefined => {
   const e = w.ep;
-  return e && e.key === epRulesKey(game.engine) && Object.keys(e.boot).length > 0 && bootDue(w.adapt, game) ? { ...e, year: w.franchise.clock.year } : undefined;
+  return e && e.key === epRulesKey(game.engine) && Object.keys(e.boot).length > 0 && bootDue(adaptInUse(w), game) ? { ...e, year: w.franchise.clock.year } : undefined;
 };
 
 /**
@@ -170,7 +186,7 @@ export function withEpStart(w: LeagueWorld, game: GameSimConfig): LeagueWorld {
 
 /** Would `withEpStart` have to run the bootstrap sim for this world's coming season? Cheap: reads only. */
 export const epStartDue = (w: LeagueWorld, game: GameSimConfig): boolean =>
-  !!w.adapt && (game.oneEp ?? DEFAULT_ONE_EP).enabled && !epStartOf(w, game) && !epCarried(w, game) && bootDue(w.adapt, game);
+  !!w.adapt && (game.oneEp ?? DEFAULT_ONE_EP).enabled && !epStartOf(w, game) && !epCarried(w, game) && bootDue(adaptInUse(w), game);
 
 /**
  * `withEpStart` a step at a time: each `next()` plays one bootstrap game and yields how far the sim is (none when no
@@ -181,7 +197,7 @@ export function* epStarting(w: LeagueWorld, game: GameSimConfig, played?: EpMode
   if (!w.adapt || !(game.oneEp ?? DEFAULT_ONE_EP).enabled || epStartOf(w, game)) return w;
   const carried = epCarried(w, game);
   if (carried) return { ...w, ep: carried };
-  const b = yield* seasonBooting(w.franchise, w.adapt, game, undefined, played);
+  const b = yield* seasonBooting(w.franchise, adaptInUse(w), game, undefined, played);
   return { ...w, ep: { key: b.key, boot: b.boot, year: w.franchise.clock.year } };
 }
 
@@ -199,7 +215,7 @@ function toPractice(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'>): Pract
 
 /** Would `practicing` have to run for this world's coming season? Cheap: reads only. */
 export const practiceDue = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): boolean =>
-  toPractice(w, cfg).length > 0;
+  toPractice(w, cfg).length > 0 || (!!w.adapt && ((l) => !!l?.change.enabled && changeDue(w, l))(newLearning(w.franchise)));
 /** What they practice first: what a page says before the first step. */
 export const firstPractice = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): Practiced => toPractice(w, cfg)[0] ?? 'rules';
 
@@ -212,7 +228,8 @@ export function practicing(w: LeagueWorld, cfg?: LeagueSimConfig): Generator<EpL
 export function practicing(w: LeagueWorld, cfg: LeagueSimConfig, dealt: boolean): Dealt<EpLearning, LeagueWorld>;
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, dealt = false): Dealt<EpLearning, LeagueWorld> {
   for (const what of toPractice(w, cfg)) w = yield* practicingOne(w, cfg, what, dealt);
-  return w;
+  const learning = w.adapt ? newLearning(w.franchise) : undefined;
+  return learning?.change.enabled && changeDue(w, learning) ? yield* changing(w, learning, cfg, dealt) : w;
 }
 
 function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
@@ -257,7 +274,10 @@ export function withSeasonStart(w0: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_
   for (;;) { const r = run.next(); if (r.done) return r.value; }
 }
 
-export const coachingOf = (w: LeagueWorld, game?: GameSimConfig, start?: SeasonBoot): Coaching | undefined => (w.adapt ? { staffs: staffsWithLiveFilm(w.adapt.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: w.adapt.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(w.adapt, start ?? epStartOf(w, game), epRulesKey(game.engine)) : w.adapt.ep, ...(w.adapt.wp ? { wp: w.adapt.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}), ...(isNormal(ratesOf(w.franchise)) ? {} : { rates: ratesOf(w.franchise) }) } : undefined);
+export function coachingOf(w: LeagueWorld, game?: GameSimConfig, start?: SeasonBoot): Coaching | undefined {
+  const a = adaptInUse(w), learning = learningNow(w, a, game?.engine);
+  return a ? { staffs: staffsWithLiveFilm(a.staffs, liveFilmsOf(w.franchise), w.franchise.clock.year), mix: a.mix, ep: game && (game.oneEp ?? DEFAULT_ONE_EP).enabled ? seasonEp(a, start ?? epStartOf(w, game), epRulesKey(game.engine)) : a.ep, ...(a.wp ? { wp: a.wp } : {}), ...(DEFAULT_USAGE_CONFIG.enabled ? { usage: true } : {}), ...(w.usage && Object.keys(w.usage.rot).length ? { rot: w.usage.rot } : {}), ...(isNormal(ratesOf(w.franchise)) ? {} : { rates: ratesOf(w.franchise) }), ...(learning ? { learning } : {}) } : undefined;
+}
 
 /**
  * The usage settings a league config plays under: the defaults, with the config's own one worth where it states it
@@ -267,7 +287,7 @@ export const usageConfigOf = (cfg: Pick<LeagueSimConfig, 'oneWorth'>, base: Usag
 
 /** The staffs' model of the usage film (each team's trust from its staff; the rules lab's record as a new league's prior). */
 export const usageModelOf = (w: LeagueWorld, ucfg: UsageConfig = DEFAULT_USAGE_CONFIG): UsageModel =>
-  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), ...(traitsOf(w) ? { traits: traitsOf(w) } : {}), ...(physicsTraitsOf(w) ? { physicsTraits: physicsTraitsOf(w) } : {}), franchise: w.franchise }, ucfg);
+  usageModel(w.usage, { ...(w.adapt ? { trust: Object.fromEntries(Object.entries(adaptInUse(w)!.staffs).map(([t, s]) => [t, s.style.trust])) } : {}), ...(traitsOf(w) ? { traits: traitsOf(w) } : {}), ...(physicsTraitsOf(w) ? { physicsTraits: physicsTraitsOf(w) } : {}), franchise: w.franchise }, ucfg);
 
 /**
  * What runs after each regular-season week (`playSeason`'s and the runner's step): an adaptive league's staffs change
@@ -287,7 +307,7 @@ function depthStep(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'inSeason' | 'oneW
   const base = usageConfigOf(cfg, base0);
   const ucfg: UsageConfig = cfg.inSeason ? { ...base, inSeason: { ...base.inSeason, ...cfg.inSeason } } : base;
   if (!w.adapt || !ucfg.enabled || !ucfg.inSeason.enabled) return undefined;
-  const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), physicsTraits: physicsTraitsOf(w), trust: Object.fromEntries(Object.entries(w.adapt.staffs).map(([t, st]) => [t, st.style.trust])) };
+  const input = { franchise: w.franchise, usage: w.usage, traits: traitsOf(w), physicsTraits: physicsTraitsOf(w), trust: Object.fromEntries(Object.entries(adaptInUse(w)!.staffs).map(([t, st]) => [t, st.style.trust])) };
   return (s) => inSeasonDepth({ ...input, his: hisChart(w.franchise) }, s, ucfg);
 }
 
@@ -326,7 +346,8 @@ export function draftPoints(model: UsageModel, s: FranchiseState, pool: readonly
 export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, fcfg: FranchiseConfig = DEFAULT_FRANCHISE_CONFIG, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG, model?: UsageModel, draft: SummerFeed = {}): { world: LeagueWorld; moves: SeasonSummary['moves']; usageMoves?: UsageMove[] } {
   // An adaptive league's staffs value the bodies their film says win (this season's film included).
   // With the usage film (src/league/usage), every position's bodies too, not only the carriers'.
-  const carried = w.adapt ? leaguePrefs(w.adapt.staffs, season.tape, acfg.prefs, ratesOf(w.franchise).offense) : undefined;
+  const learned = learningNow(w, adaptInUse(w), ruledOf(w, cfg).game.engine);
+  const carried = w.adapt ? leaguePrefs(adaptInUse(w)!.staffs, learned?.config.film.enabled ? (t) => teamTape(season.tape, t, learned, staleAt(acfg.keepOnRuleChange, ratesOf(w.franchise))) : season.tape, acfg.prefs, ratesOf(w.franchise).offense) : undefined;
   // One worth (`UsageConfig.oneWorth`): the film's points for a man go into his overall in the draft and free agency,
   // so the same film's value multipliers (bodies, heights, ratings) are not also handed to them.
   const one = !!model && model.seasons > 0 && model.cfg.oneWorth.enabled;
@@ -369,18 +390,32 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
     const from = new Map(Object.values(w.franchise.rosters).flatMap((x) => [...x.active, ...x.reserve].map((id) => [id, x.teamId] as const)));
     coaches = withCoaches(coaches, r.retired.map((p) => ({ player: p, team: from.get(p.id) ?? null })), taught, year, M);
   }
+  const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
+  /** A man without a league game to his name: he left from wherever he was. */
+  const noCareer = (p: Player): CareerTotals => { const last = whereIs(w.franchise, p.id)?.teamId; return { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }; };
+  // With `cfg.coaching` on, the best of them go on to run a side or a team (mind/coaching.ts).
+  const K = cfg.coaching ?? DEFAULT_COACHING_CONFIG;
+  let coaching: CoachingLife | undefined;
+  if (lessons && K.enabled) {
+    const coached = new Set(Object.values(coaches).flat().map((c) => c.id));
+    const y = coachingYear(w.coaching ?? emptyCoaching(), {
+      season: season.year, year, before: w.franchise, records: season.records, taughtBefore: w.taught ?? {}, taught, coaches,
+      retired: new Map([...hall, ...kept].filter((e) => coached.has(e.id)).map((e) => [e.id, e] as const).concat(r.retired.map((p) => [p.id, retiredEntry(p, careers[p.id] ?? noCareer(p))] as const))),
+      ...(w.adapt ? { styles: Object.fromEntries(Object.entries(adaptInUse(w)!.staffs).map(([t, s]) => [t, s.style])) } : {}),
+      starters: cfg.trades.starters, held: w.mine ?? null,
+    }, K, acfg.caller);
+    coaching = y.life; coaches = y.coaches;
+  }
   const job = new Map(Object.entries(coaches).flatMap(([t, cs]) => cs.map((c) => [c.id, t] as const)));
+  for (const m of Object.values(coaching?.men ?? {})) { const j = jobNow(m); if (j) job.set(m.id, j.team); }
   /** The team that kept him as a coach, on his entry. */
   const leaves = (p: Player): Pick<HallEntry, 'coach'> => (job.has(p.id) ? { coach: job.get(p.id)! } : {});
-  const careers = { ...w.careers }, hall = [...w.hall], kept = [...(w.kept ?? [])];
   for (const p of r.retired) {
     const c = careers[p.id];
     delete careers[p.id];
     if (c && isNotable(c, cfg)) hall.push({ ...retiredEntry(p, c), ...leaves(p) });
     else if (followed.has(p.id)) {
-      // Followed without a league game to his name: he left from wherever he was.
-      const last = whereIs(w.franchise, p.id)?.teamId;
-      kept.push({ ...retiredEntry(p, c ?? { gp: 0, seasons: 0, first: season.year, last: season.year, line: {}, teams: last ? [last] : [] }), ...leaves(p) });
+      kept.push({ ...retiredEntry(p, c ?? noCareer(p)), ...leaves(p) });
     }
   }
   // Who taught whom is kept for men in the league, coaches (they go on adding to it) and the retired the league remembers.
@@ -448,7 +483,7 @@ export function offseason(w: LeagueWorld, season: LeagueSeason, cfg: LeagueSimCo
   const unsigned: Record<PlayerId, number> = {};
   for (const id of freeAgents(f)) unsigned[id] = (w.unsigned[id] ?? 0) + 1;
   const ledger = withMoves(w.ledger ?? emptyLedger(), year, moves, cfg.history.ledgerSeasons ?? 3);
-  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}) }, moves: { retired: r.retired.length, drafted, trades }, ...(usageMoves ? { usageMoves } : {}) };
+  return { world: { ...w, franchise: { ...f, clock: { year, phase: 'preseason', week: 0 } }, careers, hall, ...(kept.length ? { kept } : {}), unsigned, ledger, ...(lessons ? { taught, coaches } : {}), ...(coaching ? { coaching } : {}) }, moves: { retired: r.retired.length, drafted, trades }, ...(usageMoves ? { usageMoves } : {}) };
 }
 
 /** One year: the season, then the offseason. `onWeek` sees each week as it's played (the broadcast). */
@@ -465,12 +500,25 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   let world = o.world, adapt: SeasonSummary['adapt'];
   if (usage && model) world = { ...world, usage: withUsageLog(pruneUsage(usage, world.franchise.players), usageLine(model, season.year + 1, o.usageMoves ?? [], ruled.game.rotation, world.franchise.league.teams.map((t) => t.id))) };
   if (w.adapt) {
-    const a = adaptOffseason(world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruled.game, acfg, x.practice ? { practice: new Map(x.practice) } : {});
+    const config = newLearning(w.franchise), year = season.year + 1;
     // Defensive schemes grow from the offenses each staff faced and the league's best defenses (scheme.ts).
     const allowed = Object.fromEntries(Object.entries(season.records).map(([t, r]) => [t, r.pa / Math.max(1, r.w + r.l + r.t)]));
-    const moves: SchemeMove[] = [], staffs = evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix }, world.franchise.seed, season.year + 1, acfg.scheme, acfg.caller, moves, ratesOf(w.franchise).defense);
-    world = { ...world, adapt: { ...a.adapt, staffs } };
-    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
+    const summer = (was: AdaptState, tape: Tape, by: AdaptConfig, game: GameSimConfig, o: AdaptOffseasonOptions) => {
+      const a = adaptOffseason(world.franchise, was, tape, year, w.rules, game, by, o), moves: SchemeMove[] = [], own = o.learning?.config.film.enabled ? o.learning : undefined;
+      return { ...a, moves, staffs: evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix, ...(own ? { met: (t: TeamId) => metBy(tape, t, own.config.coaches) } : {}) }, world.franchise.seed, year, acfg.scheme, acfg.caller, moves, ratesOf(w.franchise).defense) };
+    };
+    const memo = x.practice ? { practice: new Map(x.practice) } : {}, idle = idleStudy(acfg, ruled.game);
+    // Two memories, one making the calls (./learning/state.ts): the other studies the same season and draws up nothing.
+    const kept: LearningState | undefined = config ? w.adaptNew ?? w.adapt : w.adaptNew;
+    const old = config ? summer(w.adapt, classicTape(season.tape), idle.acfg, idle.game, {}) : summer(w.adapt, classicTape(season.tape), acfg, ruled.game, memo);
+    const readied = kept && config?.matrix.enabled ? matrixSummer(kept, { world, tape: season.tape, year, game: ruled.game, config }) : kept, learning = learningNow(w, readied, ruled.game.engine);
+    const fresh = readied && (learning ? summer(readied, season.tape, acfg, ruled.game, { ...memo, learning }) : summer(readied, season.tape, idle.acfg, idle.game, {}));
+    const { staffs, moves, ...a } = learning && fresh ? fresh : old;
+    world = { ...world, adapt: { ...old.adapt, staffs: old.staffs }, ...(fresh && readied ? { adaptNew: withExtras({ ...fresh.adapt, staffs: fresh.staffs }, readied) } : {}) };
+    // The summer's new coaches bring their football (mind/coaching.ts), after the old staff has studied its season.
+    const K = cfg.coaching ?? DEFAULT_COACHING_CONFIG;
+    if (K.enabled) world = coachesArrive(world, year, !!(learning && fresh), K, acfg.caller);
+    adapt = { ...a.report, books: bookStats(a.adapt), schemes: schemeCounts(K.enabled ? adaptInUse(world)!.staffs : staffs, acfg.caller), ...(acfg.scheme.keepMoves && moves.length ? { schemeMoves: moves } : {}) };
   }
   // Your own snaps' film, a year older (./livefilm.ts): only a league off Normal keeps count.
   if (w.adapt) world = { ...world, franchise: agedLiveFilm(world.franchise) };
@@ -552,7 +600,8 @@ export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: Le
   if (!w.adapt || !teams.length) return [];
   const { o } = beforeStaffs(w, season, ruledCfg, cfg, fcfg, acfg, { ...(draft ? { picks: draft } : {}), ...(summer ? { summer } : {}) });
   const memo: PracticeMemo = new Map();
-  adaptOffseason(o.world.franchise, w.adapt, season.tape, season.year + 1, w.rules, ruledCfg.game, acfg, { practice: memo, teams });
+  const learning = learningNow(w, adaptInUse(w), ruledCfg.game.engine);
+  adaptOffseason(o.world.franchise, adaptInUse(w)!, season.tape, season.year + 1, w.rules, ruledCfg.game, acfg, { practice: memo, teams, ...(learning ? { learning } : {}) });
   return [...memo];
 }
 

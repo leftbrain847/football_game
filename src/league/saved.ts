@@ -5,12 +5,15 @@
  * and puts it back: the user's team plays that year as the AI runs it, and stays the user's team after. Pure.
  */
 import type { FranchiseState, TeamId } from '../franchise/types';
-import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, type AdaptConfig, type AdaptState } from './adapt/learn';
 import { withContracts } from '../franchise/contracts';
-import { newWorld, type LeagueWorld } from './world';
+import { newLearning } from './learning/config';
+import { adaptInUse, learningNow, type LearningNow } from './learning/state';
+import { DEFAULT_COACHING_CONFIG } from './mind/coaching';
+import { newWorld, ruledOf, type LeagueWorld } from './world';
 
 /** What the save holds: the world without its franchise (the save's own franchise is it). */
-export type LeagueSave = Omit<LeagueWorld, 'franchise'>;
+export type LeagueSave = Omit<LeagueWorld, 'franchise' | 'mine'>;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -29,8 +32,10 @@ const bare = (state: FranchiseState): FranchiseState => ({ ...state, extra: { ..
  */
 export function worldOf(state: FranchiseState, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueWorld {
   const saved = leagueOf(state);
-  if (!saved) return newWorld(bare(state), { adaptive: true }, acfg);
-  return { ...saved, franchise: { ...bare(contracted(state)), userTeamId: null } };
+  // Whose staff is the person's own: said only where something reads it (mind/coaching.ts).
+  const mine = DEFAULT_COACHING_CONFIG.enabled && state.userTeamId ? { mine: state.userTeamId } : {};
+  if (!saved) return { ...newWorld(bare(state), { adaptive: true }, acfg), ...mine };
+  return { ...saved, franchise: { ...bare(contracted(state)), userTeamId: null }, ...mine };
 }
 
 /**
@@ -48,7 +53,7 @@ export function contracted(state: FranchiseState): FranchiseState {
 
 /** Back into the franchise: the world's franchise (aged, drafted, traded), the user's team, and the league in `extra`. */
 export function franchiseOf(world: LeagueWorld, userTeamId: TeamId | null): FranchiseState {
-  const { franchise, ...league } = world;
+  const { franchise, mine: _mine, ...league } = world;
   return { ...franchise, userTeamId, extra: { ...franchise.extra, league } };
 }
 
@@ -59,6 +64,25 @@ export const withLeague = (state: FranchiseState, league: LeagueSave): Franchise
 export function leagueFor(state: FranchiseState, acfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): LeagueSave {
   const saved = leagueOf(state);
   if (saved) return saved;
-  const { franchise: _f, ...league } = worldOf(state, acfg);
+  const { franchise: _f, mine: _mine, ...league } = worldOf(state, acfg);
   return league;
+}
+
+/**
+ * The league's staffs, plays and film as its coaches go by them (./learning/state.ts): what every screen shows and every
+ * game reads. Null: no league saved yet, or a standard one.
+ */
+export function adaptNow(state: FranchiseState): AdaptState | null {
+  const l = leagueOf(state);
+  return l && adaptInUse({ ...l, franchise: state });
+}
+
+/** A league with a person's change made in both its memories (./learning/state.ts): a play he gives a team is there whichever makes the calls. */
+export const inBothMemories = (league: LeagueSave, change: (a: AdaptState) => AdaptState): LeagueSave =>
+  ({ ...league, ...(league.adapt ? { adapt: change(league.adapt) } : {}), ...(league.adaptNew ? { adaptNew: change(league.adaptNew) } : {}) });
+
+/** The new system for this file's next games, under the league's rules now in force (./learning/state.ts); undefined in a classic league. */
+export function learningIn(state: FranchiseState): LearningNow | undefined {
+  const l = leagueOf(state) ?? worldOf(state), w = { ...l, franchise: state };
+  return newLearning(state) && learningNow(w, adaptInUse(w), ruledOf(l).game.engine);
 }

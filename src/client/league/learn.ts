@@ -14,6 +14,7 @@ import { DEFAULT_ONE_EP } from '../../league/adapt/ep_table';
 import { bootstrapJobs, foldBootstrap, type EpLearning } from '../../league/ep_bootstrap';
 import type { EpModel } from '../../league/adapt/epa';
 import { gameFranchise } from '../../league/season';
+import { withWorkedOut } from '../../league/learning/state';
 import { openPool, poolSize, type SimPool } from './pool';
 import { isAsk, type PracticeAsk, type PracticeJob, type PracticeSnap } from '../../league/trait_practice';
 import { leagueFor, leagueOf, withLeague } from '../../league/saved';
@@ -130,8 +131,8 @@ export async function learnRulesOnce(state: FranchiseState, cfg: LeagueSimConfig
 
 /** `state` with the start `learned` carries (the file may have changed while the practice games ran: its changes stay). */
 export function withLearned(state: FranchiseState, learned: FranchiseState): FranchiseState {
-  const from = leagueOf(learned), ep = from?.ep, traits = from?.traits, physicsTraits = from?.physicsTraits;
-  return ep || traits || physicsTraits ? withLeague(state, { ...leagueFor(state), ...(ep ? { ep } : {}), ...(traits ? { traits } : {}), ...(physicsTraits ? { physicsTraits } : {}) }) : state;
+  const from = leagueOf(learned), ep = from?.ep, traits = from?.traits, physicsTraits = from?.physicsTraits, now = leagueFor(state), adaptNew = from?.adaptNew && withWorkedOut(now.adaptNew, from.adaptNew);
+  return ep || traits || physicsTraits || adaptNew ? withLeague(state, { ...now, ...(ep ? { ep } : {}), ...(traits ? { traits } : {}), ...(physicsTraits ? { physicsTraits } : {}), ...(adaptNew ? { adaptNew } : {}) }) : state;
 }
 
 /** Practice started before anyone asked for it: one at a time, for the franchise opened last. */
