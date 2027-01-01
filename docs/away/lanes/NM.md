@@ -13,20 +13,19 @@ Classic is today's game. "New as it ships" is the new learning as it stands on m
 | Snaps from new plays, seasons 8 to 10 | 80% | 52% | 68% |
 | Different plays in the league after ten seasons | 55 | 38 | 37 |
 | Against classic teams in one league, points a game | | -1.3 ± 0.6 (on `bfdfd717`) | -0.2 ± 0.6 |
-| A summer here, seconds (one core) | 9 | 42 | 41 |
 
 1. **Scoring still climbs on all three.** Nothing built tonight stops it. The bar, written before any result, was 10 points less climb and more than twice the error; neither setup meets it.
 2. **New probably climbs somewhat less than classic.** On this build neither gap is quite twice its error. On the midnight build, with eight leagues as well, it was 7 ± 2. New ends lower in seven leagues of eight, the proposed setup in six.
 3. **The proposed setup is the better of the two new ones.** It scores and climbs about the same as new as it ships (2 ± 3 and 1 ± 2 apart), with more new plays on the field (68% of late snaps against 52%, a gap of 15 ± 4), and it plays level with classic where shipped new trailed. That last comparison is across two builds.
 4. **New costs variety:** about 37 different plays in a league after ten seasons against 55.
-5. **Why it climbs:** new plays. With none drawn up the climb all but stops (3 points), and they gain about 3.7 yards more a snap than the opening passes even against a defense that knows them. The defense has a call that stops most of them, but not one call that stops them all.
+5. **Why it climbs:** new plays. With none drawn up the climb all but stops (3 points), and they gain about 3.7 yards more a snap than the opening passes even against a defense that knows them. The defense has a call that stops most of them, a different one for different plays.
 
 Each league, points a game in seasons 8 to 10 (seeds 11, 12, 13, 14, 15, 16, 17, 2027):
 - Classic 62, 60, 61, 67, 63, 75, 61, 81
 - New as it ships 53, 42, 73, 57, 58, 67, 57, 62
 - The proposed setup 54, 57, 69, 65, 52, 60, 66, 62
 
-Whose leagues: classic NM; the proposed setup PL (11, 12, 13, 2027) and PD (14 to 17); new as it ships NM (11, 12, 13, 2027) and PD (14 to 17). PD played classic 14 to 17 too, and every number matched NM's. Head to head: NM and PB for shipped new, NE and ND for the proposed setup.
+Whose leagues: classic NM; the proposed setup PL (11, 12, 13, 2027) and PD (14 to 17); new as it ships NM (11, 12, 13, 2027) and PD (14 to 17). PD played classic 14 to 17 too, and every number matched NM's. Head to head: NM and PB for shipped new, NE and ND for the proposed setup. How long summers take is in NR's log.
 
 ## Log
 
