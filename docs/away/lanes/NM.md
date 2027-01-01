@@ -33,6 +33,21 @@
 - 05:00 ET | Eight seeds of classic against new are in: the first table below. New climbs less for sure, and still climbs.
 - 05:15 ET | Started on `8a0030ee`: **new as it would be if J says yes to every recommendation standing now** (the matrix off, honest practice off, offenses acting on their film too), Coaches 1.0. Mixed leagues first, seeds 11, 12, 13 and 2027, five seasons; then the same four as whole leagues, ten seasons. Classic is the same there, to the last number, over two seasons. **Written first:** the same bars. Head to head: better or worse at 1.5 points a game and twice the error. Whole leagues: less climb than classic by 10 and twice the error is settled; and if it climbs more than new as shipped by over twice the error, that is the price of those yeses and gets said first.
 
+- 05:46 ET | The mixed leagues of "yes to everything" are done: table below. Its whole leagues are not played, because strict practice stays and the guide's proposed setup (05:10 ET) is a different one: matrix off, offenses acting, **practice strict**.
+- 05:56 ET | **Classic on `8a0030ee` is not the same league for ten seasons.** Seed 14 is the same through season 7 at least, seed 2027 through season 6, then it drifts (71 points a game against 75), most likely from former players taking coaching jobs (#830, a guess). So all eight classic leagues are being played again on `8a0030ee`, for PL's and PD's leagues to be set against. Results as they finish: `scratch/nm/results_classic_8a0030ee`.
+
+## New with the matrix off, honest practice off and offenses acting on film (05:46 ET, `8a0030ee`)
+
+Against classic in one league, four seeds, both halves, five seasons, 1,373 games. Not the proposed setup: practice is off here.
+
+| Points a game, new less classic | 11 | 12 | 13 | 2027 | Average |
+| --- | --- | --- | --- | --- | --- |
+| This mix | -0.2 | -0.2 | -1.0 | -1.6 | **-0.8 ± 0.9** |
+| New as shipped on `bfdfd717`, same seeds | -4.5 | -0.3 | -1.6 | +0.4 | -1.5 ± 1.0 |
+
+- **No clear difference from classic,** and the error is too wide to call it better than new as shipped.
+- **It trades one side for the other.** Its offenses are 0.3 ± 0.5 behind classic's, where shipped new is 1.7 ± 0.9 behind on these seeds. Its defenses allow 0.4 ± 0.3 more than classic's, where shipped new allows 0.2 ± 0.5 less. By seasons 4 and 5 its offenses are behind again, 1.4 ± 0.4.
+
 ## The number to read first: does scoring settle on new? (05:00 ET, `bfdfd717`, eight leagues a side)
 
 Classic and new, twelve teams, ten seasons, seeds 11 to 17 and 2027, Coaches and Players at 1.0. New's first four leagues are NX's, the other four this lane's. Classic plays the same on every build used.
