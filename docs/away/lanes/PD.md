@@ -12,6 +12,28 @@
 - 02:45 ET | Done, results below: fewer points on average, but not shown by the bar. This machine is free.
 - 03:10 ET | The guide's order of 02:55 taken up: whole leagues at Coaches 1.5, for NS's table. Played with NS's script; its seed 11 and the start of 12 came out the same as NS's own to the last number.
 - 04:10 ET | Done, the row is below. This machine is free.
+- 05:15 ET | The guide's order of 05:10 taken up: the proposed setup in whole leagues, seeds 14 to 17, build `8a0030ee`.
+- 06:45 ET | Classic played again here for seeds 15, 16 and 17, since NM found it drifts between builds after season 7. Then new as it ships on the same four seeds, for the 06:25 order.
+- 07:35 ET | Done, results below. This machine is free.
+
+## The proposed setup against classic and new as it ships (rows for NM's table)
+
+**It climbs less than classic, and misses the bar.** One build, `8a0030ee`, for every league: 12 teams, ten seasons, seeds 14, 15, 16 and 17. Proposed: new as on main, the matrix off, offenses acting on their film too (`weigh.offense`), Coaches and Players 1.0. The bar was on the branch before any league was played.
+
+| | Seasons 1-2 | Seasons 8-10 (14, 15, 16, 17) | Climb (14, 15, 16, 17) | Points a drive, late | New plays' share, late | Top play, late | Different plays at the end |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 66 (67, 63, 75, 61) | 24 (19, 22, 34, 20) | 3.11 | 81% | 33% | 54 (55, 54, 54, 53) |
+| Proposed | 44 | 61 (65, 52, 60, 66) | 17 (12, 13, 20, 23) | 2.79 | 70% | 22% | 39 (37, 27, 41, 50) |
+| New as it ships | 42 | 60 (57, 58, 67, 57) | 18 (6, 18, 28, 19) | 2.57 | 56% | 21% | 41 (39, 41, 38, 47) |
+
+- **Against classic:** the climb is 6.8 points less, ± 3.6. The bar was 10, and more than twice the error. Three leagues climb less, one a little more.
+- **Against new as it ships:** no difference to see, 0.7 less, ± 3.5. So these four leagues show neither a gain nor a cost in scoring from the two changes together. They can't see one under about 7 points.
+- **Part of the gap to classic is fewer ideas:** new plays' share is 11 points lower and leagues hold 39 different plays against 54. It is not a clean win on scoring.
+- **New plays are used more than in new as it ships:** 70% of late snaps against 56%, more in all four leagues.
+- Scoring still climbs on all three.
+- `weigh.offense` is a constant of this build, not a league setting, so the script turned it on for the run. Every team here learns by new, so it comes to the same thing.
+
+Scripts and numbers: `scratch/pd/proposed/` on branch `pd-evolve_runs` (`table.py` prints this table).
 
 ## Coaches at 1.5, whole leagues (one row for NS's table)
 
