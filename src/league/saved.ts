@@ -5,8 +5,9 @@
  * and puts it back: the user's team plays that year as the AI runs it, and stays the user's team after. Pure.
  */
 import type { FranchiseState, TeamId } from '../franchise/types';
-import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, type AdaptConfig, type AdaptState } from './adapt/learn';
 import { withContracts } from '../franchise/contracts';
+import { adaptInUse } from './learning/state';
 import { newWorld, type LeagueWorld } from './world';
 
 /** What the save holds: the world without its franchise (the save's own franchise is it). */
@@ -62,3 +63,16 @@ export function leagueFor(state: FranchiseState, acfg: AdaptConfig = DEFAULT_ADA
   const { franchise: _f, ...league } = worldOf(state, acfg);
   return league;
 }
+
+/**
+ * The league's staffs, plays and film as its coaches go by them (./learning/state.ts): what every screen shows and every
+ * game reads. Null: no league saved yet, or a standard one.
+ */
+export function adaptNow(state: FranchiseState): AdaptState | null {
+  const l = leagueOf(state);
+  return l && adaptInUse({ ...l, franchise: state });
+}
+
+/** A league with a person's change made in both its memories (./learning/state.ts): a play he gives a team is there whichever makes the calls. */
+export const inBothMemories = (league: LeagueSave, change: (a: AdaptState) => AdaptState): LeagueSave =>
+  ({ ...league, ...(league.adapt ? { adapt: change(league.adapt) } : {}), ...(league.adaptNew ? { adaptNew: change(league.adaptNew) } : {}) });

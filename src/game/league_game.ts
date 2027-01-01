@@ -439,7 +439,7 @@ export class LeagueGame {
    * step; `fourth: 'go'` only goes on a snap your staff was already going for, or one you said you go for (`goForIt`).
    */
   lineUp(you: YourSnap, layersFor: LayersFor = () => []): YourLineup | PeekedStep | Refused | null {
-    const ov: SnapOverride = { ...this.clockOv(true), ...(this.going === this.view().n + 1 ? { fourth: 'go' as const } : {}) };
+    const ov: SnapOverride = { ...this.clockOv(true), person: true, ...(this.going === this.view().n + 1 ? { fourth: 'go' as const } : {}) };
     this.asked = this.yours = null;
     const first = this.tryPeek(ov);
     if (!first || isRefused(first) || first.kind !== 'snap') return first;

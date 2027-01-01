@@ -11,7 +11,7 @@ import { filmNow, filmOf, gameKey, type PlayedGame } from '../../league/myseason
 import { resumeYear, startYear, type YearJob } from '../../league/runner';
 import { startJob, type GameContext, type GameJob } from '../../league/season';
 import { carryYear, usableCheckpoint, yearWorld } from '../../league/store/rewind';
-import { leagueOf } from '../../league/saved';
+import { adaptNow, leagueOf } from '../../league/saved';
 import { DEFAULT_GAME_CONFIG, deepMerge, resolveConfig, type DeepPartial, type GameConfig } from '../../../engine/src';
 import { DEFAULT_ONE_EP, epRulesKey, epTable, leagueEpaConfig, tableLayer } from '../../league/adapt/ep_table';
 import { seasonEp } from '../../league/ep_bootstrap';
@@ -57,8 +57,8 @@ export function jobBase(state: FranchiseState, job: Pick<GameJob, 'engine'>, cfg
   // start where the run would work one out gets its film alone (none: the engine's table at the rules' scoring).
   const one = cfg.game.oneEp ?? DEFAULT_ONE_EP;
   if (!one.enabled) return ruled;
-  const key = epRulesKey(engine), kept = league?.ep, start = kept && kept.year === state.clock.year && kept.key === key ? kept : undefined;
-  const r = resolveConfig(ruled), layer = tableLayer(epTable(league?.adapt ? seasonEp(league.adapt, start, key) : {}, r, leagueEpaConfig(r), one), r, one);
+  const key = epRulesKey(engine), adapt = adaptNow(state), kept = league?.ep, start = kept && kept.year === state.clock.year && kept.key === key ? kept : undefined;
+  const r = resolveConfig(ruled), layer = tableLayer(epTable(adapt ? seasonEp(adapt, start, key) : {}, r, leagueEpaConfig(r), one), r, one);
   return layer ? deepMerge(ruled, layer) : ruled;
 }
 
