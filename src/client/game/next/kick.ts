@@ -93,6 +93,13 @@ export class KickPlay {
   /** Yours, still on the meter, and the call can be changed (your staff's in a league game can't). */
   get waiting(): boolean { return !!this.ask?.onBack && this.done === null; }
 
+  /** Yours and not struck yet: where the clean band is on a `w` by `h` screen (its top, px), and whether you are swinging. */
+  gold(w: number, h: number): { at: Pt; swinging: boolean } | null {
+    if (!this.ask?.yours || this.done) return null;
+    const B = this.look.bar;
+    return { at: { x: w - B.right - B.w / 2, y: h - B.bottom - ((1 + this.ask.config.next.ki.meter.evenPower) / DEFAULT_METER.maxPower) * Math.min(B.h, h * 0.34) }, swinging: this.pointer !== null };
+  }
+
   start(ask: KickAsk, keys = false): void {
     this.ask = ask;
     const side = (s: 'offense' | 'defense') => ask.base.players.filter((p) => p.side === s);

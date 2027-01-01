@@ -71,6 +71,10 @@ How much a man learns from **other people's** experience. His own always counts 
 - **A game you play** leaves the same film for each team as a simmed one (`callsOnly`), less who carried it and the decisions, as in classic. Only the extra worth of those snaps isn't cut by a rule change in the same season. One played on classic before a mid-season switch has no such film: everyone studies it, and the extra for having faced or scouted it is a snap smaller than classic's until the next season.
 - **Not by the slider:** what points and the clock are worth, and what a position or a body is worth on the field (`usage/`), which stay the league's.
 
+## A change to the league (lane NR, 2026-12-31)
+
+- **A small shape edit is no new game.** Any saved player shape widened the engine's count of pounds (`body.maxUnits` 3 to 5), even for five more pounds or a speed change, and that made every staff drop most of its film and relearn what points are worth. With `new`, it is written only when a shape lets someone be lighter than 150 lb or heavier than 380 lb (`leagueEngine`, `src/league/sandbox/index.ts`).
+- **Switching systems never changes the game.** A league that already plays with the wider count keeps it on `new`, and one that started without it keeps going without it on classic. Otherwise the switch itself would have cost both memories their film.
 ## What a man is worth, read once (lane NR, 2026-12-31)
 
 - **The rules lab's values expire.** A new league's staffs start from the lab's values of each position, a guess from before anyone played. Classic reads them for good, whatever the rules become. With `new` they are read until there is a season of film, and only under the rules the lab was run on (`labStands`, `learning/change.ts`).

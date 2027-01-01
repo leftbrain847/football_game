@@ -40,6 +40,10 @@ export type FigureInput = Omit<PoseInput, 'phase'> & {
   catchAt?: CatchAt;
   /** When this passer's next throw leaves his hand (sim ms), where it is known ahead (the replay). */
   throwDueMs?: number | null;
+  /** He has the ball this frame (running, down with it, or stopped with it): its size, m. Absent: he hasn't. */
+  ball?: { radiusM: number; halfLengthM: number };
+  /** The nearest man against him while he has it, in his own frame, m: the ball goes in the arm away from him. */
+  nearMan?: { left: number; ahead: number } | null;
   eye?: { x: number; y: number; z: number };
   /** Next gameplay's Movement (src/game/next/mo_move.ts): the way he moves against the way he faces, and the heading his lean reads. Absent: off. */
   move3d?: { way: Way; leanTo: number; acts?: ActShown; look?: { x: number; y: number; z: number } | null };
@@ -128,6 +132,12 @@ export interface PlayerOptions {
 export interface PlayerFigure {
   root: any;
   animate(input: FigureInput, movedM: number, dtS: number): void;
+  /**
+   * The ball in his arm (`FigureInput.ball`): where it is, how it is turned, and how much of the way there he has it
+   * (0 still in his hands … 1 held to his ribs). `grip`: how far his arm has come to it, or still has its shape after he
+   * let go (0 … 1). Null: his arm is his own, or this kit doesn't hold it (the carry's spot).
+   */
+  held?(): { at: { x: number; y: number; z: number }; quat: any; share: number; grip: number } | null;
   /** Where his ball hand is (world metres), when the kit knows its bones. */
   hand?(side?: 'left' | 'right'): { x: number; y: number; z: number } | null;
   /**
