@@ -6,7 +6,7 @@
  * host bumps per tap: taps vary, the same tap on the same league gives the same fact. Pure (no clock, no Math.random).
  */
 import { deriveSeed } from '../../franchise/seeds';
-import { erasOf, ruleChanges, ruleChangeWords, rulePage } from './model';
+import { erasOf, ruleChanges, changeKind, ruleChangeWords, rulePage } from './model';
 import { moveCareerLeaders, movePeaks } from './moves';
 import { lineageTree, staffProfiles, storiesOf } from './people';
 import type { InsightSource, PlayerSeasonRow } from './source';
@@ -106,7 +106,7 @@ export function surpriseCandidates(src: InsightSource, players: readonly { seaso
     .sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before) || a.c.season - b.c.season);
   if (rules[0]) {
     const { c, before, after } = rules[0];
-    out.push({ id: `rule:${c.season}`, kind: 'rule', teaser: `After ${c.season}'s ${c.changes.length ? 'rule change' : 'change of speed'} (${ruleChangeWords(c)}), points a game went from ${r1(before)} to ${r1(after)}.`, score: r2(Math.abs(after - before) / cfg.pointsScale), target: { k: 'rule', season: c.season } });
+    out.push({ id: `rule:${c.season}`, kind: 'rule', teaser: `After ${c.season}'s ${changeKind(c)} (${ruleChangeWords(c)}), points a game went from ${r1(before)} to ${r1(after)}.`, score: r2(Math.abs(after - before) / cfg.pointsScale), target: { k: 'rule', season: c.season } });
   }
 
   // The biggest one-season jump in points a game.

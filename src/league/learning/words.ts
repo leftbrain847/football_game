@@ -7,6 +7,7 @@ import { DEFAULT_SHARED_FILM } from '../shared_film';
 import { DEFAULT_LEARNING, SLIDER, fullLearning, type LearningSystem } from './config';
 import { weightsAt } from './film';
 import { playersFilm } from './players';
+import type { LearningStamp } from './stamp';
 
 export type LearningSlider = 'coaches' | 'players';
 export const LEARNING_SLIDERS: readonly LearningSlider[] = ['coaches', 'players'];
@@ -56,13 +57,33 @@ export function learningLines(s: unknown): string[] {
   return l.system === 'new' ? [`New learning: coaches ${sliderText(l.coaches)}, players ${sliderText(l.players)}`] : [];
 }
 
+const LEARNING_LABEL = 'Learning';
+export interface LearningEdit { label: string; before: string; after: string; week: number }
+/** Is this the label of a change to what the league learns from? */
+export const isLearning = (label: string): boolean => label === LEARNING_LABEL || LEARNING_SLIDERS.some((s) => SLIDER_LABEL[s] === label);
+type Learned = readonly [system: LearningSystem, coaches: number, players: number];
+const CLASSIC: Learned = ['classic', DEFAULT_LEARNING.coaches, DEFAULT_LEARNING.players];
+
+/** Each thing that differs from one way of learning to another: the system, then each slider. Classic has no sliders, so they are read as at 1.0 there, and going back to it is one change. */
+function between(was: Learned, now: Learned): Omit<LearningEdit, 'week'>[] {
+  const from = was[0] === 'new' ? was : CLASSIC, out: Omit<LearningEdit, 'week'>[] = [];
+  if (was[0] !== now[0]) out.push({ label: LEARNING_LABEL, before: SYSTEM_LABEL[was[0]], after: SYSTEM_LABEL[now[0]] });
+  if (now[0] === 'new') LEARNING_SLIDERS.forEach((s, i) => { const a = from[i + 1] as number, b = now[i + 1] as number; if (a !== b) out.push({ label: SLIDER_LABEL[s], before: sliderText(a), after: sliderText(b) }); });
+  return out;
+}
+
 /** What changes from one setting to another: "Learning: Classic → New", then each slider that differs. On Classic the sliders do nothing, so a change of them alone is none. */
 export function learningChanges(was: unknown, next: unknown): string[] {
-  const a = fullLearning(was), b = fullLearning(next);
-  if (b.system === 'classic') return a.system === 'new' ? ['Learning: New → Classic'] : [];
-  const from = a.system === 'new' ? a : DEFAULT_LEARNING;
-  return [
-    ...(a.system === 'new' ? [] : ['Learning: Classic → New']),
-    ...LEARNING_SLIDERS.filter((s) => from[s] !== b[s]).map((s) => `${SLIDER_LABEL[s]}: ${sliderText(from[s])} → ${sliderText(b[s])}`),
-  ];
+  const at = (x: unknown): Learned => { const l = fullLearning(x); return [l.system, l.coaches, l.players]; };
+  return between(at(was), at(next)).map((e) => `${e.label}: ${e.before} → ${e.after}`);
+}
+
+/** What the league learned by when a season ended (./stamp.ts). A season with no record was on Classic throughout. */
+export const learnedAfter = (stamps: readonly LearningStamp[] | undefined): Learned => { const l = stamps?.at(-1); return l ? [l[1], l[2], l[3]] : CLASSIC; };
+/** Each change of it in a season, against how the one before ended (`before`), in the order they were made (as `speedEdits`, ../adapt/speed_words.ts). */
+export function learningEdits(stamps: readonly LearningStamp[] | undefined, before: Learned = CLASSIC): LearningEdit[] {
+  const out: LearningEdit[] = [];
+  let was = before;
+  for (const [week, ...now] of stamps?.length && stamps[0]![0] <= 1 ? stamps : [[1, ...CLASSIC] as LearningStamp, ...(stamps ?? [])]) { out.push(...between(was, now).map((e) => ({ ...e, week }))); was = now; }
+  return out;
 }
