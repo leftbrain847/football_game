@@ -4,7 +4,7 @@ runs, nm = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None
 se = lambda x: st.stdev(x) / len(x) ** .5 if len(x) > 1 else float('nan')
 def season(p): return [json.loads(l) for l in open(p) if l.strip()]
 def margin(L): g = sum(r['cross']['g'] for r in L); return sum(r['cross']['pf'] - r['cross']['pa'] for r in L) / g
-for kind in ('mix', 'mix_evolve'):
+for kind in ('mix', 'mix_evolve', 'mix_c2'):
     M = {}
     for d in glob.glob(f'{runs}/{kind}_[ab]-*/seasons.jsonl'): a, s = d.split('/')[-2].rsplit('-', 1); M[('PB', int(s), a[-1])] = season(d)
     for d in glob.glob(f'{nm}/{kind}_[ab]-*.jsonl') if nm else []: a, s = os.path.basename(d)[:-6].rsplit('-', 1); M[('NM', int(s), a[-1])] = season(d)

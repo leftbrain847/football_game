@@ -1,0 +1,23 @@
+mix_c2 PB: 4 pairs, margin 1.99 ± 0.50 by pair, ± 1.14 by league [(14, 1.7), (15, 1.4), (16, 1.4), (17, 3.5)]; seasons 1-2 0.8 ± 0.5, 4-5 2.6 ± 1.5 by pair, ± 1.9 by league [1.5, -0.7, 3.1, 6.4]; points a game y1-2 41.7, y4-5 55.2; new plays' share of snaps in y5 53%
+mix_c2 PB+NM: 4 pairs, margin 1.99 ± 0.50 by pair, ± 1.14 by league [(14, 1.7), (15, 1.4), (16, 1.4), (17, 3.5)]; seasons 1-2 0.8 ± 0.5, 4-5 2.6 ± 1.5 by pair, ± 1.9 by league [1.5, -0.7, 3.1, 6.4]; points a game y1-2 41.7, y4-5 55.2; new plays' share of snaps in y5 53%
+  mix_c2 new's six teams after 5 seasons: 13.4 different new plays in their books, 6.0 a team, 1.1 of them its own
+  mix_c2 classic's six teams after 5 seasons: 16.1 different new plays in their books, 6.7 a team, 2.0 of them its own
+  mix_c2 new less classic, different plays: -2.8 ± 1.3 [-4, 1, -4, -3, -8, 2, 1, -7]
+all five: old -1.1, now 2.0 ± 0.5 by pair, ± 1.1 by league, pairs [1.7, 1.4, 1.4, 3.5]; change +3.1 ± 0.4
+seasons 1-2: old -1.0, now 0.8 ± 0.5 by pair, ± 1.2 by league, pairs [0.8, 2.0, -0.2, 0.5]; change +1.8 ± 0.8
+seasons 4-5: old -2.1, now 2.6 ± 1.5 by pair, ± 1.9 by league, pairs [1.5, -0.7, 3.1, 6.4]; change +4.7 ± 1.7
+new scores a game, seasons 4-5, all its games: old 24.2, now 27.0
+new allows a game, seasons 4-5, all its games: old 25.4, now 25.7
+classic scores a game, seasons 4-5, all its games: old 27.1, now 28.1
+classic allows a game, seasons 4-5, all its games: old 25.9, now 29.6
+All eight pairs, NM's four included:
+all five: old -1.3, now 2.2 ± 0.4 by pair, ± 0.8 by league, pairs [1.5, 3.1, 3.9, 1.7, 1.4, 1.4, 3.5, 1.3]; change +3.5 ± 0.6
+seasons 1-2: old -1.1, now 1.7 ± 0.6 by pair, ± 1.0 by league, pairs [0.9, 2.8, 5.0, 0.8, 2.0, -0.2, 0.5, 1.9]; change +2.8 ± 0.7
+seasons 4-5: old -2.0, now 2.5 ± 0.8 by pair, ± 1.0 by league, pairs [1.5, 3.9, 4.1, 1.5, -0.7, 3.1, 6.4, 0.2]; change +4.6 ± 1.0
+new scores a game, seasons 4-5, all its games: old 24.9, now 25.9
+new allows a game, seasons 4-5, all its games: old 26.0, now 24.6
+classic scores a game, seasons 4-5, all its games: old 27.7, now 26.6
+classic allows a game, seasons 4-5, all its games: old 26.6, now 28.0
+mix_c2 PB: 4 pairs, margin 1.99 ± 0.50 by pair, ± 1.14 by league [(14, 1.7), (15, 1.4), (16, 1.4), (17, 3.5)]; seasons 1-2 0.8 ± 0.5, 4-5 2.6 ± 1.5 by pair, ± 1.9 by league [1.5, -0.7, 3.1, 6.4]; points a game y1-2 41.7, y4-5 55.2; new plays' share of snaps in y5 53%
+mix_c2 NM: 4 pairs, margin 2.46 ± 0.64 by pair, ± 1.09 by league [(11, 1.5), (12, 3.1), (13, 3.9), (2027, 1.3)]; seasons 1-2 2.6 ± 0.9, 4-5 2.4 ± 0.9 by pair, ± 1.0 by league [1.5, 3.9, 4.1, 0.2]; points a game y1-2 41.9, y4-5 49.8; new plays' share of snaps in y5 43%
+mix_c2 PB+NM: 8 pairs, margin 2.23 ± 0.39 by pair, ± 0.76 by league [(11, 1.5), (12, 3.1), (13, 3.9), (2027, 1.3), (14, 1.7), (15, 1.4), (16, 1.4), (17, 3.5)]; seasons 1-2 1.7 ± 0.6, 4-5 2.5 ± 0.8 by pair, ± 1.0 by league [1.5, 3.9, 4.1, 0.2, 1.5, -0.7, 3.1, 6.4]; points a game y1-2 41.8, y4-5 52.5; new plays' share of snaps in y5 48%
