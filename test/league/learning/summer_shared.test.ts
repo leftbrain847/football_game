@@ -27,7 +27,7 @@ const shared = async (j: YearJob, n: number) => {
 
 describe('a summer shared out', () => {
   it('is the same league on the new system, whatever the threads', { timeout: 300_000 }, async () => {
-    const j = season({ system: 'new' }), plain = JSON.stringify(finishYear(j).world);
+    const j = season({ system: 'new', matrix: { enabled: true } }), plain = JSON.stringify(finishYear(j).world);
     for (const n of [2, 3]) {
       const s = await shared(j, n);
       expect(JSON.stringify(s.world)).toBe(plain);
@@ -44,7 +44,7 @@ describe('a summer shared out', () => {
   });
 
   it('the matrix asks for its next snaps until it has them all, and for none it has', { timeout: 120_000 }, () => {
-    const j = season({ system: 'new' }), b = matrixBench(j.start.adaptNew!, { world: j.start, tape: j.season.tape, year: j.season.year + 1, game: j.ruled.game, config: { ...j.context.coaching!.learning!.config } });
+    const j = season({ system: 'new', matrix: { enabled: true } }), b = matrixBench(j.start.adaptNew!, { world: j.start, tape: j.season.tape, year: j.season.year + 1, game: j.ruled.game, config: { ...j.context.coaching!.learning!.config } });
     const ahead = new Map<string, number>(b.look().map((s, i) => [s.name, (s.play.length + i) % 3 - 1]));
     let rounds = 0;
     for (let w = b.next(ahead); w.length; w = b.next(ahead)) {

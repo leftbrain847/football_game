@@ -28,7 +28,7 @@ export interface LearningConfig {
   coaches: number;
   /** How much players learn from the league's film of their position, 0 to 2: 0 only their own tries, 1 as classic, 2 twice that. */
   players: number;
-  /** Sandbox: staffs may use every matchup, tried or not. */
+  /** Sandbox: staffs may use every matchup, tried or not. Turns `matrix` on. */
   everything: boolean;
   /** How sure honest practice must be to keep an idea: `strict` keeps few, nearly all good; `easier` keeps more, some of them no better (docs/decisions/honest_practice.md). For measuring until J picks. */
   ideaBar: IdeaBar;
@@ -42,7 +42,7 @@ export interface LearningConfig {
   fade: PartConfig;
   /** Each team's own film, by the coaches slider (./film.ts). */
   film: PartConfig;
-  /** Plays against calls, tried ahead of the season (./matrix.ts). */
+  /** Plays against calls, tried ahead of the season (./matrix.ts). Off: it didn't help defenses (docs/decisions/matchup_matrix.md). */
   matrix: PartConfig;
   /** A defense acts harder on what it knows, and less on thin film of one situation (./weigh.ts). */
   weigh: PartConfig;
@@ -55,7 +55,7 @@ export interface LearningConfig {
 export const DEFAULT_LEARNING: LearningConfig = {
   system: 'classic', coaches: 1, players: 1, everything: false, ideaBar: 'strict',
   practice: { enabled: true }, personnel: { enabled: false }, borrow: { enabled: false }, fade: { enabled: false },
-  film: { enabled: true }, matrix: { enabled: true }, weigh: { enabled: true }, change: { enabled: true }, defenses: { enabled: false },
+  film: { enabled: true }, matrix: { enabled: false }, weigh: { enabled: true }, change: { enabled: true }, defenses: { enabled: false },
 };
 
 /** Both sliders' range. */
@@ -77,6 +77,8 @@ export function fullLearning(s: unknown): LearningConfig {
     everything: typeof v['everything'] === 'boolean' ? v['everything'] : d.everything,
     ideaBar: (IDEA_BARS_NAMED as readonly unknown[]).includes(v['ideaBar']) ? (v['ideaBar'] as IdeaBar) : d.ideaBar,
   };
+  // Every matchup is the matrix's: asking for it turns that on.
+  if (out.everything) out.matrix = { ...d.matrix, enabled: true };
   for (const p of LEARNING_PARTS) { const x = v[p]; if (isObj(x) && typeof x['enabled'] === 'boolean') out[p] = { ...d[p], enabled: x['enabled'] }; }
   return out;
 }

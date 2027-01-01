@@ -44,7 +44,7 @@ describe('the setting', () => {
 
   it('only what differs is saved, with the league, and it survives the save', () => {
     expect(tidySandbox({ learning: { system: 'classic', coaches: 1, film: { enabled: true } } })).toEqual({});
-    expect(trimLearning({ system: 'new', coaches: 1.5, matrix: { enabled: false }, x: 1 })).toEqual({ system: 'new', coaches: 1.5, matrix: { enabled: false } });
+    expect(trimLearning({ system: 'new', coaches: 1.5, matrix: { enabled: true }, x: 1 })).toEqual({ system: 'new', coaches: 1.5, matrix: { enabled: true } });
     const w = learnBy(fresh(), { system: 'new', players: 0.5 }), back = worldOf(JSON.parse(JSON.stringify(franchiseOf(w, null))));
     expect(newLearning(back.franchise)).toMatchObject({ system: 'new', coaches: 1, players: 0.5 });
     // Another setting changed after it leaves it alone; set back, nothing is left of it.
@@ -66,12 +66,15 @@ describe('the setting', () => {
 });
 
 describe('what new turns on', () => {
-  it('every part but the four that missed their bar, and a league can still ask for those', () => {
+  it('every part but the five that missed their bar, and a league can still ask for those', () => {
     const off = LEARNING_PARTS.filter((p) => !fullLearning({ system: 'new' })[p].enabled);
-    expect([...off].sort()).toEqual(['borrow', 'defenses', 'fade', 'personnel']);
+    expect([...off].sort()).toEqual(['borrow', 'defenses', 'fade', 'matrix', 'personnel']);
     const asks: LeagueLearning = { system: 'new', fade: { enabled: true } };
     expect(trimLearning(asks)).toEqual(asks);
     expect(newLearning(learnBy(fresh(), asks).franchise)!.fade.enabled).toBe(true);
+    // Every matchup is the matrix's.
+    expect(fullLearning({ system: 'new', everything: true }).matrix.enabled).toBe(true);
+    expect(fullLearning({ system: 'new', everything: true, matrix: { enabled: false } }).matrix.enabled).toBe(false);
   });
   it('borrowing, fading and personnel, asked for, reach a league\'s games', () => {
     const w = learnBy(rest(learnBy(first().w, { system: 'new' }), first().season), { system: 'new', borrow: { enabled: true }, fade: { enabled: true }, personnel: { enabled: true } }), j = startYear(w, SMALL), r = playJob(j.context, pendingJobs(j)[0]!);

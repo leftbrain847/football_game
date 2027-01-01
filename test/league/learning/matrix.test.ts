@@ -159,7 +159,7 @@ describe('from one summer to the next', () => {
 
 describe('what a staff goes by', () => {
   const r = runMatrix(input(6), pretend(6, (s) => (isTwoBackPass(s.play) ? 0.6 : 0)), CFG), calls = [...new Set(r.cells.map((c) => callKey(c.call)))], two = `${pass.id}.two`;
-  const even = calls.map(() => 1 / calls.length), { plays: table, sorts, gains } = worthTable(r.pool, plays, calls, () => 1, even, CFG.inGames), config = fullLearning({ system: 'new' });
+  const even = calls.map(() => 1 / calls.length), { plays: table, sorts, gains } = worthTable(r.pool, plays, calls, () => 1, even, CFG.inGames), config = fullLearning({ system: 'new', matrix: { enabled: true } });
   const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { rules: '{}', year: 1, calls, plays: table, sorts, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
   const fresh = { book: [], beliefs: {} };
   it('is over the call\'s own average: across the plays, as they are run, it adds nothing', () => {
@@ -262,7 +262,7 @@ describe('a league\'s summer', () => {
   const franchise = generateFranchise(7), adapt = newAdaptState(franchise), small = { ...CFG, maxSnaps: 60 }, downs = { sport: { series: { downsPerSeries: 3 } } };
   const game = (rules: object) => ({ ...DEFAULT_LEAGUE_SIM_CONFIG.game, engine: deepMerge(DEFAULT_LEAGUE_SIM_CONFIG.game.engine as GameConfig, rules) });
   // Snaps that never reach the engine, and how many a play had behind it.
-  const summer = (state: LearningState, year: number, rules: object = {}): LearningState => matrixSummer(state, { world: { franchise, rules } as unknown as LeagueWorld, tape: emptyTape(), year, game: game(rules), config: fullLearning({ system: 'new' }), play: pretend(year, () => 0) }, small);
+  const summer = (state: LearningState, year: number, rules: object = {}): LearningState => matrixSummer(state, { world: { franchise, rules } as unknown as LeagueWorld, tape: emptyTape(), year, game: game(rules), config: fullLearning({ system: 'new', matrix: { enabled: true } }), play: pretend(year, () => 0) }, small);
   const tries = (s: LearningState): number => { const f = s.matrixFilm!.rows; let n = 0; for (let i = 2; i < f.length; i += 5) n += f[i]!; return n; };
   it('leaves what it was handed alone, and is the same from a save', () => {
     const before = JSON.stringify(adapt), one = summer(adapt, 1);
@@ -272,7 +272,7 @@ describe('a league\'s summer', () => {
     expect(summer(JSON.parse(JSON.stringify(one)) as LearningState, 2).matrix).toEqual(summer(one, 2).matrix);
   });
   it('comes out the same with its look at every play shared out over threads, each snap played once', () => {
-    const x = { world: { franchise, rules: {} } as unknown as LeagueWorld, tape: emptyTape(), year: 1, game: game({}), config: fullLearning({ system: 'new' }) }, teams = franchise.league.teams.map((t) => t.id);
+    const x = { world: { franchise, rules: {} } as unknown as LeagueWorld, tape: emptyTape(), year: 1, game: game({}), config: fullLearning({ system: 'new', matrix: { enabled: true } }) }, teams = franchise.league.teams.map((t) => t.id);
     const parts = [teams.slice(0, 5), teams.slice(5)].map((t) => matrixAhead(adapt, x, t, small)), ahead = new Map(parts.flat());
     expect(parts.every((p) => p.length > 0)).toBe(true);
     expect(ahead.size).toBe(parts[0]!.length + parts[1]!.length);
@@ -297,7 +297,7 @@ describe('a league\'s summer', () => {
   });
   it('a league with no plays keeps what it had', () => { const none = { ...adapt, staffs: {} }; expect(summer(none, 1)).toBe(none); });
   it('a changed rulebook drops what was tried, for the coming season and the next summer', () => {
-    const one = summer(adapt, 1), now = (rules: object) => learningNow({ adapt, adaptNew: one, rules, franchise: { extra: { sandbox: { learning: { system: 'new' } } } } })!.matrix;
+    const one = summer(adapt, 1), now = (rules: object) => learningNow({ adapt, adaptNew: one, rules, franchise: { extra: { sandbox: { learning: { system: 'new', matrix: { enabled: true } } } } } })!.matrix;
     expect(now({})!.table).toBeDefined();
     expect(now(downs)!.table).toBeUndefined();
     expect(tries(summer(one, 2, downs))).toBe(tries(summer(adapt, 2, downs)));
