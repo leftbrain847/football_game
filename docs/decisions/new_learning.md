@@ -43,6 +43,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - **Two memories:** `LeagueWorld.adapt` is classic's, `LeagueWorld.adaptNew` the new system's (`state.ts`). `new` starts from what classic knew. `adaptInUse(world)` is the one making the calls.
 - **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes, and copies among the plays it knows. It draws up nothing, since that would cost every summer's practice twice for plays nobody runs. So a league back on classic has its film whole, but not the plays it might have invented meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
 - **How it travels:** `learningNow(world)` once a season, on `Coaching.learning`, then on each staff (`TeamStaff.learning`), so games, workers and the summer have it without another argument. It is never saved. Classic: absent.
+- **On by default inside `new`:** honest practice, own film, the matrix, acting on what is known (`weigh`) and working out a change. Off: borrowing, fading and personnel ([missed their bar](what_defenses_see.md)) and defenses that evolve.
 - **The hooks**, one file a part, each giving back classic's answer until its lane fills it in:
 
 | File | Asked | By |

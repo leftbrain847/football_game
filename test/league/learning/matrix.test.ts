@@ -227,7 +227,7 @@ describe('what a staff goes by', () => {
     expect(callStart({ ...knows, learning: m }, calls[0]!, 0.1)).toBe(0.1);
   });
   it('beside borrowed film, the tries say what a call does, and the film what the play makes', () => {
-    const t = now(), c = calls.length, used = calls.map(() => 1 / c), levels = calls.map((_, k) => (k === 0 ? -0.2 : 0)), m: LearningNow = { ...t, config: { ...config, everything: true }, matrix: { v: 1, table: { ...t.matrix!.table!, levels, used, plays: { [pass.id]: calls.map((_, k) => 0.5 + (k === 0 ? -0.3 : 0.3 / (c - 1))) } } } };
+    const t = now(), c = calls.length, used = calls.map(() => 1 / c), levels = calls.map((_, k) => (k === 0 ? -0.2 : 0)), m: LearningNow = { ...t, config: { ...config, everything: true, borrow: { enabled: true } }, matrix: { v: 1, table: { ...t.matrix!.table!, levels, used, plays: { [pass.id]: calls.map((_, k) => 0.5 + (k === 0 ? -0.3 : 0.3 / (c - 1))) } } } };
     // Every play makes 0.1 on this film, none of it against the first call.
     const staff = { ...fresh, defense: { [`${calls[1]!}|${pass.id}`]: [200, 20], [`${calls[1]!}|other`]: [200, 20] }, learning: m } as unknown as TeamStaff, at = (k: number): number => matchupStart(staff, calls[k]!, pass.id, 0.1, counterMemo());
     expect(matrixEdge(m, staff, calls[0]!, pass.id)).toBeCloseTo(-0.3, 9);

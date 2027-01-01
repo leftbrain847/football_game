@@ -65,6 +65,16 @@ describe('the setting', () => {
   });
 });
 
+describe('what new turns on', () => {
+  it('only the parts that showed they help, and a league can still ask for the others', () => {
+    const on = LEARNING_PARTS.filter((p) => fullLearning({ system: 'new' })[p].enabled);
+    for (const p of ['personnel', 'borrow', 'fade', 'defenses'] as const) expect(on).not.toContain(p);
+    const asks: LeagueLearning = { system: 'new', fade: { enabled: true } };
+    expect(trimLearning(asks)).toEqual(asks);
+    expect(newLearning(learnBy(fresh(), asks).franchise)!.fade.enabled).toBe(true);
+  });
+});
+
 describe('classic', () => {
   it('carries nothing of the new system: no memory, nothing in its games', () => {
     const p = first(), after = rest(p.w, p.season);
