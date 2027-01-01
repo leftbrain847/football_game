@@ -47,6 +47,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
 - [Passing it down](passing_it_down.md): in the offseason a good older man speeds the growth of the young ones at his position, by his leadership and the Mentor label; some stay on as coaches; on (`LeagueSimConfig.mentor`).
+- [A coaching life](a_coaching_life.md): the best position coaches go on to run a side of the ball, then a team, on what they did, and bring the football they know; off (`LeagueSimConfig.coaching`).
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
@@ -217,6 +218,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
 - [Try it first](try_it_first.md): J, 2026-12-30: rules, physics and bodies tried together on a throwaway copy of the league, 12, 24 or 100 games each way and Play more; always plain that nobody in the league has changed.
 - [Look ahead](look_ahead.md): J, 2026-12-30: two copies of the league played on 3, 5 or 10 seasons, with the changes and without, then the two histories side by side; the copies are deleted, the league only read.
+- [Lessons read at a glance](glance_cards.md): 2026-12-31, held for J: a card with a picture for every lesson and drill, four words at most in play beside what they are about, and after a miss the same picture with the right touch lit.
 - [Understanding impacts](understanding_impacts.md): J, 2026-12-29: every choice says what it does before and what it did after, sizes from the game's own functions; the ranked table of where the screen falls short.
 - [The writer's facts](writer_facts.md): J, 2026-12-29: what the writer may stand on, kind by kind: read off what the league keeps, left out when it can't be known, weighted toward the men the team kept or signed.
 - [They're studying you: the staff report](scout_report.md): your habits before a game, counted from snaps you played, beside only what their defense does about each; on. What each part of the defense really goes by.
@@ -226,4 +228,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
 - [The defenses a staff starts with](base_defenses.md): J, 2026-12-30: 23 whole defenses as data, what each is for, and whether it does it (paired snaps, with the ones dropped); off with the rest of defenses that evolve.
 - [New learning beside the old, with a way back](new_learning.md): J, 2026-12-31: one new way of learning, off beside today's; the three ways back; what the coaches and players sliders mean at 0, 1.0 and 2.0.
-- [Lessons read at a glance](glance_cards.md): 2026-12-31, held for J: a card with a picture for every lesson and drill, four words at most in play beside what they are about, and after a miss the same picture with the right touch lit.
+- [The matchup matrix and the pattern finder](matchup_matrix.md): each summer the league's plays are tried against defensive calls, similar plays pooled, what stands out tried again on fresh snaps; part of the new learning, off; what it found and what it costs.
