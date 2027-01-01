@@ -6,7 +6,7 @@
 import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig, type KickPress, type LayeredConfig, type PlayState, type SimEvent } from '../../engine/src';
 import { nextHas, type NextSettings } from './next';
 import { kickDown, newGame, type KickTaken } from './session';
-import { completedPass, DEFAULT_TUTORIAL, drillOwn, lessonBase, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
+import { completedPass, DEFAULT_TUTORIAL, DRILL_TOUCH, drillOwn, lessonBase, SURE_MOVE, type DrillId, type LessonConfig, type TutorialConfig } from './tutorial';
 
 /** The drills in groups: a tap on one plays it and then the rest of its group. */
 export const DRILL_GROUPS = [
@@ -103,8 +103,9 @@ export const pickedIt = (events: readonly SimEvent[]): boolean => {
 /** A rush move that turns on its timing alone: near the best moment it wins, else he has you. */
 const TIMED = { base: 0, perPower: 0, perRating: 0, timing: 3, counter: 0, vsAnchor: 0 };
 
-/** A move that always beats the man closing on him: these drills teach the timing of the second one. */
-const SURE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
+
+/** The second move of two, sent "at once": the first has slowed him, so the next man may still be most of a second away. */
+const SURE_NEXT = { ...SURE_MOVE, window: { ...SURE_MOVE.window, toMs: 900 } };
 
 export const NEXT_DRILLS: readonly NextDrill[] = [
   {
@@ -247,7 +248,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 2, defenseBands: [{ depthYds: 10, weight: 1 }, { depthYds: 13, weight: 1 }] },
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 12000 },
-        moves: { moves: { juke: SURE, spin: SURE, truck: SURE, stiffArm: SURE, hurdle: SURE } },
+        moves: { touch: DRILL_TOUCH, moves: { juke: SURE_MOVE, spin: SURE_NEXT, truck: SURE_NEXT, stiffArm: SURE_NEXT, hurdle: SURE_NEXT } },
         next: { bc: { enabled: true, chain: { chance: 1 }, stumble: NO_STUMBLE } },
       },
       onlyDot: null, passYds: null, jukePasses: false, throwDrill: false,
@@ -321,7 +322,7 @@ export const NEXT_DRILLS: readonly NextDrill[] = [
         formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 1, defenseBands: [{ depthYds: 9, weight: 1 }] },
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 12000 },
-        moves: { moves: { spin: SURE, truck: SURE, stiffArm: SURE } },
+        moves: { touch: DRILL_TOUCH, moves: { spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE } },
         // He always wraps, and holds long enough to answer; a move then always works, waiting it out never does.
         next: {
           tk: { enabled: true, grip: { holdMs: 1100, spreadMs: 0, perEdgeMs: 0, maxMs: 1100, escape: 0, perEdgeEscape: 0, maxEscape: 0, moveFactor: 1 } },
