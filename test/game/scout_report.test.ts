@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adLayer, adMen, adRead, resolveConfig, runPlay, DEFAULT_GAME_CONFIG, type AdSnap, type DeepPartial, type DefenseCall, type LayeredConfig, type SimEvent } from '../../engine/src';
+import { readsOf, type DifficultySettings } from '../../src/game/difficulty';
 import { NEXT_AD } from '../../src/game/next/ad';
 import { AD_WORDS, AdMemory } from '../../src/game/next/ad_plan';
 import { DEFAULT_SCOUT_CONFIG, manChance, manFrom, scoutedGames, scoutReport, scoutSnapOf, SCOUT_WORDS, sideSlide, withScouted, type ScoutConfig, type ScoutGame, type ScoutSnap } from '../../src/game/scout_report';
@@ -16,11 +17,11 @@ const LEARN: DeepPartial<LayeredConfig> = { next: { ad: { enabled: true, look: {
 const MEN = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`o${i}`, { id: `p-o${i}` }])) as never;
 
 /** A game of real snaps as the screen plays them: lined up against the memory, then seen by it and written down. */
-function play(plays: readonly string[], rate = 1): { game: ScoutGame; words: (string | null)[] } {
+function play(plays: readonly string[], rate = 1, at?: DifficultySettings): { game: ScoutGame; words: (string | null)[] } {
   const m = new AdMemory(undefined, undefined, rate), snaps: ScoutSnap[] = [], words: (string | null)[] = [];
   plays.forEach((id, i) => {
     const g = newGame(4000 + i, base), up = (defense?: DefenseCall, last: readonly DeepPartial<LayeredConfig>[] = []) => nextPlay(g, base, null, null, [LEARN, ...last], false, defense ? { defense } : {});
-    const np = m.lineUp(up(), (n) => n, base, up), events: SimEvent[] = [];
+    const np = m.lineUp(up(), (n) => n, base, up, undefined, at && readsOf(at)), events: SimEvent[] = [];
     words.push(m.words());
     const r = runPlay({ config: { ...np.config, qb: { ...np.config.qb, policy: base.qb.policy } }, setup: np.setup, inputs: [{ tick: 0, input: { type: 'callPlay', playId: id } }, { tick: 1, input: { type: 'snap' } }], inputsAt: (s) => (events.push(...s.events), []), log: false });
     events.push(...r.state.events);
@@ -59,6 +60,31 @@ describe('the scout report on you', () => {
     expect(r.notes).toEqual([SCOUT_WORDS.still]);
     // Smarter defense switched off is still said as that.
     expect(scoutReport([off.game], cfg, false, names, ON, true, 0)!.notes).toEqual([SCOUT_WORDS.off]);
+  });
+
+  it('counts at the levels you have set, and claims no more than the game said at any of them', () => {
+    const RUNS = Array.from({ length: 24 }, () => 'power'), SLANTS = Array.from({ length: 24 }, () => 'slants');
+    const said = (words: (string | null)[]): number => words.filter((w) => w !== null && (Object.values(AD_WORDS.key) as string[]).includes(w)).length;
+    const report = (g: ScoutGame, at: DifficultySettings) => scoutReport([g], cfg, true, names, ON, undefined, undefined, { names: at, reads: readsOf(at) })!;
+    const counted = (g: ScoutGame, at: DifficultySettings): number => Number(/on (\d+) of those/.exec(report(g, at).items.find((i) => i.id === 'call')!.does)?.[1] ?? 0);
+    for (const [plays, at] of [[RUNS, { run: 'pro', pass: 'hallOfFame' }], [SLANTS, { run: 'rookie', pass: 'pro' }], [SLANTS, { run: 'rookie', pass: 'legend' }], [RUNS, { run: 'rookie', pass: 'legend' }], [SLANTS, { run: 'legend', pass: 'rookie' }]] as [string[], DifficultySettings][]) {
+      const { game, words } = play(plays, 1, at), n = said(words);
+      expect(counted(game, at), JSON.stringify(at)).toBe(n);
+      expect(n > 0).toBe(at[plays === RUNS ? 'run' : 'pass'] !== 'rookie');
+      const r = report(game, at);
+      expect(r.level).toContain(`Your runs, at ${at.run}`);
+      expect(r.level).toContain(`Your passes and who you throw to, at ${at.pass}`);
+      if (n === 0) expect(r.items.find((i) => i.id === 'call')).toMatchObject({ price: null, does: expect.stringMatching(/^At your level they’re hardly ever sure enough/) });
+    }
+  });
+
+  it('names the habit All-Pro would have caught, not the play called most, when your level lets it go', () => {
+    const snaps = play(Array.from({ length: 28 }, (_, i) => ['power', 'paBoot', 'slants'][i % 3]!)).game;
+    const at: DifficultySettings = { run: 'rookie', pass: 'rookie' }, r = scoutReport([snaps], cfg, true, names, ON, undefined, undefined, { names: at, reads: readsOf(at) })!, full = scoutReport([snaps], cfg, true, names, ON)!;
+    const call = (x: typeof r) => x.items.find((i) => i.id === 'call')!;
+    expect(call(full).does).toMatch(/^They’d have had this read/);
+    expect(call(r).does).toMatch(/^At your level/);
+    expect(call(r).habit).toBe(call(full).habit);
   });
 
   it('counts your calls and throws from the snaps', () => {

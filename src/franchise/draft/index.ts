@@ -4,6 +4,7 @@ export * from './types';
 export * from './class';
 export * from './board';
 export * from './draft';
+export * from './drafted';
 export * from './start';
 export * from './validate';
 export * from './watch';

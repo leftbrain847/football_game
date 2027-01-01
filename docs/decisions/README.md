@@ -47,6 +47,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
 - [Passing it down](passing_it_down.md): in the offseason a good older man speeds the growth of the young ones at his position, by his leadership and the Mentor label; some stay on as coaches; on (`LeagueSimConfig.mentor`).
+- [A coaching life](a_coaching_life.md): the best position coaches go on to run a side of the ball, then a team, on what they did, and bring the football they know; off (`LeagueSimConfig.coaching`).
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
@@ -207,6 +208,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Kick returns](kick_returns.md): 2026-12-29: returns on in simmed games, the three kickoff rules, why too many go all the way (chasers blocked in the back) and the rule that stops it (off, waiting for J), rates beside football's with sources, pins.
 - [Kicking stats](kicking_stats.md): 2026-12-30 (J): every field goal, extra point and punt on the line of the man who kicked it, any position; what no stat covers yet; old leagues say when counting began; no score, play or roster moves.
 - [Teams practice a rule change](trait_practice.md): J (2026-12-28): under house rules every trait at every position is tested on paired practice snaps scored with and without the rules; what two runs agree on goes into every man's worth (draft, free agency, depth charts). No trait is named.
+- [Pitch in the middle of the d-pad](pitch_button.md): J, 2026-12-31: a tap laterals only on PITCH, there only while a teammate can take it, asleep for a moment after the snap.
 - [Teams practice a physics change](physics_practice.md): the same nudged practice snap played under the league's physics and the standard ones from one seed; what two runs agree on goes where house-rule practice goes. No dial is named. Not the size of the field.
 - [Faster checks](faster_checks.md): J (2026-12-28): the test suite is split over 12 runners and a newer PR push cancels the old run; J (2026-12-29): a PR runs only the tests it can reach, main runs them all.
 - [How long a season takes](season_speed.md): J (2026-12-28): seasons run faster with every result the same; how a season is timed (`sims/time.ts`), the table, and what was done.
@@ -226,4 +228,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
 - [The defenses a staff starts with](base_defenses.md): J, 2026-12-30: 23 whole defenses as data, what each is for, and whether it does it (paired snaps, with the ones dropped); off with the rest of defenses that evolve.
 - [New learning beside the old, with a way back](new_learning.md): J, 2026-12-31: one new way of learning, off beside today's; the three ways back; what the coaches and players sliders mean at 0, 1.0 and 2.0.
-- [Pitch in the middle of the d-pad](pitch_button.md): J, 2026-12-31: a tap laterals only on PITCH, there only while a teammate can take it, asleep for a moment after the snap.
+- [The matchup matrix and the pattern finder](matchup_matrix.md): each summer the league's plays are tried against defensive calls, similar plays pooled, what stands out tried again on fresh snaps; part of the new learning, off; what it found and what it costs.

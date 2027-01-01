@@ -11,6 +11,7 @@ import { facePortrait } from '../faces';
 import { careerWords } from '../franchise/career';
 import { kicksNote } from '../franchise/kicking';
 import { segmented } from '../ds/components';
+import { coachedLines } from '../franchise/coach';
 import { appBar, emptyState, hero, list, page as kitPage, stat, tabs as kitTabs, teamBandEl } from '../kit';
 import { mount } from '../teams/svg';
 import { el, render } from '../ui';
@@ -472,7 +473,7 @@ export function openLeague(o: LeagueScreenOptions): void {
   // --- hall of fame (a retired player's page; the list is in Roster) -------------------------------------------------
   function hallPage(r: HallRow, back: () => void): void {
     const lastTeam = teamOf(r.teams[r.teams.length - 1]);
-    const words = careerWords(r.entry.line), note = kicksNote(o.state(), r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [];
+    const words = careerWords(r.entry.line), note = kicksNote(o.state(), r.entry.pos, r.entry.first, r.entry.line), kicks = note ? [el('p', { className: 'muted', text: note })] : [], coached = coachedLines(o.state(), r.entry.id);
     const sec = (title: string, ...kids: Node[]): HTMLElement => el('section', { className: 'cr-sec ui-card' }, [el('h3', { text: title }), ...kids]);
     page(back, 'Back', 'Hall of fame', r.entry.name,
       el('div', { className: 'cr-head' }, [
@@ -487,6 +488,7 @@ export function openLeague(o: LeagueScreenOptions): void {
       ]),
       sec('Career', ...(words.length ? [...words.map((x) => el('p', { text: x })), ...kicks] : kicks.length ? kicks : [el('p', { className: 'muted', text: 'No numbers: he did his work where stats don\'t reach.' })])),
       ...(r.honours.length ? [sec('Honours', el('ul', { className: 'lg-notes' }, r.honours.map((x) => el('li', { text: x }))))] : []),
+      ...(coached.length ? [sec('Coaching', ...coached)] : []),
       // What the league remembers of him, newest first (kept when he went into the hall).
       ...(r.moments.length ? [sec('Memory', el('ol', { className: 'cr-memory' }, r.moments.map((m) => el('li', {}, [el('span', { className: 'cr-year', text: String(m.year) }), el('span', { text: m.text })]))))] : []),
     );

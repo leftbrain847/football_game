@@ -138,7 +138,7 @@ function boardTable(nav: Nav, rows: ReturnType<typeof positionBoard>['rows'], gr
   const cols = group.columns.slice(0, BOARD_COLUMNS);
   return table([{ label: '#' }, { label: 'Player' }, { label: 'Team' }, ...cols.map((c) => ({ label: STAT_WORDS[c].short, num: true }))],
     rows.map((r, i) => ({
-      cells: [String(i + 1), faceName(nav, r.player_id, r.name, group.positions.length > 1 ? r.position : null), nav.src.vocabulary.team(r.team).abbr, ...r.values.slice(0, cols.length).map(statCell)],
+      cells: [String(i + 1), faceName(nav, r.player_id, r.name, group.positions.length > 1 || group.anyone ? r.position : null), nav.src.vocabulary.team(r.team).abbr, ...r.values.slice(0, cols.length).map(statCell)],
       go: () => nav.go({ k: 'player', id: r.player_id }),
     })), `${group.label}, ${season}: ranked by ${STAT_WORDS[group.columns[0]!].long.toLowerCase()}`);
 }
