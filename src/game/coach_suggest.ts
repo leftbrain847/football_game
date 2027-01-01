@@ -40,6 +40,7 @@ export function situationWords(sk: string, base: GameConfig): string {
   return `${part === 'late' ? range(lateFrom, downs) : range(1, lateFrom - 1)} and ${band}`;
 }
 
+const snapsWords = (n: number): string => `${Math.round(n)} snap${Math.round(n) === 1 ? '' : 's'}`;
 const signed = (x: number): string => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`;
 
 /**
@@ -66,8 +67,8 @@ export function coachSuggestions(staff: TeamStaff, sit: Situation, base: GameCon
 /** Why: the film's EPA a snap for this play in the situation (else overall) and how many snaps it's from. */
 export function reasonOf(staff: Pick<TeamStaff, 'beliefs'>, pid: string, sk: string, base: GameConfig, cfg: SuggestConfig = DEFAULT_SUGGEST): string {
   const there = staff.beliefs[`${pid}@${sk}`], all = staff.beliefs[pid];
-  if (there && there[0] >= cfg.minSnaps) return `${signed(there[1] / there[0])} EPA a snap on ${situationWords(sk, base)}, ${Math.round(there[0])} snaps`;
-  if (all && all[0] >= cfg.minSnaps) return `${signed(all[1] / all[0])} EPA a snap ${cfg.words.overall}, ${Math.round(all[0])} snaps`;
+  if (there && there[0] >= cfg.minSnaps) return `${signed(there[1] / there[0])} EPA a snap on ${situationWords(sk, base)}, ${snapsWords(there[0])}`;
+  if (all && all[0] >= cfg.minSnaps) return `${signed(all[1] / all[0])} EPA a snap ${cfg.words.overall}, ${snapsWords(all[0])}`;
   return cfg.words.noFilm;
 }
 

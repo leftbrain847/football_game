@@ -10,6 +10,7 @@
 - 22:50 ET | All leagues started again on main at `a91a087c0`, as ordered: Coaches 1, 2, 0 first, then 0.5 and 1.5, then Players. The 20:00 build's lines are in `scratch/ns/results_2000/` on `ns-slider_values`.
 - 01:20 ET, 1-1 | The rest plays on `bfdfd717`, as ordered, with Coaches 1.0 again there. I put 2.0 right after it: it is the comparison J asked for.
 - 05:35 ET | The Players 0.5 and 1.5 leagues are dropped: that build isn't the one J would get. Instead both sliders are tried on the proposed setup (`8a0030ee`, matrix off, offenses acting on their film): Coaches 2.0 first, seeds 11, 12, 13 and 2027, ten seasons, beside PL's 1.0 leagues, then Players 0 and 2.0. Bar written first: `scratch/ns/proposed/README.md` on branch `ns-proposed`.
+- 08:30 ET | Item 3 done, and with it the lane's queue. Both sliders stay at 1.0, in leagues of 12 (here) and of 32 (NF's log). Nothing of NS is open or held. Idle wake-ups from here.
 
 ## What is measured, written down before the coaches results
 
@@ -39,29 +40,28 @@ Build `bfdfd717`, whole leagues on New, ten seasons, seeds 11, 12, 13 and 2027, 
 - **What the slider surely does is how alike teams are.** Up from 1.0, teams copy more, and their defenses call more and more the same game: 46%, 67%, 79%.
 - **Scoring still climbs at all three,** by 16 to 22 a game over ten seasons. No setting of the slider settles it.
 - **Recommendation: keep 1.0** in leagues of this size. It gives teams of their own character, and nothing here says it costs anything in an all-New league. What it does cost is against classic staffs (NM: 2.0 wins there, 1.0 loses), who never share a league with New ones.
-- **32 teams is open** and is NF's table: one seed so far has 1.0 well above 2.0 (62 against 47).
+- **32 teams** is NF's table, finished since: 1.0 stands there too (the one seed quoted here before, 62 against 47, was the odd one out).
 - Checked: PD's 1.5 leagues and NM's 2.0 leagues, played by their own scripts, end at the same points league for league.
 
 ## Both sliders on the proposed setup (07:45 ET)
 
 What J would be saying yes to: New with the matrix off and offenses acting on their film. Build `8a0030ee`, leagues of 12, ten seasons, seeds 11, 12, 13 and 2027. The 1.0 leagues are PL's. "Late" is seasons 8 to 10; each gap is against 1.0 from the same seeds, ± its standard error.
 
-| | Both 1.0 | Coaches 2.0 | Players 0 |
-| --- | --- | --- | --- |
-| Points a game, late | 60 | 66 (+6 ± 4) | 60 (0 ± 6) |
-| Each league (11, 12, 13, 2027) | 54, 57, 69, 62 | 67, 52, 75, 72 | 61, 58, 52, 71 |
-| Climb since seasons 1-2 | 17 | 27 (+9 ± 5) | 19 (+2 ± 6) |
-| Points a drive, late | 2.76 | 2.96 (+0.21 ± 0.13) | 2.61 (-0.14 ± 0.08) |
-| New plays' share of snaps, late | 65% | 78% (+12 ± 3) | 61% (-4 ± 5) |
-| Different plays in the league's books, late | 33 | 38 (+5 ± 5) | 35 (+2 ± 2) |
-| Plays copied a summer | 8 | 10 (+3 ± 1) | 8 (0 ± 1) |
-| Teams' plays alike | 31% (PD's seeds 14 to 17) | 58% | 32% |
-| Teams' defensive calls alike | 41% (the same) | 81% | 45% |
+| | Both 1.0 | Coaches 2.0 | Players 0 | Players 2.0 |
+| --- | --- | --- | --- | --- |
+| Points a game, late | 60 | 66 (+6 ± 4) | 60 (0 ± 6) | 57 (-3 ± 3) |
+| Each league (11, 12, 13, 2027) | 54, 57, 69, 62 | 67, 52, 75, 72 | 61, 58, 52, 71 | 46, 52, 64, 65 |
+| Climb since seasons 1-2 | 17 | 27 (+9 ± 5) | 19 (+2 ± 6) | 16 (-1 ± 2) |
+| Points a drive, late | 2.76 | 2.96 (+0.21 ± 0.13) | 2.61 (-0.14 ± 0.08) | 2.61 (-0.15 ± 0.07) |
+| New plays' share of snaps, late | 65% | 78% (+12 ± 3) | 61% (-4 ± 5) | 61% (-4 ± 4) |
+| Different plays in the league's books, late | 33 | 38 (+5 ± 5) | 35 (+2 ± 2) | 35 (+2 ± 3) |
+| Plays copied a summer | 8 | 10 (+3 ± 1) | 8 (0 ± 1) | 7 (-1 ± 2) |
+| Teams' plays alike | 31% (PD's seeds 14 to 17) | 58% | 32% | 34% |
+| Teams' defensive calls alike | 41% (the same) | 81% | 45% | 47% |
 
 - **The bar was that 2.0 had to score at least 5 a game less. It scores more, if anything,** so Coaches stays at 1.0. My reading, not tested: once offenses act on their film as well, more film helps them as much as it helps defenses.
 - **The alikeness gap is the largest yet:** 81% of defensive calls in common at 2.0, about 41% at 1.0. The 1.0 figure is from other seeds, because PL's script doesn't count it.
-- **Players at 0 makes no difference that shows.**
-- Players at 2.0 is still playing there, and ends about 09:00.
+- **Players at 0 or 2.0 makes no difference that shows.** At 2.0 it is 3 a game less here and was 7 more on `bfdfd717`: that earlier gap was most likely luck.
 
 ## The Players slider: 0, 1.0 and 2.0 (06:10 ET)
 
@@ -154,4 +154,4 @@ Win shares and margins are spread about the same at every setting (no gap passes
 
 ## Questions for J
 
-None yet.
+None. 1.0 stays on both sliders, as you set it.

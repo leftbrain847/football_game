@@ -7,7 +7,7 @@
  */
 import { extendSpan, spanWords, spreadLine, WHAT_CHANGED_CONFIG, whatChangedCard, type ChangeCard, type ChangeLine, type ChangeTarget, type InsightSource } from '../../league/insight';
 import { designsOf } from '../../league/designs';
-import { adaptNow, leagueOf } from '../../league/saved';
+import { adaptTold, leagueOf } from '../../league/saved';
 import { DEFAULT_SPREAD_CONFIG } from '../../league/spread_config';
 import type { AlmanacSource } from '../../league/almanac';
 import type { FranchiseState } from '../../franchise';
@@ -72,7 +72,7 @@ export function changeCardEl(c: ChangeCard, go: (t: ChangeTarget) => void, dismi
 /** A play you drew that other teams took in the span (nothing while Your play spreads is off). */
 function yourPlays(src: InsightSource, span: Span): ChangeLine[] {
   const a: AlmanacSource | null = DEFAULT_SPREAD_CONFIG.enabled ? (src.almanac?.() ?? null) : null;
-  const l = a?.adapt ? spreadLine(adaptNow(a.franchise as FranchiseState), designsOf(a.franchise as FranchiseState), src.rollups(), span, src.vocabulary) : null;
+  const l = a?.adapt ? spreadLine(adaptTold(a.franchise as FranchiseState), designsOf(a.franchise as FranchiseState), src.rollups(), span, src.vocabulary) : null;
   return l ? [l] : [];
 }
 
