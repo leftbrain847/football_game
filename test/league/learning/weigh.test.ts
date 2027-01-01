@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '../../../engine/src';
 import { baseBook } from '../../../src/league/adapt/program';
-import { DEFAULT_WEIGH } from '../../../src/league/learning/weigh';
 import { callCounter, callKey, counterMemo, playWeights, type TeamStaff } from '../../../src/league/adapt/staff';
 import { fullLearning, type LeagueLearning } from '../../../src/league/learning/config';
 
@@ -19,13 +18,11 @@ const clear = { 'poach+0|p': [500, -100], 'cover3+0|p': [500, 100], 'zone+0|p': 
 describe('an offense on the new system', () => {
   const book = baseBook().filter((p) => p.kind === 'pass').slice(0, 3).map((program) => ({ program, mastery: 1, since: 0, origin: 'base' as const })), [best, other] = [book[0]!.program.id, book[1]!.program.id];
   const team = (l?: LeagueLearning): TeamStaff => ({ ...staff({}, l), book, beliefs: { [best]: [500, 100], [other]: [500, 0], [book[2]!.program.id]: [500, 0] } }), runs = (s: TeamStaff): number => playWeights(s, sit, DEFAULT_GAME_CONFIG)[0]!;
-  it('weighs its plays as classic does until the switch is on, then leans on the better one harder', () => {
-    expect(runs(team({}))).toBe(runs(team()));
-    DEFAULT_WEIGH.offense = true;
-    try {
-      expect(runs(team({}))).toBeGreaterThan(1.3 * runs(team()));
-      expect(runs(team({ weigh: { enabled: false } }))).toBe(runs(team()));
-    } finally { DEFAULT_WEIGH.offense = false; }
+  it('leans on the better play harder than classic does; with its part off, weighs them as classic', () => {
+    expect(runs(team({}))).toBeGreaterThan(1.3 * runs(team()));
+    expect(runs(team({ weighPlays: { enabled: false } }))).toBe(runs(team()));
+    // Its own part, whatever its defense does.
+    expect(runs(team({ weigh: { enabled: false } }))).toBe(runs(team({})));
   });
 });
 

@@ -27,7 +27,7 @@ Knowing more changed almost nothing by itself: a defense leaned only gently towa
 
 Measured by playing the same season of an aged league twice, same men, books and schedule (12 seasons of two leagues, 720 games): points a game fell 4.7 ± 0.7 with the matrix and this (its table as the next change makes it, each play tried at its own polish), 3.3 ± 0.7 with this alone, and 0.1 ± 0.7 (up) with the matrix alone. All 12 seasons came out lower with both. What that does over ten years, once offenses have answered, is being played.
 
-Only defenses got this. Played again on the finished build (`bfdfd717`, 11 and 12 seasons): defenses acting harder take 5.3 ± 0.8 points off a game; if offenses do the same they win 2.5 ± 0.7 of it back. So defenses gain more from it than offenses do, and it is J's call whether offenses get it too: `DEFAULT_WEIGH.offense`, built and off.
+Only defenses got this. Played again on the finished build (`bfdfd717`, 11 and 12 seasons): defenses acting harder take 5.3 ± 0.8 points off a game; if offenses do the same they win 2.5 ± 0.7 of it back. So defenses gain more from it than offenses do, and offenses have it too, as a part of its own (`weighPlays`), on since J's OK; a league can switch either side off.
 
 It also wins games. Inside one season, half the teams with it and half without, then the halves swapped (25 half seasons of two aged leagues, 820 games each, `bfdfd717`): teams whose defenses act harder are 1.6 ± 0.5 points a game better than teams whose don't, and teams whose offenses do, 1.8 ± 0.5.
 

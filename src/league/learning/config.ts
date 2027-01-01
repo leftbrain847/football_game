@@ -13,7 +13,7 @@ export type LearningSystem = 'classic' | 'new';
 export const LEARNING_SYSTEMS: readonly LearningSystem[] = ['classic', 'new'];
 
 /** The parts of the new system, each its own switch (a part switched off falls back to what classic does there; the ones off in `DEFAULT_LEARNING` didn't show that they help). */
-export const LEARNING_PARTS = ['practice', 'personnel', 'borrow', 'fade', 'film', 'matrix', 'weigh', 'change', 'defenses'] as const;
+export const LEARNING_PARTS = ['practice', 'personnel', 'borrow', 'fade', 'film', 'matrix', 'weigh', 'weighPlays', 'change', 'defenses'] as const;
 export type LearningPart = (typeof LEARNING_PARTS)[number];
 
 /** How sure a staff must be before it keeps an idea of its own (./practice.ts `IDEA_BARS`). */
@@ -46,6 +46,8 @@ export interface LearningConfig {
   matrix: PartConfig;
   /** A defense acts harder on what it knows, and less on thin film of one situation (./weigh.ts). */
   weigh: PartConfig;
+  /** An offense acts on its film of its plays the same way (./weigh.ts). */
+  weighPlays: PartConfig;
   /** What a new league and a changed one work out before the first game (./change.ts). */
   change: PartConfig;
   /** Staffs draw up defenses of their own, try them, keep and copy them (./defenses.ts). Off until J says otherwise. */
@@ -55,7 +57,7 @@ export interface LearningConfig {
 export const DEFAULT_LEARNING: LearningConfig = {
   system: 'classic', coaches: 1, players: 1, everything: false, ideaBar: 'strict',
   practice: { enabled: true }, personnel: { enabled: false }, borrow: { enabled: false }, fade: { enabled: false },
-  film: { enabled: true }, matrix: { enabled: true }, weigh: { enabled: true }, change: { enabled: true }, defenses: { enabled: false },
+  film: { enabled: true }, matrix: { enabled: true }, weigh: { enabled: true }, weighPlays: { enabled: true }, change: { enabled: true }, defenses: { enabled: false },
 };
 
 /** Both sliders' range. */
