@@ -120,6 +120,11 @@ function callEdges(defense: TeamStaff['defense'], c: DefenseEvoConfig['call']): 
     return v;
   };
 }
+/** What a staff's film says each of its defenses saves beside the average call: in a situation, or over all of them (`null`). */
+export function bookWorth(staff: Pick<TeamStaff, 'decisions' | 'defense'>, c: DefenseEvoConfig['call']): (e: Pick<DefenseBookEntry, 'design' | 'start' | 'drawn'>, sit: string | null) => number {
+  const film = evoFilm(staff.decisions), edges = callEdges(staff.defense, c);
+  return (e, sit) => edges(e.design, sit) + addsOn(film, e.design, edges, e.start ?? 0, c, e.drawn) + (sit !== null && e.drawn?.sit === sit ? e.drawn.gain : 0);
+}
 const sitOf = (cell: string): string => cell.slice(0, cell.indexOf(':'));
 
 /**
@@ -192,8 +197,9 @@ export function pickDefense(staff: Pick<TeamStaff, 'defenseBook' | 'decisions' |
     if (w === undefined) memo.adds.set(id, (w = addsOn(film, e.design, edges, e.start ?? 0, c, e.drawn)));
     // What practice showed counts only where it was shown.
     const first = w + (e.drawn?.sit === sit ? e.drawn.gain : 0);
-    const known = cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * (heldTo(film, e.design, cell, c) - edge) - b[1]], first, c.sitPriorSnaps); }, here), tried = e.tried?.[sit];
-    return tried ? shrink([tried[0], tried[0] * tried[1]], known, c.triedPriorSnaps) : known;
+    // What a tryout showed there, all told: what its film is pulled toward, so a season's snaps can still say otherwise.
+    const tried = e.tried?.[sit], from = tried ? shrink([tried[0], tried[0] * (tried[1] - here)], first, c.triedPriorSnaps) : first;
+    return cells.reduce((sum, cell, i) => { const b = film.get(id)?.get(cell) ?? [0, 0]; return sum + shares[i]! * shrink([b[0], b[0] * (heldTo(film, e.design, cell, c) - edge) - b[1]], from, c.sitPriorSnaps); }, here);
   });
   // One of the starting defenses is called less where it isn't meant for (./defense_base.ts `answers`): film decides from there.
   // A call his rule never makes (more blitzers than he sends) is weighed as the least likely one he does; a design with no
@@ -370,14 +376,11 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     const made = defenseIdeaFrom(better(usable.filter((e) => e.design.packageId === packageId)), partners, id, rand, { seatsOf: (x) => deepSeats(base, x), base, hits: p.hits }, cfg.mutate);
     if (!made || known.has(defenseText(made.idea))) continue;
     report.tried++;
-    // What it has to beat, and what the staff thinks that saves there.
-    const here = (e: DefenseBookEntry): number => edges(e.design, aim.sit) + addsOn(film, e.design, edges, e.start ?? 0, cfg.call, e.drawn) + (e.drawn?.sit === aim.sit ? e.drawn.gain : 0);
-    const yard = cfg.invent.yardstick === 'best' ? usable.filter((e) => e.design.packageId === packageId).sort((x, y) => here(y) - here(x) || (x.design.id < y.design.id ? -1 : 1))[0]! : null, beat = yard?.design ?? made.from;
-    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.playKind}|${defenseText(made.idea)}|${defenseText(beat)}`;
+    const pseed = deriveSeed(seed, 'evoPractice', year, t, i), key = `evo|${t}|${pseed}|${aim.sit}|${aim.playKind}|${defenseText(made.idea)}|${defenseText(made.from)}`;
     const practiced = (from: number, to: number, into: Paired, fresh = false): Paired => {
       const k = `${key}|${fresh ? 'fresh ' : ''}${from}-${to}`, hit = p.memo?.get(`${k}|n`);
       if (hit !== undefined) return [hit, p.memo!.get(`${k}|d`)!, p.memo!.get(`${k}|q`)!];
-      const x = practicePaired(f, aim, made.idea, beat, fresh ? deriveSeed(pseed, 'fresh') : pseed, from, to, fresh ? 0 : cfg.invent.aimedShare, into);
+      const x = practicePaired(f, aim, made.idea, made.from, fresh ? deriveSeed(pseed, 'fresh') : pseed, from, to, fresh ? 0 : cfg.invent.aimedShare, into);
       p.memo?.set(`${k}|n`, x[0]).set(`${k}|d`, x[1]).set(`${k}|q`, x[2]);
       return x;
     };
@@ -391,8 +394,7 @@ export function evolveDefenses(p: EvoOffseason, cfg: DefenseEvoConfig = DEFAULT_
     if (again.snaps > 0) { x = practiced(0, again.snaps, [0, 0, 0], true); if (!x[0] || !holdsUp(x, again)) continue; }
     // Believed to add to its call what its parent adds to its own, and in its own situation a little more: what practice showed, well doubted (`doubtSnaps`).
     const was = book.find((e) => e.design.id === made.from.id)!, worthNow = r3(addsOn(film, was.design, edges, was.start ?? 0, cfg.call, was.drawn));
-    // (Beside the best it has: what that saves there, less what the idea's own call and start already say of it.)
-    const drawn = { sit: aim.sit, gain: r3((yard ? here(yard) - edges(made.idea, aim.sit) - worthNow : was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, again.snaps > 0 ? again.doubtSnaps : cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
+    const drawn = { sit: aim.sit, gain: r3((was.drawn?.sit === aim.sit ? was.drawn.gain : 0) - shrink([x[0], x[1]], 0, again.snaps > 0 ? again.doubtSnaps : cfg.invent.doubtSnaps)) }, design: DefenseDesign = { ...made.idea, name: playName(rand, p.names) };
     p.names.add(design.name);
     known.add(defenseText(design));
     start.set(id, { d: design, start: worthNow });

@@ -18,10 +18,11 @@ import { newLearning } from './config';
 import type { Tape } from '../match';
 import { gamesOver, weightsAt, type TeamTape } from './film';
 import type { LearningNow } from './state';
+import { DEFAULT_TRYOUTS } from './tryouts';
 
 /** Classic's numbers but for what the two looks changed. */
 export const NEW_DEFENSE_EVO: DefenseEvoConfig = {
-  ...DEFAULT_DEFENSE_EVO, enabled: true,
+  ...DEFAULT_DEFENSE_EVO, enabled: true, tryouts: DEFAULT_TRYOUTS,
   invent: { ...DEFAULT_DEFENSE_EVO.invent, confirm: { snaps: 96, keepMargin: 0.05, errors: 0.5, doubtSnaps: 120 } },
   call: { ...DEFAULT_DEFENSE_EVO.call, byStyle: true },
 };

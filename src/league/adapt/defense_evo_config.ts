@@ -3,10 +3,14 @@
  * tries, how much practice they get, what is kept, copied and dropped, and how fast film moves its calls. The defense's
  * side of `AdaptConfig`'s `invent`, `copy`, `book` and `caller.adaptive`, and starts at the offense's numbers.
  */
+import type { TryoutsConfig } from '../learning/tryouts';
+
 /** The decision its film is kept under (`Tape.decisions`, ./defense_evo.ts `evoKey`). */
 export const EVO_DECISION = 'evo';
 
 export interface DefenseEvoConfig {
+  /** One tryout a summer for the whole league, in place of each staff's own practice and copying (../learning/tryouts.ts). Absent: none. */
+  tryouts?: TryoutsConfig;
   /** Off: no staff has a book of defenses, nothing is drawn, filmed or practiced, and the league is as it was. */
   enabled: boolean;
   invent: {
@@ -32,11 +36,6 @@ export interface DefenseEvoConfig {
      * meet them. They alone say what it is worth: kept when it gives up `keepMargin` less on them and by `errors` standard errors, and
      * believed as far as `doubtSnaps` says.
      */
-    /**
-     * What an idea has to beat: the defense it came from, or `best`, what this staff thinks is its best for that situation with those men
-     * out there. (Beating a poor parent mostly means calling another coverage, which the staff could have done already.)
-     */
-    yardstick: 'parent' | 'best';
     confirm: { snaps: number; keepMargin: number; errors: number; doubtSnaps: number };
     /** After `snaps` of them, one more than `margin` short of the bar is dropped (0: no quick cut). */
     screen: { snaps: number; margin: number };
@@ -94,7 +93,7 @@ export interface DefenseEvoConfig {
 
 export const DEFAULT_DEFENSE_EVO: DefenseEvoConfig = {
   enabled: false,
-  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, doubtSnaps: 150, keepMargin: 0.1, yardstick: 'parent', confirm: { snaps: 0, keepMargin: 0, errors: 0, doubtSnaps: 0 }, screen: { snaps: 12, margin: 0.5 } },
+  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, doubtSnaps: 150, keepMargin: 0.1, confirm: { snaps: 0, keepMargin: 0, errors: 0, doubtSnaps: 0 }, screen: { snaps: 12, margin: 0.5 } },
   mutate: { crossChance: 0.35, maxEdits: 3, parentShare: 0.5, minParents: 4, weights: { coverage: 1, blitz: 1, zone: 1, man: 1, fit: 1 }, moveYds: { across: 6, depth: 6 } },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2 },
   book: { startShare: 0.5, max: 20, keepPackage: 2 },
