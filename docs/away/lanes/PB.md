@@ -20,6 +20,8 @@
 - 02:45 ET | Done, no failures. Seeing more film is the answer. Below.
 - 02:55 ET | The guide's 02:55 order: the same leagues at Coaches 1.5. The rule was committed to `pb-mixed_leagues` first.
 - 03:39 ET | Done, no failures. Below.
+- 04:41 ET | The guide's 03:55 order: one 32-team league, seed 14, at Coaches 1.0 and 2.0, six seasons. The guide's rule was copied to `pb-mixed_leagues` first.
+- 05:29 ET | Done, no failures. Below.
 
 ## Old and new staffs in one league (for NM and the guide)
 
@@ -87,6 +89,20 @@ The same eight leagues, new as shipped. Both readings were fixed before a game w
 - **Against classic, 1.5 is no clear difference** by NM's bar.
 - **Plays:** new's six teams hold 12 different new plays against classic's 16, and 5.7 a team against 7.2. New plays are 50% of snaps in season 5 (44% at 1.0, 53% at 2.0).
 - **Points a game:** 40 in seasons 1 and 2, 52 in 4 and 5 (43 and 51 at 1.0; 42 and 55 at 2.0).
+
+## 32 teams, seed 14 (for NF's table)
+
+`bfdfd717`, every team on new, NS's script, six seasons. The guide's rule: 2.0 is better for 32 teams if seasons 4 to 6 score at least 5 points a game less than at 1.0, by more than twice the error, with no fewer different plays.
+
+| Seed 14 | Points a game, seasons 1-2 | Seasons 4-6 | New plays' share, 4-6 | Different plays in the books after 6 |
+| --- | --- | --- | --- | --- |
+| Coaches 1.0 | 43 | 55.4 | 42% | 70 |
+| Coaches 2.0 | 43 | 58.9 | 58% | 55 |
+
+- **Seed 14 goes the other way:** 2.0 scores 3.5 more, with fewer different plays.
+- **All five seeds (11, 12, 13, 14, 2027), as pushed by 05:30 ET:** 2.0 scores 3.3 ± 3.1 less in seasons 4 to 6. That misses the bar. Nearly all of it is seed 2027 (47 against 62); the other four average 0.3 less. Different plays: 4.4 ± 3.6 fewer.
+- **1.5, four seeds (11, 12, 13, 2027):** 0.9 ± 1.3 more points. It misses the bar too.
+- **So 1.0 stands at 32 teams.** NF owns the table; this is the same arithmetic on the lines the lanes pushed (`scratch/pb/tables_big.txt` on branch `pb-mixed_leagues`).
 
 ## Questions for J
 
