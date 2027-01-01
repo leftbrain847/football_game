@@ -12,7 +12,7 @@ import type { FranchiseState, PlayerId, TeamId } from '../franchise/types';
 import { teamName } from '../teams';
 import type { PlayLore } from './adapt/learn';
 import type { Style } from './adapt/staff';
-import type { HallEntry, Leader, SeasonSummary } from './history';
+import { leadersIn, type HallEntry, type Leader, type SeasonSummary } from './history';
 import { epaPerSnap } from './match';
 import type { InjuryTally } from './injury';
 
@@ -142,7 +142,7 @@ export function seasonRows(src: AlmanacSource, cfg: AlmanacConfig = DEFAULT_ALMA
       final: finalText(src, h),
       best: top ? { team: teamTag(src, top), record: recordText(h.records[top]!) } : null,
       leaders: cfg.headline.flatMap((k) => {
-        const l = h.leaders[k]?.[0], spec = cfg.leaders.find((x) => x.key === k);
+        const l = leadersIn(h, k)?.[0], spec = cfg.leaders.find((x) => x.key === k);
         return l && spec ? [leaderTag(src, l, spec.label, spec.unit)] : [];
       }),
     };
@@ -203,9 +203,9 @@ export function seasonNotes(src: AlmanacSource, year: number, cfg: AlmanacConfig
     out.push(lost ? `${t.name} had the best record (${rec}) but went out in the ${roundLabel(lost.r, rounds).toLowerCase()}.` : `${t.name} had the best record (${rec}) and missed the playoffs.`);
   }
   if (i >= cfg.recordAfter) for (const k of cfg.headline) {
-    const l = h.leaders[k]?.[0], spec = cfg.leaders.find((x) => x.key === k);
+    const l = leadersIn(h, k)?.[0], spec = cfg.leaders.find((x) => x.key === k);
     if (!l || !spec) continue;
-    const before = Math.max(0, ...src.history.slice(0, i).map((x) => x.leaders[k]?.[0]?.value ?? 0));
+    const before = Math.max(0, ...src.history.slice(0, i).map((x) => leadersIn(x, k)?.[0]?.value ?? 0));
     if (l.value > before) out.push(`${l.name} set a league record: ${num(l.value)} ${spec.label.toLowerCase()} yards.`);
   }
   if (i > 0 && JSON.stringify(src.history[i - 1]!.rules) !== JSON.stringify(h.rules)) out.push('New rules were in force this season.');
@@ -293,7 +293,7 @@ export function seasonPage(src: AlmanacSource, year: number, cfg: AlmanacConfig 
     const games = h.playoffs.filter((g) => g.r === r).map((g) => ({ home: teamTag(src, g.h), away: teamTag(src, g.a), score: g.s, ot: g.ot, winner: g.s[0] >= g.s[1] ? g.h : g.a }));
     if (games.length) bracket.push({ round: r, label: roundLabel(r, rounds), games });
   }
-  const boards = cfg.leaders.map((s) => ({ label: s.label, unit: s.unit, rows: (h.leaders[s.key] ?? []).slice(0, cfg.leadersShown).map((l) => leaderTag(src, l, s.label, s.unit)) })).filter((b) => b.rows.length);
+  const boards = cfg.leaders.map((s) => ({ label: s.label, unit: s.unit, rows: (leadersIn(h, s.key) ?? []).slice(0, cfg.leadersShown).map((l) => leaderTag(src, l, s.label, s.unit)) })).filter((b) => b.rows.length);
   const injuries = h.injuries ? {
     league: h.injuries.league,
     hardest: Object.entries(h.injuries.teams).sort((a, b) => b[1][3] - a[1][3] || b[1][0] - a[1][0] || (a[0] < b[0] ? -1 : 1)).slice(0, cfg.hurtTeams)
@@ -465,7 +465,7 @@ export interface HallRow { entry: HallEntry; years: string; teams: TeamTag[]; ho
 /** Seasons a player led the league in each stat: "Led the league in rushing 3 times (2031, 2032, 2035)". */
 export function honoursOf(history: readonly SeasonSummary[], id: PlayerId, cfg: AlmanacConfig = DEFAULT_ALMANAC_CONFIG): string[] {
   return cfg.leaders.flatMap((s) => {
-    const years = history.filter((h) => h.leaders[s.key]?.[0]?.id === id).map((h) => h.year);
+    const years = history.filter((h) => leadersIn(h, s.key)?.[0]?.id === id).map((h) => h.year);
     if (!years.length) return [];
     return [`${s.led ?? `Led the league in ${s.label.toLowerCase()}`} ${years.length === 1 ? `in ${years[0]}` : `${years.length} times (${years.join(', ')})`}`];
   });

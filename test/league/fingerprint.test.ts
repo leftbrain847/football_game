@@ -19,6 +19,7 @@ import { SMALL, smallFranchise } from './fixtures';
 const LONG = !!process.env.LONG;
 
 const EXPECTED = {
+  // games, long (and PLAY_LOG.engineVersion's second half): kicks go on the line of the man who kicked them (J, 2026-12-30, docs/decisions/kicking_stats.md): more entries in the box, the seasons' and careers' lines, and the year's mark that they are counted. No score, play, injury, film or roster changed (test/league/kicking_stats.test.ts); with the switch off both are the values before.
   // plays, long (and PLAY_LOG.engineVersion's first half): Rules reach everyone switched on (J approved 2026-12-25, docs/decisions/rules_reach_everyone.md): the hurdle's odds and the AI's lean to it read jumping (plays, long); house-rule points count in a snap's value, players start from their position's shared record, teams value the ratings that produce (long). inputs and games did not move. Before that,
   // plays, inputs, long (and PLAY_LOG.engineVersion's first half): jumping is a rating (J, 2026-12-25, docs/decisions/jumping.md). No result changed: every ratings table in the hashed data has one more entry and saves are version 8; with that entry and the version left out of the hash, all three return to the pins before (and games did not move). Before that,
   // plays, inputs, games, long (and PLAY_LOG.engineVersion): spot = real forward progress (J approved 2026-12-18, docs/decisions/spot_forward_progress.md): `yac.tackle.forwardProgressOnly` on, a tackled carrier is spotted at contact y + max(0, fall), so a driven-back one is no longer spotted behind the contact. Old -> new (on main 20aefe3): plays 70ecc8eb -> bd142854, inputs 1dc3e4ca -> 01a3828e, games da7d4010 -> 2c18af5d (game results change), long 0ccf3a28 -> 8aee0ccb (LONG=1). Before that,
@@ -97,7 +98,7 @@ const EXPECTED = {
   // games: carriers learn from their own moves and no drop-off for a repeated one (J, 2026-12-29; docs/decisions/carrier_own_moves.md): those two, and the stamp's first half moved, so the one expected-points table draws its bootstrap afresh (`epRulesKey`). Ablation = both defaults back under the previous stamp returns e2d07d5c….
   // games, long (and PLAY_LOG.engineVersion's second half): computer teams kneel and spike by the clock (`DEFAULT_LATE_CLOCK_PLAYS`), held
   // for J by PR number (docs/decisions/kneel_and_spike.md). Ablation = `clockPlays` left out of the default returns 3268bad4… and e3d2701e…; plays and inputs did not move.
-  games: 'ecf3a75c4dfb87a3e4661f6d40337ff4',
+  games: '4eb9547e85876863591a0554e2f77f83',
   // long: fourth down by win probability (above), on top of body collisions on top of run precision and the offseason's quick cut. Before: bodies in space (above, 2026-12-06). Before: adaptive staffs change depth charts in season (src/league/usage/inseason.ts: after each week, from the film,
   // promotions and moves across positions held stricter than the offseason's, the season carries the charts, the
   // history, ledger and careers keep the changes); plays, inputs and games unchanged (no league season in them), so
@@ -125,7 +126,7 @@ const EXPECTED = {
   // Ablation = `DEFAULT_FREAK_CLASS_CONFIG.enabled` off returns 12e46b87…; plays, inputs, games and the stepper did not move.
   // long: a man you gave your word to, and what teams are known for (J approved #686, 2026-12-30; docs/decisions/your_word.md): a team's name moves what
   // men ask, so other men sign in the summer. Ablation = `DEFAULT_WORD_CONFIG.enabled` off returns b379f36c…; plays, inputs, games and the stepper did not move.
-  long: 'fa18b5832b3bfb069d09530581d94e7a',
+  long: '96d584f2336dfacba0f68189366b7569',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
