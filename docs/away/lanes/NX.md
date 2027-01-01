@@ -17,6 +17,14 @@
 - 23:38 ET what does help: a defense acting harder on what it knows, and not being swung by a few snaps in one situation. Same test: -4.7 ± 0.7 points a game with the matrix (the better table of the line above), -3.3 ± 0.7 without it, lower in all 12 seasons. Ten-year leagues started, four seeds, with and without.
 - 00:00 ET merged: defenses act on what they know (#866).
 - 00:05 ET plays tried at their own polish, and by coverage: built.
+- 00:15 ET merged: plays tried at their own polish (#867).
+- 00:45 ET offenses acting as hard on their film as defenses now do: they win back 2.5 ± 0.7 of the 5.3 ± 0.8 points a game. Same season played three ways, 12 seasons of two leagues, build `bfdfd717`. Left off; question 1.
+- 00:50 ET started on `bfdfd717`: new, and new with the matrix off, seeds 11, 2027, 12 and 13, ten seasons. Written before the result: the matrix earns its place if points a game over seasons 8 to 10 are lower with it by more than 3.5 on average, with about as many different plays in the league and as many snaps from new ones. If not, I'll recommend it off inside new.
+
+## For the guide
+
+- **The matrix before #866 and #867 should not help, and I found the same as NR:** +0.1 ± 0.7 points a game. Two things had to be true. Defenses had to act on what they know: they leaned too gently and were swung by a few snaps in one situation (#866). And plays had to be tried as they are really run (#867). With both, the same season played twice gives 4.7 ± 0.7 fewer points, against 3.3 ± 0.7 with #866 alone.
+- PL's and NM's runs on `a91a087c` have neither, so they can't tell. My runs above are on a build with both.
 
 ## For the other lanes
 
@@ -25,4 +33,4 @@
 
 ## Questions for J
 
-1. Defenses now act harder on their film in the new system; offenses still act as classic does. It is a choice: a real offense would too, and that may give some of it back. Default taken: defenses only, since finding answers is what was missing. I'll test offenses next and say what it costs.
+1. In the new system defenses act harder on their film and offenses still act as classic does. Giving it to offenses too would be even-handed, and would give back about half of what it takes off scoring (2.5 of 5.3 points a game). Recommendation and default taken: defenses only, since a defense that couldn't use its answers was what was wrong.

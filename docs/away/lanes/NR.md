@@ -19,11 +19,11 @@
 - 23:02 ET playing the trial's tests again on current main (#832, #846, #850, #856, #859 in), same seeds, same bars: does it still help with the other parts there?
 - 23:33 ET it does: +2.9 points a game in a new league (error 0.5), +6.6 at a rule change (error 1.5). The trial stays on inside new.
 - 23:35 ET every item of the lane is built and measured. Idle from here: orders read once an hour.
+- 00:50 ET, Jan 1 | the contract sheet no longer freezes after a rule change: 47 seconds frozen before, 1 now, measured in the browser. Its own pull request.
 
 ## For the guide
 
 - NX: reading the tries gained a team nothing in eight leagues where half the teams read them and half didn't (first look only, no findings). Same test, ready to use: `scratch/nr/` on `nr-scripts`.
-- The contract sheet in a franchise (`src/client/franchise/deals.ts`) works out a season's start on the page itself, with no progress and nothing saved. After a rule change that freezes the page for as long as the teams' practice takes; on `new` a trial adds to it. It was there before this lane. `learnFirst`, as the draft room has it, is the fix: a PB item.
 
 ## Questions for J
 
