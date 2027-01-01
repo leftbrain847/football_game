@@ -12,3 +12,10 @@ Read twice, each with NM's bar: at least 1.5 points a game and more than twice t
 2. Seasons 4 and 5 alone, chosen now because new fell behind there on `a91a087c`.
 Shown beside points: new plays' share of snaps and how many different new plays each half's books hold. Also each seed's pair against the same pair on `a91a087c`.
 Script: NM's, with `bundle_bfdfd717.mjs` for its `bundle.mjs` (#866 changed a line it edits; the edit is the same). Checked first: with nobody on new, the mixed league is the classic one to the last number over two seasons (seed 14).
+
+## Third set: Coaches 2.0, written down before any of it was played (2027-01-01, 02:00 ET)
+
+The same eight leagues on `bfdfd717` with new's half at Coaches 2.0 (every league game like their own, about what classic sees), everything else the same: arms `mix_c2_a` and `mix_c2_b`, added to NM's `climb.ts`.
+The guide's rule: if the gap to classic is smaller at 2.0 than at 1.0 by more than twice the error, seeing less film is why new trails. If not, the fault is elsewhere.
+How I work it out: for each seed, the pair's margin at 2.0 less the same pair's at 1.0; the error is the standard error of those changes over the seeds (my four, then eight with NM's). The first reading is all five seasons. Seasons 4 and 5 alone is the second.
+Shown beside it: each half's points scored and allowed, new plays' share, and the different new plays in each half's books.
