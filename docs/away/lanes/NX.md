@@ -12,6 +12,9 @@
 - 20:28 ET four leagues a row started: the new system with the matrix, and the same without it. Written before the result: the matrix stays as it is if points a game over seasons 8 to 10 are lower with it, on average over the four, by more than 3.5.
 - 21:14 ET the first two of the four: over seasons 8 to 10, 65 points a game with the matrix against 81 without, and 59 against 63.
 - 22:00 ET all four leagues in: 62.6 points a game with the matrix, 64.1 without. That misses the bar. One league went 18 the other way, so this way of testing is too loose. Started a tighter one: the same season of an aged league played twice, same men, books and schedule, with and without the matrix. Written before the result: it helps if points a game fall by more than twice the error.
+- 22:45 ET merged: defenses start from the tries (#832). **It doesn't help by itself.** Same season played twice, with and without the matrix, 12 seasons of two aged leagues: +0.1 ± 0.7 points a game. The guide's 21:35 note took the first two long leagues as a sign; the other two went the other way.
+- 23:00 ET why the matrix told calls apart so little (the guide's 22:40 question): it tried every play half-learned and half-known. How a call does depends on both, and the plays that matter are polished and well known. At middling polish a play's matchups agreed with the real ones 0.6; at its own, 0.98. Fixing that, and letting a play differ by coverage, takes the table's agreement with the truth from about 0.34 to about 0.49 for the same snaps. Next pull request.
+- 23:38 ET what does help: a defense acting harder on what it knows, and not being swung by a few snaps in one situation. Same test: -4.7 ± 0.7 points a game with the matrix (the better table of the line above), -3.3 ± 0.7 without it, lower in all 12 seasons. Ten-year leagues started, four seeds, with and without.
 
 ## For the other lanes
 
@@ -20,4 +23,4 @@
 
 ## Questions for J
 
-None yet.
+1. Defenses now act harder on their film in the new system; offenses still act as classic does. It is a choice: a real offense would too, and that may give some of it back. Default taken: defenses only, since finding answers is what was missing. I'll test offenses next and say what it costs.
