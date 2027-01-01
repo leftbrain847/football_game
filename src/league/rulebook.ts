@@ -219,6 +219,9 @@ export function ruleChanges(before: DeepPartial<GameConfig>, after: DeepPartial<
   return [...book, ...sandboxChanges(before, after)];
 }
 
+/** The house rules in force, in words (one switched off isn't). */
+export const houseRulesIn = (r: DeepPartial<GameConfig>): string[] => ((get(r, ['customRules', 'list']) as CustomRule[] | undefined) ?? []).filter((x) => !x.off).map(customRuleWords);
+
 /** The sandbox's changes (src/league/sandbox): physics dials and house rules, in words. */
 function sandboxChanges(before: DeepPartial<GameConfig>, after: DeepPartial<GameConfig>): RuleChange[] {
   const out: RuleChange[] = [];
@@ -229,8 +232,7 @@ function sandboxChanges(before: DeepPartial<GameConfig>, after: DeepPartial<Game
     const rule: RuleSpec = { id: `physics.${p.id}`, group: 'Physics', label: p.label, help: p.help, kind: 'set', paths: [p.at.path], choices: [] };
     out.push({ rule, from, to, text: `${p.label}: ${physicsWords(p, from)} → ${physicsWords(p, to)}` });
   }
-  const list = (r: DeepPartial<GameConfig>): string[] => ((get(r, ['customRules', 'list']) as CustomRule[] | undefined) ?? []).filter((x) => !x.off).map(customRuleWords);
-  const hb = list(before), ha = list(after);
+  const hb = houseRulesIn(before), ha = houseRulesIn(after);
   const rule = (id: string): RuleSpec => ({ id, group: 'House rules', label: 'House rule', help: '', kind: 'set', paths: [['customRules', 'list']], choices: [] });
   for (const w of ha) if (!hb.includes(w)) out.push({ rule: rule('house.added'), from: '', to: w, text: `House rule added: ${w}` });
   for (const w of hb) if (!ha.includes(w)) out.push({ rule: rule('house.dropped'), from: w, to: '', text: `House rule dropped: ${w}` });
