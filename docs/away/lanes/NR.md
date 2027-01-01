@@ -13,8 +13,8 @@
 - 22:01 ET #852 (the trial) merged.
 - 22:20 ET the trial clears the bar at a rule change too: +10.2 points a game (error 2.1), four leagues. Timed in a slowed browser: 264 seconds on one thread for 16 teams.
 - 22:22 ET **bar for the tries before a first game, written first:** a new standard league, every team with its trial, half of them reading the tries too, then swapped (seeds 21 to 24). "Helps" is a gain of more than twice the error. It stays out if it costs a team more than twice the error.
-- 22:45 ET the tries before a new league's first game don't help: -3.0, -0.3, -2.1, +1.0 a game, an average of -1.1 (error 0.9). By the guide's rule that part stays off inside new.
-- 22:46 ET **bar for the tries at a rule change, written first:** NM's four aged leagues (ten seasons of new plays, so more to find out), runs begin to pay, every team with its trial, half reading the tries. On by default only if teams gain more than twice the error.
+- 22:36 ET the tries before a new league's first game don't help: -3.0, -0.3, -2.1, +1.0 a game, an average of -1.1 (error 0.9). By the guide's rule that part stays off inside new.
+- 22:36 ET **bar for the tries at a rule change, written first:** NM's four aged leagues (ten seasons of new plays, so more to find out), runs begin to pay, every team with its trial, half reading the tries. On by default only if teams gain more than twice the error.
 
 ## For the guide
 
