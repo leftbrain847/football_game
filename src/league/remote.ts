@@ -35,7 +35,7 @@ export type SimRequest =
   /** One game of the teams' practice under a rule or physics change (./trait_practice.ts), on the context. */
   | { type: 'teamPractice'; id: number; key: number; job: PracticeJob }
   /** The offseason after the last game: the next world. */
-  | { type: 'offseason'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; practice?: [string, number][]; draft?: DraftPick[]; summer?: SummerCalls }
+  | { type: 'offseason'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; practice?: [string, number][]; draft?: DraftPick[]; summer?: SummerCalls; team?: TeamId }
   /** Practice scores for some staffs' offseason, ahead of it (`practiceAhead`): each worker a share of the teams. */
   | { type: 'practice'; id: number; start: LeagueWorld; season: LeagueSeason; ruled: LeagueSimConfig; cfg: LeagueSimConfig; teams: TeamId[]; draft?: DraftPick[]; summer?: SummerCalls }
   /** What the store keeps of a finished season (store/digest.ts), from its games' logs and player rows. */
@@ -78,7 +78,7 @@ export function handleSim(st: SimWorkerState, m: SimRequest): { state: SimWorker
     }
     if (m.type === 'digest') return { state: st, reply: { id: m.id, type: 'digest', digest: digestOfParts(m) } };
     if (m.type === 'practice') return { state: st, reply: { id: m.id, type: 'practice', entries: practiceAhead(m.start, m.season, m.ruled, m.teams, m.cfg, undefined, undefined, m.draft, m.summer) } };
-    return { state: st, reply: { id: m.id, type: 'offseason', world: afterSeason(m.start, m.season, m.ruled, m.cfg, undefined, undefined, { ...(m.practice ? { practice: m.practice } : {}), ...(m.draft ? { draft: m.draft } : {}), ...(m.summer ? { summer: m.summer } : {}) }) } };
+    return { state: st, reply: { id: m.id, type: 'offseason', world: afterSeason(m.start, m.season, m.ruled, m.cfg, undefined, undefined, { ...(m.practice ? { practice: m.practice } : {}), ...(m.draft ? { draft: m.draft } : {}), ...(m.summer ? { summer: m.summer } : {}), ...(m.team ? { team: m.team } : {}) }) } };
   } catch (e) {
     return { state: st, reply: { id: m.id, type: 'error', message: (e as Error).message } };
   }

@@ -28,6 +28,8 @@ const recorded = vi.hoisted(() => ({
   controls: [] as unknown[],
   /** Every hint and callout put up, in order. */
   hints: [] as string[],
+  /** What a tap on the lesson's card that is up does (null: none up). */
+  card: null as (() => void) | null,
   /** Every result banner put up: its headline, detail and color. */
   banners: [] as [string, string, string][],
   /** How far up over the field the chips card reaches, as `Hud.cardCover` would read it. */
@@ -145,6 +147,8 @@ vi.mock('../../src/client/game/hud', () => ({
         cardCover: () => rec.cover,
         showBanner: (head: string, detail: string, tone: string) => void rec.banners.push([head, detail, tone]),
         setHint: (text: string) => void rec.hints.push(text),
+        showThumbs: (_w: unknown, _svg: unknown, onGo: () => void) => { rec.card = onGo; },
+        hideThumbs: () => { rec.card = null; },
         controls: (...nodes: unknown[]) => { rec.controls = nodes.filter(Boolean); },
         showSheet: (title: string, body: unknown[]) => { rec.sheet = { title, body }; },
         hideSheet: () => { rec.sheet = null; },

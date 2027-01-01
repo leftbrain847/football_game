@@ -15,12 +15,12 @@ import type { LeagueWorld } from '../world';
 import type { AdaptState } from '../adapt/learn';
 import { SANDBOX_LIMITS } from './config';
 import { trimSpeed, type LeagueSpeed } from '../adapt/speed';
-import { trimLearning, type LeagueLearning } from '../learning/config';
+import { fullLearning, trimLearning, type LeagueLearning } from '../learning/config';
 import { shapeStaffs, trimCoachShape, type CoachShape } from './coaches';
 import { physicsLayer, trimPhysics, type PhysicsValues } from './physics';
 import { PRACTICE, practiceSnapsOf } from './practice';
 import { remembered, reshapePlayers, tidyBook } from './memory';
-import { shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
+import { bodiesPastStandard, shapeBodyLimits, shapeIsEmpty, shapeRatingMax, shapeRatingMin, trimShape, type PlayerShape } from './players';
 
 export * from './config';
 export * from './dist';
@@ -107,6 +107,21 @@ export function sandboxEngine(s: SandboxSettings): DeepPartial<GameConfig> {
   return out as DeepPartial<GameConfig>;
 }
 
+/**
+ * `sandboxEngine` for a league that has played: `was`, its rules and sandbox so far. Any shape at all widens the engine's
+ * count of pounds (`body.maxUnits`), which is a new game to everyone who learns from film, so five more pounds on a
+ * receiver made the whole league start over. The new learning system (../learning/config.ts) writes it only for bodies
+ * past the standard limits. A league that already plays with it keeps it, and one that has done without goes on so after a
+ * switch back to classic: changing how a league learns never changes its game.
+ */
+export function leagueEngine(s: SandboxSettings, was: { rules: DeepPartial<GameConfig>; sandbox: SandboxSettings }): DeepPartial<GameConfig> {
+  const engine = sandboxEngine(s), l = fullLearning(s.learning);
+  if (engine.body?.maxUnits === undefined || bodiesPastStandard(s.players) || was.rules.body?.maxUnits !== undefined) return engine;
+  if (!(l.system === 'new' && l.change.enabled) && shapeIsEmpty(was.sandbox.players)) return engine;
+  const { body: { maxUnits: _wide, ...body }, ...rest } = engine;
+  return { ...rest, ...(Object.keys(body).length ? { body } : {}) };
+}
+
 const at = (o: unknown, path: readonly string[]): unknown => path.reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
 
 /**
@@ -135,7 +150,7 @@ export function applySandbox(w: LeagueWorld, s: SandboxSettings, opts: { reshape
   let franchise = remembered(w.franchise);
   if (opts.reshapeNow) franchise = reshapePlayers(franchise, t.players ?? {});
   franchise = tidyBook(withSandbox(franchise, t));
-  const engine = sandboxEngine(t);
+  const engine = leagueEngine(t, { rules: w.rules, sandbox: sandboxOf(w.franchise) });
   // The commissioner's rules as set by hand (not what the old sandbox wrote), on top of the sandbox's engine part: where
   // both write a path (a touchback spot the field length scales), the commissioner's own pick wins.
   const book = rulebookPart(w.rules, sandboxEngine(sandboxOf(w.franchise)));
