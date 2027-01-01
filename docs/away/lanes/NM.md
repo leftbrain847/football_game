@@ -21,10 +21,45 @@
 
 - 01:10 ET, 1-1 | By the guide's order, `a91a087c` stops here: seeds 11, 13 and 2027 are done, seed 12 is not played on it. The same eight mixed leagues start on `bfdfd717` (defenses act harder on what they know, and the matrix tries plays as they are really run). **Written before it starts:** the same bar as before, and seasons 4 and 5 are also read on their own, by the same bar. Evolving defenses are skipped.
 
-- 02:05 ET | The mixed leagues on `bfdfd717` are done: new is not better, and it is **its offenses** that lose the points. Section below.
-- 02:07 ET | By the guide's order: the same mixed leagues with new's half at Coaches 2.0, seeds 11, 12, 13 and 2027. Written first: if the gap to classic is smaller at 2.0 than at 1.0 by more than twice the error, seeing less film is why.
+- 01:50 ET | The mixed leagues on `bfdfd717` are done: new is not better, and it is **its offenses** that lose the points. Section below.
+- 01:52 ET | By the guide's order: the same mixed leagues with new's half at Coaches 2.0, seeds 11, 12, 13 and 2027. Written first: if the gap to classic is smaller at 2.0 than at 1.0 by more than twice the error, seeing less film is why.
 
-## Which side of the ball loses the points: new's offenses (02:05 ET)
+- 02:50 ET | **At Coaches 2.0, new beats classic head to head, and passes the bar.** Section below.
+- 02:50 ET | Started: whole leagues on new at Coaches 2.0, the four usual seeds, ten seasons, `bfdfd717`. Written first: the same bar as item 1, and new plays' share and the number of different plays beside the points.
+
+- 03:28 ET | The four whole leagues at Coaches 2.0 are done: section below, raw lines in `scratch/nm/results_c2_bfdfd717` for NS's table.
+- 03:35 ET | Started: classic and new (Coaches 1.0) in four more whole leagues, seeds 14 to 17, ten seasons, `bfdfd717`. Four leagues a row left ± 4 on the number J reads first; eight will narrow it. **Written first:** the same bar as item 1, over all eight seeds, with NX's leagues at 1.0 for the first four.
+
+## Whole leagues at Coaches 2.0 (03:28 ET, `bfdfd717`)
+
+Four leagues, ten seasons, against classic from the same seeds (11, 12, 13, 2027).
+
+| | Seasons 1-2 | Seasons 8-10 | Climb | New plays' share, late | Different plays at the end | Two teams' books alike |
+| --- | --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 67 (62, 63, 59, 83) | 24 (23, 22, 13, 38) | 79% | 53, 54, 62, 61 | 33 to 48% |
+| New, Coaches 2.0 | 39 | 55 (47, 58, 56, 59) | 16 (7, 21, 14, 22) | 59% | 41, 30, 38, 45 | 46 to 66% |
+
+- **Still not settled by the bar:** the climb is 8 ± 5 less, and the bar is 10 and twice the error.
+- **Scoring ends lower in all four leagues, by 12 points on average.** Here better defense is part of it, going by the head-to-head leagues below; fewer new plays is the other part. They aren't separated.
+- New at Coaches 1.0 on the same build is NX's run; the three settings side by side are in NS's log.
+
+## At Coaches 2.0 new beats classic (02:50 ET, `bfdfd717`)
+
+The same mixed leagues, seeds and build; only new's half sees more: every league game counts like its own, which is what classic's half sees. Error over leagues, as the bar asks.
+
+| New's points a game less classic's | Coaches 1.0 | Coaches 2.0 | 2.0 less 1.0 (error over pairs) |
+| --- | --- | --- | --- |
+| NM's seeds 11, 12, 13, 2027 | -1.5 ± 1.0 (-4.5, -0.3, -1.6, +0.4) | **+2.5 ± 1.1** (+1.5, +3.1, +3.9, +1.3) | +4.0 ± 1.2 |
+| With PB's 14, 15, 16 (its 17 is still playing) | -1.4 ± 0.7 | **+2.1 ± 0.9** | **+3.5 ± 0.7** |
+| Those seven, seasons 4 and 5 | -2.0 ± 0.6 | +2.0 ± 0.9 | +3.9 ± 0.9 |
+
+- **New is better at 2.0, by the bar written before any of this:** at least 1.5 points a game, more than twice the error. New's teams won 55% of 2,456 games, and all seven pairs come out ahead.
+- **Seeing less film is why new lost at 1.0.** The gap moves by 3.5 points, five times its error, in the same direction in all seven pairs. By the guide's rule that is the price of the slider, not a fault in new's parts.
+- **Given the same film, new's defenses are clearly better than classic's:** they allow 2.7 ± 0.3 points a game less, and 3.5 ± 0.4 less by seasons 4 and 5. At 1.0 that gain was hidden by thin film.
+- **New's offenses are still a little behind,** 0.7 ± 0.4, and 1.6 ± 0.7 by seasons 4 and 5. Fewer new plays kept is the likely reason (NP).
+- **Not shown here:** whether scoring settles at 2.0 in a whole league. These mixed leagues still rise, from 42 points a game to 54 in season 5, against 55 at 1.0. The whole leagues are playing now.
+
+## Which side of the ball loses the points: new's offenses (01:50 ET)
 
 Mixed leagues hold all four pairings: new and classic offenses against new and classic defenses. Each league is counted with its swap, so better rosters cancel. NM's and PB's seeds together. The split by side was thought of after the head-to-head results, so it has no bar of its own; the errors are over pairs.
 
@@ -179,4 +214,4 @@ Some, not enough: even with the film trusted 5 times as hard, these leagues sit 
 
 ## Questions for J
 
-None yet.
+None. An earlier version asked whether Coaches should start at 2.0. NS's table answers it: in a league that is all on new, 1.0 and 2.0 score the same, and at 1.0 teams keep more of their own character. 2.0 wins only against classic staffs, which never share a league with new ones outside these tests. 1.0 can stay as you set it.

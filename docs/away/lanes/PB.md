@@ -16,6 +16,10 @@
 - 00:43 ET, 1-1 | All sixteen leagues done. Below.
 - 01:02 ET | The guide's 00:55 order: the same eight leagues on `bfdfd717`. How they will be read was committed to `pb-mixed_leagues` first. NM's script needed a one-character fix for #866 (`bundle_bfdfd717.mjs` there); with nobody on new the mixed league is still classic to the last number.
 - 01:54 ET | Done, no failures. Below.
+- 02:00 ET | The guide's 01:55 order: the same leagues with new's half at Coaches 2.0. The rule for reading them was committed to `pb-mixed_leagues` first.
+- 02:45 ET | Done, no failures. Seeing more film is the answer. Below.
+- 02:55 ET | The guide's 02:55 order: the same leagues at Coaches 1.5. The rule was committed to `pb-mixed_leagues` first.
+- 03:39 ET | Done, no failures. Below.
 
 ## Old and new staffs in one league (for NM and the guide)
 
@@ -53,10 +57,37 @@ The same eight leagues, new as shipped. Both readings were fixed before a game w
 - **Points a game:** 43 in seasons 1 and 2, 51 in 4 and 5, as before.
 - **What I would do, for the guide:** put the next hour on new's offense keeping and copying more good plays (NP's easier bar) before more work on its defense. That the thinner books are the cause is still a guess: this shows they go together.
 
+### New's half at Coaches 2.0: now it beats classic
+
+`bfdfd717`, the same eight pairs of leagues, mine (14 to 17) and NM's (11, 12, 13, 2027), all finished. At 2.0 every league game counts like a staff's own, about what classic's staffs see. Nothing else differs.
+
+| New's points a game less classic's | Coaches 1.0 | Coaches 2.0 | Change, same seeds |
+| --- | --- | --- | --- |
+| All five seasons | -1.3 ± 0.5 | **+2.2 ± 0.4** (every pair ahead, 1.3 to 3.9) | **+3.5 ± 0.6** |
+| Seasons 4 and 5 | -2.0 ± 0.6 | +2.5 ± 0.8 | +4.6 ± 1.0 |
+| My four alone, five seasons | -1.1 ± 0.3 | +2.0 ± 0.5 | +3.1 ± 0.4 |
+
+- **By the guide's rule, seeing less film is why new trails at 1.0.** The change is about six times its error. So it is the price of the slider, not a fault in practice or play choice.
+- **By NM's bar, new at 2.0 is better than classic**: more than 1.5 points a game and more than twice the error, counted by pair or by league (± 0.8).
+- **Which side of the ball** (seasons 4 and 5, all games, all eight pairs; corrected 02:55 ET, an earlier version misread its own numbers). At 1.0 the gap is new's offense: it scores 24.9 against classic's 27.7, and allows about the same, 26.0 against 26.6. At 2.0 its offense has nearly caught up, 25.9 against 26.6, and its defense is the better one, 24.6 allowed against 28.0. These are all games, so each half's own games against itself are in them too.
+- **So my guess was wrong.** I had put it on new's thinner books. At 2.0 my leagues' new teams still hold fewer different new plays than classic's (13 against 16), and they win anyway.
+- **What it doesn't say:** that 2.0 is the right default. In a mixed league new's half plays against staffs who see everything; in a league all on 1.0 nobody has that edge. How scoring climbs and how alike books get at 2.0 is NS's table. For one player switching his whole league to new, 1.0 is fair to every team in it.
+
+### New's half at Coaches 1.5: level with classic
+
+`bfdfd717`, seeds 14 to 17, the same four pairs at all three settings. Four pairs only.
+
+| New's points a game less classic's | 1.0 | 1.5 | 2.0 | 1.0 to 1.5 | 1.5 to 2.0 |
+| --- | --- | --- | --- | --- | --- |
+| All five seasons | -1.1 ± 0.3 | +0.7 ± 0.3 (0.1, 0.9, 1.3, 0.5) | +2.0 ± 0.5 | **+1.8 ± 0.3** | +1.3 ± 0.6 |
+| Seasons 4 and 5 | -2.1 ± 0.5 | -0.3 ± 0.3 | +2.6 ± 1.5 | +1.8 ± 0.2 | +2.9 ± 1.6 |
+
+- **The guide's question, does 1.5 give at least half of 2.0's move? Yes over five seasons:** 1.8 of 3.1, and six times its error. It is a little over half (58%), not "most", and four pairs can't tell 58% from 50%.
+- **In seasons 4 and 5, no:** 1.8 of 4.7, under half. What 2.0 adds there varies a lot from seed to seed (-0.5 to 7.1).
+- **Against classic, 1.5 is no clear difference** by NM's bar.
+- **Plays:** new's six teams hold 12 different new plays against classic's 16, and 5.7 a team against 7.2. New plays are 50% of snaps in season 5 (44% at 1.0, 53% at 2.0).
+- **Points a game:** 40 in seasons 1 and 2, 52 in 4 and 5 (43 and 51 at 1.0; 42 and 55 at 2.0).
+
 ## Questions for J
 
-1. **Is 12% right for a 74-yard field goal in the snow (#741)?** It is what the kick in the game really has, so the screen is honest, but it is far too kind next to real football.
-   - The game's odds by distance, average kicker to a very strong one (90 power, 90 accuracy), clear sky: 50 yards 74 to 92%, 60 yards 43 to 63%, 65 yards 28 to 40%, 70 yards 17 to 21%, 74 yards 11% for both.
-   - Snow hardly counts: only its light wind touches a kick. A good kicker (70, 70) from 74 in full snow has 9% into the wind, 13% with it, and 17% across it: a crosswind widens the spread, which makes a hopeless kick better.
-   - Real NFL: the longest ever is 68 yards. From 60 and over, 14 of 37 (38%) in the last three seasons. From 65 and over, 1 of 21 from 2001 to September 2021. From 70 and over, none of the seven tried up to 2021 went in. ([Post-Gazette](https://www.post-gazette.com/sports/steelers/2026/06/26/nfl-field-goals-record-longest-kicks-boswell-little-tucker-mclaughlin/stories/202606180074/), [ESPN, 2021](https://africa.espn.com/nfl/story/_/id/32294240/a-70-yard-field-goal-how-big-hitters-make-nfl-record-moving-target))
-   - Recommendation: keep the odds to about 62 yards and make them fall off fast after that (about 1% at 74), and let snow and cold take yards off a kick. **Default taken:** nothing changed, since it moves league results and pinned tests.
+None open. The 74-yard kick in the snow (#741) is settled: J, 2026-12-31, 19:46 ET, "Idc about the long 74 yard snow fg. It genuinely could go in 1:8.5 times". Kicks stay as they are.

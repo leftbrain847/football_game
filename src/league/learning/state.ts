@@ -2,8 +2,8 @@
  * The two systems' memories, side by side (docs/decisions/new_learning.md). `LeagueWorld.adapt` is classic's and only
  * classic ever writes it; `LeagueWorld.adaptNew` is the new system's. The first summer or game on `new` starts from what
  * classic knew. The system that isn't making the calls goes on studying every season (`idleStudy`: film, tendencies,
- * what points are worth, how well it runs its book, what it copies), so a league switched back carries on. It only
- * doesn't invent: a play nobody can run would cost a summer's practice twice over. Pure.
+ * what points are worth, how well it runs its book), so a league switched back carries on. Its books wait as they are: no
+ * play drawn up (that would cost a summer's practice twice over), copied or dropped. Pure.
  */
 import type { TeamId } from '../../franchise/types';
 import type { GameSimConfig } from '../config';
@@ -92,9 +92,9 @@ export function withWorkedOut(now: LearningState | undefined, done: LearningStat
   return out;
 }
 
-/** The settings of a summer for the system that isn't making the calls: it studies, and draws up nothing. */
+/** The settings of a summer for the system that isn't making the calls: it studies, and its books stay as they are. It draws up nothing, and copies and drops nothing either, or the plays a team comes back to wouldn't be the ones it left. */
 export const idleStudy = (acfg: AdaptConfig, game: GameSimConfig): { acfg: AdaptConfig; game: GameSimConfig } => ({
-  acfg: { ...acfg, invent: { ...acfg.invent, maxIdeas: 0 } },
+  acfg: { ...acfg, invent: { ...acfg.invent, maxIdeas: 0 }, copy: { ...acfg.copy, max: 0 }, book: { ...acfg.book, max: Infinity } },
   game: { ...game, defenseIdeas: { ...(game.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS), enabled: false }, defenseEvo: { ...(game.defenseEvo ?? DEFAULT_DEFENSE_EVO), enabled: false } },
 });
 

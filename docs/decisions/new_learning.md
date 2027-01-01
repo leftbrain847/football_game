@@ -41,7 +41,7 @@ How much a man learns from **other people's** experience. His own always counts 
 
 - **The setting:** `extra.sandbox.learning`, beside the speeds, only what differs from `DEFAULT_LEARNING` (`src/league/learning/config.ts`). Each season's record says what it was learned by, from which week (`stamp.ts`).
 - **Two memories:** `LeagueWorld.adapt` is classic's, `LeagueWorld.adaptNew` the new system's (`state.ts`). `new` starts from what classic knew. `adaptInUse(world)` is the one making the calls.
-- **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes, and copies among the plays it knows. It draws up nothing, since that would cost every summer's practice twice for plays nobody runs. So a league back on classic has its film whole, but not the plays it might have invented meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
+- **The one not making the calls studies on** every summer: film, tendencies, what points are worth, its schemes. Its playbooks wait exactly as they were: it draws up, copies and drops nothing (since 2027-01-01; until then it copied, and three seasons on `new` had replaced 42 plays in 24 of 32 teams' classic books). So a league back on classic has its film whole and the plays it left with, but not what it might have invented or copied meanwhile, nor the ones `new` drew up. Its picture of what each team calls does count snaps of those, since they were called.
 - **How it travels:** `learningNow(world)` once a season, on `Coaching.learning`, then on each staff (`TeamStaff.learning`), so games, workers and the summer have it without another argument. It is never saved. Classic: absent.
 - **On by default inside `new`:** honest practice, own film, the matrix, acting on what is known (`weigh`) and working out a change. Off: borrowing, fading and personnel ([missed their bar](what_defenses_see.md)) and defenses that evolve.
 - **The hooks**, one file a part, each giving back classic's answer until its lane fills it in:
@@ -141,9 +141,16 @@ One summer in Chrome slowed four times, in seconds (four workers worked out from
 
 If it has to be shorter on one thread, the cheapest thing to test first is `maxSnaps` for the matrix and `confirm` for practice, both plain settings.
 
-## What's left before `new` is the default
+## An older season plays again by its own parts (2027-01-01, `src/league/learning/as_played.ts`)
 
-- **An older season on `new`, made again, is played by today's parts.** A saved season keeps only what its league changed (`{ system: 'new' }`, in `snapshotOf`, `src/league/store/season_log.ts`), not which parts were on or their numbers, and `configOfSnapshot` restores neither. So when a default inside `new` moves (#866, #877), its games come out different. Seen: week 2 of the same season, scores differ with borrowing, fading and personnel on and off. Classic seasons are safe, and no live build has `new` yet. To fix: keep the whole setting and the parts' numbers with the season, and play it again by those; a season that doesn't say was played before this was kept. Best done once the numbers stop moving.
+- **Why:** a league saves only what it changed (`{ system: 'new' }`), so which parts are on is today's word. Once that moves (#866, #877), an older season made again would have been other games.
+- **Kept:** the stored start of every season on `new` says all its parts (`SeasonSnapshot.learning`). Classic says nothing: it has none.
+- **Read:** playing a season again, Make again, and going back to a week inside one all start from `worldOfSnapshot` or `asPlayed`. A part made since is off for a season from before it.
+- **A new file started from an older season** has its weeks up to there as they were, then goes on by today's parts, as it does with every other switch. The league's own setting never changes.
+- **Not covered: numbers inside a part** (say, how hard `weigh` leans). They aren't saved, as no number in a staff's head is, in classic either. Make again compares results and refuses rather than store other games. So once leagues play on `new`, a change that must leave old seasons playable is a new part or a switch, not a new number.
+- **A year half one way, half the other** (an update in the middle of it, or a file started from a week of an older season and played on) can't be made again: Make again refuses it, as it does any season changed part-way.
+- **A start that was thinned away** is reached by playing on from the nearest one kept, by that one's parts. With an update in between, Make again sees the results differ and refuses. A new file started there has nothing to check against, so its league may differ from the one you had; the same is true of every other switch.
+- Starts stored before this (no live build had `new`) are played by today's parts.
 
 ## The default for new leagues (2027-01-01, `src/league/learning/made_on.ts`)
 

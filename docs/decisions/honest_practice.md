@@ -58,6 +58,7 @@ It climbed 11.8 ± 2.5 less, past the bar, with fewer than half as many new play
 | Classic | 24 | 67 | 80% | 53 to 62 | 56 |
 | New, honest practice as shipped (strict) | 17 | 59 | 56% | 27 to 36 | 16 |
 | New, honest practice off | 20 | 61 | 66% | 45 to 65 | 46 |
+| New, the easier bar (below) | 28 | 69 | 67% | 29 to 63 | 29 |
 
 - **On that build it no longer slows the climb by anything that can be shown:** 2.9 ± 1.6 points less than with it off. The 11.8 of the earlier build did not repeat.
 - **It does cost variety.** About a third as many new plays are kept, and the league runs half as many different ones. Their share of snaps is 9.9 ± 3.0 points lower; 10 was to count, so by that bar it just misses.
@@ -74,7 +75,23 @@ It climbed 11.8 ± 2.5 less, past the bar, with fewer than half as many new play
 | Good ideas (better by over 0.1) caught | 69%, 60% | 58%, 47% | 75%, 67% |
 | Keeps, of 100 | 26, 18 | 14, 6 | 20, 10 |
 
-So it catches more good ideas than classic's test and far fewer bad ones. In the later set alone, where good ideas are rare, more than 15% of what it keeps is really worse. Its leagues are playing.
+So it catches more good ideas than classic's test and far fewer bad ones. In the later set alone, where good ideas are rare, more than 15% of what it keeps is really worse.
+
+**In whole leagues it failed the rule set for it** (`a91a087c`, the table above). It brought back new plays' share of snaps (11 ± 6 points over strict), but scoring climbed 10.8 ± 5.3 points more than with strict, and 10 and two errors was the limit. The leagues differ a lot: 28, 7, 41 and 34. In league 13 a single play was half of all snaps.
+
+## Old against new in one league (2027-01-01)
+
+Half the teams on new and half on classic, then the halves swapped; five seasons, build `bfdfd717`, seeds 11 and 14. Points a game of new's teams less classic's. Strict is lane NM's and PB's. The easier bar was ordered; honest practice off was added by this lane.
+
+| New's teams with | All five seasons (11, 14) | Seasons 4 and 5 (11, 14) |
+| --- | --- | --- |
+| Strict, as shipped | -3.3 (-4.5, -2.0) | -4.2 (-5.3, -3.0) |
+| The easier bar | -2.6 (-3.5, -1.8) | -2.6 (-3.1, -2.0) |
+| Honest practice off | -1.2 (-0.8, -1.6) | -0.3 (0.5, -1.0) |
+
+New's teams trail with all three, and least with honest practice off. A difference was to be called a lead only if both seeds lean the same way by a point or more: over five seasons neither passes, in seasons 4 and 5 both do. Two seeds settle nothing. Honest practice off is being played on six more.
+
+**Why it could cost games** (a guess): the staff on classic keeps three times as many plays. Most of the extra ones are luck, but its film soon drops those, while a good one wins from its first season.
 
 ## Do kept plays beat the best answer? (2026-12-31)
 
