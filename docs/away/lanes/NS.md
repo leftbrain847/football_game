@@ -7,6 +7,7 @@
 - 20:50 ET | #836 merged (its first run was red: my own test was too slow, now smaller). The screen had a fresh review, pictures included: pass with nits, all but the smallest fixed.
 - 21:40 ET | The screen merged (#848).
 - 21:45 ET | For NF, on the 32-team leagues: `scratch/ns/` on `ns-slider_values`. A jobs file with `1 1 2027 6 big` and `2 1 2027 6 big` (then seeds 11 and 12), played by `scratch/ns/run.sh <jobs> <runs folder>`; `table.mjs` reads it. It is pinned to main as of 20:20 ET plus the Players slider: please play it from that branch as it is, so your leagues and mine are the same game. All of them are yours; I play none.
+- 22:50 ET | All leagues started again on main at `a91a087c0`, as ordered: Coaches 1, 2, 0 first, then 0.5 and 1.5, then Players. The 20:00 build's lines are in `scratch/ns/results_2000/` on `ns-slider_values`.
 
 ## What is measured, written down before the coaches results
 
@@ -15,20 +16,33 @@
 - **Counted:** points a game and a drive (first two seasons, last three); how alike teams' plays and calls are (the share of snaps two teams' mixes have in common); how many teams run a new play in its first season and two seasons on; how spread out win shares and margins are.
 - **The bar:** two settings differ when the gap between leagues from the same seed is more than twice its standard error and at least: 5 points a game, 5 points of alikeness, 5% of teams on a new play, or 2 points of win share. Smaller is "not shown". Three leagues a row can only show big differences.
 
-## Early table: the Coaches slider (three leagues a row, 8 seasons, 21:40 ET)
+## The Coaches slider on the 20:00 build (finished; not to be mixed with what follows)
 
-Each gap is against Coaches 1.0 from the same seeds, ± its standard error.
+Main as of 20:00 ET plus the Players slider: each team's own film and the first matrix, before borrowing, fading, personnel, honest practice and the aimed matrix. Three 12-team leagues a row, 8 seasons. Each gap is against 1.0 from the same seeds, ± its standard error.
 
-| Coaches | Points a game, seasons 6-8 | Points a drive | Teams' plays alike | Teams' calls alike | New plays' share of snaps |
+| Coaches | Points a game, seasons 6-8 | Points a drive | Teams' plays alike | Teams' calls alike | Teams running a new play two seasons on |
 | --- | --- | --- | --- | --- | --- |
-| 0 | 51 (-17 ± 1) | 2.2 (-0.8 ± 0.1) | 42% (-1 ± 4) | 50% (-3 ± 0) | 27% (-38 ± 6) |
-| 1.0 | 69 | 3.0 | 42% | 53% | 65% |
-| 2.0 | 60 (-8 ± 1) | 2.7 (-0.2 ± 0.1) | 53% (+11 ± 3) | 79% (+25 ± 3) | 70% (+5 ± 4) |
+| 0 | 51 (-17 ± 1) | 2.2 (-0.8 ± 0.1) | 42% | 50% | 12% |
+| 0.5 | 55 (-14 ± 2) | 2.4 (-0.5 ± 0.1) | 39% | 55% | 19% |
+| 1.0 | 69 | 3.0 | 42% | 53% | 25% |
+| 1.5 | 55 (-14 ± 3) | 2.5 (-0.4 ± 0.1) | 51% | 76% | 30% |
+| 2.0 | 60 (-8 ± 1) | 2.7 (-0.2 ± 0.1) | 53% | 79% | 34% |
 
-- **2.0 scores less than 1.0**, in all three leagues. My reading, not proven: with the whole league's film, defenses find answers sooner. At 1.0 an offense can still copy a good play it was beaten by, while a defense has a sixth of the film to learn what stops it.
-- **2.0 makes teams alike**, their defensive calls most of all.
-- **0 scores least** because good plays don't spread: a play stays with whoever drew it up.
-- **Not decided:** this is before defenses got help on thin film (#850 and what follows it), which is aimed at exactly this gap. 1.0 against 2.0 is played again once those are in.
+Win shares and margins are spread about the same at every setting (no gap passes the bar).
+
+### Why it climbs most at 1.0, and why low settings aren't the answer
+
+| Coaches | Plays drawn up a summer | Copied a summer | Snaps on opening plays, seasons 6-8 | A play he drew up, points a snap | A copied one |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 5.0 | 0 | 72% | 0.24 | |
+| 0.5 | 5.3 | 8 | 49% | 0.21 | 0.19 |
+| 1.0 | 4.8 | 10 | 33% | 0.25 | 0.29 |
+| 1.5 | 4.6 | 14 | 34% | 0.14 | 0.17 |
+| 2.0 | 4.9 | 15 | 29% | 0.19 | 0.21 |
+
+- **Below 1.0, scoring settles because offenses learn less.** As many plays are drawn up and they are worth as much a snap, but they stay with the staff that drew them. Defenses are no better. That is not the answer J wants.
+- **Above 1.0, it settles because new plays earn less.** More is copied, and each new play makes 0.14 to 0.21 a snap against 0.25 to 0.29. That fits defenses learning from the whole league's film (my reading: nothing here tests it on its own).
+- **1.0 is the worst of both on this build:** enough to copy a good play you were beaten by, too little film to stop it. Borrowing and the aimed matrix are meant to fill that gap, so the same leagues are playing again on main at `a91a087c0`.
 
 ## First finding: a rule that pays for hurdles
 
