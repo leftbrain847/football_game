@@ -11,7 +11,7 @@ import { ruleChanges } from '../../src/league/insight/model';
 import { labOf } from '../../src/league/lab/index';
 import { withNewDecides } from '../../src/league/decide';
 import { learningOf, newLearning } from '../../src/league/learning/config';
-import { madeOn, withLearningOf } from '../../src/league/learning/made_on';
+import { NEW_LEAGUE, madeOn, withLearningOf } from '../../src/league/learning/made_on';
 import { stampLearning, type LearningStamp } from '../../src/league/learning/stamp';
 import { learningCount, learningLines } from '../../src/league/learning/words';
 import { sandboxOf } from '../../src/league/sandbox';
@@ -42,6 +42,18 @@ describe('what a league learns by from the start', () => {
     }
     const ch = monthlyChallenge('2027-01');
     expect(newLearning(startChallenge(ch, ch.choices[0]!.id, challengeLeague(ch)))).toBeUndefined();
+  });
+
+  it('is one word to take back: leagues made after it are Classic, the ones already made keep New', () => {
+    const before = newLeague(5, 'post_draft', league, team), was = NEW_LEAGUE.system;
+    try {
+      NEW_LEAGUE.system = 'classic';
+      const after = newLeague(5, 'post_draft', league, team);
+      expect(newLearning(after)).toBeUndefined();
+      expect('sandbox' in after.extra!).toBe(false);
+      expect(madeOn(after)).toBe('classic');
+      expect(newLearning(before)).toBeDefined();
+    } finally { NEW_LEAGUE.system = was; }
   });
 
   it('differs from what was made before in nothing else', () => {
