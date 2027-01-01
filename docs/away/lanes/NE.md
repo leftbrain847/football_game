@@ -18,6 +18,7 @@
 - 03:07 ET new order: Players at 2.0, three leagues. Done 03:40 ET, below.
 - 04:08 ET new order: 32 teams, seed 13, Coaches at 1.0 and 2.0. Done 04:48 ET, below.
 - 05:10 ET new order: the proposed setup against classic in one league. Done 05:57 ET, below.
+- 06:25 ET new order: a 32-team league on `nx-all_held`, in the app. Done 07:22 ET, below; one bug fixed.
 
 ## Why a defense that wins in practice didn't win in games
 
@@ -114,6 +115,16 @@ New with the matrix off and offenses acting on their film too, the rest as shipp
 - **Which side of the ball:** new's offenses score 1.0 ± 1.1 more, and its defenses allow 0.8 ± 0.6 more. Neither is shown.
 - **New plays** were 23 to 72% of snaps in seasons 4 and 5, with 27 to 46 different plays in a league. That is both halves' together, so it says nothing of new alone.
 - Scripts and season lines: branch `ne-proposed` (`mix_prop_a`, `mix_prop_b`; `scratch/ne/proposed/`).
+
+## A 32-team league on everything held, in the app (order of 06:25 ET)
+
+Branch `nx-all_held` at `567619f0`, phone size (390 by 844), 5-minute quarters, staff answering the summer questions. Done 07:22 ET.
+
+- **The new league started on New** without being asked, and stayed on it: both saved seasons say so.
+- **Two seasons played to the end,** the second with a house rule put in between (a juke and a broken tackle on one snap: 1 point). 180 and 303 seconds on this machine, summers included. The rule was in the save, and the staffs' practice under it showed on the team page. The third season's first week was simmed too.
+- **No error in the browser's log.** Save: 5.0 and 5.8 MB. Teams drew up 10 plays the first summer and 21 the second.
+- **One plain bug, on main too:** the League page showed the house rule as code. Fixed in the same pull request as this note. **The test branch doesn't have it:** take main in again before J's build is cut.
+- **Not looked at:** playing a game by hand, and switching back to Classic (lanes PC and QA).
 
 ## The two older branches
 

@@ -28,6 +28,7 @@
 - 03:04 ET **bars for half the snaps, written before any result:** the matrix is good enough on half if, by its fourth summer, its table agrees with the truth within 0.05 of what the full one does and the calls it picks save at least nine tenths as much. Practice is good enough on half if ideas that are really worse are kept no more than 3 times in 100 oftener, and ideas truly better by the bar (0.1 points a snap) at least three quarters as often. Four aged leagues. Nothing changes by default whatever comes out.
 - 04:25 ET practicing ideas is what takes the time. On half its snaps a summer's wait falls from 56 to 37 seconds (12 teams) and 78 to 56 (32), it lets in no more bad plays and keeps 76% as many good ones: its bar is met, just. The matrix on half saves 10 to 12 seconds and fails its bar. Borrow, fade and personnel being off saved nothing clear. No default changed; the table is in `docs/decisions/new_learning.md`.
 - 04:40 ET with the matrix off as #902 would have it, a summer is 34 seconds (12 teams) and 74 (32); with practice on half as well, 18 and 40, against classic's 10 and 36.
+- 07:00 ET the proposed setup timed on `8a0030ee`, slowed browser, four workers, two runs: a summer is 36 seconds for 12 teams and 62 for 32 (new as it ships 58 and 87, classic 10 and 34). A new league's first week is 56 and 73, the same as new as it ships, against classic's 28 and 39: the teams' trial is the difference, once per new league or rule change. The table is in `docs/decisions/new_learning.md`.
 
 ## For the guide
 

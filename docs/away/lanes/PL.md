@@ -8,7 +8,28 @@
 - 01:26 ET, 01-01 four pairs in: on that build the matrix is not shown to help (below).
 - 01:33 ET the guide's 00:55 order, seen late: stopped on `a91a087c`. Seeds 41 to 44 again on `bfdfd717`, bar written first. Playing since 01:48.
 - 04:24 ET all four pairs in on `bfdfd717`: no help shown. It agrees with NX, who recommends the matrix off (#902, held for J). This lane is free again.
+- 04:29 ET #904 merged. 05:42 ET the guide's 05:10 order: the proposed setup as whole leagues on `8a0030ee`, seeds 11, 12, 13 and 2027, bar written first.
+- 07:16 ET my four are in, and PD's four: it misses the bar (below). Now playing new as it ships on the same build and seeds, for the 06:25 question.
 - Pictures for both are on branch `pl-pictures`, not for main.
+
+## Does scoring settle on the proposed setup? Not by the bar (07:20 ET, `8a0030ee`, eight leagues a side)
+
+What J would be saying yes to, played as one thing: new as on main, the matrix off, offenses acting on their film too, Coaches and Players at 1.0. Twelve teams, ten seasons. Seeds 11, 12, 13 and 2027 are mine, 14 to 17 PD's; classic is NM's, from the same seeds on the same build. Points are both teams' together; ± is one standard error.
+
+| | Seasons 1-2 | Seasons 8-10 | Climb | New plays' share, late | Different plays at the end |
+| --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 66 (60 to 81) | 23 (14 to 36) | 80% | 55 (49 to 65) |
+| Proposed | 43 | 61 (52 to 69) | 17 (8 to 24) | 68% | 37 (27 to 50) |
+| Classic less proposed | | 5.5 ± 3.4 | **6.0 ± 3.3** | 13 ± 5 | 18 ± 3 |
+
+Climb less than classic's, each seed (11, 12, 13, 2027, then 14 to 17): 15, 2, -10, 15, 7, 9, 14, -3.
+
+- **The bar was** at least 10 points less climb than classic, and more than twice the error. It is 6, and less than twice the error. So: not shown to settle. It leans the right way in six leagues of eight.
+- **Scoring still climbs,** about 17 points a game over ten seasons.
+- **The price in variety is real:** about 18 fewer different plays in the league at the end, in all eight.
+- My four alone: 5.3 ± 6.0. PD's alone: 6.8 ± 3.6.
+- **Against new as it ships today:** not answered here. The only such leagues finished are on another build, so they don't go beside these. Mine and PD's on this build are playing.
+- **For anyone setting this up by hand:** on this build `weigh.offense` is a constant, not a league setting. Given as a setting it is silently dropped. My script switches it on for the run and writes it on every season's line.
 
 ## Does the matrix help? No sign of it, on the current build either (04:24 ET, `bfdfd717`)
 

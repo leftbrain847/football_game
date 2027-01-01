@@ -42,7 +42,18 @@
 | Classic: points a game | 44.1 | 42.4 | 49.5 | 51.5 | 58.5 | 65.4 |
 | Snaps from new plays | 0% | 3% | 29% | 51% | 60% | 73% |
 
-  The proposed setup jumps by season 3 and then stays level; classic starts slower and is still climbing at season 6. Two teams' offenses share 34% of their snaps by season 6 on the proposed setup, 39% on classic. Both are playing on to season 10.
+  Two teams' offenses share 34% of their snaps by season 6 on the proposed setup, 39% on classic.
+- 06:55 ET the same two leagues to season 10. **The proposed setup doesn't level off,** as it seemed to at season 6:
+
+| Season | 7 | 8 | 9 | 10 | Seasons 8 to 10 |
+|---|---|---|---|---|---|
+| Proposed: points a game | 67.4 | 75.7 | 78.8 | 84.4 | 79.6 |
+| Snaps from new plays | 76% | 83% | 85% | 86% | |
+| Classic: points a game | 68.2 | 71.0 | 71.0 | 76.5 | 72.8 |
+| Snaps from new plays | 80% | 83% | 86% | 87% | |
+
+  In this league it climbs 37 points from season 1 to seasons 8 to 10, classic 29. One league each, so it can't say which is higher, but it gives no sign that scoring settles at 32 teams on either.
+- 07:14 ET **the testing branch: `nx-all_held` at `567619f08`.** Main at `5978f9725` with #886, #902, #907 and #914 in. Typecheck and build pass; the learning tests pass (18 files, 164 tests). The full suite hasn't run on it: that only runs on a pull request, and this branch never gets one. For testing only.
 
 ## For the guide
 

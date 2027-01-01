@@ -1,9 +1,10 @@
 import { WHAT_CHANGED_CONFIG, whatChangedCard } from '../../src/league/insight/what_changed';
+import { customRuleWords, type CustomRule } from '../../engine/src';
 import { describe, expect, it } from 'vitest';
 import { coachingOf, gameSeed, mergeWarehouses, newSeason, newWorld, nextWeekGames, playGame, staffsOf } from '../../src/league';
 import {
   colourSlots, compare, decadesOf, erasOf, familyDetail, familyPage, fantasyPoints, headlineFacts, leagueLines, memorySource, partsSource,
-  playerBoards, ruleChanges, rulePage, seasonInsight, shareStream, simVocabulary, teamDetail, teamPage, thenAndNow, situationWords,
+  playerBoards, ruleChanges, ruleChangeWords, rulePage, seasonInsight, shareStream, simVocabulary, teamDetail, teamPage, thenAndNow, situationWords,
   type InsightSource, type PlayerSeasonRow, type SeasonLine,
 } from '../../src/league/insight';
 import { emptyDictionary, rollupOf, type SeasonIndex } from '../../src/league/warehouse';
@@ -72,6 +73,13 @@ describe('insight: what a league became', () => {
     const facts = headlineFacts(rs);
     expect(facts.some((f) => f.kind === 'ruleChanged' && f.season === 2045)).toBe(true);
     expect(ruleChanges(lines).map((c) => c.season)).toEqual([2045]);
+  });
+
+  it('a house rule reads as it does on the rules screen, never as it is saved; one left switched off is no change', () => {
+    const juke = { when: [{ id: 'move', n: 0 }, { id: 'brokenTackle' }], then: { id: 'offensePoints', n: 1 } } as CustomRule, year = (season: number, list: CustomRule[]) => ({ season, rules: list.length ? { customRules: { list } } : {} });
+    const cs = ruleChanges([year(2027, []), year(2028, [juke]), year(2029, [juke]), year(2030, [{ ...juke, off: true }]), year(2031, [])]);
+    expect(cs.map((c) => [c.season, c.edits])).toEqual([[2028, [{ label: 'House rule', before: 'none', after: customRuleWords(juke) }]], [2030, [{ label: 'House rule', before: customRuleWords(juke), after: 'dropped' }]]]);
+    expect(cs.map((c) => ruleChangeWords(c)).join()).not.toMatch(/[{}"]/);
   });
 
   it('a family page: life, the seasons it led; its detail from the indexes (teams, counters, programs)', () => {
