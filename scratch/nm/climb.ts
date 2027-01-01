@@ -48,6 +48,9 @@ const ARMS = {
   // Half the teams learn by the new system and half by classic, then the same league with the halves swapped.
   mix_a: { learning: { system: 'new' }, half: 0 },
   mix_b: { learning: { system: 'new' }, half: 1 },
+  // The same two with new's half seeing every league game (Coaches 2.0).
+  mix_c2_a: { learning: { system: 'new', coaches: 2 }, half: 0 },
+  mix_c2_b: { learning: { system: 'new', coaches: 2 }, half: 1 },
   // The same two with evolving defenses on for the teams on new.
   mix_evolve_a: { learning: { system: 'new', defenses: { enabled: true } }, half: 0 },
   mix_evolve_b: { learning: { system: 'new', defenses: { enabled: true } }, half: 1 },

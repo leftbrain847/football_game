@@ -21,6 +21,34 @@
 
 - 01:10 ET, 1-1 | By the guide's order, `a91a087c` stops here: seeds 11, 13 and 2027 are done, seed 12 is not played on it. The same eight mixed leagues start on `bfdfd717` (defenses act harder on what they know, and the matrix tries plays as they are really run). **Written before it starts:** the same bar as before, and seasons 4 and 5 are also read on their own, by the same bar. Evolving defenses are skipped.
 
+- 02:05 ET | The mixed leagues on `bfdfd717` are done: new is not better, and it is **its offenses** that lose the points. Section below.
+- 02:07 ET | By the guide's order: the same mixed leagues with new's half at Coaches 2.0, seeds 11, 12, 13 and 2027. Written first: if the gap to classic is smaller at 2.0 than at 1.0 by more than twice the error, seeing less film is why.
+
+## Which side of the ball loses the points: new's offenses (02:05 ET)
+
+Mixed leagues hold all four pairings: new and classic offenses against new and classic defenses. Each league is counted with its swap, so better rosters cancel. NM's and PB's seeds together. The split by side was thought of after the head-to-head results, so it has no bar of its own; the errors are over pairs.
+
+| Points a game a team, new against classic | New's offense scores | New's defense allows |
+| --- | --- | --- |
+| `a91a087c`, 7 pairs, five seasons | -1.2 ± 0.6 | +0.1 ± 0.2 |
+| `bfdfd717`, 8 pairs, five seasons | **-1.7 ± 0.4** | -0.4 ± 0.2 |
+| `bfdfd717`, seasons 1 to 3 | -0.8 ± 0.5 | 0.0 ± 0.2 |
+| `bfdfd717`, seasons 4 and 5 | **-2.9 ± 0.5** | -0.9 ± 0.4 |
+
+- **New's offenses fall behind, in every one of the eight pairs, and further each year.** By seasons 4 and 5 they score about 3 points a game less than classic's against the same defenses.
+- **New's defenses are about as good as classic's, a little better on the newer build.** Acting harder on what they know may be worth about a point a game by seasons 4 and 5. Everything built before it shows nothing.
+- **So the smaller climb on new is mostly weaker offenses, not better defenses.** That is the trade the guide ruled out as a win at 23:55.
+- **Likeliest cause, still a guess:** fewer new plays kept and copied. On `51f4eca8`, before honest practice landed, new's offenses were 0.8 ± 0.6 behind over four pairs, and not further behind in seasons 4 and 5 (0.5 ± 1.0). NP's runs with the easier bar are the test, and Coaches 2.0 is the test of copying.
+
+Head to head on `bfdfd717`, points a game for new less classic, error over leagues as written beforehand:
+
+| | NM's four seeds (11, 12, 13, 2027) | With PB's four (14 to 17) | By the bar, all eight |
+| --- | --- | --- | --- |
+| Five seasons | -1.5 ± 1.0 (-4.5, -0.3, -1.6, +0.4) | -1.3 ± 0.6, 2,810 games | no clear difference |
+| Seasons 4 and 5, the split written before these were played | -2.0 (-5.3, -0.1, -2.2, -0.4) | **-2.1 ± 0.5**, 1,111 games | **worse** |
+
+New's teams won 46% of all those games and 44% in seasons 4 and 5.
+
 ## The number to read first: does scoring settle on new? (23:40 ET, `a91a087c`)
 
 Every part that was on main at 22:40 ET, defaults as shipped inside new: coaches 1.0, players 1.0, evolving defenses off. Four leagues, ten seasons each, against the same four on classic.
