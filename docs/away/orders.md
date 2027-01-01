@@ -4,6 +4,7 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## J's calls
 
+- 2027-01-01, 01:57 ET: "New doesn't need to beat old across the board to merge - I just need to be able to roll back. Builds push and merge: go". Said after the guide had asked twice to merge #827, #830 and #854, reworking the one saved result #827 and #830 share. Taken as: yes to those three, that rework included; and new is judged by whether it is good and can be switched back, not by beating classic. Not taken as: #801, the Dependabot pull requests, a change to the live page, or making new the default (that pull request doesn't exist yet, so he gets its number).
 - 2026-12-31, 23:59 ET: "Agreed on the 3 suggestions go". Taken as the three fixes in the 23:55 orders (why fewer new plays, faster summers, the contract sheet). It does not name #827, #830 or #854: they stay held until he does.
 - 2026-12-31, 17:07 ET: "check against alll outstanding work/ non-live/ non/main work in what's changed. Approved to alll but 4, let's discuss. Confirm coaches can and will invent new plays each offseason and. Have them tested with their matrix. Then, away-run, plan, schedule and build"
 - 2026-12-31, 17:11 ET: "Coaches slider and players slider. Both default to 1.0 with a clear explanation of what that means and what movement in either direction means."
@@ -20,6 +21,12 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 - **`co-coaching`** and **`sd-reads_by_level`** clash with main: PC and PB rebuild them. **`as-evo_speed`, `db-wire_books`**: NE sorts them.
 
 ## Orders
+
+- 02:05 ET, Jan 1 | PC | J said yes to #830. #854 and #827 are in. Bring main into #830 and work out the `long` pin again, that pin only, with the same proof (leave the coaches' record out of the hash and main's own pin comes back). A fresh review of the new value, then merge on green. If anything else moves, stop and say so.
+- 02:05 ET | NF | First job, before more leagues: the pull request that makes new the default for **new leagues only**. A league that exists, or a save with no setting, stays classic until its owner switches it. Hold it for J with a picture of League rules. List every test whose expected value would move; if any does, say why. Aim to have it green by 08:00.
+- 02:05 ET | ND | After #877: an older season on new must play again by the parts it was played with. Needed before NF's pull request can go in. Its own pull request, by 08:00.
+- 02:05 ET | NR | Rolling back is now what J cares about most. Beside faster summers, prove it on a phone-sized screen: three seasons on new, back to classic, two more, then new again. Nothing lost, no error, the same classic plays as before. QA repeats it at 09:00.
+- 02:05 ET | all | Measuring goes on, since J still wants to know how new compares and where the sliders should sit. It no longer decides whether new goes in. The bars and the results stay as written.
 
 - 01:55 ET, Jan 1 | all | On `bfdfd717`, head to head, new is still behind: -1.7 ± 0.8 points a game over the first five pairs (11, 13, 14, 15, 2027). So #866 and #867 did not close it. The bar stands as written and new has not met it; nobody re-words it.
 - 01:55 ET | PB, NM | The likeliest plain reason hasn't been tested: classic's staffs learn from every game in the league, new's at Coaches 1.0 only from their own and what they scout. After seeds 12, 16 and 17, play the same mixed leagues with new's half at **Coaches 2.0**, everything else the same: PB seeds 14 to 17, NM 11, 12, 13 and 2027. Written first: if the gap at 2.0 is smaller than at 1.0 by more than twice the error, seeing less is why, and it is the price of the slider, not a fault. If it isn't, the fault is in practice or play choice, and NM looks there next: which side of the ball loses the points.
