@@ -19,6 +19,6 @@ Two 12-team leagues aged 7 seasons (seeds 21, 22) to set the numbers, two more (
 | Set on (21, 22) | -0.008, -0.004 | -0.004, -0.001 | -0.015, -0.002 |
 | Scored on (23, 24) | -0.010, -0.012 | -0.003, -0.003 | -0.010, -0.032 |
 
-Over the matrix's tries, the two averages did better than the call's raw one in 10 of 12 such cells (by 0.001 to 0.012; worse in 2, by up to 0.004).
+Over the matrix's tries, the two averages did better than the call's raw one in 10 of 12 such cells (by up to 0.012; one of the 10 is a tie in all but name; worse in 2, by up to 0.004).
 
 **In leagues it doesn't show.** Half the defenses with it, half without, then swapped, matrix off, each team on its own film: 4 leagues, 24 seasons. Points allowed a game +0.04 ± 0.37, EPA a snap -0.001 ± 0.006. So it is kept for being nearer the truth, not for winning games: a gain of 0.01 a snap is about half a point a game, too small for 24 seasons to see. It will not stop scoring from climbing by itself.
