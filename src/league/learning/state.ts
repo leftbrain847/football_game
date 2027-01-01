@@ -16,12 +16,12 @@ import type { TeamStaff } from '../adapt/staff';
 import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
 import { newLearning, type LearningConfig } from './config';
-import type { MatrixMemory } from './matrix';
+import type { MatrixFilm, MatrixMemory } from './matrix';
 
 /** The new system's memory: classic's shape, plus what its parts keep. A part adds its own optional field here and its name to `EXTRAS`. */
-export type LearningState = AdaptState & { matrix?: MatrixMemory };
+export type LearningState = AdaptState & { matrix?: MatrixMemory; matrixFilm?: MatrixFilm };
 /** The fields of `LearningState` the shared offseason doesn't know: carried from one year to the next as they are. */
-const EXTRAS: readonly (keyof LearningState)[] = ['matrix'];
+const EXTRAS: readonly (keyof LearningState)[] = ['matrix', 'matrixFilm'];
 
 /** What a play is, for a staff that thinks in kinds of play: its kind (../adapt/play_kinds.ts) and the men it sends out ("1-1-3": backs, tight ends, receivers). */
 export interface PlayFacts { kind: PlayKind; group: string }

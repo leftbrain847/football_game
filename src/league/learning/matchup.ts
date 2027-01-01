@@ -6,5 +6,5 @@ import { matrixValue } from './matrix';
 export function matchupStart(staff: TeamStaff, call: string, pid: string, mean: number): number {
   const now = staff.learning;
   if (!now) return mean;
-  return (now.config.matrix.enabled ? matrixValue(now, staff, call, pid) : null) ?? (now.config.borrow.enabled ? borrowed(now, staff, call, pid, mean) : null) ?? mean;
+  return (now.config.matrix.enabled ? matrixValue(now, staff, call, pid, mean) : null) ?? (now.config.borrow.enabled ? borrowed(now, staff, call, pid, mean) : null) ?? mean;
 }

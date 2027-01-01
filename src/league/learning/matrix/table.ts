@@ -6,29 +6,25 @@ import type { CoverageType } from '../../../../engine/src';
 import { familyOf } from '../../adapt/family';
 import { playKindOf } from '../../adapt/play_kinds';
 import type { PlayProgram } from '../../adapt/program';
+import { callKey } from '../../adapt/staff';
+import { groupOf } from '../state';
 import type { Factor } from './config';
 
-/** A defensive call with the men it is made by. */
-export interface MatrixCall { packageId: string; coverage: CoverageType; blitzers: number }
-export const matrixCallId = (c: MatrixCall): string => `${c.packageId}:${c.coverage}+${c.blitzers}`;
-
-/** The men a play puts out: backs, tight ends, receivers (`2b1t2w`). */
-export function personnelOf(p: Pick<PlayProgram, 'formation'>): string {
-  const n = (role: string): number => p.formation.receivers.filter((r) => r === role).length;
-  return `${n('RB')}b${n('TE')}t${n('WR')}w`;
-}
+/** A defensive call, named as the film names it (`callKey`). */
+export interface MatrixCall { coverage: CoverageType; blitzers: number }
+export const callOfKey = (k: string): MatrixCall => { const [coverage, blitzers] = k.split('+'); return { coverage: coverage as CoverageType, blitzers: Number(blitzers) }; };
 
 /** What a snap was, and what it was worth. */
 export interface Look { play: PlayProgram; call: MatrixCall; epa: number }
 
-/** One matchup's snaps: how many, their EPA summed and squared. */
+/** One matchup's snaps: how many, their EPA summed and squared. Older ones count for less, so `tries` needn't be whole. */
 export interface Cell { play: PlayProgram; call: MatrixCall; tries: number; sum: number; sq: number }
 
-/** Snaps added up by matchup, in the order each was first seen. */
-export function cellsOf(looks: readonly Look[]): Cell[] {
-  const out = new Map<string, Cell>();
+/** Snaps added up by matchup, onto the ones seen `before`; in the order each was first seen. */
+export function cellsOf(looks: readonly Look[], before: readonly Cell[] = []): Cell[] {
+  const out = new Map(before.map((c) => [`${c.play.id}|${callKey(c.call)}`, { ...c }]));
   for (const l of looks) {
-    const k = `${l.play.id}|${matrixCallId(l.call)}`;
+    const k = `${l.play.id}|${callKey(l.call)}`;
     let c = out.get(k);
     if (!c) out.set(k, (c = { play: l.play, call: l.call, tries: 0, sum: 0, sq: 0 }));
     c.tries++; c.sum += l.epa; c.sq += l.epa * l.epa;
@@ -41,14 +37,13 @@ export function levelOf(f: Factor, p: PlayProgram, c: MatrixCall): string {
   switch (f) {
     case 'kind': return playKindOf(p);
     case 'family': return familyOf(p);
-    case 'personnel': return `${p.kind}|${personnelOf(p)}`;
+    case 'personnel': return `${p.kind}|${groupOf(p.formation.receivers)}`;
     case 'play': return p.id;
-    case 'package': return c.packageId;
     case 'coverage': return c.coverage;
     case 'rushers': return `${c.blitzers}`;
     case 'kind_coverage': return `${playKindOf(p)}|${c.coverage}`;
     case 'kind_rushers': return `${playKindOf(p)}|${c.blitzers}`;
-    case 'play_call': return `${p.id}|${matrixCallId(c)}`;
+    case 'play_call': return `${p.id}|${callKey(c)}`;
   }
 }
 
@@ -62,4 +57,4 @@ export function playFacts(p: PlayProgram): string[] {
   ];
 }
 /** The same for a call. */
-export const callFacts = (c: MatrixCall): string[] => [`package:${c.packageId}`, `coverage:${c.coverage}`, `rushers:${c.blitzers}`];
+export const callFacts = (c: MatrixCall): string[] => [`coverage:${c.coverage}`, `rushers:${c.blitzers}`];

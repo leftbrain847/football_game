@@ -3,41 +3,45 @@
  * tried again on fresh snaps, and nothing is told what to look for.
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_CONFIG, runPlay } from '../../../engine/src';
+import { runPlay } from '../../../engine/src';
 import { generateFranchise } from '../../../src/franchise';
 import { hashNormal } from '../../../src/franchise/trade';
 import { DEFAULT_LEAGUE_SIM_CONFIG } from '../../../src/league/config';
 import { worthOf } from '../../../src/league/adapt/practice_rep';
 import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
+import { callKey } from '../../../src/league/adapt/staff';
+import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
+import { findingsFor, matrixValue, packCells, unpackCells, worthTable } from '../../../src/league/learning/matrix';
+import { groupOf, type LearningNow } from '../../../src/league/learning/state';
 import { allCalls, callAt, callShares } from '../../../src/league/learning/matrix/calls';
 import { DEFAULT_MATRIX_CONFIG as CFG } from '../../../src/league/learning/matrix/config';
 import { gapOf, nextFlag, patternId, searchOf } from '../../../src/league/learning/matrix/find';
 import { fitPool, worthIn } from '../../../src/league/learning/matrix/pool';
 import { matrixPrep, matrixRep, matrixSnap } from '../../../src/league/learning/matrix/practice';
-import { firstLook, looksEach, runMatrix, type PlaySnaps, type Snap } from '../../../src/league/learning/matrix/run';
-import { cellsOf, matrixCallId, personnelOf, playFacts } from '../../../src/league/learning/matrix/table';
+import { firstLook, runMatrix, type MatrixInput, type MatrixResult, type PlaySnaps, type Snap } from '../../../src/league/learning/matrix/run';
+import { cellsOf, playFacts } from '../../../src/league/learning/matrix/table';
 import { decisionOf, targetsOf, throwTo, whatIf } from '../../../src/league/learning/matrix/what_if';
 
-const base = DEFAULT_GAME_CONFIG, book = baseBook(), pass = book.find((p) => p.kind === 'pass')!;
+const book = baseBook(), pass = book.find((p) => p.kind === 'pass')!;
 /** The standard book, and each of its passes again from a two-back set. */
 const twoBack = (p: PlayProgram): PlayProgram => ({ ...p, id: `${p.id}.two`, formation: { ...p.formation, receivers: ['WR', 'WR', 'TE', 'RB', 'RB'] } });
 const plays = [...book, ...book.filter((p) => p.kind === 'pass').map(twoBack)];
-const input = (seed: number) => ({ plays, base, seed, maxBlitzers: 2 });
+const input = (seed: number) => ({ plays, year: 1, seed, maxBlitzers: 2 });
 /** Snaps that never reach the engine: `true worth + one snap's luck`, the luck its own on every snap. */
 const pretend = (seed: number, worth: (s: Snap) => number): PlaySnaps => { let n = 0; return (snaps) => snaps.map((s) => worth(s) + 1.4 * hashNormal(seed, 'luck', n++)); };
-const isTwoBackPass = (p: PlayProgram): boolean => p.kind === 'pass' && personnelOf(p) === '2b1t2w';
+const isTwoBackPass = (p: PlayProgram): boolean => p.kind === 'pass' && groupOf(p.formation.receivers) === '2-1-2';
 
 describe('the calls a play meets', () => {
-  const calls = allCalls(base, 2);
-  it('every one there is, once', () => { expect(new Set(calls.map(matrixCallId)).size).toBe(calls.length); });
+  const calls = allCalls(2);
+  it('every one there is, once', () => { expect(new Set(calls.map(callKey)).size).toBe(calls.length); });
   it('as often as staffs make them, and none never', () => {
-    const shares = callShares(pass, calls, base, { calls: { 'cover3+0': [900], 'man+1': [100] } }, 0.5), at = (id: string): number => shares[calls.findIndex((c) => matrixCallId(c) === id)]!;
+    const shares = callShares(calls, { 'cover3+0': [900], 'man+1': [100] }, 0.5), at = (id: string): number => shares[calls.findIndex((c) => callKey(c) === id)]!;
     expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
     expect(Math.min(...shares)).toBeGreaterThan(0);
-    expect(at('nickel:cover3+0')).toBeGreaterThan(5 * at('nickel:man+1'));
+    expect(at('cover3+0')).toBeGreaterThan(5 * at('man+1'));
     const got = new Map<string, number>();
-    for (let i = 0; i < 1000; i++) { const k = matrixCallId(callAt(pass.id, i, calls, shares, 3)); got.set(k, (got.get(k) ?? 0) + 1); }
-    expect((got.get('nickel:cover3+0') ?? 0) / 1000).toBeCloseTo(at('nickel:cover3+0'), 1);
+    for (let i = 0; i < 1000; i++) { const k = callKey(callAt(pass.id, i, calls, shares, 3)); got.set(k, (got.get(k) ?? 0) + 1); }
+    expect((got.get('cover3+0') ?? 0) / 1000).toBeCloseTo(at('cover3+0'), 1);
   });
 });
 
@@ -48,12 +52,12 @@ describe('the pooled estimate', () => {
     const miss = (f: (c: (typeof cells)[number]) => number): number => cells.reduce((a, c) => a + (f(c) - truth(c)) ** 2, 0) / cells.length;
     expect(miss((c) => worthIn(pool, c.play, c.call))).toBeLessThan(0.1 * miss((c) => c.sum / c.tries));
     expect(miss((c) => worthIn(pool, c.play, c.call))).toBeLessThan(miss(() => pool.mean));
-    const never = allCalls(base, 2).filter((c) => !cells.some((x) => x.play.id === `${pass.id}.two` && matrixCallId(x.call) === matrixCallId(c)));
+    const never = allCalls(2).filter((c) => !cells.some((x) => x.play.id === `${pass.id}.two` && callKey(x.call) === callKey(c)));
     expect(never.length).toBeGreaterThan(0);
     const avg = (id: string): number => never.reduce((a, c) => a + worthIn(pool, plays.find((p) => p.id === id)!, c), 0) / never.length;
     expect(avg(`${pass.id}.two`)).toBeGreaterThan(avg(pass.id));
   });
-  it('believes nothing without snaps', () => { expect(worthIn(fitPool([], CFG), pass, allCalls(base, 0)[0]!)).toBe(0); });
+  it('believes nothing without snaps', () => { expect(worthIn(fitPool([], CFG), pass, allCalls(0)[0]!)).toBe(0); });
 });
 
 describe('the pattern finder', () => {
@@ -73,37 +77,106 @@ describe('the pattern finder', () => {
   it('finds a smaller pattern inside a bigger one, for what it adds', () => {
     let found = 0;
     for (let seed = 1; seed <= 10; seed++) {
-      const r = runMatrix(input(seed), pretend(seed, (s) => (s.play.kind === 'pass' ? 0.4 : 0) + (isTwoBackPass(s.play) ? 0.5 : 0)), CFG), real = r.findings.filter((f) => f.real);
+      // One summer has the snaps to see one pattern through; the second finds what the first doesn't explain.
+      const worth = (s: Snap): number => (s.play.kind === 'pass' ? 0.4 : 0) + (isTwoBackPass(s.play) ? 0.5 : 0), was = runMatrix(input(seed), pretend(seed, worth), CFG);
+      const r = runMatrix({ ...input(seed), year: 2, before: was }, pretend(100 + seed, worth), CFG), real = r.findings.filter((f) => f.real);
       if (real.length >= 2) found++;
     }
     expect(found).toBeGreaterThanOrEqual(8);
   });
   it('names a pattern by facts about the play, never its name', () => {
     expect(playFacts({ ...pass, id: 'x', name: 'Anything' })).toEqual(playFacts(pass));
-    const looks = firstLook(input(2), CFG).map((s) => ({ play: s.play, call: s.call, epa: isTwoBackPass(s.play) ? 1 : 0 })), search = searchOf(looks, CFG.find);
+    const looks = firstLook(input(2), CFG).map((s) => ({ play: s.play, call: s.call, epa: isTwoBackPass(s.play) ? 1 : 0 })), search = searchOf(cellsOf(looks), CFG.find);
     expect(search.sets.length).toBeGreaterThan(50);
     expect(patternId(nextFlag(search, [], CFG.find)!.pattern)).toBe('backs:2');
   });
   it('looks for an answer only to what is real, and reports what it takes off it', () => {
-    const r = runMatrix(input(3), pretend(3, (s) => (isTwoBackPass(s.play) ? (s.call.packageId === 'dime' ? -0.3 : 0.6) : 0)), CFG), f = r.findings.find((x) => x.real && x.pattern.play.includes('backs:2'))!;
-    expect(f.answer?.call.packageId).toBe('dime');
+    const r = runMatrix(input(3), pretend(3, (s) => (isTwoBackPass(s.play) ? (s.call.coverage === 'quarters' ? -0.3 : 0.6) : 0)), CFG), f = r.findings.find((x) => x.real && x.pattern.play.includes('backs:2'))!;
+    expect(f.answer?.call.startsWith('quarters')).toBe(true);
     expect(f.answer!.gap.gap).toBeGreaterThan(0.3);
-    for (const x of r.findings) if (!x.real) expect(x.answer).toBeNull();
+    for (const x of r.findings) if (!x.real) expect(x.answer).toBeUndefined();
   });
   it('a set of snaps against itself is no gap', () => { expect(gapOf([1, 2, 3], [1, 2, 3])).toEqual({ gap: 0, error: 0, tries: 3 }); });
 });
 
 describe('the budget', () => {
-  it('cuts every play\'s look evenly when there are too many', () => {
-    expect(looksEach(10, { looks: 40, maxSnaps: 6000 })).toBe(40);
-    expect(looksEach(300, { looks: 40, maxSnaps: 6000 })).toBe(20);
-    expect(looksEach(0, CFG)).toBe(0);
-    expect(firstLook(input(1), { ...CFG, maxSnaps: 100 }).length).toBeLessThanOrEqual(100);
+  const seen = { cells: cellsOf(book.map((play) => ({ play, call: allCalls(0)[0]!, epa: 0 }))), findings: [] };
+  it('a new play gets a full look, one seen before a shorter one, all cut alike when there are too many', () => {
+    const each = (cfg: typeof CFG): number[] => { const n = new Map<string, number>(); for (const s of firstLook({ ...input(1), before: seen }, cfg)) n.set(s.play.id, (n.get(s.play.id) ?? 0) + 1); return plays.map((p) => n.get(p.id) ?? 0); };
+    expect(each(CFG)).toEqual(plays.map((p) => (book.includes(p) ? CFG.again : CFG.looks)));
+    const full = book.length * CFG.again + (plays.length - book.length) * CFG.looks;
+    expect(each({ ...CFG, maxSnaps: full, lookShare: 0.5 }).slice(0, 1)).toEqual([Math.floor(CFG.again / 2)]);
+  });
+  it('is never overrun', () => { for (const maxSnaps of [100, 700, 1500, CFG.maxSnaps]) expect(runMatrix(input(1), pretend(1, (s) => (isTwoBackPass(s.play) ? 0.5 : 0)), { ...CFG, maxSnaps }).snaps).toBeLessThanOrEqual(maxSnaps); });
+});
+
+describe('from one summer to the next', () => {
+  const truth = (s: Snap): number => (isTwoBackPass(s.play) ? 0.25 : 0), summer = (year: number, seed: number, before?: MatrixInput['before']): MatrixResult => runMatrix({ ...input(seed), year, ...(before ? { before } : {}) }, pretend(seed * 100 + year, truth), CFG);
+  it('a pattern found real stands for a few years, then has to be found again; one that was luck does not stand', () => {
+    const was = runMatrix(input(4), pretend(4, (s) => (isTwoBackPass(s.play) ? 0.6 : 0)), CFG), real = was.findings.filter((f) => f.real);
+    expect(real.length).toBeGreaterThan(0);
+    const next = (year: number): number => runMatrix({ ...input(4), year, before: { cells: [], findings: was.findings } }, pretend(year, () => 0), CFG).findings.filter((f) => f.year === 1).length;
+    expect(next(2)).toBe(real.length);
+    expect(next(1 + CFG.stands)).toBe(0);
+  });
+  it('an answer there were no snaps for is looked for the next summer', () => {
+    const worth = (s: Snap): number => (isTwoBackPass(s.play) ? (s.call.coverage === 'quarters' ? -0.3 : 0.6) : 0), tight = { ...CFG, lookShare: 1, maxSnaps: plays.length * CFG.looks + 2 * CFG.find.confirmMost };
+    const was = runMatrix(input(3), pretend(3, worth), tight), f = was.findings.find((x) => x.real)!;
+    expect(f.answer).toBeUndefined();
+    const next = runMatrix({ ...input(3), year: 2, before: was }, pretend(33, worth), tight).findings.find((x) => patternId(x.pattern) === patternId(f.pattern))!;
+    expect(next.year).toBe(1);
+    expect(next.answer?.call.startsWith('quarters')).toBe(true);
+  });
+  it('what was seen before still counts, for a little less, and a play nobody runs any more is forgotten', () => {
+    const a = summer(1, 7), b = runMatrix({ ...input(7), plays: book, year: 2, before: a }, pretend(8, truth), CFG), tries = (r: MatrixResult, id: string): number => r.cells.filter((c) => c.play.id === id).reduce((n, c) => n + c.tries, 0);
+    expect(tries(b, pass.id)).toBeGreaterThanOrEqual(tries(a, pass.id) * CFG.keep + CFG.again - 1e-6);
+    expect(b.cells.some((c) => c.play.id.endsWith('.two'))).toBe(false);
+  });
+  it('a small advantage one summer may miss is found by the third', () => {
+    let found = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      let r = summer(1, seed);
+      for (const y of [2, 3]) r = summer(y, seed, r);
+      if (r.findings.some((f) => f.real && f.plays.every((id) => id.endsWith('.two')))) found++;
+    }
+    expect(found).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('what a staff goes by', () => {
+  const r = runMatrix(input(6), pretend(6, (s) => (isTwoBackPass(s.play) ? 0.6 : 0)), CFG), calls = [...new Set(r.cells.map((c) => callKey(c.call)))], two = `${pass.id}.two`;
+  const table = worthTable(r.pool, plays, calls, () => 1), config = fullLearning({ system: 'new' });
+  const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { year: 1, calls, plays: table, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
+  const fresh = { book: [], beliefs: {} };
+  it('is over the call\'s own average: across the plays, as they are run, it adds nothing', () => {
+    calls.forEach((_, k) => expect(plays.reduce((a, p) => a + table[p.id]![k]!, 0)).toBeCloseTo(0, 1));
+    expect(matrixValue(now(), fresh, calls[0]!, pass.id, 0.3)! - matrixValue(now(), fresh, calls[0]!, pass.id, 0)!).toBeCloseTo(0.3, 9);
+  });
+  it('is only the plays it knows, until everything is on', () => {
+    // The standard book is everybody's.
+    expect(matrixValue(now(), fresh, calls[0]!, pass.id, 0)).not.toBeNull();
+    const own = { ...pass, id: 'a.1.0' }, t = now(), m = { ...t, matrix: { v: 1 as const, table: { ...t.matrix!.table!, plays: { ...table, [own.id]: table[two]! } } } };
+    expect(matrixValue(m, fresh, calls[0]!, own.id, 0)).toBeNull();
+    expect(matrixValue(m, { ...fresh, beliefs: { [own.id]: [3, 0] } }, calls[0]!, own.id, 0)).toBe(table[two]![0]);
+    expect(matrixValue({ ...m, config: { ...config, everything: true } }, fresh, calls[0]!, own.id, 0)).toBe(table[two]![0]);
+    expect(matrixValue(m, fresh, calls[0]!, 'nobody has it', 0)).toBeNull();
+    expect(matrixValue({ ...m, matrix: { v: 1 } }, fresh, calls[0]!, pass.id, 0)).toBeNull();
+  });
+  it('only findings that held up, about a play it knows', () => {
+    const f = findingsFor(now({ everything: true }), fresh);
+    expect(f.length).toBeGreaterThan(0);
+    expect(f.every((x) => x.real)).toBe(true);
+  });
+  it('is kept small and comes back whole', () => {
+    const back = unpackCells(JSON.parse(JSON.stringify(packCells(r.cells, 'k'))), new Map(plays.map((p) => [p.id, p])));
+    expect(back.map((c) => [c.play.id, callKey(c.call), c.tries])).toEqual(r.cells.map((c) => [c.play.id, callKey(c.call), c.tries]));
+    back.forEach((c, i) => expect(c.sum).toBeCloseTo(r.cells[i]!.sum, 1));
+    expect(unpackCells(packCells(r.cells, 'k'), new Map([[pass.id, pass]])).every((c) => c.play.id === pass.id)).toBe(true);
   });
 });
 
 describe('snaps on the field', () => {
-  const state = generateFranchise(7), prep = matrixPrep(state, {}, DEFAULT_LEAGUE_SIM_CONFIG.game, CFG), call = allCalls(prep.base, 0).find((c) => matrixCallId(c) === 'nickel:cover3+0')!;
+  const state = generateFranchise(7), prep = matrixPrep(state, {}, DEFAULT_LEAGUE_SIM_CONFIG.game, CFG), call = allCalls(0).find((c) => callKey(c) === 'cover3+0')!;
   it('are the same every time, and every play gets the same downs, men and luck', () => {
     expect(matrixSnap(prep, pass, call, 1, 'look', 4, {}, CFG)).toBe(matrixSnap(prep, pass, call, 1, 'look', 4, {}, CFG));
     const a = matrixRep(prep, pass, call, 1, 'look', 4, CFG)!, b = matrixRep(prep, book.find((p) => p.kind === 'run')!, call, 1, 'look', 4, CFG)!;

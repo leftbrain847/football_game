@@ -5,15 +5,21 @@
  */
 
 /** What the pooled estimate is a sum of: each says which snaps share it. In the order they are fitted. */
-export const FACTORS = ['kind', 'family', 'personnel', 'play', 'package', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers', 'play_call'] as const;
+export const FACTORS = ['kind', 'family', 'personnel', 'play', 'coverage', 'rushers', 'kind_coverage', 'kind_rushers', 'play_call'] as const;
 export type Factor = (typeof FACTORS)[number];
 
 export interface MatrixConfig {
-  enabled: boolean;
-  /** First look: snaps each play gets, spread over the calls it could meet. Cut evenly when `maxSnaps` is short. */
-  looks: number;
-  /** Most snaps the first look may take, however many plays there are. What a phone's summer can afford. */
+  /** Most snaps a summer may play, first look and all: what a phone can afford (about a minute on one slow core). */
   maxSnaps: number;
+  /** Most of them the first look may take; every play's is cut alike when they don't fit. The rest is for what stands out. */
+  lookShare: number;
+  /** First look: snaps a play gets, spread over the calls it could meet: its first summer, and each summer after. */
+  looks: number;
+  again: number;
+  /** How much of what was seen before still counts, a summer later (rosters move on). A changed rulebook drops it all. */
+  keep: number;
+  /** Summers a pattern found real stands before it has to be found again. */
+  stands: number;
   /** Share of the first look's calls drawn evenly from every call; the rest as often as staffs make them. */
   evenCalls: number;
   /** Held fixed for every play, so a matchup is about the play and not about who has run it longest (0 to 1). */
@@ -40,9 +46,9 @@ export interface FindConfig {
   flagGap: number;
   flagErrors: number;
   callErrors: number;
-  /** Most patterns tried again. */
+  /** Most patterns tried again in a summer. */
   most: number;
-  /** A pattern with more than this of its snaps in one that already failed is passed over. */
+  /** A pattern with more than this of its snaps in a bigger one that already failed is passed over. */
   overlap: number;
   /**
    * Fresh snaps for a flagged pattern, and as many for the other plays against the same calls: `confirm` at first, and on
@@ -63,13 +69,13 @@ export interface FindConfig {
  * `doubt` was set on held-out snaps: 25,200 of one six-season league and 21,000 of another, fitted on 20 to 100 snaps a play
  * and scored on the rest. Halving or doubling all of it did worse at 40; a random forest given the same facts did no better
  * (a hair better in one league, worse in the other), so there is none. One snap swings about 1.4 EPA here, touchdowns and
- * interceptions most of it, so 200 snaps place a pattern within 0.14 and 800 within 0.07.
+ * interceptions most of it, so 200 snaps place a pattern within 0.14 and 600 within 0.08.
+ * Which package is out there made no difference that could be measured, so the call is its coverage and rushers alone.
  */
 export const DEFAULT_MATRIX_CONFIG: MatrixConfig = {
-  enabled: true,
-  looks: 40, maxSnaps: 6000, evenCalls: 0.5,
+  maxSnaps: 3000, lookShare: 0.55, looks: 40, again: 15, keep: 0.8, stands: 3, evenCalls: 0.5,
   mastery: 0.6, familiarity: 0.5, lineups: 4,
-  doubt: { kind: 120, family: 120, personnel: 120, play: 120, package: 240, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, play_call: 200 },
+  doubt: { kind: 120, family: 120, personnel: 120, play: 120, coverage: 240, rushers: 180, kind_coverage: 200, kind_rushers: 200, play_call: 200 },
   sweeps: 12,
-  find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 1.8, callErrors: 3, most: 8, overlap: 0.5, confirm: 200, confirmMost: 800, goOnErrors: 1, confirmGap: 0.05, confirmErrors: 2, answers: 3, answerSnaps: 200 },
+  find: { minTries: 80, minPlays: 2, flagGap: 0.1, flagErrors: 1.8, callErrors: 3, most: 8, overlap: 0.5, confirm: 200, confirmMost: 600, goOnErrors: 1, confirmGap: 0.05, confirmErrors: 2, answers: 2, answerSnaps: 150 },
 };

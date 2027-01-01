@@ -35,6 +35,12 @@ export function matrixPrep(state: FranchiseState, rules: DeepPartial<GameConfig>
   return { base, rc, pairs, lineupId: names.map((p) => p.join('>')).join(','), spotX: startSeries(rc).drive.spotX };
 }
 
+/** The men the coordinator's own rule sends out against a play's receivers. */
+export function packageAgainst(play: PlayProgram, base: GameConfig): string {
+  const c = base.defenseCaller, wides = play.formation.receivers.filter((r) => r === 'WR').length;
+  return c.packageByReceivers[Math.min(wides, c.packageByReceivers.length - 1)] ?? c.shortYardagePackage;
+}
+
 /** Snap `i`'s down, distance and spot: they cycle, so every play gets the same ones. Coprime steps: no spot always meets one down. */
 export function matrixSetup(i: number, seed: number, spotX: number): PlaySetup {
   const ytg = 20 + ((i * 17) % 60);
@@ -47,7 +53,7 @@ export function matrixRep(prep: MatrixPrep, play: PlayProgram, call: MatrixCall,
   if (!pair) return null;
   const s = deriveSeed(seed, 'matrix', stage, i), setup = matrixSetup(i, s, prep.spotX);
   const known = cfg.familiarity === 0.5 ? {} : familiarityLayerOf(cfg.familiarity, prep.base);
-  const config = resolveConfig(prep.base, compileProgram(play, cfg.mastery, s ^ 0x2545f491), defenseLayer(call), known);
+  const config = resolveConfig(prep.base, compileProgram(play, cfg.mastery, s ^ 0x2545f491), defenseLayer({ ...call, packageId: packageAgainst(play, prep.base) }), known);
   const pkg = config.formation.defensePackageId;
   const p = withPersonnel(config, setup, lineupFor(pair[0], 'offense', setup, pkg), lineupFor(pair[1], 'defense', setup, pkg));
   return { drive: prep.rc, config, setup: p.setup, inputs: callInputs(play.id, carrierIdOf(play), motionsOf(play)) };
