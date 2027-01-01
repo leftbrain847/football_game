@@ -1,0 +1,8 @@
+s12.gz new tasks 4 wait 56 s, look 50, next 1, tries 31, teams 109, end 1, 3f93e2e
+s12.gz new+matrix tasks 4 wait 44 s, look 25, next 0, tries 14, teams 102, end 1, e2cf6e93
+s12.gz new+practice tasks 4 wait 37 s, look 47, next 0, tries 26, teams 45, end 1, 2bbb4ce9
+s12.gz new+matrix+practice tasks 4 wait 29 s, look 26, next 0, tries 16, teams 50, end 1, eff37b94
+s32.gz new tasks 4 wait 78 s, look 39, next 0, tries 30, teams 205, end 1, cc1cec84
+s32.gz new+matrix tasks 4 wait 68 s, look 32, next 0, teams 205, end 1, b31439d4
+s32.gz new+practice tasks 4 wait 56 s, look 40, next 0, tries 28, teams 128, end 1, 99aa6b5b
+s32.gz new+matrix+practice tasks 4 wait 47 s, look 35, next 0, teams 130, end 1, e54f187

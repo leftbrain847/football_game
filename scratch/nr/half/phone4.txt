@@ -1,0 +1,6 @@
+s12.gz new tasks 4 wait 53 s, look 43, next 1, tries 28, teams 104, end 1, 3f93e2e
+s12.gz new+off tasks 4 wait 34 s, teams 114, end 1, ddb8cac5
+s12.gz new+off+practice tasks 4 wait 18 s, teams 57, end 1, 85741276
+s32.gz new tasks 4 wait 88 s, look 47, next 0, tries 36, teams 223, end 1, cc1cec84
+s32.gz new+off tasks 4 wait 74 s, teams 265, end 1, cb0fabf3
+s32.gz new+off+practice tasks 4 wait 40 s, teams 146, end 1, 2662499a

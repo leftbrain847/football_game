@@ -1,0 +1,2 @@
+s12.gz new tasks 4 wait 67 s, look 44, next 1, tries 32, teams 151, end 1, 3f93e2e
+s32.gz new tasks 4 wait 99 s, look 66, next 0, tries 35, teams 244, end 2, cc1cec84
