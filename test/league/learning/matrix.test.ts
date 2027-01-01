@@ -151,7 +151,7 @@ describe('from one summer to the next', () => {
 
 describe('what a staff goes by', () => {
   const r = runMatrix(input(6), pretend(6, (s) => (isTwoBackPass(s.play) ? 0.6 : 0)), CFG), calls = [...new Set(r.cells.map((c) => callKey(c.call)))], two = `${pass.id}.two`;
-  const { plays: table, sorts } = worthTable(r.pool, plays, calls, () => 1), config = fullLearning({ system: 'new' });
+  const even = calls.map(() => 1 / calls.length), { plays: table, sorts, gains } = worthTable(r.pool, plays, calls, () => 1, even, CFG.inGames), config = fullLearning({ system: 'new' });
   const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { rules: '{}', year: 1, calls, plays: table, sorts, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
   const fresh = { book: [], beliefs: {} };
   it('is over the call\'s own average: across the plays, as they are run, it adds nothing', () => {
@@ -167,6 +167,12 @@ describe('what a staff goes by', () => {
     expect(matrixValue({ ...m, config: { ...config, everything: true } }, fresh, calls[0]!, own.id, 0)).toBe(table[two]![0]);
     expect(matrixValue(m, fresh, calls[0]!, 'nobody has it', 0)).toBeNull();
     expect(matrixValue({ ...m, matrix: { v: 1 } }, fresh, calls[0]!, pass.id, 0)).toBeNull();
+  });
+  it('a play\'s own worth counts for less than practice says, a call\'s edge against it for more', () => {
+    const plain = worthTable(r.pool, plays, calls, () => 1, even, { play: 1, matchup: 1 }), id = two, mean = (t: Record<string, number[]>): number => t[id]!.reduce((a, b) => a + b, 0) / calls.length;
+    expect(mean(table)).toBeCloseTo(CFG.inGames.play * mean(plain.plays), 2);
+    expect(gains[id]).toBeCloseTo(mean(table), 2);
+    calls.forEach((_, k) => expect(table[id]![k]! - mean(table)).toBeCloseTo(CFG.inGames.matchup * (plain.plays[id]![k]! - mean(plain.plays)), 2));
   });
   it('a play drawn up since is read by its sort; one of no known sort is not', () => {
     const t = now(), idea = 'a.2.0', as = (p: PlayProgram): LearningNow => ({ ...t, plays: { [idea]: factsOf(p) } }), knows = { ...fresh, beliefs: { [idea]: [1, 0] as [number, number] } }, avg = (n: LearningNow): number => calls.reduce((a, c) => a + matrixValue(n, knows, c, idea, 0)!, 0);

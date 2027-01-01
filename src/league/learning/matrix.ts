@@ -67,15 +67,21 @@ export function unpackCells(f: MatrixFilm, plays: ReadonlyMap<string, PlayProgra
 }
 
 /**
- * Each play's row: its worth against a call less the league's plays' there, by how often they are run (`ran`: snaps).
- * And each sort of play's, for one drawn up since.
+ * Each play's row: its worth against a call less the league's plays' there, by how often they are run (`ran`: snaps), as
+ * far as practice comes true in games (`inGames`): the play's own worth, against the calls as often as they're made
+ * (`made`: shares, in `calls`' order), and apart from it how each call does. Each sort of play's too, for one drawn up
+ * since; and that worth of its own (`gains`), for the offense.
  */
-export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: readonly string[], ran: (pid: string) => number): Pick<MatrixTable, 'plays' | 'sorts'> {
+export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: readonly string[], ran: (pid: string) => number, made: readonly number[], inGames: MatrixConfig['inGames']): Required<Pick<MatrixTable, 'plays' | 'sorts' | 'gains'>> {
   const on = calls.map(callOfKey), rows = plays.map((p) => on.map((c) => worthIn(pool, p, c))), total = plays.reduce((a, p) => a + ran(p.id), 0);
-  const level = calls.map((_, k) => plays.reduce((a, p, i) => a + rows[i]![k]! * (total > 0 ? ran(p.id) / total : 1 / plays.length), 0));
-  const over = (row: readonly number[]): number[] => row.map((v, k) => (Math.round((v - level[k]!) * 1000) || 0) / 1000);
-  const sorts = Object.fromEntries(plays.map((p) => [sortOf(factsOf(p)), p]));
-  return { plays: Object.fromEntries(plays.map((p, i) => [p.id, over(rows[i]!)])), sorts: Object.fromEntries(Object.entries(sorts).map(([k, p]) => [k, over(on.map((c) => worthIn(pool, p, c, SORT_FACTORS)))])) };
+  const level = calls.map((_, k) => plays.reduce((a, p, i) => a + rows[i]![k]! * (total > 0 ? ran(p.id) / total : 1 / plays.length), 0)), to = (v: number): number => (Math.round(v * 1000) || 0) / 1000;
+  const own = (row: readonly number[]): number => row.reduce((a, v, k) => a + (v - level[k]!) * made[k]!, 0);
+  const over = (row: readonly number[]): number[] => { const m = own(row); return row.map((v, k) => to(inGames.play * m + inGames.matchup * (v - level[k]! - m))); };
+  const sorts = Object.fromEntries(plays.map((p) => [sortOf(factsOf(p)), on.map((c) => worthIn(pool, p, c, SORT_FACTORS))]));
+  return {
+    plays: Object.fromEntries(plays.map((p, i) => [p.id, over(rows[i]!)])), sorts: Object.fromEntries(Object.entries(sorts).map(([k, row]) => [k, over(row)])),
+    gains: Object.fromEntries(plays.map((p, i) => [p.id, to(inGames.play * own(rows[i]!))])),
+  };
 }
 
 /** What a spot on the field is worth this summer, as the staffs' own practice has it (`adaptOffseason`): refit from the season, and only from this game's film. */
@@ -123,8 +129,7 @@ export function matrixSummer(state: LearningState, x: MatrixSummer, cfg: MatrixC
   const { rules, prep, input } = m, { tape, year } = x, { plays } = input;
   const r = runMatrix(input, x.play ?? ((snaps) => snaps.map((s) => x.ahead?.get(snapKey(s, year)) ?? m.snap(s))), cfg);
   const calls = [...new Set(r.cells.map((c) => callKey(c.call)))].sort();
-  const worth = worthTable(r.pool, plays, calls, (pid) => tape.plays[pid]?.[0] ?? 0), shares = callShares(calls.map(callOfKey), tape.defense, 0);
-  const gains = Object.fromEntries(plays.map((p) => [p.id, (Math.round(worth.plays[p.id]!.reduce((a, v, k) => a + v * shares[k]!, 0) * 1000) || 0) / 1000]));
+  const { gains, ...worth } = worthTable(r.pool, plays, calls, (pid) => tape.plays[pid]?.[0] ?? 0, callShares(calls.map(callOfKey), tape.defense, 0), cfg.inGames);
   const table: MatrixTable = {
     rules, year, calls, ...worth, ...(cfg.offense ? { gains } : {}), findings: r.findings,
     made: { snaps: r.snaps, weighed: r.weighed, lineups: prep.lineupId, mastery: cfg.mastery, familiarity: cfg.familiarity },
