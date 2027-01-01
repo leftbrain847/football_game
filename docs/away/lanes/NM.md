@@ -30,6 +30,23 @@
 - 03:28 ET | The four whole leagues at Coaches 2.0 are done: section below, raw lines in `scratch/nm/results_c2_bfdfd717` for NS's table.
 - 03:35 ET | Started: classic and new (Coaches 1.0) in four more whole leagues, seeds 14 to 17, ten seasons, `bfdfd717`. Four leagues a row left ± 4 on the number J reads first; eight will narrow it. **Written first:** the same bar as item 1, over all eight seeds, with NX's leagues at 1.0 for the first four.
 
+- 05:00 ET | Eight seeds of classic against new are in: the first table below. New climbs less for sure, and still climbs.
+- 05:15 ET | Started on `8a0030ee`: **new as it would be if J says yes to every recommendation standing now** (the matrix off, honest practice off, offenses acting on their film too), Coaches 1.0. Mixed leagues first, seeds 11, 12, 13 and 2027, five seasons; then the same four as whole leagues, ten seasons. Classic is the same there, to the last number, over two seasons. **Written first:** the same bars. Head to head: better or worse at 1.5 points a game and twice the error. Whole leagues: less climb than classic by 10 and twice the error is settled; and if it climbs more than new as shipped by over twice the error, that is the price of those yeses and gets said first.
+
+## The number to read first: does scoring settle on new? (05:00 ET, `bfdfd717`, eight leagues a side)
+
+Classic and new, twelve teams, ten seasons, seeds 11 to 17 and 2027, Coaches and Players at 1.0. New's first four leagues are NX's, the other four this lane's. Classic plays the same on every build used.
+
+| | Seasons 1-2 | Seasons 8-10 | Climb | New plays' share, late | Different plays at the end |
+| --- | --- | --- | --- | --- | --- |
+| Classic | 43 | 66 (59 to 83) | 24 (13 to 38) | 81% | 46 to 67 |
+| New | 41 | 58 (43 to 74) | 16 (6 to 34) | 52% | 24 to 46 |
+| Gap | | **9 ± 2 lower** | **7 ± 2 less** | | |
+
+- **New climbs less, and that is now sure. It does not settle.** The gap is four times its error, and the climb is smaller in seven leagues of eight. But the bar written first was 10 points, and it is 7. Scoring on new still rises about 16 points a game over ten seasons.
+- **Scoring ends lower in all eight,** by less than a point in one and up to 16 in another.
+- **The price is variety:** half the late snaps come from new plays against four fifths, and a league ends with about 33 different plays against 57.
+
 ## Whole leagues at Coaches 2.0 (03:28 ET, `bfdfd717`)
 
 Four leagues, ten seasons, against classic from the same seeds (11, 12, 13, 2027).
@@ -84,7 +101,7 @@ Head to head on `bfdfd717`, points a game for new less classic, error over leagu
 
 New's teams won 46% of all those games and 44% in seasons 4 and 5.
 
-## The number to read first: does scoring settle on new? (23:40 ET, `a91a087c`)
+## The same on an older build (23:40 ET, `a91a087c`, four leagues a side)
 
 Every part that was on main at 22:40 ET, defaults as shipped inside new: coaches 1.0, players 1.0, evolving defenses off. Four leagues, ten seasons each, against the same four on classic.
 
