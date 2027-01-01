@@ -12,9 +12,13 @@ import type { FranchiseState } from '../../franchise/types';
 export type LearningSystem = 'classic' | 'new';
 export const LEARNING_SYSTEMS: readonly LearningSystem[] = ['classic', 'new'];
 
-/** The parts of the new system, each its own switch (all on but `defenses`; a part switched off falls back to what classic does there). */
+/** The parts of the new system, each its own switch (a part switched off falls back to what classic does there; the ones off in `DEFAULT_LEARNING` didn't show that they help). */
 export const LEARNING_PARTS = ['practice', 'personnel', 'borrow', 'fade', 'film', 'matrix', 'weigh', 'change', 'defenses'] as const;
 export type LearningPart = (typeof LEARNING_PARTS)[number];
+
+/** How sure a staff must be before it keeps an idea of its own (./practice.ts `IDEA_BARS`). */
+export type IdeaBar = 'strict' | 'easier';
+export const IDEA_BARS_NAMED: readonly IdeaBar[] = ['strict', 'easier'];
 
 export interface PartConfig { enabled: boolean }
 
@@ -26,13 +30,15 @@ export interface LearningConfig {
   players: number;
   /** Sandbox: staffs may use every matchup, tried or not. */
   everything: boolean;
+  /** How sure honest practice must be to keep an idea: `strict` keeps few, nearly all good; `easier` keeps more, some of them no better (docs/decisions/honest_practice.md). For measuring until J picks. */
+  ideaBar: IdeaBar;
   /** Honest practice of new plays (./practice.ts). */
   practice: PartConfig;
-  /** The defense's package learned by backs, tight ends and receivers (./personnel.ts). */
+  /** The defense's package learned by backs, tight ends and receivers (./personnel.ts). Off: not shown to help (docs/decisions/what_defenses_see.md). */
   personnel: PartConfig;
-  /** A thin matchup borrows from the same kind of play and personnel first (./borrow.ts). */
+  /** A thin matchup borrows from the same kind of play and personnel first (./borrow.ts). Off: not shown to help (docs/decisions/what_defenses_see.md). */
   borrow: PartConfig;
-  /** Last year's tendencies fade as this year's snaps arrive (./fade.ts). */
+  /** Last year's tendencies fade as this year's snaps arrive (./fade.ts). Off: not shown to help (docs/decisions/what_defenses_see.md). */
   fade: PartConfig;
   /** Each team's own film, by the coaches slider (./film.ts). */
   film: PartConfig;
@@ -47,8 +53,8 @@ export interface LearningConfig {
 }
 
 export const DEFAULT_LEARNING: LearningConfig = {
-  system: 'classic', coaches: 1, players: 1, everything: false,
-  practice: { enabled: true }, personnel: { enabled: true }, borrow: { enabled: true }, fade: { enabled: true },
+  system: 'classic', coaches: 1, players: 1, everything: false, ideaBar: 'strict',
+  practice: { enabled: true }, personnel: { enabled: false }, borrow: { enabled: false }, fade: { enabled: false },
   film: { enabled: true }, matrix: { enabled: true }, weigh: { enabled: true }, change: { enabled: true }, defenses: { enabled: false },
 };
 
@@ -56,7 +62,7 @@ export const DEFAULT_LEARNING: LearningConfig = {
 export const SLIDER = { min: 0, max: 2 } as const;
 
 /** What a league saves: only what differs from `DEFAULT_LEARNING`. */
-export type LeagueLearning = Partial<Pick<LearningConfig, 'system' | 'coaches' | 'players' | 'everything'>> & Partial<Record<LearningPart, Partial<PartConfig>>>;
+export type LeagueLearning = Partial<Pick<LearningConfig, 'system' | 'coaches' | 'players' | 'everything' | 'ideaBar'>> & Partial<Record<LearningPart, Partial<PartConfig>>>;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const slid = (v: unknown, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(SLIDER.max, Math.max(SLIDER.min, v)) : or);
@@ -69,6 +75,7 @@ export function fullLearning(s: unknown): LearningConfig {
     system: (LEARNING_SYSTEMS as readonly unknown[]).includes(v['system']) ? (v['system'] as LearningSystem) : d.system,
     coaches: slid(v['coaches'], d.coaches), players: slid(v['players'], d.players),
     everything: typeof v['everything'] === 'boolean' ? v['everything'] : d.everything,
+    ideaBar: (IDEA_BARS_NAMED as readonly unknown[]).includes(v['ideaBar']) ? (v['ideaBar'] as IdeaBar) : d.ideaBar,
   };
   for (const p of LEARNING_PARTS) { const x = v[p]; if (isObj(x) && typeof x['enabled'] === 'boolean') out[p] = { ...d[p], enabled: x['enabled'] }; }
   return out;
@@ -81,6 +88,7 @@ export function trimLearning(s: unknown): LeagueLearning {
   if (f.coaches !== d.coaches) out.coaches = f.coaches;
   if (f.players !== d.players) out.players = f.players;
   if (f.everything !== d.everything) out.everything = f.everything;
+  if (f.ideaBar !== d.ideaBar) out.ideaBar = f.ideaBar;
   for (const p of LEARNING_PARTS) if (f[p].enabled !== d[p].enabled) out[p] = { enabled: f[p].enabled };
   return out;
 }
