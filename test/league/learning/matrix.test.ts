@@ -14,10 +14,11 @@ import { emptyTape } from '../../../src/league/match';
 import type { LeagueWorld } from '../../../src/league/world';
 import { worthOf } from '../../../src/league/adapt/practice_rep';
 import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
-import { callKey } from '../../../src/league/adapt/staff';
+import { TRIED_SNAPS, callStart, matchupWorth, playStart } from '../../../src/league/learning/matchup';
+import { callKey, type TeamStaff } from '../../../src/league/adapt/staff';
 import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
-import { findingsFor, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
-import { groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
+import { findingsFor, matrixAhead, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
+import { factsOf, groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
 import { allCalls, callAt, callShares } from '../../../src/league/learning/matrix/calls';
 import { DEFAULT_MATRIX_CONFIG as CFG } from '../../../src/league/learning/matrix/config';
 import { gapOf, nextFlag, patternId, searchOf } from '../../../src/league/learning/matrix/find';
@@ -112,6 +113,13 @@ describe('the budget', () => {
     const full = book.length * CFG.again + (plays.length - book.length) * CFG.looks;
     expect(each({ ...CFG, maxSnaps: full, lookShare: 0.5 }).slice(0, 1)).toEqual([Math.floor(CFG.again / 2)]);
   });
+  it('most of it goes to the plays defenses face most, and none goes without', () => {
+    const ran = (id: string): number => (id === pass.id ? 700 : 300 / (plays.length - 1)), n = new Map<string, number>();
+    const look = firstLook({ ...input(1), ran }, CFG);
+    for (const s of look) n.set(s.play.id, (n.get(s.play.id) ?? 0) + 1);
+    expect(n.get(pass.id)! / look.length).toBeGreaterThan(0.45);
+    expect(plays.every((p) => (n.get(p.id) ?? 0) >= Math.floor(CFG.looks * (1 - CFG.byUse)))).toBe(true);
+  });
   it('is never overrun', () => { for (const maxSnaps of [100, 700, 1500, CFG.maxSnaps]) expect(runMatrix(input(1), pretend(1, (s) => (isTwoBackPass(s.play) ? 0.5 : 0)), { ...CFG, maxSnaps }).snaps).toBeLessThanOrEqual(maxSnaps); });
 });
 
@@ -150,8 +158,8 @@ describe('from one summer to the next', () => {
 
 describe('what a staff goes by', () => {
   const r = runMatrix(input(6), pretend(6, (s) => (isTwoBackPass(s.play) ? 0.6 : 0)), CFG), calls = [...new Set(r.cells.map((c) => callKey(c.call)))], two = `${pass.id}.two`;
-  const table = worthTable(r.pool, plays, calls, () => 1), config = fullLearning({ system: 'new' });
-  const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { rules: '{}', year: 1, calls, plays: table, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
+  const even = calls.map(() => 1 / calls.length), { plays: table, sorts, gains } = worthTable(r.pool, plays, calls, () => 1, even, CFG.inGames), config = fullLearning({ system: 'new' });
+  const now = (over: Partial<LearningConfig> = {}): LearningNow => ({ config: { ...config, ...over }, plays: {}, matrix: { v: 1, table: { rules: '{}', year: 1, calls, plays: table, sorts, findings: r.findings, made: { snaps: 0, weighed: 0, lineups: '', mastery: 0, familiarity: 0 } } } });
   const fresh = { book: [], beliefs: {} };
   it('is over the call\'s own average: across the plays, as they are run, it adds nothing', () => {
     calls.forEach((_, k) => expect(plays.reduce((a, p) => a + table[p.id]![k]!, 0)).toBeCloseTo(0, 1));
@@ -166,6 +174,48 @@ describe('what a staff goes by', () => {
     expect(matrixValue({ ...m, config: { ...config, everything: true } }, fresh, calls[0]!, own.id, 0)).toBe(table[two]![0]);
     expect(matrixValue(m, fresh, calls[0]!, 'nobody has it', 0)).toBeNull();
     expect(matrixValue({ ...m, matrix: { v: 1 } }, fresh, calls[0]!, pass.id, 0)).toBeNull();
+  });
+  it('a play\'s own worth counts for less than practice says, a call\'s edge against it for more', () => {
+    const plain = worthTable(r.pool, plays, calls, () => 1, even, { play: 1, matchup: 1, call: 1 }), id = two, mean = (t: Record<string, number[]>): number => t[id]!.reduce((a, b) => a + b, 0) / calls.length;
+    expect(mean(table)).toBeCloseTo(CFG.inGames.play * mean(plain.plays), 2);
+    expect(gains[id]).toBeCloseTo(mean(table), 2);
+    calls.forEach((_, k) => expect(table[id]![k]! - mean(table)).toBeCloseTo(CFG.inGames.matchup * (plain.plays[id]![k]! - mean(plain.plays)), 2));
+  });
+  it('a play drawn up since is read by its sort; one of no known sort is not', () => {
+    const t = now(), idea = 'a.2.0', as = (p: PlayProgram): LearningNow => ({ ...t, plays: { [idea]: factsOf(p) } }), knows = { ...fresh, beliefs: { [idea]: [1, 0] as [number, number] } }, avg = (n: LearningNow): number => calls.reduce((a, c) => a + matrixValue(n, knows, c, idea, 0)!, 0);
+    expect(avg(as(twoBack(pass)))).toBeGreaterThan(avg(as(pass)));
+    expect(matrixValue(as(pass), fresh, calls[0]!, idea, 0)).toBeNull();
+    expect(matrixValue(as({ ...pass, formation: { ...pass.formation, receivers: ['TE', 'TE', 'TE', 'TE', 'TE'] } }), knows, calls[0]!, idea, 0)).toBeNull();
+  });
+  it('a call is worth what it allows the league\'s plays; a defense starts from that, and holds to the tries against thin film', () => {
+    const levels = calls.map((_, k) => k / 10), t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels } } }, staff = { ...fresh, learning: m } as unknown as TeamStaff;
+    expect(callStart(staff, calls[2]!, 0.1)).toBeCloseTo(0.3, 9);
+    expect(callStart(staff, 'nobody calls it', 0.1)).toBe(0.1);
+    expect(callStart(fresh, calls[2]!, 0.1)).toBe(0.1);
+    const tried = matrixValue(m, staff, calls[0]!, pass.id, 0.1)!;
+    expect(matchupWorth(staff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo((20 + TRIED_SNAPS * tried) / (20 + TRIED_SNAPS), 9);
+    // Nothing tried, and a league on classic: as it always was.
+    expect(matchupWorth(staff, [20, 20], calls[0]!, 'untried', 0.1, 20)).toBeCloseTo(0.55, 9);
+    expect(matchupWorth({ ...staff, learning: undefined } as unknown as TeamStaff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo(0.55, 9);
+  });
+  it('a staff averages a call over the plays it has met: one it never saw tells it nothing, even about the call', () => {
+    const row = calls.map(() => 0), t = now(), new1 = 'a.1.0', c0 = calls[0]!;
+    // The new play beats the first call; the standard one does not.
+    const m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels: row, ran: { [pass.id]: 0.5, [new1]: 0.5 }, plays: { [pass.id]: [-0.3, ...row.slice(1)], [new1]: [0.3, ...row.slice(1)] } } } }, has = { book: [], beliefs: { [new1]: [5, 0] as [number, number] } };
+    expect(callStart({ ...fresh, beliefs: {}, learning: m }, c0, 0.1)).toBeCloseTo(-0.2, 9);
+    expect(callStart({ ...has, learning: m }, c0, 0.1)).toBeCloseTo(0.1, 9);
+    expect(callStart({ ...fresh, beliefs: {}, learning: { ...m, config: { ...config, everything: true } } }, c0, 0.1)).toBeCloseTo(0.1, 9);
+    // And the play itself is weighed once: from the call's own average for this staff.
+    expect(matrixValue(m, { book: [], beliefs: {} }, c0, pass.id, -0.2)).toBeCloseTo(-0.2, 9);
+    expect(matrixValue(m, has, c0, pass.id, 0.1)).toBeCloseTo(-0.2, 9);
+  });
+  it('an offense starts a play from what it gained in the tries; without them from its book\'s average', () => {
+    const t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, gains: { [pass.id]: 0.2 } } } };
+    expect(playStart({ learning: m }, pass.id, 0.1)).toBeCloseTo(0.3, 9);
+    expect(playStart({ learning: m }, 'untried', 0.1)).toBe(0.1);
+    expect(playStart({ learning: t }, pass.id, 0.1)).toBe(0.1);
+    expect(playStart({}, pass.id, 0.1)).toBe(0.1);
+    expect(playStart({ learning: { ...m, config: { ...config, matrix: { enabled: false } } } }, pass.id, 0.1)).toBe(0.1);
   });
   it('only findings that held up, about a play it knows, while the part is on', () => {
     const t = now(), real = r.findings.find((f) => f.real)!, about = (plays: string[]): LearningNow => ({ ...t, matrix: { v: 1, table: { ...t.matrix!.table!, findings: [{ ...real, plays }, { ...real, real: false }] } } });
@@ -195,6 +245,17 @@ describe('a league\'s summer', () => {
     expect(one.matrix!.table!.made.snaps).toBeGreaterThan(0);
     expect(JSON.parse(JSON.stringify(one.matrixFilm))).toEqual(one.matrixFilm);
     expect(summer(JSON.parse(JSON.stringify(one)) as LearningState, 2).matrix).toEqual(summer(one, 2).matrix);
+  });
+  it('comes out the same with its look at every play shared out over threads, each snap played once', () => {
+    const x = { world: { franchise, rules: {} } as unknown as LeagueWorld, tape: emptyTape(), year: 1, game: game({}), config: fullLearning({ system: 'new' }) }, teams = franchise.league.teams.map((t) => t.id);
+    const parts = [teams.slice(0, 5), teams.slice(5)].map((t) => matrixAhead(adapt, x, t, small)), ahead = new Map(parts.flat());
+    expect(parts.every((p) => p.length > 0)).toBe(true);
+    expect(ahead.size).toBe(parts[0]!.length + parts[1]!.length);
+    const straight = matrixSummer(adapt, x, small);
+    expect(straight.matrix!.table!.made.snaps).toBe(ahead.size);
+    expect(matrixSummer(adapt, { ...x, ahead }, small)).toEqual(straight);
+    // And they are what it goes by: none is played again.
+    expect(matrixSummer(adapt, { ...x, ahead: new Map([...ahead].map(([k]) => [k, 1])) }, small).matrixFilm!.rows.filter((_, i) => i % 5 === 3).every((v, i, all) => v === 100 * straight.matrixFilm!.rows[i * 5 + 2]! && all.length > 0)).toBe(true);
   });
   it('a league with no plays keeps what it had', () => { const none = { ...adapt, staffs: {} }; expect(summer(none, 1)).toBe(none); });
   it('a changed rulebook drops what was tried, for the coming season and the next summer', () => {

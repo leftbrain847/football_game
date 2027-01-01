@@ -17,7 +17,7 @@ import type { EpModel } from './adapt/epa';
 import { newLearning } from './learning/config';
 import { adaptInUse, classicTape, idleStudy, learningNow, withExtras, type LearningNow, type LearningState } from './learning/state';
 import { changeDue, changeOn, changing, labStands } from './learning/change';
-import { matrixSummer } from './learning/matrix';
+import { matrixAhead, matrixSummer } from './learning/matrix';
 import { metBy, staleAt, teamTape } from './learning/film';
 import type { Tape } from './match';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
@@ -506,11 +506,11 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
       const a = adaptOffseason(world.franchise, was, tape, year, w.rules, game, by, o), moves: SchemeMove[] = [], own = o.learning?.config.film.enabled ? o.learning : undefined;
       return { ...a, moves, staffs: evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix, ...(own ? { met: (t: TeamId) => metBy(tape, t, own.config.coaches) } : {}) }, world.franchise.seed, year, acfg.scheme, acfg.caller, moves, ratesOf(w.franchise).defense) };
     };
-    const memo = x.practice ? { practice: new Map(x.practice) } : {}, idle = idleStudy(acfg, ruled.game);
+    const memo: { practice?: PracticeMemo } = x.practice ? { practice: new Map(x.practice) } : {}, idle = idleStudy(acfg, ruled.game);
     // Two memories, one making the calls (./learning/state.ts): the other studies the same season and draws up nothing.
     const kept: LearningState | undefined = config ? w.adaptNew ?? w.adapt : w.adaptNew;
     const old = config ? summer(w.adapt, classicTape(season.tape), idle.acfg, idle.game, {}) : summer(w.adapt, classicTape(season.tape), acfg, ruled.game, memo);
-    const readied = kept && config?.matrix.enabled ? matrixSummer(kept, { world, tape: season.tape, year, game: ruled.game, config }) : kept, learning = learningNow(w, readied, ruled.game.engine);
+    const readied = kept && config?.matrix.enabled ? matrixSummer(kept, { world, tape: season.tape, year, game: ruled.game, config, ...(memo.practice ? { ahead: memo.practice } : {}) }) : kept, learning = learningNow(w, readied, ruled.game.engine);
     const fresh = readied && (learning ? summer(readied, season.tape, acfg, ruled.game, { ...memo, learning }) : summer(readied, season.tape, idle.acfg, idle.game, {}));
     const { staffs, moves, ...a } = learning && fresh ? fresh : old;
     world = { ...world, adapt: { ...old.adapt, staffs: old.staffs }, ...(fresh && readied ? { adaptNew: withExtras({ ...fresh.adapt, staffs: fresh.staffs }, readied) } : {}) };
@@ -602,6 +602,7 @@ export function practiceAhead(w: LeagueWorld, season: LeagueSeason, ruledCfg: Le
   const { o } = beforeStaffs(w, season, ruledCfg, cfg, fcfg, acfg, { ...(draft ? { picks: draft } : {}), ...(summer ? { summer } : {}) });
   const memo: PracticeMemo = new Map();
   const learning = learningNow(w, adaptInUse(w), ruledCfg.game.engine);
+  if (learning?.config.matrix.enabled) for (const [k, v] of matrixAhead(adaptInUse(w)!, { world: o.world, tape: season.tape, year: season.year + 1, game: ruledCfg.game, config: learning.config }, teams)) memo.set(k, v);
   adaptOffseason(o.world.franchise, adaptInUse(w)!, season.tape, season.year + 1, w.rules, ruledCfg.game, acfg, { practice: memo, teams, ...(learning ? { learning } : {}) });
   return [...memo];
 }

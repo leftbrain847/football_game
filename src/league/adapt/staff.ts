@@ -26,7 +26,7 @@ import type { TeamId } from '../../franchise/types';
 import type { DefenseBookEntry } from './defense_book';
 import type { LearningNow } from '../learning/state';
 import { ownFilmOn } from '../learning/film';
-import { matchupStart } from '../learning/matchup';
+import { callStart, matchupWorth, playStart } from '../learning/matchup';
 import { packageMen, PACKAGE_MEN_DECISION } from '../learning/personnel';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
 import { situationOf } from './epa';
@@ -228,7 +228,7 @@ export function playPriors(staff: Pick<TeamStaff, 'book' | 'style'>, sit: Situat
 export function playWeights(staff: TeamStaff, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, sk: string = situationOf(sit, base), plus?: readonly number[]): number[] {
   // The hierarchy: the book in this situation → the book overall → an average play (0).
   const mean = bookMean(staff, cfg), offset = shrink(bookFilm(staff, sk), mean, cfg.adaptive.priorSnaps) - mean;
-  const values = staff.book.map((e, i) => scoreOf(staff, e.program.id, sk, cfg, mean, offset) + (plus?.[i] ?? 0));
+  const values = staff.book.map((e, i) => scoreOf(staff, e.program.id, sk, cfg, playStart(staff, e.program.id, mean), offset) + (plus?.[i] ?? 0));
   return chooseWeights(playPriors(staff, sit, base, cfg), values, chooserOf(staff.style), cfg.adaptive);
 }
 
@@ -349,11 +349,11 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
     const key = callKey(o);
     let known = memo.byKey.get(key);
     if (!known) {
-      const mean = shrink(byCall.get(key) ?? [0, 0], pooled, a.priorSnaps);
+      const mean = shrink(byCall.get(key) ?? [0, 0], callStart(staff, key, pooled), a.priorSnaps);
       let e = mean;
       if (mixTotal > 0) {
         e = 0;
-        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean), a.sitPriorSnaps);
+        for (const [pid, f] of Object.entries(oppMix)) e += (f / mixTotal) * matchupWorth(staff, staff.defense[`${key}|${pid}`], key, pid, mean, a.sitPriorSnaps);
       }
       memo.byKey.set(key, (known = { mean, e }));
     }
@@ -376,7 +376,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
         let e = 0;
         for (const pid in mixNow) {
           let v = cells.get(pid);
-          if (v === undefined) cells.set(pid, (v = shrink(staff.defense[`${key}|${pid}`], matchupStart(staff, key, pid, mean), a.sitPriorSnaps)));
+          if (v === undefined) cells.set(pid, (v = matchupWorth(staff, staff.defense[`${key}|${pid}`], key, pid, mean, a.sitPriorSnaps)));
           e += (mixNow[pid]! / nowTotal) * v;
         }
         return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
