@@ -41,6 +41,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 ## Current state
 - Trends, Bodies opens on what a starter looks like (`insight/bodies.ts`, 2026-12-30, [decision](../decisions/league_insight.md)): a position picker (`pos` on the trends route), four charts, every position's first seasons against its last. `lineChart` takes `error`: a shaded band round its first series.
 - Story asks "Has football settled?" once there are 20 seasons (`insight/settled.ts`, 2026-12-30, [decision](../decisions/league_insight.md)).
+- With defenses that evolve on (#801), a copied design with no coverage of its own is weighed, not always played: `wordsNow` in `designer/host.ts` says so (2026-12-31).
 - The designer's list of your defenses leaves out the whole defenses your staff evolves (`src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/defenses_evolve.md)).
 - League rules' Apply bar has "Try it first" while something is picked (`tryPage`, `src/client/sandbox/index.ts`, 2026-12-30): one trial of every tab's picks, the rulebook's unconfirmed ones too (`pendingRules`).
 - Player card (2026-12-30, [decision](../decisions/player_card_parts.md)): `explore/star.ts` (his star style and the page of all seven), `explore/growth.ts` (peak and fade with an age bar), and in `who.ts` his school and background, a rare body, and the labels page. A prospect shows none of the hidden ones. The Roster table's Traits column leaves out labels that do nothing (`idleTraits`).

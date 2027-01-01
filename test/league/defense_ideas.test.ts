@@ -15,7 +15,11 @@ import type { Rep } from '../../src/league/adapt/practice_rep';
 import { emptyTape, type GameStaff, type Tape } from '../../src/league/match';
 import { staffsOf } from '../../src/league/season';
 import { seeded } from '../../src/teams';
+import { DEFAULT_DEFENSE_EVO } from '../../src/league/adapt/defense_evo_config';
 import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
+
+/** The game with the staffs' own whole defenses off (test/league/defense_evo.test.ts has those): this file is about the ideas that came before them. */
+const GAME = { ...TINY.game, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: false } };
 
 const base = DEFAULT_GAME_CONFIG, ref = packageSeats(base, 'nickel');
 const hit = (x: number, y: number, epa: number): HitSpot => ({ x, y, throws: 10, yards: 100, epa });
@@ -106,7 +110,7 @@ describe('in the league', () => {
       const [h, a] = staffsOf(c, job.home, job.away, season.tape)!, e: DefenseBookEntry = { design: { ...overTop(), packageId: undefined as never }, since: 1, origin: 'invented', turns: true, practiced: [48, -40, 200] };
       delete (e.design as { packageId?: string }).packageId;
       const away: GameStaff = book ? { ...a, staff: { ...a.staff, defenseBook: [e] } } : a;
-      return playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseIdeas: { ...on, enabled } }, staffs: [h, away], ep: c.ep, log: { season: 1, week: 1 } });
+      return playGame(w.franchise, job.home, job.away, 11, { config: { ...GAME, defenseIdeas: { ...on, enabled } }, staffs: [h, away], ep: c.ep, log: { season: 1, week: 1 } });
     };
     const r = play(true, true), wh = r.log!, keys = Object.keys(r.tape.decisions!).filter((k) => k.startsWith('design@'));
     expect(keys.some((k) => k.endsWith('|def.1'))).toBe(true);
@@ -127,7 +131,7 @@ describe('in the league', () => {
     tape.landings = Object.fromEntries(teams.map((t) => [t, { '3,3': [40, 900, 20, 8, 1, 4000] }]));
     // A bar anyone clears, and few snaps: the plumbing, not what is found.
     const ideas = { ...on, practice: { screen: 2, finalists: 1, snaps: 3, minZ: 0 } };
-    const run = (enabled: boolean, memo?: PracticeMemo, only?: string[]) => adaptOffseason(w.franchise, w.adapt!, tape, year, {}, { ...TINY.game, defenseIdeas: { ...ideas, enabled } }, cfg, { ...(memo ? { practice: memo } : {}), ...(only ? { teams: only } : {}) });
+    const run = (enabled: boolean, memo?: PracticeMemo, only?: string[]) => adaptOffseason(w.franchise, w.adapt!, tape, year, {}, { ...GAME, defenseIdeas: { ...ideas, enabled } }, cfg, { ...(memo ? { practice: memo } : {}), ...(only ? { teams: only } : {}) });
     const a = run(true), book = Object.values(a.adapt.staffs).flatMap((s) => s.defenseBook ?? []);
     expect(a.report.defenses!.tried).toBeGreaterThan(0);
     expect(book.length).toBe(a.report.defenses!.kept);

@@ -86,7 +86,7 @@ export interface DefenseEvoConfig {
 }
 
 export const DEFAULT_DEFENSE_EVO: DefenseEvoConfig = {
-  enabled: false,
+  enabled: true,
   invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, doubtSnaps: 150, keepMargin: 0.1, confirm: { snaps: 0, keepMargin: 0, errors: 0, doubtSnaps: 0 }, screen: { snaps: 12, margin: 0.5 } },
   mutate: { crossChance: 0.35, maxEdits: 3, parentShare: 0.5, minParents: 4, weights: { coverage: 1, blitz: 1, zone: 1, man: 1, fit: 1 }, moveYds: { across: 6, depth: 6 } },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2 },

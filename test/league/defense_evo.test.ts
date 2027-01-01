@@ -139,6 +139,9 @@ describe('the call', () => {
     expect(s['def.2']!).toBeGreaterThan(0);
     expect(nickel.some((d) => (s[d.id] ?? 0) > 0)).toBe(true);
     expect(share(undefined, [...startingBook(0), copy], on, 'dime')['def.2']).toBeUndefined();
+    // One whose owner has said when it is played isn't weighed: never means never.
+    const never = { ...copy, use: { often: 0 } } satisfies DefenseBookEntry;
+    expect(share(undefined, [...startingBook(0), never])['def.2']).toBeUndefined();
   });
   it('what is known of its coverage against this offense counts for a defense before it has film of its own', () => {
     const d = nickel[0]!, none = share(undefined)[d.id]!, known = (v: number): number => share(undefined, undefined, on, 'nickel', new Map([[callKey(d.call!), v]]))[d.id] ?? 0;
@@ -238,6 +241,12 @@ describe('in the league', () => {
     expect(fingerprint(off)).toBe(fingerprint(before));
     expect(off.tape.faced).toBeUndefined();
     expect(Object.keys(off.tape.decisions ?? {}).filter((k) => k.startsWith('evo@'))).toEqual([]);
+  }, 60_000);
+
+  it('where the league\'s defenses don\'t adapt, a staff with no such book isn\'t given one', () => {
+    const [h, a] = staffsOf(c, job.home, job.away, season.tape)!, still = { offense: 1, defense: 0 };
+    const t = playGame(w.franchise, job.home, job.away, 11, { config: { ...TINY.game, defenseEvo: on }, staffs: [{ ...h, rates: still }, { ...a, rates: still }], ep: c.ep }).tape;
+    expect(t.defDesigns).toBeUndefined();
   }, 60_000);
 
   it('a gift from the user is played as ever on its package, ahead of the staff\'s own; with the switch off the staff\'s own aren\'t played', () => {

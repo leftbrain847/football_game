@@ -240,8 +240,8 @@ describe('the plays store: a season logged, regenerated, exported', () => {
     // A year of the league (the season's film of who played where is read in its offseason): one worth moves the league it leaves.
     // In a league where it does: in about half of leagues this small it changes nothing, and since overtime waits for its
     // try (2026-12-30) the file's own league (seed 21) is one of those.
-    // Its summer is played with no say for a man whose deal ends (`stay`), nobody taught (`mentor`) and no rare bodies drafted (`freaks`): they move the same signings one worth does, and this is about one worth.
-    const ALONE = { ...TINY, stay: { ...DEFAULT_STAY_CONFIG, enabled: false }, mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: false }, freaks: { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: false } }, wd = start(22), saidOf = JSON.parse(JSON.stringify(snapshotOf(wd, ALONE)));
+    // Its summer is played with no say for a man whose deal ends (`stay`), nobody taught (`mentor`) and no rare bodies drafted (`freaks`): they move the same signings one worth does, and this is about one worth. Defenses that evolve are off for the same reason.
+    const ALONE = { ...TINY, game: { ...TINY.game, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: false } }, stay: { ...DEFAULT_STAY_CONFIG, enabled: false }, mentor: { ...DEFAULT_MENTOR_CONFIG, enabled: false }, freaks: { ...DEFAULT_FREAK_CLASS_CONFIG, enabled: false } }, wd = start(22), saidOf = JSON.parse(JSON.stringify(snapshotOf(wd, ALONE)));
     const on = JSON.stringify(simYear(wd, ALONE)), off = JSON.stringify(simYear(wd, { ...ALONE, oneWorth: OFF }));
     expect(off).not.toBe(on);
     expect(JSON.stringify(simYear(wd, { ...ALONE, oneWorth: { ...DEFAULT_USAGE_CONFIG.oneWorth } }))).toBe(on);
@@ -253,7 +253,7 @@ describe('the plays store: a season logged, regenerated, exported', () => {
       expect(JSON.stringify(simYear(wd, ALONE))).toBe(off);
     } finally { DEFAULT_USAGE_CONFIG.oneWorth.enabled = shipped; }
     // So a snapshot that states nothing plays its year on under its own settings: one worth off (its game switches stated as the league's here).
-    expect(JSON.stringify(simYear(saidOf.world, { ...configOfSnapshot(old), game: TINY.game }))).toBe(off);
+    expect(JSON.stringify(simYear(saidOf.world, { ...configOfSnapshot(old), game: ALONE.game }))).toBe(off);
   }, 480_000);
 
   it('a season played before the end-of-game fixes replays as it was played, its own expected-points film and all', () => {

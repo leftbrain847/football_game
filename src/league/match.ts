@@ -1370,7 +1370,8 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       }
       // A person's call has the design he picked, or none. Else a design handed to the game wins; else one in the staff's
       // book that is set for this down, distance and package takes its share; else the book's own order (none: no layer).
-      // With its own ideas on (./adapt/defense_learn.ts) the chooser weighs what the staff drew up against the call as it is.
+      // Where defenses evolve, what the staff keeps for itself was weighed above (`evo`); with only the older ideas on
+      // (./adapt/defense_learn.ts) the chooser weighs those here against the call as it is.
       const called = theirs?.defense ? theirs.design ?? null : def.defenseDesign || evoFilm ? null : setDesignFor(def.staff, dcall, sit, s, designAllowed);
       const weighed = DI.enabled && !EVO.enabled && !theirs?.defense && !called && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
       const dd = called ? called.design : theirs?.defense ? null : evoFilm ? evo?.design ?? null : def.defenseDesign ?? (weighed ? weighed.design : defenseDesignFor(def.staff, dcall));

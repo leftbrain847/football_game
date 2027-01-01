@@ -13,7 +13,11 @@ import { emptyTape, mergeTape, playGame, startGame, type GameStaff, type Tape, t
 import { staffsOf } from '../../src/league/season';
 import type { FranchiseState } from '../../src/franchise/types';
 import { smallFranchise } from './fixtures';
+import { DEFAULT_DEFENSE_EVO } from '../../src/league/adapt/defense_evo_config';
 import { TINY, adaptedWorld, fingerprint } from './stepper_fixtures';
+
+/** The game with the staffs' own whole defenses off (test/league/defense_evo.test.ts has those): this file is about designs a coach drew. */
+const GAME = { ...TINY.game, defenseEvo: { ...DEFAULT_DEFENSE_EVO, enabled: false } };
 
 /** Moves two men and gives three jobs; legal under the standard rules. */
 function sample(id = 'def.1', packageId?: string): DefenseDesign {
@@ -95,7 +99,7 @@ describe('a snap with a book design', () => {
   const play = (book: DefenseBookEntry[] | undefined) => {
     const [h, a] = staffsOf(c, job.home, job.away, season.tape)!;
     const away: GameStaff = book === undefined ? a : { ...a, staff: { ...a.staff, defenseBook: book } };
-    return playGame(w.franchise, job.home, job.away, 11, { config: TINY.game, staffs: [h, away], ep: c.ep, log: { season: 1, week: 1 } });
+    return playGame(w.franchise, job.home, job.away, 11, { config: GAME, staffs: [h, away], ep: c.ep, log: { season: 1, week: 1 } });
   };
   const e = (d: DefenseDesign): DefenseBookEntry => ({ design: d, since: 1, origin: 'user' });
 
@@ -150,7 +154,7 @@ describe('on film: other teams pick a design up, once it is', () => {
   // Every staff as copy-happy as can be: the mechanism, not the odds.
   const staffs = Object.fromEntries(Object.entries(a0.staffs).map(([t, s]) => [t, { ...s, style: { ...s.style, copycat: 1 } }]));
   const cfg: AdaptConfig = { ...DEFAULT_ADAPT_CONFIG, invent: { ...DEFAULT_ADAPT_CONFIG.invent, maxIdeas: 0 } };
-  const run = (tape: Tape) => adaptOffseason(world.franchise, { ...a0, staffs }, tape, world.franchise.clock.year + 1, {}, DEFAULT_LEAGUE_SIM_CONFIG.game, cfg).adapt;
+  const run = (tape: Tape) => adaptOffseason(world.franchise, { ...a0, staffs }, tape, world.franchise.clock.year + 1, {}, { ...DEFAULT_LEAGUE_SIM_CONFIG.game, defenseEvo: GAME.defenseEvo }, cfg).adapt;
   const holders = (a: ReturnType<typeof run>) => Object.values(a.staffs).filter((s) => s.defenseBook?.some((e) => e.design.id === 'def.1')).map((s) => s.teamId);
 
   it('not before: a design with less film than the proof is picked up by nobody', () => {
@@ -177,7 +181,7 @@ describe('on film: other teams pick a design up, once it is', () => {
   });
 
   it('a design the next season\'s rules make illegal is not copied', () => {
-    const ruled = adaptOffseason(world.franchise, { ...a0, staffs }, filmOf('def.1', owner, 300), world.franchise.clock.year + 1, { formationRules: { rules: { offside: 'off', maxMen: 3 } } }, DEFAULT_LEAGUE_SIM_CONFIG.game, cfg).adapt;
+    const ruled = adaptOffseason(world.franchise, { ...a0, staffs }, filmOf('def.1', owner, 300), world.franchise.clock.year + 1, { formationRules: { rules: { offside: 'off', maxMen: 3 } } }, { ...DEFAULT_LEAGUE_SIM_CONFIG.game, defenseEvo: GAME.defenseEvo }, cfg).adapt;
     expect(holders(ruled)).toEqual([owner]);
   });
 });
@@ -187,7 +191,7 @@ describe('a league without defense designs is untouched', () => {
     const w = adaptedWorld(), a = w.adapt!;
     expect(a.defenses).toBeUndefined();
     expect(Object.values(a.staffs).every((s) => s.defenseBook === undefined)).toBe(true);
-    const out = adaptOffseason(w.franchise, a, emptyTape(), w.franchise.clock.year + 1, w.rules, TINY.game, DEFAULT_ADAPT_CONFIG).adapt;
+    const out = adaptOffseason(w.franchise, a, emptyTape(), w.franchise.clock.year + 1, w.rules, GAME, DEFAULT_ADAPT_CONFIG).adapt;
     expect('defenses' in out).toBe(false);
     expect(Object.values(out.staffs).every((s) => !('defenseBook' in s))).toBe(true);
   });
