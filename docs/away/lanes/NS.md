@@ -127,7 +127,7 @@ Win shares and margins are spread about the same at every setting (no gap passes
 ## A rule that pays for hurdles works at every setting
 
 - **Worth 6 points:** 98% of ball carriers' moves are hurdles in the first season, at Players 0 and at 1.0 (one league each, 20:00 build).
-- **Worth 1 point:** the same. 98% in season 1 and in season 3, at Players 0, 1.0 and 2.0 (three leagues each, `bfdfd717`). Without such a rule it is 5 to 7%.
+- **Worth 1 point:** the same. 98% in season 1 and in season 3, at Players 0, 1.0 and 2.0 (three leagues each, `bfdfd717`). Without such a rule it is about 10% in season 1 and 5 to 7% by season 8.
 - **Why:** carriers work out what a rule pays by themselves, before anyone has learned anything. J's old trouble, a hurdle rule that changed nobody's play, is gone for that reason, not because of shared film, so Players at 0 doesn't bring it back.
 - **Not tried:** something a carrier can't work out for himself, like changed physics. That is where shared film should matter most (a guess).
 
