@@ -65,7 +65,15 @@ const cfg: LeagueSimConfig = { ...D, calendar: { ...D.calendar, regularSeasonWee
 mkdirSync(out, { recursive: true });
 const worldFile = `${out}/world.json.gz`, linesFile = `${out}/seasons.jsonl`;
 let w: LeagueWorld, done = 0;
-if (existsSync(worldFile)) {
+// FROM: start from another run's aged league instead of a new one, and play only the seasons after it (what one more
+// season is like with one thing changed). DEF: settings of the defense's chooser to change, as JSON (bundle.mjs asks it).
+const from = process.env.FROM;
+(globalThis as { nmDef?: unknown }).nmDef = process.env.DEF ? JSON.parse(process.env.DEF) : undefined;
+if (from && !existsSync(worldFile)) {
+  const c = JSON.parse(gunzipSync(readFileSync(`${from}/world.json.gz`)).toString()) as { done: number; world: LeagueWorld };
+  w = c.world; done = c.done; writeFileSync(linesFile, '');
+} else if (existsSync(worldFile)) {
+  if (from) throw new Error('a run from an aged league is not picked up again');
   const c = JSON.parse(gunzipSync(readFileSync(worldFile)).toString()) as { done: number; world: LeagueWorld };
   w = c.world; done = c.done;
   const lines = readFileSync(linesFile, 'utf8').split('\n').filter(Boolean).slice(0, done);
