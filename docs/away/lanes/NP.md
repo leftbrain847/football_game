@@ -15,7 +15,7 @@
 - 01:12 ET #875 merged: the bar is a setting.
 - 02:00 ET the easier bar in four whole leagues: it brings variety back and fails its rule (scoring climbs 10.8 ± 5.3 more than strict, limit 10 and two errors). Not adopted.
 - 03:12 ET one league half and half, seeds 11 and 14: new trails classic by 3.3 points with strict, 2.6 with the easier bar, 1.2 with honest practice off. Too few to settle; off is being played on six more seeds. The rule for those was written first.
-- 04:42 ET order of 03:55, read 45 minutes late: a test of mine ran past its 30 seconds on main. 90% of its time is the engine playing snaps and about 5% is setting them up, so the code has nothing to give back with the same results. The test played the same snaps twice; now it reuses them. Same checks, same limit. Held for J.
+- 04:42 ET order of 03:55, read 45 minutes late: a test of mine ran past its 30 seconds on main. 90% of its time is the engine playing snaps and about 5% is setting them up, so there is almost nothing to save in the practice code (the engine itself was not looked at). The test played the same snaps twice; now it reuses them. Same checks, same limit. Held for J: #907. Its review found that one staff can draw up the same play twice in a summer (two pairs in 49 ideas), which could keep one play under two names.
 
 ## For the other lanes
 
