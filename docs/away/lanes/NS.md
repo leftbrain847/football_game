@@ -17,6 +17,30 @@
 - **Counted:** points a game and a drive (first two seasons, last three); how alike teams' plays and calls are (the share of snaps two teams' mixes have in common); how many teams run a new play in its first season and two seasons on; how spread out win shares and margins are.
 - **The bar:** two settings differ when the gap between leagues from the same seed is more than twice its standard error and at least: 5 points a game, 5 points of alikeness, 5% of teams on a new play, or 2 points of win share. Smaller is "not shown". Three leagues a row can only show big differences.
 
+## The Coaches slider in leagues of 12: 1.0, 1.5 and 2.0 (04:55 ET)
+
+Build `bfdfd717`, whole leagues on New, ten seasons, seeds 11, 12, 13 and 2027, Players at 1.0. "Late" is seasons 8 to 10. Each gap is against 1.0 from the same seeds, ± its standard error. Classic is NM's, same seeds and build.
+
+| | Coaches 1.0 | 1.5 | 2.0 | Classic |
+| --- | --- | --- | --- | --- |
+| Points a game, late | 60 | 63 (+3 ± 7) | 55 (-5 ± 5) | 67 |
+| Each league (11, 12, 13, 2027) | 57, 49, 59, 74 | 46, 69, 66, 71 | 47, 58, 56, 59 | 62, 63, 59, 83 |
+| Climb since seasons 1-2 | 18 | 22 (+4 ± 7) | 16 (-2 ± 5) | 24 |
+| Points a drive, late | 2.58 | 2.70 (+0.12 ± 0.18) | 2.54 (-0.04 ± 0.20) | |
+| New plays' share of snaps, late | 53% | 62% (+9 ± 8) | 59% (+5 ± 4) | 79% |
+| Different new plays in use, late | 17 | 18 (+2 ± 3) | 21 (+4 ± 1) | |
+| Plays copied a summer | 7 | 10 (+3 ± 1) | 11 (+3 ± 1) | |
+| Teams' plays alike | 46% | 62% (+17 ± 7) | 61% (+15 ± 4) | |
+| Teams' defensive calls alike | 46% | 67% (+21 ± 2) | 79% (+33 ± 2) | |
+| Win shares, spread between teams | 20 | 20 (0 ± 1) | 20 (0 ± 1) | |
+
+- **Scoring doesn't pick a setting.** No gap is near twice its error. One league ends anywhere from 46 to 74 a game at any setting, so four leagues can only show a gap of 10 or more.
+- **What the slider surely does is how alike teams are.** Up from 1.0, teams copy more, and their defenses call more and more the same game: 46%, 67%, 79%.
+- **Scoring still climbs at all three,** by 16 to 22 a game over ten seasons. No setting of the slider settles it.
+- **Recommendation: keep 1.0** in leagues of this size. It gives teams of their own character, and nothing here says it costs anything in an all-New league. What it does cost is against classic staffs (NM: 2.0 wins there, 1.0 loses), who never share a league with New ones.
+- **32 teams is open** and is NF's table: one seed so far has 1.0 well above 2.0 (62 against 47).
+- Checked: PD's 1.5 leagues and NM's 2.0 leagues, played by their own scripts, end at the same points league for league.
+
 ## Coaches 1.0 against 2.0 on `bfdfd717` (02:50 ET)
 
 The build where defenses act on what they know and the matrix tries plays as they are really run. 12 teams, 8 seasons, seeds 11, 12 and 2027, three leagues a side. The gap is against 1.0 from the same seeds, ± its standard error.
