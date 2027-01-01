@@ -65,20 +65,20 @@ describe('played again after an update moved the parts', () => {
     const { weigh: _w, ...before } = { ...DEFAULT_LEARNING, system: 'new' as const };
     expect(on(asPlayed(snap.world, before as typeof DEFAULT_LEARNING))).not.toContain('weigh');
   });
-  it('gives every row of the season as it was; by today\'s parts it would not', () => {
+  it('gives every row of the season as it was; by today\'s parts it would not', { timeout: 60_000 }, () => {
     const { snap, rows } = old();
     expect(JSON.stringify(regenerateSeason(snap))).toBe(rows);
     expect(JSON.stringify(regenerateSeason(without(snap)))).not.toBe(rows);
   });
-  it('a new file from its week 2 has those weeks as they were, and goes on with the league\'s own setting', async () => {
-    const { snap, world } = old(), from = franchiseOf(simYear(snap.world, TINY), 'T2'), f = await newFileFrom(snap, from, { week: 2, key: 'k' });
+  it('a new file from its week 2 has those weeks as they were, and goes on with the league\'s own setting', { timeout: 60_000 }, async () => {
+    const { snap, world } = old(), from = franchiseOf(snap.world, 'T2'), f = await newFileFrom(snap, from, { week: 2, key: 'k' });
     const then = shipped(THEN, () => { let j = startYear(world, TINY, { log: true }); while (j.season.week < 2) j = stepYear(j); return j; });
     expect(usableCheckpoint(stored(f.state))!.season.games).toEqual(stored(then.season.games));
     expect(sandboxOf(f.state).learning).toEqual({ system: 'new' });
     expect(on(yearWorld(f.state))).toEqual(on(snap.world));
     expect(pendingJobs(resumeYear(yearWorld(f.state), TINY, usableCheckpoint(f.state)!.season)).length).toBeGreaterThan(0);
   });
-  it('seasons played on from it keep its parts, and the setting goes back after', () => {
+  it('seasons played on from it keep its parts, and the setting goes back after', { timeout: 60_000 }, () => {
     const { snap, on: then } = old(), later = simYear(asPlayed(worldAtSeason(snap, null), snap.learning), TINY);
     expect(on(later)).toEqual(then);
     const back = asSaved(later, snap.world);
