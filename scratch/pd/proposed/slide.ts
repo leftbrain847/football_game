@@ -9,15 +9,15 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { DECISIONS, RULE_MOVES, type CustomRule, type Tendencies } from '../../engine/src';
-import { generateFranchise } from '../../src/franchise';
-import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, newWorld, pendingJobs, playJob, startYear, withResults, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
-import { COL, PROGRAM_ORIGINS, SLOTS, callOfKey, outcomeOf, PLAY_KINDS } from '../../src/league/playlog';
-import { applySandbox, sandboxOf } from '../../src/league/sandbox';
-import { DEFAULT_WEIGH } from '../../src/league/learning/weigh';
-import { learningOf } from '../../src/league/learning/config';
-import { adaptInUse } from '../../src/league/learning/state';
-import { setRules } from '../../src/league';
+import { DECISIONS, RULE_MOVES, type CustomRule, type Tendencies } from '../../../engine/src';
+import { generateFranchise } from '../../../src/franchise';
+import { DEFAULT_LEAGUE_SIM_CONFIG, finishYear, newWorld, pendingJobs, playJob, startYear, withResults, type LeagueSimConfig, type LeagueWorld } from '../../../src/league';
+import { COL, PROGRAM_ORIGINS, SLOTS, callOfKey, outcomeOf, PLAY_KINDS } from '../../../src/league/playlog';
+import { applySandbox, sandboxOf } from '../../../src/league/sandbox';
+import { DEFAULT_WEIGH } from '../../../src/league/learning/weigh';
+import { learningOf } from '../../../src/league/learning/config';
+import { adaptInUse } from '../../../src/league/learning/state';
+import { setRules } from '../../../src/league';
 
 const [coachesS, playersS, seedS, seasonsS, out, ...flags] = process.argv.slice(2) as [string, string, string, string, string, ...string[]];
 const coaches = Number(coachesS), players = Number(playersS), seed = Number(seedS), seasons = Number(seasonsS);
@@ -25,7 +25,7 @@ const pay = Number(flags.find((f) => f.startsWith('pays'))?.slice(4) ?? 0), pays
 // The proposed setup (the guide's order of 05:10 ET, January 1): the matrix off in the league's own settings, and offenses
 // acting on their film too. That second one is a constant of the build, not a setting, so it is turned on here for the run.
 if (proposed) DEFAULT_WEIGH.offense = true;
-const armId = `${proposed ? 'proposed_' : ''}${classic ? 'classic' : `c${coaches}_p${players}`}${pays ? `_pays${pay}` : ''}${big ? '_big' : ''}`;
+const armId = `${proposed ? "proposed_" : ""}${proposed ? 'proposed_' : ''}${classic ? 'classic' : `c${coaches}_p${players}`}${pays ? `_pays${pay}` : ''}${big ? '_big' : ''}`;
 const HURDLE = DECISIONS.move.indexOf('hurdle');
 const PAYS: CustomRule = { name: 'Hurdles pay', when: [{ id: 'move', n: RULE_MOVES.indexOf('hurdle') }], then: { id: 'offensePoints', n: pay } };
 
