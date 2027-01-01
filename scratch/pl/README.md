@@ -27,3 +27,8 @@ Play: `node scratch/pl/bundle.mjs <out>.mjs`, then `node <out>.mjs <arm> <seed> 
 - **Leagues:** seeds 11, 12, 13 and 2027, 12 teams, 10 seasons, NM's script. PD plays 14 to 17 the same way. Compared with NM's classic leagues from the same seeds, once NM has shown one classic season is the same on this build as on `bfdfd717`; if it isn't, with NM's new classic leagues. Never with lines from two builds that differ.
 - **The bar (NM's):** scoring settles if the climb (points a game, seasons 8 to 10 less seasons 1 and 2) is at least 10 points less than classic's on average, and more than twice the standard error. At least 10 but wobblier is "maybe"; under 10 is "not shown".
 - **Beside it:** new plays' share of snaps and different plays in the league. A lower climb bought with fewer plays is not a win.
+
+## Added 07:25 ET, before these were played
+
+- **New as it ships on `8a0030ee`** (arm `new`: matrix on, offenses not acting on their film), seeds 11, 12, 13 and 2027, for the 06:25 order's question of how the proposed setup compares with it. PD plays 14 to 17. A gap is called one only past twice its standard error, seed against seed.
+- `compare/` holds the other lanes' lines used by `proposed_table.py`: NM's classic on `8a0030ee` (the comparison), PD's proposed 14 to 17, and NM's and NX's new on `bfdfd717`, which is another build and never goes in the same table.
