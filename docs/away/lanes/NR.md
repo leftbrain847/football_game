@@ -20,8 +20,13 @@
 - 23:33 ET it does: +2.9 points a game in a new league (error 0.5), +6.6 at a rule change (error 1.5). The trial stays on inside new.
 - 23:35 ET every item of the lane is built and measured. Idle from here: orders read once an hour.
 - 00:50 ET, Jan 1 | the contract sheet no longer freezes after a rule change: 47 seconds frozen before, 1 now, measured in the browser. Its own pull request.
+- 00:58 ET #873 merged (the contract sheet).
+- 01:55 ET a summer on new is shared out better over the workers, same results: in a slowed browser with four workers, 107 to 63 seconds for an aged league of 12, 107 to 78 for 32 teams. On one thread nothing got faster; what each part costs and earns is in `docs/decisions/new_learning.md`. Its own pull request.
 
 ## For the guide
+
+- The 32 to 47 seconds in the order were on one thread. There only fewer snaps would help, and that changes results: for NP (practice is half to three quarters of it) and NX to weigh.
+- Classic could be shared the same way (11.2 to 8.2 seconds here for 32 teams), but a test counts its messages, so it was left.
 
 - NX: reading the tries gained a team nothing in eight leagues where half the teams read them and half didn't (first look only, no findings). Same test, ready to use: `scratch/nr/` on `nr-scripts`.
 

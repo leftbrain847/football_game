@@ -15,9 +15,10 @@ import { playerWeeksOf, type PlayerInfo, type PlayerWeek } from './warehouse/lin
 import { chartRoles } from './production/role';
 import { applyWeek, gameFranchise, newSeason, nextWeekGames, playJob, playoffJobs, PLAYOFF_WEEK, regularSeasonOver, weekJobs, withFilm, type GameContext, type GameJob, type LeagueSeason } from './season';
 import { stampSpeed } from './adapt/speed';
+import { newLearning } from './learning/config';
 import { stampLearning } from './learning/stamp';
 import { adaptInUse } from './learning/state';
-import { afterSeason, coachingOf, epStartOf, weekStep, withEpStart, withSeasonStart, type LeagueWorld } from './world';
+import { afterSeason, coachingOf, epStartOf, weekStep, withEpStart, withSeasonStart, type LeagueWorld, type SummerPiece, type SummerTask } from './world';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
 import type { SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ADAPT_CONFIG, type AdaptConfig } from './adapt/learn';
@@ -305,4 +306,28 @@ export function practiceShares(j: Pick<YearJob, 'start'>, n: number, acfg: Adapt
     best.w += t.w;
   }
   return shares.map((s) => s.teams).filter((t) => t.length > 0);
+}
+
+/**
+ * The offseason's work shared out over `n` threads, each with its own `summerBench` (./world.ts): hands `ask` a task for
+ * whichever is free, and gives back every entry the last step looks up. The matrix goes first, since what it tries next
+ * depends on what came back; then each staff's ideas on their own, the busiest staffs first, so no thread is left waiting
+ * for one that drew the long end.
+ */
+export async function shareSummer(j: Pick<YearJob, 'start'>, n: number, ask: (task: SummerTask) => Promise<SummerPiece>): Promise<[string, number][]> {
+  const config = newLearning(j.start.franchise), out: [string, number][] = [];
+  if (!j.start.adapt) return out;
+  if (config?.matrix.enabled) {
+    let fresh = (await Promise.all(Array.from({ length: n }, (_, k) => ask({ look: [k, n] })))).flatMap((r) => r.entries);
+    // Everything known goes with each question: any thread may be the one to answer it.
+    for (;;) {
+      out.push(...fresh);
+      const { wanted = [] } = await ask({ next: out });
+      if (!wanted.length) break;
+      const size = Math.ceil(wanted.length / n);
+      fresh = (await Promise.all(Array.from({ length: Math.ceil(wanted.length / size) }, (_, k) => ask({ tries: wanted.slice(k * size, (k + 1) * size) })))).flatMap((r) => r.entries);
+    }
+  }
+  const ideas = (await Promise.all(practiceShares(j, j.start.franchise.league.teams.length).map((teams) => ask({ teams })))).flatMap((r) => r.entries);
+  return [...out, ...ideas];
 }
