@@ -13,11 +13,12 @@ import type { LeagueSimConfig } from '../config';
 import type { EpLearning } from '../ep_bootstrap';
 import { labOf, rulesKey } from '../lab';
 import { gameFranchise, newSeason, withFilm, type Coaching, type GameContext } from '../season';
-import { practiceGame, type Dealt } from '../trait_practice';
+import { practiceGame, type Dealt, type PracticeJob, type PracticeSnap } from '../trait_practice';
 import type { LeagueWorld } from '../world';
 import { newLearning, type LearningConfig } from './config';
-import { adaptInUse } from './state';
-import { addTrial, averageMen, otherMen, trialJobs, type TrialGame, type TrialWas } from './trial';
+import { adaptInUse, type LearningState } from './state';
+import { filmKey } from './film';
+import { addTrial, averageMen, otherMen, trialJobs, trialMatrix, type TrialGame, type TrialWas } from './trial';
 import { DEFAULT_TRIAL } from './trial_config';
 import type { TrialMemory } from './trial_film';
 
@@ -36,10 +37,13 @@ function tryOut(w: LeagueWorld, now: LearningConfig): 'new' | 'rules' | 'bodies'
 
 export const changeDue = (w: LeagueWorld, now: LearningConfig): boolean => tryOut(w, now) !== null;
 
-/** `engine`: a rulebook merged into the league's game settings. */
+/** The games' share of the wait, when plays are tried against calls after them. */
+const GAMES_SHARE = 0.8;
+
 export function* changing(w: LeagueWorld, now: LearningConfig, cfg: LeagueSimConfig, ruled: LeagueSimConfig, coaching: Coaching | undefined, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
-  const why = tryOut(w, now), a = adaptInUse(w);
-  if (!why || !a) return w;
+  const why = tryOut(w, now), had = adaptInUse(w);
+  if (!why || !had) return w;
+  let a: LearningState = had;
   const rules = clear(w.rules), year = w.franchise.clock.year;
   const keep = (x: Pick<TrialMemory, 'games' | 'film' | 'moved'>): LeagueWorld => ({ ...w, adaptNew: { ...a, trial: { v: 1, rules, year, bodies: averageMen(w.franchise), ...x } } });
   if (why === 'noted') return keep({ games: 0 });
@@ -50,11 +54,24 @@ export function* changing(w: LeagueWorld, now: LearningConfig, cfg: LeagueSimCon
   const jobs = trialJobs(w.franchise, rules, was, { ...DEFAULT_TRIAL, ...cfg.trial });
   // This season's film from before another change stays on it, and counts for as little as any from other rules.
   let all: TrialGame = { film: a.trial?.year === year ? a.trial.film ?? {} : {}, moved: {} };
-  for (const [g, job] of jobs.entries()) {
-    const handed = dealt ? yield { ctx, job, next: (n) => jobs.slice(g + 1, g + 1 + n) } : null;
-    if (dealt && !handed) throw new Error('a trial game was asked for and not handed back');
-    for (const s of handed || practiceGame(ctx, job)) { if (s.trial) all = addTrial(all, s.trial); if (!handed) yield { done: Math.floor((100 * g) / jobs.length), games: 100, traits: 'trial' }; }
-    yield { done: Math.floor((100 * (g + 1)) / jobs.length), games: 100, traits: 'trial' };
+  const told = (share: number): EpLearning => ({ done: Math.floor(100 * share), games: 100, traits: 'trial' }), games = now.matrix.enabled ? GAMES_SHARE : 1;
+  /** A job's snaps, played here or handed back; `at`: how far it all is. */
+  function* played(all: readonly PracticeJob[], g: number, at: (g: number) => number): Dealt<EpLearning, readonly PracticeSnap[]> {
+    if (dealt) {
+      const handed = yield { ctx, job: all[g]!, next: (n) => all.slice(g + 1, g + 1 + n) };
+      if (!handed) throw new Error('a trial game was asked for and not handed back');
+      yield told(at(g + 1));
+      return handed;
+    }
+    const out: PracticeSnap[] = [];
+    for (const s of practiceGame(ctx, all[g]!)) { out.push(s); yield told(at(g)); }
+    return out;
+  }
+  for (let g = 0; g < jobs.length; g++) for (const s of yield* played(jobs, g, (k) => (games * k) / jobs.length)) if (s.trial) all = addTrial(all, s.trial);
+  if (now.matrix.enabled) {
+    const key = epRulesKey(ruled.game.engine), m = trialMatrix(a, { world: w, year, game: ruled.game, config: now }, { film: all.film, now: filmKey(ruled.game.engine), epKey: key, ep: coaching?.ep ?? {} }), worth: number[][] = [];
+    for (let g = 0; g < m.jobs.length; g++) worth.push((yield* played(m.jobs, g, (k) => games + ((1 - games) * k) / m.jobs.length)).flatMap((s) => s.tries ?? []));
+    a = m.done(worth);
   }
   return keep({ games: jobs.length, film: all.film, ...(was ? { moved: all.moved } : {}) });
 }

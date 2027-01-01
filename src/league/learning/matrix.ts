@@ -126,6 +126,12 @@ export function matrixAhead(state: LearningState, x: MatrixSummer, teams: readon
   return m ? firstLook(m.input, cfg).filter((_, k) => mine.has(all[k % all.length]!)).map((s) => [snapKey(s, x.year), m.snap(s)]) : [];
 }
 
+/** The snaps of a look at every play, with the names `MatrixSummer.ahead` knows them by: for a host that plays them elsewhere (./trial.ts). */
+export function matrixLook(state: LearningState, x: MatrixSummer, cfg: MatrixConfig = DEFAULT_MATRIX_CONFIG): { seed: number; snaps: { name: string; play: string; call: string; stage: string; i: number }[] } {
+  const m = laidOut(state, x, cfg);
+  return { seed: m?.input.seed ?? 0, snaps: m ? firstLook(m.input, cfg).map((s) => ({ name: snapKey(s, x.year), play: s.play.id, call: callKey(s.call), stage: s.stage, i: s.i })) : [] };
+}
+
 export function matrixSummer(state: LearningState, x: MatrixSummer, cfg: MatrixConfig = DEFAULT_MATRIX_CONFIG): LearningState {
   const m = laidOut(state, x, cfg);
   if (!m) return state;

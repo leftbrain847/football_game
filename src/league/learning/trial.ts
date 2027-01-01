@@ -10,17 +10,24 @@ import { POSITIONS } from '../../franchise/positions';
 import { deriveSeed } from '../../franchise/seeds';
 import type { FranchiseState } from '../../franchise/types';
 import { DEFAULT_EPA_CONFIG, rulePoints, type EpModel } from '../adapt/epa';
-import type { PreparedSnap } from '../match';
+import { emptyTape, type PreparedSnap, type Tape, type TapeLine } from '../match';
 import { unbender } from '../physics_change';
 import { startJob, type GameContext } from '../season';
 import { outcomeOf, playedOut, valueOf, type Series } from '../snap_replay';
 import type { PracticeJob, PracticeSnap } from '../trait_practice';
 import { mergeOwn, type OwnFilm, type OwnTape } from './film';
+import { matrixLook, matrixSummer, type MatrixSummer } from './matrix';
+import { DEFAULT_MATRIX_CONFIG, type MatrixConfig } from './matrix/config';
+import { matrixPrep, matrixSnap } from './matrix/practice';
+import { callOfKey } from './matrix/table';
+import type { LearningState } from './state';
 import { DEFAULT_TRIAL, type TrialConfig } from './trial_config';
 import type { Moved } from './trial_film';
 
 /** The game before the change: its engine settings, and what points were worth in it. */
 export interface TrialWas { engine: DeepPartial<GameConfig>; ep: EpModel }
+/** Plays to try against calls, by id and key, each on its own downs and luck (./matrix/practice.ts). */
+export interface TrialTries { seed: number; snaps: [play: string, call: string, stage: string, i: number][] }
 /** What one game leaves. */
 export interface TrialGame { film: OwnTape; moved: Record<string, Moved> }
 
@@ -87,6 +94,35 @@ export function addTrial(a: TrialGame, b: TrialGame): TrialGame {
   const moved = { ...a.moved };
   for (const [k, v] of Object.entries(b.moved)) { const c = moved[k]; moved[k] = c ? [c[0] + v[0], c[1] + v[1], c[2] + v[2]] : v; }
   return { film: mergeOwn(a.film, b.film), moved };
+}
+
+/** The matrix's first look alone: what stands out is for the summer, which has the time. */
+const LOOK: MatrixConfig = { ...DEFAULT_MATRIX_CONFIG, find: { ...DEFAULT_MATRIX_CONFIG.find, most: 0, answers: 0 } };
+
+/** What the matrix reads of a season, from a trial: how often each play was run and each call made, and what points are worth. */
+function triedTape(film: OwnTape, now: string, epKey: string, ep: EpModel): Tape {
+  const tape = emptyTape(), put = (m: Record<string, TapeLine>, k: string, n: number): void => { m[k] = [(m[k]?.[0] ?? 0) + n, 0, 0, 0, 0, 0]; };
+  for (const f of Object.values(film[now] ?? {})) {
+    for (const [pid, l] of Object.entries(f.ball.plays)) put(tape.plays, pid, l[0]);
+    for (const [k, l] of Object.entries(f.ball.matchups)) put(tape.defense, k.slice(0, k.indexOf('|')), l[0]);
+  }
+  return { ...tape, epBy: { [epKey]: ep } };
+}
+
+/** The league's plays tried against calls once it has tried itself out: the jobs, and what to make of what they give back, by job. */
+export function trialMatrix(state: LearningState, x: Omit<MatrixSummer, 'tape'>, seen: { film: OwnTape; now: string; epKey: string; ep: EpModel }, each: number = DEFAULT_TRIAL.tries): { jobs: PracticeJob[]; done(worth: readonly (readonly number[])[]): LearningState } {
+  const m: MatrixSummer = { ...x, tape: triedTape(seen.film, seen.now, seen.epKey, seen.ep) }, look = matrixLook(state, m, LOOK), jobs: PracticeJob[] = [];
+  for (let k = 0; k < look.snaps.length; k += each) jobs.push({
+    what: 'matrix', home: '', away: '', seed: look.seed, key: 'matrix', year: x.year, half: 1, g: jobs.length, map: { scale: 1, min: 0, max: 0 }, cfg: { step: { rating: 0, heightIn: 0, weightLb: 0 }, hitDraws: 0, snapsPerGame: 0 },
+    tries: { seed: look.seed, snaps: look.snaps.slice(k, k + each).map((s) => [s.play, s.call, s.stage, s.i]) },
+  });
+  return { jobs, done: (worth) => { const all = worth.flat(); return matrixSummer(state, { ...m, ahead: new Map(look.snaps.map((s, i) => [s.name, all[i]!])) }, LOOK); } };
+}
+
+/** One of its jobs. */
+export function* matrixTries(ctx: GameContext, { tries }: PracticeJob): Generator<PracticeSnap, void, void> {
+  const prep = matrixPrep(ctx.franchise, {}, ctx.game, LOOK), ep = ctx.coaching?.ep ?? {}, books = new Map(Object.values(ctx.coaching?.staffs ?? {}).flatMap((s) => s.book.map((e) => [e.program.id, e.program] as const)));
+  yield { kind: 'matrix', hit: false, pairs: [], tries: (tries?.snaps ?? []).map(([pid, call, stage, i]) => matrixSnap(prep, books.get(pid)!, callOfKey(call), tries!.seed, stage, i, ep, LOOK)) };
 }
 
 /** Each position's average man on a roster, [pounds, inches] to a tenth. Kickers and punters, one a team, say too little. */
