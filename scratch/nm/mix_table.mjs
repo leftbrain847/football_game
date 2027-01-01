@@ -1,7 +1,7 @@
 /** Old against new in the same league: node scratch/nm/mix_table.mjs <folder of mix_*.jsonl or run folders>. Points and wins of new's teams in games against classic's. */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-const dir = process.argv[2], rows = [];
-for (const d of readdirSync(dir)) { const f = d.endsWith('.jsonl') ? `${dir}/${d}` : `${dir}/${d}/seasons.jsonl`; if (!/^mix_[ab]/.test(d) || !existsSync(f)) continue; rows.push(readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))); }
+const dir = process.argv[2], kind = process.argv[3] ?? 'mix', rows = [];
+for (const d of readdirSync(dir)) { const f = d.endsWith('.jsonl') ? `${dir}/${d}` : `${dir}/${d}/seasons.jsonl`; if (!new RegExp(`^${kind}_[ab]-`).test(d) || !existsSync(f)) continue; rows.push(readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))); }
 const mean = (x) => x.reduce((a, b) => a + b, 0) / x.length, se = (x) => (x.length < 2 ? NaN : Math.sqrt(x.reduce((a, b) => a + (b - mean(x)) ** 2, 0) / (x.length - 1) / x.length)), f = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '-');
 const sum = (L, k, t = 'cross') => L.reduce((a, r) => a + (t === 'cross' ? r.cross : r.all[t])[k], 0), full = Math.max(...rows.map((L) => L.length));
 const M = [];

@@ -26,12 +26,12 @@ function mixedSummer(j: Year, news: ReadonlySet<string>): LeagueWorld {
   const start = j.start, sand = { ...((start.franchise.extra?.['sandbox'] ?? {}) as Record<string, unknown>) };
   delete sand['learning'];
   const plain = withSandbox(start.franchise, sand as Parameters<typeof withSandbox>[1]), both = start.adaptNew!;
-  const c = finishYear({ ...j, start: { ...start, franchise: plain, adapt: both, adaptNew: undefined } }).world!, n = finishYear(j).world!, C = c.adapt!, N = n.adaptNew!, year = j.season.year + 1;
+  const c = finishYear({ ...j, start: { ...start, franchise: plain, adapt: { ...both, defenses: undefined }, adaptNew: undefined } }).world!, n = finishYear(j).world!, C = c.adapt!, N = n.adaptNew!, year = j.season.year + 1;
   const staffs = Object.fromEntries(Object.keys(C.staffs).map((t) => [t, (news.has(t) ? N : C).staffs[t]!])), lore: typeof C.lore = {};
   for (const [mine, from] of [[false, C], [true, N]] as const) for (const [id, l] of Object.entries(from.lore)) if (l.born !== year ? !lore[id] : news.has(l.by ?? '') === mine) lore[id] = { ...l, teams: 0 };
   for (const st of Object.values(staffs)) for (const e of st.book) { const l = lore[e.program.id]; if (!l) throw new Error(`no lore for ${e.program.id}`); l.teams++; l.died = null; }
   const merged = { ...C, staffs, lore };
-  return { ...c, franchise: { ...c.franchise, extra: { ...c.franchise.extra, sandbox: start.franchise.extra?.['sandbox'] } }, adapt: merged, adaptNew: { ...N, ...merged } };
+  return { ...c, franchise: { ...c.franchise, extra: { ...c.franchise.extra, sandbox: start.franchise.extra?.['sandbox'] } }, adapt: merged, adaptNew: { ...N, ...merged, defenses: N.defenses } };
 }
 
 const ARMS = {
@@ -48,6 +48,9 @@ const ARMS = {
   // Half the teams learn by the new system and half by classic, then the same league with the halves swapped.
   mix_a: { learning: { system: 'new' }, half: 0 },
   mix_b: { learning: { system: 'new' }, half: 1 },
+  // The same two with evolving defenses on for the teams on new.
+  mix_evolve_a: { learning: { system: 'new', defenses: { enabled: true } }, half: 0 },
+  mix_evolve_b: { learning: { system: 'new', defenses: { enabled: true } }, half: 1 },
   // Checks of the mixing itself: nobody on new must be the classic league, everybody on new the new one.
   mix_none: { learning: { system: 'new' }, half: -1 },
   mix_all: { learning: { system: 'new' }, half: 9 },
