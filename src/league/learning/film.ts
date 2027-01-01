@@ -46,7 +46,7 @@ export const DEFAULT_FILM: FilmConfig = { scouted: 1, copyProof: 6 };
 
 const emptyHalf = (): HalfFilm => ({ plays: {}, sits: {}, carriers: {}, matchups: {}, defSits: {}, decisions: {} });
 
-/** The football film is about: the rules and physics in force, their clock aside (a clock change makes no snap old: `sameFootball`, ../adapt/learn.ts; nor does an update of the app, so the engine's version is not in it). */
+/** The football film is about: the rules and physics in force, their clock aside (a clock change makes no snap old: `sameFootball`, ../adapt/learn.ts; nor does a new engine version, which is not in it). */
 export const filmKey = (engine: unknown): string => epRulesKey(withoutClock((engine ?? {}) as Parameters<typeof withoutClock>[0]) ?? {}, 'film');
 
 // --- filming (../match.ts) --------------------------------------------------------------------------------------------

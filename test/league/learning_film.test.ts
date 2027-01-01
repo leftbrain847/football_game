@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { afterSeason, coachingOf, newWorld, pendingJobs, playJob, ruledOf, startYear, staffsOf, withResults, type LeagueSeason, type LeagueWorld } from '../../src/league';
-import { DEFAULT_ADAPT_CONFIG, staffBefore, studyFilm } from '../../src/league/adapt/learn';
+import { DEFAULT_ADAPT_CONFIG, adaptOffseason, staffBefore, studyFilm } from '../../src/league/adapt/learn';
 import { NORMAL_RATES } from '../../src/league/adapt/speed';
 import { DEFAULT_FAMILIARITY, familiarity, offenseView, type TeamStaff } from '../../src/league/adapt/staff';
 import { fullLearning } from '../../src/league/learning/config';
@@ -180,6 +180,20 @@ describe('in a league', () => {
       const was = Object.values(r.tape.own!)[0]![t]![half];
       expect(Object.values(took.own!)[0]![t]![half]).toEqual({ ...was, carriers: {}, decisions: {} });
     }
+  });
+
+  it('a play shown partly on classic and partly on the new system is proven by all of it', () => {
+    const { w } = played(), a = w.adapt!, [t, other] = Object.keys(a.staffs) as [string, string], year = w.franchise.clock.year + 1, P = 'x.new', cfg = { ...QUICK, copy: { ...QUICK.copy, minProof: 64, proofShare: 0 } };
+    const program = { ...Object.values(a.lore).find((l) => l.program.kind === 'pass' && l.program.pass!.depth === 'short')!.program, id: P, name: 'New' };
+    const staffs = Object.fromEntries(Object.entries(a.staffs).map(([id, s]) => [id, { ...s, style: { ...s.style, copycat: 1, trust: 1 }, learning: undefined }]));
+    const copied = (classicWeeks: number, ownWeeks: number): boolean => {
+      const film = merge(game(other, t, 'base.none', 1), game(other, 'Z', P, ownWeeks, 300)), all = classicWeeks + ownWeeks;
+      const tape: Tape = { ...film, plays: { ...film.plays, [P]: [all, 0, 0, 0, 0, 300 * all] }, teams: { [other]: { [P]: [all, 0, 0, 0, 0, 300 * all] } } };
+      const r = adaptOffseason(w.franchise, { ...a, staffs, lore: { ...a.lore, [P]: { ...Object.values(a.lore)[0]!, program } } }, tape, year, w.rules, SMALL.game, cfg, { learning: now(2, { teams: 8 }), teams: [t] });
+      return r.adapt.staffs[t]!.book.some((e) => e.program.id === P);
+    };
+    expect(copied(40, 40)).toBe(true);
+    expect(copied(20, 20)).toBe(false);
   });
 
   it('two staffs come out of a season knowing different things, and the record keeps none of the film', () => {

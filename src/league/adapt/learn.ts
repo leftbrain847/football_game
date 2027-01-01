@@ -612,7 +612,7 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     // The new system copies what its own film shows it (../learning/film.ts): plays it has met, until the slider lets it see everyone's.
     const now = ownFilmOn(st), mine = now && teamTape(tape, t, now, NORMAL_RATES), shown = mine ? mine.plays : tape.plays, enough = now ? copyProof(now.config.coaches, gamesOver(tape, t, (now.teams ?? 1)), needs) : needs;
     // (A season played on classic is everyone's film, so a play on it needs classic's proof.)
-    const proven = (pid: string, n: number): boolean => { const all = mine?.shared?.[pid] ?? 0; return n - all >= enough || (all > 0 && all >= needs); };
+    const proven = (pid: string, n: number): boolean => { const all = mine?.shared?.[pid] ?? 0; return n - all >= enough || (all > 0 && n >= needs); };
     const candidates = Object.entries(shown).filter(([pid, l]) => !have.has(pid) && lore[pid] && proven(pid, l[0]))
       .map(([pid]) => pid).filter((pid) => score(pid) > median(lore[pid]!.program.kind) + cfg.copy.margin && fits(state, t, lore[pid]!.program, speedMedian, cfg) && programLegal(lore[pid]!.program, legalBase))
       .sort((x, y) => score(y) - score(x) || (x < y ? -1 : 1));
