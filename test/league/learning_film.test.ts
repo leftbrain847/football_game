@@ -6,6 +6,7 @@ import { DEFAULT_FAMILIARITY, familiarity, offenseView, type TeamStaff } from '.
 import { fullLearning } from '../../src/league/learning/config';
 import { copyProof, filmKey, mergeOwn, metBy, ownCamera, teamTape, weightsAt, type OwnTape } from '../../src/league/learning/film';
 import type { LearningNow } from '../../src/league/learning/state';
+import { filmOf, tapeOf } from '../../src/league/myseason';
 import { addTapeLine, emptyTape, type Tape, type TapeLine } from '../../src/league/match';
 import { applySandbox, sandboxOf } from '../../src/league/sandbox';
 import { SMALL as LEAGUE, smallFranchise } from './fixtures';
@@ -85,7 +86,10 @@ describe('how well a defense knows a play', () => {
   });
 
   it('games a person plays still teach the defense that faced them, once', () => {
-    const film: Tape = { ...game('B', 'A', 'b', 10), live: { B: { A: { b: 10 } } } };
+    // As the season takes it from the game he played (src/league/myseason/played.ts).
+    const film = tapeOf({ home: 'B', away: 'A', film: filmOf({ ...game('B', 'A', 'b', 10), teams: { B: { b: [10, 40, 0, 0, 0, 100] } } }) });
+    expect(film.live).toEqual({ B: { A: { b: 10 } } });
+    expect(at(0, film).seen).toEqual({ b: 10 });
     // Two snaps' worth each, as in classic, one of them already on its own film; scouted, one each.
     expect(knows(1, 'b', film)).toBeCloseTo(20 / 60, 9);
     expect(familiarity(staffBefore(staff({ teamId: 'D', learning: now(1) }), film, 'B'), 'b', 4)).toBeCloseTo(10 / 50, 9);
@@ -96,6 +100,10 @@ describe('how well a defense knows a play', () => {
     expect(staffBefore(st, emptyTape(), 'B').seen).toEqual({ b: 10 });
     const after = studyFilm(1, 2030, st, game('B', 'A', 'b', 30), DEFAULT_ADAPT_CONFIG.keep);
     expect(after.seen!['b']).toBeCloseTo(35, 1);
+    // Years on classic teach it too, one team's share of the league's film, and fade what it knew.
+    const away: Tape = { ...emptyTape(), plays: { c: [40, 0, 0, 0, 0, 0] }, teams: { A: {}, B: {}, C: { c: [40, 0, 0, 0, 0, 0] }, D: {} } };
+    expect(studyFilm(1, 2031, staff({ seen: { b: 30 } }), away, 0.5).seen).toEqual({ b: 15, c: 10 });
+    expect('seen' in studyFilm(1, 2031, staff(), away, 0.5)).toBe(false);
   });
 });
 
@@ -114,6 +122,9 @@ describe('rules changed in mid-season', () => {
     expect(off.beliefs).toEqual(had.beliefs);
     expect(off.defense).toEqual(had.defense);
     expect(off.seen).toEqual(had.seen);
+    // Nor does a defense at Off, whatever its offense forgets.
+    const { seen: _s, ...fromClassic } = had;
+    expect(staffBefore(fromClassic, emptyTape(), 'B', { offense: 1, defense: 0 }).seen).toEqual({ a: 100 / 4 });
   });
 
   it('a clock change makes no film old', () => {
@@ -129,6 +140,11 @@ describe('copying', () => {
     expect([...metBy(WEEK, 'A', 1)!]).toEqual(['B']);
     expect(metBy(WEEK, 'A', 0)!.size).toBe(0);
     expect(metBy(WEEK, 'A', 1.5)).toBeNull();
+    // A season played on classic is everyone's: its plays are marked so, to be held to classic's proof.
+    const { own: _o, ...classic } = WEEK;
+    expect(at(1, classic).shared).toEqual({ a: 30, b: 20, c: 40 });
+    expect(at(1).shared).toBeUndefined();
+    expect(metBy(classic, 'A', 1)).toBeNull();
   });
 });
 
@@ -153,6 +169,17 @@ describe('in a league', () => {
       expect(sum, `${half} ${kind}`).toEqual(Object.fromEntries(Object.entries(season.tape[kind]!).map(([k, l]) => [k, [l[0], l[5]]])));
     }
     for (const [t, f] of Object.entries(teams)) expect(f.games).toBe(season.games.filter((g) => g.home === t || g.away === t).length);
+  });
+
+  it('a game you play leaves the film a simmed one does, less who carried it and the decisions', () => {
+    const { w } = played(), j = startYear(w, SMALL), r = playJob(j.context, pendingJobs(j)[0]!), took = tapeOf({ home: r.home, away: r.away, film: filmOf(r.tape) });
+    const third = Object.keys(w.adapt!.staffs).find((t) => t !== r.home && t !== r.away)!, studied = teamTape(took, third, now(1, { filmKey: Object.keys(r.tape.own!)[0]! }), NORMAL_RATES);
+    expect(studied.plays).toEqual({});
+    expect(studied.seen).toEqual({});
+    for (const t of [r.home, r.away]) for (const half of ['ball', 'without'] as const) {
+      const was = Object.values(r.tape.own!)[0]![t]![half];
+      expect(Object.values(took.own!)[0]![t]![half]).toEqual({ ...was, carriers: {}, decisions: {} });
+    }
   });
 
   it('two staffs come out of a season knowing different things, and the record keeps none of the film', () => {

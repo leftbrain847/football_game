@@ -64,8 +64,9 @@ How much a man learns from **other people's** experience. His own always counts 
 - **A staff's own snaps count once.** Classic counts them twice in the summer, over everyone's; here "own" is what the slider is about.
 - **Knowing a play** (what makes a defense react faster) is counted in the staff's own snaps: 30 times faced is 43% known in any league, where classic's share of the league's film made it 2% in one of 32 teams. Its own offense's snaps count by the slider; other teams' snaps past 1.0, one team's share.
 - **Scouting:** at every setting a defense knows what its next opponent has run this season, a snap for a snap (`FilmConfig.scouted`), and its season's play mix as before.
-- **Games you play:** still worth two snaps each to the defense that faced them.
+- **Games you play:** still worth two snaps each to the defense that faced them, one of them its own film.
 - **Copying:** up to 1.0 a play must have been run at the staff (`copyProof`, 6 snaps as the slider counts them, so none at 0); past it the bar rises to classic's as the film does. Schemes are copied from defenses it has met.
 - **A rule change** cuts film from before it, and what a staff remembers from other years, to the share classic keeps after one (15%), from the next game on. A clock change cuts nothing. A side at speed Off forgets nothing.
-- **Weeks played on classic** count whole for everyone, so a league that switches part-way loses nothing.
+- **Weeks played on classic** count whole for everyone, so a league that switches part-way loses nothing. A play seen only there needs classic's proof to be copied, and a defense knows it by one team's share. Whole years on classic teach the new system's memory the same way.
+- **A game you play** leaves the same film for each team as a simmed one (`callsOnly`), less who carried it and the decisions, as in classic. Only the extra worth of those snaps isn't cut by a rule change in the same season.
 - **Not by the slider:** what points and the clock are worth, and what a position or a body is worth on the field (`usage/`), which stay the league's.

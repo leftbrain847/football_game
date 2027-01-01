@@ -5,7 +5,8 @@
 - 18:05 ET independent review: pass with nits. Fixed: film only `new` keeps could reach classic after a mid-season switch; what the matrix and a rule change work out now reaches the games and the save; a test that didn't prove its name.
 - 18:33 ET #810 merged: lanes can build on it.
 - 18:40 ET the screens, the plays you give a team and the stored seasons follow the system in use: #814, merged 18:46 ET.
-- 18:58 ET items 2 to 5 built as one piece (`film.ts`), since all four read the same film: pull request next.
+- 18:58 ET items 2 to 5 built as one piece (`film.ts`), since all four read the same film: #822.
+- 19:12 ET independent review failed #822 on one real bug: a game you play lost each team's own film, so every staff studied it and the next opponent barely scouted it. Fixed through the real path, with the four smaller findings. Second review next.
 
 ## For the other lanes
 

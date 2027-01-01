@@ -46,8 +46,8 @@ export const DEFAULT_FILM: FilmConfig = { scouted: 1, copyProof: 6 };
 
 const emptyHalf = (): HalfFilm => ({ plays: {}, sits: {}, carriers: {}, matchups: {}, defSits: {}, decisions: {} });
 
-/** The football film is about: the rules and physics in force, their clock aside (a clock change makes no snap old: `sameFootball`, ../adapt/learn.ts). */
-export const filmKey = (engine: unknown): string => epRulesKey(withoutClock((engine ?? {}) as Parameters<typeof withoutClock>[0]) ?? {});
+/** The football film is about: the rules and physics in force, their clock aside (a clock change makes no snap old: `sameFootball`, ../adapt/learn.ts; nor does an update of the app, so the engine's version is not in it). */
+export const filmKey = (engine: unknown): string => epRulesKey(withoutClock((engine ?? {}) as Parameters<typeof withoutClock>[0]) ?? {}, 'film');
 
 // --- filming (../match.ts) --------------------------------------------------------------------------------------------
 
@@ -79,6 +79,12 @@ export function mergeOwn(a: OwnTape = {}, b: OwnTape = {}): OwnTape {
   return out;
 }
 
+/** The film without who carried it and the decisions: what staffs take from a game a person played (../myseason/played.ts `filmOf`). */
+export const callsOnly = (own: OwnTape): OwnTape => {
+  const half = (h: HalfFilm): HalfFilm => ({ ...h, carriers: {}, decisions: {} });
+  return Object.fromEntries(Object.entries(own).map(([key, teams]) => [key, Object.fromEntries(Object.entries(teams).map(([t, f]) => [t, { ...f, ball: half(f.ball), without: half(f.without) }]))]));
+};
+
 /** The film with nothing on it but one play's own line (how often each team ran it and faced it). */
 export const onlyPlay = (own: OwnTape, pid: string): OwnTape => {
   const half = (h: HalfFilm): HalfFilm => ({ ...emptyHalf(), ...(h.plays[pid] ? { plays: { [pid]: h.plays[pid]! } } : {}) });
@@ -99,6 +105,8 @@ export interface TeamTape extends Tape {
   offenseCalls?: Pick<Tape, 'matchups' | 'defSits'>;
   /** Snaps of each play this season, as its defense knows them (`TeamStaff.seen`). */
   seen: Record<string, number>;
+  /** Snaps of each play from games played on classic, which are everyone's (`unowned`). Absent: none. */
+  shared?: Record<string, number>;
 }
 
 /** Everyone's snaps with the ball, added up: each snap once. Kept while the film is (it changes once a week). */
@@ -174,6 +182,7 @@ export function teamTape(film: Tape, team: TeamId, now: LearningNow, stale: Adap
     for (const kind of OWN_KINDS) put(out[kind]!, lines(kind), 1);
     if (calls) for (const kind of ['matchups', 'defSits'] as const) put(calls[kind], lines(kind), 1);
     count(lines('plays'), 1 / Math.max(1, now.teams));
+    out.shared = Object.fromEntries(Object.entries(rest.plays).map(([k, l]) => [k, l[0]]));
   }
   if (calls) out.offenseCalls = calls;
   return out;
@@ -216,9 +225,9 @@ export function gamesOver(film: Tape, team: TeamId, teams: number): number {
 export function copyProof(coaches: number, games: number, proof: number, cfg: FilmConfig = DEFAULT_FILM): number {
   return cfg.copyProof + weightsAt(coaches, games).far * Math.max(0, proof - cfg.copyProof);
 }
-/** The teams whose defenses' ways a staff has seen for itself this season; null: everyone's (past 1 on the slider). None at 0. */
+/** The teams whose defenses' ways a staff has seen for itself this season; null: everyone's (past 1 on the slider, or a season played on classic). None at 0. */
 export function metBy(film: Tape, team: TeamId, coaches: number): ReadonlySet<TeamId> | null {
-  if (coaches > 1) return null;
+  if (coaches > 1 || !film.own) return null;
   const out = new Set<TeamId>();
   if (coaches > 0) for (const teams of Object.values(film.own ?? {})) for (const t of teams[team]?.met ?? []) out.add(t);
   return out;
