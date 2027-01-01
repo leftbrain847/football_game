@@ -17,6 +17,7 @@ import type { Tape } from '../match';
 import type { LeagueWorld } from '../world';
 import { filmKey } from './film';
 import { newLearning, type LearningConfig } from './config';
+import { groupOf } from './men';
 import { matrixNow, type MatrixFilm, type MatrixMemory } from './matrix';
 import { trialNow, trialStudied, type TrialMemory, type TrialNow } from './trial_film';
 
@@ -45,7 +46,7 @@ export interface LearningNow {
   trial?: TrialNow | undefined;
 }
 
-export const groupOf = (receivers: readonly string[]): string => ['RB', 'TE', 'WR'].map((r) => receivers.filter((x) => x === r).length).join('-');
+export { groupOf };
 export const factsOf = (p: PlayProgram): PlayFacts => ({ kind: playKindOf(p), group: groupOf(p.formation.receivers) });
 
 type Held = Pick<LeagueWorld, 'adapt' | 'adaptNew'> & { /** The league's rulebook now: what was tried under another isn't carried. Absent: taken as the same. */ rules?: LeagueWorld['rules'] } & { franchise: Pick<LeagueWorld['franchise'], 'extra'> & { clock?: { year: number } } };
