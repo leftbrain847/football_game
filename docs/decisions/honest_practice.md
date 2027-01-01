@@ -81,17 +81,22 @@ So it catches more good ideas than classic's test and far fewer bad ones. In the
 
 ## Old against new in one league (2027-01-01)
 
-Half the teams on new and half on classic, then the halves swapped; five seasons, build `bfdfd717`, seeds 11 and 14. Points a game of new's teams less classic's. Strict is lane NM's and PB's. The easier bar was ordered; honest practice off was added by this lane.
+Half the teams on new and half on classic, then the halves swapped; five seasons, build `bfdfd717`. Points a game of new's teams less classic's, ± one standard error over seeds. Strict is lanes NM's and PB's. **Honest practice is not why new trails classic.**
 
-| New's teams with | All five seasons (11, 14) | Seasons 4 and 5 (11, 14) |
-| --- | --- | --- |
-| Strict, as shipped | -3.3 (-4.5, -2.0) | -4.2 (-5.3, -3.0) |
-| The easier bar | -2.6 (-3.5, -1.8) | -2.6 (-3.1, -2.0) |
-| Honest practice off | -1.2 (-0.8, -1.6) | -0.3 (0.5, -1.0) |
+| Seeds | Measure | Strict | Honest practice off | Off less strict |
+| --- | --- | --- | --- | --- |
+| 12, 13, 2027, 15, 16, 17 (decide) | Five seasons | -0.6 ± 0.3 | -0.8 ± 0.4 | -0.2 ± 0.2 |
+| | Seasons 4 and 5 | -1.3 ± 0.4 | -1.3 ± 1.0 | 0.0 ± 0.8 |
+| All eight | Five seasons | -1.3 ± 0.5 | -0.9 ± 0.3 | 0.4 ± 0.5 |
+| | Seasons 4 and 5 | -2.1 ± 0.6 | -1.1 ± 0.7 | 1.0 ± 1.0 |
 
-New's teams trail with all three, and least with honest practice off. A difference was to be called a lead only if both seeds lean the same way by a point or more: over five seasons neither passes, in seasons 4 and 5 both do. Two seeds settle nothing. Honest practice off is being played on six more.
+- **The first two seeds misled.** Seeds 11 and 14 were played first and made off look better by 3.7 and 0.4 points. The rule for the other six, which alone decide, was written before they were played: off had to be ahead by two standard errors. It isn't ahead at all.
+- **New plays' share of snaps** in seasons 4 and 5 is no different either, 2 ± 4 points more with it off. That share is of the whole league, half of which is on classic.
+- **The easier bar** was played on seeds 11 and 14 only: -2.6, against strict's -3.3 there. Two seeds settle nothing, as the above shows.
 
-**Why it could cost games** (a guess): the staff on classic keeps three times as many plays. Most of the extra ones are luck, but its film soon drops those, while a good one wins from its first season.
+## Where it stands
+
+Strict stays on inside new. It does what J asked for (ideas tested against the defenses a staff has faced), and it neither wins nor loses games by anything that can be shown. Its cost is variety over ten seasons (27 to 36 different plays in a league against 45 to 65) and a longer summer. Switching it off buys the variety back with plays of which about a third are really worse than what the staff had.
 
 ## Do kept plays beat the best answer? (2026-12-31)
 
