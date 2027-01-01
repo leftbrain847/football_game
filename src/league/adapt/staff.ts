@@ -27,6 +27,7 @@ import type { DefenseBookEntry } from './defense_book';
 import type { LearningNow } from '../learning/state';
 import { ownFilmOn } from '../learning/film';
 import { callStart, matchupWorth, playStart } from '../learning/matchup';
+import { callTrust } from '../learning/trust';
 import { packageMen, PACKAGE_MEN_DECISION } from '../learning/personnel';
 import type { BorrowMemo } from '../learning/borrow';
 import { compileProgram, type PlayProgram, type MasteryConfig } from './program';
@@ -361,7 +362,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
     const { mean, e } = known;
     return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
   });
-  const priors = options.map((o) => o.w), chosen = chooseWeights(priors, values, who, a), r = unit(seed, 3);
+  const priors = options.map((o) => o.w), trust = callTrust(staff.learning, a), chosen = chooseWeights(priors, values, who, trust), r = unit(seed, 3);
   let w = chosen, now = values;
   if (mixNow) {
     // The same value against the mix as it stands now (not kept in the memo: it moves with every snap of the game).
@@ -382,7 +383,7 @@ export function callCounter(staff: TeamStaff, sit: Situation, base: GameConfig, 
         }
         return -(e + shrink(staff.defense[`${key}@${sk}`], mean + offset, a.sitPriorSnaps) - mean - offset);
       });
-      w = chooseWeights(priors, now, who, a);
+      w = chooseWeights(priors, now, who, trust);
     }
     if (note) { const o = options[pickIndex(chosen, r)]; note.own = { coverage: o?.coverage ?? 'zone', blitzers: o?.blitzers ?? 0 }; }
   }

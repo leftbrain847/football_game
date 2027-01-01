@@ -12,8 +12,8 @@ import type { FranchiseState } from '../../franchise/types';
 export type LearningSystem = 'classic' | 'new';
 export const LEARNING_SYSTEMS: readonly LearningSystem[] = ['classic', 'new'];
 
-/** The parts of the new system, each its own switch (all on but `defenses`; a part switched off falls back to what classic does there). */
-export const LEARNING_PARTS = ['practice', 'personnel', 'borrow', 'fade', 'film', 'matrix', 'change', 'defenses'] as const;
+/** The parts of the new system, each its own switch (all on but `defenses` and `trust`; a part switched off falls back to what classic does there). */
+export const LEARNING_PARTS = ['practice', 'personnel', 'borrow', 'fade', 'film', 'matrix', 'change', 'defenses', 'trust'] as const;
 export type LearningPart = (typeof LEARNING_PARTS)[number];
 
 export interface PartConfig { enabled: boolean }
@@ -42,12 +42,14 @@ export interface LearningConfig {
   change: PartConfig;
   /** Staffs draw up defenses of their own, try them, keep and copy them (./defenses.ts). Off until J says otherwise. */
   defenses: PartConfig;
+  /** Defenses go harder by what each call is worth once it was tried (./trust.ts). Off until it is measured in leagues. */
+  trust: PartConfig;
 }
 
 export const DEFAULT_LEARNING: LearningConfig = {
   system: 'classic', coaches: 1, players: 1, everything: false,
   practice: { enabled: true }, personnel: { enabled: true }, borrow: { enabled: true }, fade: { enabled: true },
-  film: { enabled: true }, matrix: { enabled: true }, change: { enabled: true }, defenses: { enabled: false },
+  film: { enabled: true }, matrix: { enabled: true }, change: { enabled: true }, defenses: { enabled: false }, trust: { enabled: false },
 };
 
 /** Both sliders' range. */

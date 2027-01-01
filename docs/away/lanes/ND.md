@@ -8,6 +8,8 @@
 - 21:33 ET | 1c: last season counted for at most 50 snaps guesses a team's next game nearly twice as well as classic. In leagues, 24 seasons: -0.20 ± 0.21 points a game, not shown. Kept by the rule below.
 - 21:57 ET | 1c merged (#856). 1d again in leagues, with the matrix on, 24 seasons: -0.62 ± 0.34 points a game, leaning right, not shown.
 - 22:16 ET | 1b in leagues, 24 seasons: -0.43 ± 0.54, not shown, and the package hardly matters whoever is on the field. In because J decided it, and no harm shows. That is the last of ND's three.
+- 22:28 ET | 1b merged (#859). 22:49 ET: the guide's 22:40 order taken up: why the matrix tells calls apart so little.
+- 23:02 ET | The answer: too much pooling is a small part of it (0.01 EPA a snap). Too much caution is the big one (0.05 to 0.08): defenses that know their best call make it too seldom. Built as `trust`, off; leagues are playing. Written before any result: it goes on inside `new` only if points allowed a game fall by more than twice the error over four leagues and 24 seasons, half the defenses with it and half without. Two strengths are tried, 2.5 and 5 times today's; if both pass, the one that allows less.
 
 ## For the guide and the other lanes
 
