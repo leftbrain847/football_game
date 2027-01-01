@@ -6,6 +6,7 @@ import {
   addLines, ageOf, careerOf, careerTotals, countOf, inLeagueCareers, fullName, MOVE_LINE_CONFIG, movesOf, moveWords, gapsLine, homePosition, memoryOf, moveOutlook, outlookLine, playerCareer, POSITION_SPECS, POSITIONS, repsOf, roleOf, teamOfPlayer,
   unpackLine, type FranchiseState, type PlayerId, type StatLine,
 } from '../../franchise';
+import { draftedLine } from '../../franchise/draft';
 import { habitOf, habitWords } from '../../league/mind/habits';
 import { DEFAULT_KICK_STATS } from '../../league/config';
 import { storyOf } from '../../league/mind/story';
@@ -133,6 +134,7 @@ export function careerPage(state: FranchiseState, id: PlayerId, o: CareerPageOpt
       el('div', { className: 'cr-id' }, [
         el('span', { className: 'ui-kicker', text: bio[0]! }),
         el('h1', { text: fullName(p) }),
+        el('p', { text: draftedLine(state, p) }),
         ...bio.slice(1).map((t) => el('p', { text: t })),
         ...(story ? [el('p', { text: story })] : []),
         ...((out) => (out ? [el('p', { className: 'cr-hurt', text: out })] : []))(hurtLine(state, id)),

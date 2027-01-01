@@ -40,7 +40,7 @@ import { kickingSection, kicksNote } from './kicking';
 import { openBook } from './book';
 import { columnSection, storyPage } from './column';
 import { WRITER_NAME, writerBook, writerPage } from './writer_page';
-import { coachWords, numberNow, playedWords, retiredPage } from './retired';
+import { coachLines, numberNow, playedWords, retiredPage } from './retired';
 import { openTradeSheet } from './trade';
 import { callCard, openShopSheet } from './shop';
 import { openLeague } from '../league/screen';
@@ -486,7 +486,7 @@ export function showHub(initial: FranchiseState, initialSlot: string | null, o: 
   /** A retired man you followed: his page, coming back to Team. */
   const retired = (r: HallRow): void => {
     const back = returnTo(home);
-    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), kicks: kicksNote(state, r.entry.pos, r.entry.first, r.entry.line), coaches: coachWords(state, r), taught: taughtBy(state, r.entry.id) }));
+    render(retiredPage(r, { back, backLabel: 'Team', team: state.league.teams.find((t) => t.id === r.teams.at(-1)?.id) ?? null, hall: !!leagueOf(state)?.hall.some((e) => e.id === r.entry.id), number: numberNow(state, r), kicks: kicksNote(state, r.entry.pos, r.entry.first, r.entry.line), coaches: coachLines(state, r), taught: taughtBy(state, r.entry.id) }));
     window.scrollTo(0, 0);
   };
 

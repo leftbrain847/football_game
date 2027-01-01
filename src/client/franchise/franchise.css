@@ -403,6 +403,12 @@ details.dl-yours:not([open]) > summary.dl-row::after { content: 'Open'; }
 .co-head b { color: var(--c-ink); }
 .co-head span { flex: 0 0 auto; color: var(--c-ink-3); font-size: 0.85rem; }
 .co-meet button { width: 100%; }
+.co-staff { margin: var(--sp-2) 0; }
+.co-staff-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-2) 0; background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--c-line); text-align: left; font-weight: 400; }
+.co-staff-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.co-staff-who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.co-staff-who b { color: var(--c-ink); }
+.co-staff-who span { flex: 0 0 auto; color: var(--c-ink-3); font-size: 0.85rem; }
 button.co-rival { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; margin-top: var(--sp-2); padding: var(--sp-2) 0; background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--c-line); color: var(--c-ink-2); text-align: left; font: inherit; font-size: 0.9rem; }
 .co-rival-k { flex: 0 0 auto; color: var(--c-ink-3); }
 .co-rival-v { flex: 1; min-width: 0; color: var(--c-ink); }

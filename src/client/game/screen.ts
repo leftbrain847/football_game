@@ -236,11 +236,12 @@ import {
 } from '../../game';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type LineupPlayer, type PlayerId, type Position, type TeamLineup } from '../../franchise';
-import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, type DifficultySide } from '../../game/difficulty';
+import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, levelLabel, readsOf, type DifficultySide } from '../../game/difficulty';
 import { tryBanner, trySituation } from '../../game/try_words';
 import { runHoleDots, type RunHoleDot } from '../../game/run_guide';
 import { DEFAULT_AD_IDEAS } from '../../game/next/ad_ideas';
 import { AdMemory } from '../../game/next/ad_plan';
+import type { ScoutLevel } from '../../game/scout_report';
 import { NEXT_PB } from '../../game/next/pb';
 import { pbAiPlay } from '../../game/next/pb_ai';
 import { guidedRun, optionCue, pbHint, OPTION_CUE, pbAxis, pbGuideOf, pbKind, pickerBook } from '../../game/next/pb_screen';
@@ -513,6 +514,12 @@ const CHECK_WORDS = 'They check the play';
 
 const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
+/** The levels a game opened now would be played at, for the staff report on you (src/client/franchise/scout.ts): this screen alone reads the difficulty. */
+export function yourLevels(): ScoutLevel {
+  const at = loadDifficulty(storage());
+  return { names: { run: levelLabel(at.run), pass: levelLabel(at.pass) }, reads: readsOf(at) };
+}
+
 /** Start a game between `home` (you) and `away` (the AI) in the `#app` element. Returns a stop function. */
 export function runGame(
   home: TeamSpec, away: TeamSpec, onExit: () => void,
@@ -748,7 +755,7 @@ export function runGame(
       shared ? el('p', { className: 'sheet-foot shared-level', text: sharedLevelWords(shared) }) : difficultyPanel(difficulty, (s) => {
         difficulty = s;
         saveDifficulty(diffStore, s);
-      }),
+      }, undefined, defenseRate),
       el('p', { className: 'sheet-foot', text: `${DIFFICULTY_COPY.inGame} ${DIFFICULTY_COPY.scope}` }),
       el('p', { className: 'build-stamp', text: BUILD_WORDS }),
       // Game speed applies at once (the next frame), unlike difficulty.
@@ -1381,7 +1388,9 @@ export function runGame(
   let nextGame = shared ? NEXT_NONE : loadNext(diffStore);
   field.setMovement(drawHas(nextGame, 'mo'));
   // Smarter defense (lane AD): what it has seen you call this game. Read only while its switch is on.
-  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep, (opts.run?.view().staffs?.[0].rates ?? opts.staff?.rates)?.defense);
+  /** How fast this league's defenses learn (no league: as ever). */
+  const defenseRate = (opts.run?.view().staffs?.[0].rates ?? opts.staff?.rates)?.defense ?? 1;
+  const adMemory = new AdMemory(DEFAULT_AD_IDEAS, opts.ep, defenseRate);
   /**
    * Your drive is over (a score, a turnover, a kick, whatever ended it): they practice what to do about you (src/game/next/ad_ideas.ts), a slice at a time when the page
    * is idle and never while a ball is live or a kick is on its meter, so the picture never waits for it. Not done by your next snap, it goes on
@@ -2647,7 +2656,7 @@ export function runGame(
       // (A new play offered before its switch went off is still played: its late layer goes after the switches', `difficultyFor`.)
       const layers = [...(watching ? realismLayers() : [...extra, ...paceLayers(), ...realismLayers(), ...extra.filter((l) => l === NEXT_PB.layer)]), ...skyLayers(skyNow(), game.series.drive.offense, base)];
       const up = (defense = aiSnap.defense, last: readonly DeepPartial<LayeredConfig>[] = []) => stamina.lineUp((more) => nextPlay(game, base, yourCall, lineups, [...layers, ...more, ...last], watching, defense ? { ...aiSnap, defense } : aiSnap), game);
-      np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard());
+      np = watching ? up() : adMemory.lineUp(up(), (n) => n, base, up, adBoard(), readsOf(difficulty));
     }
     stamina.begin();
     energy.begin(np.config);
@@ -3259,7 +3268,7 @@ export function runGame(
       // A named non-back adds the carrier layer; every other snap lines up with the screen's own layers, as before.
       const g = lg, layersFor = carrierLayers(carrier?.role ?? null, carrierIdOf(designOf(id)?.program)).length ? carrierLeagueLayers : leagueLayers;
       const first = layersFor === carrierLeagueLayers ? lg.lineUp({ play: id, flip }, carrierLeagueLayers) : lg.lineUp({ play: id, flip }, leagueLayers);
-      const l = adMemory.lineUp(first, (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor), adBoard());
+      const l = adMemory.lineUp(first, (x) => (x && 'ov' in x ? x.next : null), base, (against, last) => g.lineUp({ play: id, flip, against, last }, layersFor), adBoard(), readsOf(difficulty));
       if (!l || isRefused(l) || !('ov' in l)) {
         const why = isRefused(l) ? l.refused : 'No snap to call';
         callout(why);

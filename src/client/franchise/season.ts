@@ -26,7 +26,7 @@ import { PLAYOFF_WEEK, rankTeams, readyFor, type GameJob, type TeamRecord } from
 import { withInjuries } from '../../league/injury';
 import { withCharts } from '../../league/usage/inseason';
 import { bookDesigns } from '../../league/designs';
-import { runGame } from '../game/screen';
+import { runGame, yourLevels } from '../game/screen';
 import { playedOfResult, seasonGame, simRest } from './league_run';
 import { learnFirst } from '../league/learn_first';
 import type { Warehouse } from '../../league/playlog';
@@ -402,7 +402,7 @@ export function openSeason(o: SeasonScreenOptions): void {
         actions.push(button('Play ▸', () => play(v, job), 'primary'));
         if (v.stage === 'playoffs') actions.push(button('Sim my game', () => run({ myGame: true, skip: gameKey(job), draft: true }, year)));
         else actions.push(button('Sim week', () => run({ week: (job.week ?? 0) + 1 }, year)), button('Sim to my next game', () => run({ myGame: true, skip: gameKey(job), draft: true }, year)));
-        const scout = scoutButton(scoutOf(o.state(), job, me), (r) => { render(scoutPage(r, { them: teamName(teamOf(opp)), week: weekLabel(job.week ?? v.season.week + 1), back: returnTo(draw) })); window.scrollTo(0, 0); });
+        const scout = scoutButton(scoutOf(o.state(), job, me, yourLevels()), (r) => { render(scoutPage(r, { them: teamName(teamOf(opp)), week: weekLabel(job.week ?? v.season.week + 1), back: returnTo(draw) })); window.scrollTo(0, 0); });
         if (scout) actions.push(scout);
       }
       actions.push(button('Sim to end of season', () => run({ draft: true }, year), 'quiet'));

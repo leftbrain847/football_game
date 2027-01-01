@@ -47,6 +47,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Scouting and the draft](scouting_and_the_draft.md): `src/franchise/scouting/` and `src/franchise/draft/` are pure;
 - [Who he is](who_he_is.md): J, 2026-12-29: what you know of a man's five scores, surer every season and faster on your team, in words; the one list of what they change, sizes from the code.
 - [Passing it down](passing_it_down.md): in the offseason a good older man speeds the growth of the young ones at his position, by his leadership and the Mentor label; some stay on as coaches; on (`LeagueSimConfig.mentor`).
+- [A coaching life](a_coaching_life.md): the best position coaches go on to run a side of the ball, then a team, on what they did, and bring the football they know; off (`LeagueSimConfig.coaching`).
 - [A league that runs itself](a_league_that_runs_itself.md): `src/league/` is pure.
 - [The adaptive league](the_adaptive_league.md): `src/league/adapt/` (pure), on with `newWorld(franchise, { adaptive: true })`;
 - [Injuries and rotation](injuries_and_rotation.md): `src/league/injury.ts` (pure).
@@ -212,6 +213,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [How long a season takes](season_speed.md): J (2026-12-28): seasons run faster with every result the same; how a season is timed (`sims/time.ts`), the table, and what was done.
 - [Defenses evolve the way offenses do](defenses_evolve.md): J, 2026-12-30: a staff holds a book of whole defenses, crosses and edits them, practices each idea in the situation it was drawn for, keeps the promising ones, and real games and copying decide; ships off until its switch-on PR, which waits for J.
 - [Defenses see where the ball goes and draw up answers](defenses_learn.md): J, 2026-12-29: where every throw lands goes on film, and a defense moves men toward what is being hit, practices it, keeps it only if it gives up fewer points; ships off until its switch-on PR.
+- [The ball held in the arm](ball_held.md): J, 2026-12-31: ball, forearm and hand as one piece against the ribs, at most half an inch in; it never changes arms in a move; it stays in the arm down, sliding and after the whistle. Drawing only.
 - [Loading tips](loading_tips.md): J, 2026-12-30: one shared piece on every wait, a tip that is true today and where to find it, and a line about a player you follow; how to add or change a tip
 - [The hidden parts list](hidden_parts.md): J, 2026-12-29: the list of hidden and easy-to-miss parts J reviews, and how to update it
 - [The writer, read as a fan](the_writer_read.md): the bar his columns are read against: seven sample columns from real sim facts, what makes them work, and what bad ones look like.
@@ -226,4 +228,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [What the trade sheet says is true](trade_truths.md): the week 9 deadline read off the season as it stands, and a team's style counted from what it calls; the other teams' own trades still use the drawn style, behind a switch that ships off.
 - [The defenses a staff starts with](base_defenses.md): J, 2026-12-30: 23 whole defenses as data, what each is for, and whether it does it (paired snaps, with the ones dropped); off with the rest of defenses that evolve.
 - [New learning beside the old, with a way back](new_learning.md): J, 2026-12-31: one new way of learning, off beside today's; the three ways back; what the coaches and players sliders mean at 0, 1.0 and 2.0.
-- [The ball held in the arm](ball_held.md): J, 2026-12-31: ball, forearm and hand as one piece against the ribs, at most half an inch in; it never changes arms in a move; it stays in the arm down, sliding and after the whistle. Drawing only.
+- [The matchup matrix and the pattern finder](matchup_matrix.md): each summer the league's plays are tried against defensive calls, similar plays pooled, what stands out tried again on fresh snaps; part of the new learning, off; what it found and what it costs.
