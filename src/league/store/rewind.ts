@@ -35,6 +35,7 @@ import type { LeagueSeason } from '../season';
 import { epStartDue, epStarting, firstPractice, practiceDue, practicing, ruledOf, type LeagueWorld } from '../world';
 import { WRITER_KEY } from '../writer/store';
 import { lineageOf, type PlaysLineage } from './chunks';
+import { asPlayed } from '../learning/as_played';
 import { checkEngine, configOfSnapshot, type SeasonSnapshot } from './season_log';
 
 // --- the year in progress -------------------------------------------------------------------------------------------
@@ -382,7 +383,7 @@ export async function newFileFrom(
   if (!week) return { state, lineage, season: snap.season, week: 0, parts: [] };
   // Re-play the weeks from the world the new file's sim will start from (so its checkpoint fits it).
   const w = yearWorld(state);
-  let j = startYear(w, o.config ?? configOfSnapshot(snap), { log: true });
+  let j = startYear(asPlayed(w, snap.learning), o.config ?? configOfSnapshot(snap), { log: true });
   // One week at a time: `play` hands back the year with the week's games in.
   const play = o.play ?? (async (x: YearJob) => { let y = x; const at = y.season.week; while (y.stage === 'season' && y.season.week === at && pendingJobs(y).length) y = stepYear(y); return y; });
   while (j.stage === 'season' && j.season.week < week) j = await play(j);
