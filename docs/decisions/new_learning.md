@@ -116,3 +116,28 @@ Both clear the bar. In the league that pays for runs, teams with a trial ran on 
 
 **Bodies under a changed rulebook: tried, not built.** The same finished play can be valued in both games (four downs or three) and the nudged pairs compared as for a house rule. At 2,000 snaps twice, three downs showed nothing above luck in a first league, while a league that had changed nothing came within a hair of trusting "better backs all round" (3.5 standard errors, the bar is 4): what points are worth is itself measured with error, and that error lets general worth in. Staffs must never learn that, so changed downs and scoring say nothing about bodies.
 
+## How long a summer takes (lane NR, 2027-01-01)
+
+Nearly all of it is real snaps, played one at a time: staffs trying ideas and the league trying its plays against calls. Nothing else in it takes a second.
+
+**Made shorter with every result the same:** the app's workers split a summer by team, all ahead of the last step, and that step then played the matrix's later snaps alone while the rest waited. Now each worker lays the summer out once and takes small pieces as it comes free: the matrix's first look, the snaps it asks for next, then one staff's ideas at a time (`shareSummer`, `summerBench`). The league comes out the same to the last character, whatever the workers. Classic's sharing is as it was.
+
+One summer in Chrome slowed four times, in seconds (four workers worked out from each piece's own time on one; two seasons, one aged ten years and one a league's first; build `9ab5cd87`):
+
+| League | New, four workers, before | Now | Classic, four workers | New, one thread | Classic, one thread |
+|---|---|---|---|---|---|
+| 12 teams, ten years old | 107 | **63** | 10 | 215 | 28 |
+| 32 teams, its first summer | 107 | **78** | 36 | 271 | 111 |
+
+**One thread is no faster.** A phone with two cores has one worker, and so has every test run. There the only ways left are a faster engine, which [has been worked through already](season_speed.md), or fewer snaps, which changes results.
+
+**What each part costs, and what it has been shown to earn** (one thread, slowed, of the 215 and 271 above):
+
+| Part | 12 teams | 32 teams | Earns |
+|---|---|---|---|
+| Honest practice of ideas | 104 | 205 | No clear effect on the scoring climb on `a91a087c` (2.9 ± 1.6 points), and fewer different plays ([honest_practice.md](honest_practice.md)) |
+| The matrix's first look | 60 | 39 | With the rest of the matrix: 4.7 points a game off scoring where defenses act on what they know, 3.3 without it (each ± 0.7; lane NX) |
+| The matrix trying again what stood out | 29 | 29 | Gives ideas and answers; not measured on its own |
+
+If it has to be shorter on one thread, the cheapest thing to test first is `maxSnaps` for the matrix and `confirm` for practice, both plain settings.
+
