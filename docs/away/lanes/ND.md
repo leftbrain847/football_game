@@ -25,6 +25,27 @@
 | How alike offenses are (1: the same calls) | 0.37 / 0.44 | 0.45 / 0.55 | 0.62 / 0.57 |
 | How alike defenses are | 0.43 / 0.40 | 0.78 / 0.77 | 0.85 / 0.82 |
 
+- 06:17 ET | The guide's 05:10 order: the proposed setup against classic, seeds 14 to 17. Below.
+
+## The proposed setup against classic, in one league (order of 05:10 ET; done 06:17)
+
+NE's script and build (`8a0030ee`), seeds 14 to 17: new with the matrix off and offenses acting on their film too, half the teams on it and half on classic, then the halves swapped. Five seasons each. The bar, copied to the branch first: better or worse means at least 1.5 points a game and more than twice the error.
+
+| Seed | New against classic, points a game | The two halves |
+| --- | --- | --- |
+| 14 | +1.8 | +6.2, -2.6 |
+| 15 | -1.4 | -1.1, -1.7 |
+| 16 | -1.6 | -1.3, -1.8 |
+| 17 | -1.3 | -2.0, -0.7 |
+| **These four** | **-0.6 ± 0.8** | 1,420 games, 46% won by new |
+| **All eight, with NE's** | **-0.2 ± 0.6** | 2,800 games, 47% won by new |
+
+- **No clear difference from classic,** over all eight pairs. New as proposed is neither better nor worse by the bar.
+- **Early and late** (the order didn't ask; read after the fact): level over seasons 1 to 3 (-0.1 ± 0.5), -0.4 ± 1.2 over 4 and 5. Three of these four seeds fall behind late (-1.6 to -3.6), NE's split two and two. Nothing shown either way.
+- **Which side of the ball,** all eight: new's offenses score 0.1 ± 0.7 more, its defenses allow 0.3 ± 0.4 more. Neither side stands out.
+- New plays were 20 to 75% of snaps in seasons 4 and 5, both halves together.
+- Season lines: `scratch/nd/proposed/` on branch `nd-proposed`.
+
 ## For the guide and the other lanes
 
 - **NX:** the last section of `docs/decisions/what_defenses_see.md` is the answer to the guide's 22:40 question from my side. In short: looser pooling hardly helps, and neither do more snaps on the plays run most; and only about half of what practice shows comes true in games, whether plays are practiced polished or not (you found polish matters a lot against snaps tried in practice; against games I didn't see it, in two leagues).
