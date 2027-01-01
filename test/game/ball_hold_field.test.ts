@@ -18,14 +18,14 @@ beforeAll(async () => {
 afterAll(() => { vi.unstubAllGlobals(); });
 
 /** A play's views from the line to its end. */
-function views(playId: string, seed: number, press: (s: PlayState) => PlayerInput[], yardsToGoal = 60): RenderView[] {
-  let s = step(createPlay(cfg, { seed, down: 1, distance: 10, yardsToGoal }), [{ type: 'callPlay', playId }], cfg);
-  const out = [renderView(s, cfg)];
-  s = step(s, [{ type: 'snap' }], cfg);
+function views(playId: string, seed: number, press: (s: PlayState) => PlayerInput[], yardsToGoal = 60, c = cfg): RenderView[] {
+  let s = step(createPlay(c, { seed, down: 1, distance: 10, yardsToGoal }), [{ type: 'callPlay', playId }], c);
+  const out = [renderView(s, c)];
+  s = step(s, [{ type: 'snap' }], c);
   for (let k = 0; k < 400; k++) {
-    out.push(renderView(s, cfg));
+    out.push(renderView(s, c));
     if (s.phase === 'resolved') break;
-    s = step(s, press(s), cfg);
+    s = step(s, press(s), c);
   }
   return out;
 }
@@ -101,5 +101,35 @@ describe('the held ball on the field', () => {
     const end = draw(vs).at(-1)!;
     expect([...end.held.values()].every((h) => h === 0)).toBe(true);
     expect(end.ball.y).toBeLessThan(0.2);
+  }, 60000);
+
+  const yours = resolveConfig(deepMerge(DEFAULT_GAME_CONFIG, { qb: { policy: 'player' } } as never));
+  it('thrown away, straight from his hands to dead: not left in his arm', () => {
+    const vs = views('fourVerticals', 3, (s) => (s.timeMs > 1200 ? [{ type: 'throwAway' }] : []), 60, yours);
+    expect(vs.at(-1)!.events.some((e) => e.type === 'incomplete')).toBe(true);
+    expect(draw(vs).at(-1)!.ball.y).toBeLessThan(0.2);
+  }, 60000);
+
+  it('caught or picked as the play ends: he has it, it does not fall to the turf', () => {
+    for (const kind of ['touchdown', 'interception'] as const) {
+      let vs: RenderView[] = [], id = '';
+      for (let seed = 1; seed < 400 && !id; seed++) {
+        vs = views('slants', seed, () => [], 6);
+        // The view goes from in the air to dead, with nobody seen to have it.
+        const e = vs.at(-1)!.events.find((x) => x.type === kind);
+        if (e && vs.at(-2)!.ball.status === 'inFlight') id = e.type === 'touchdown' ? e.scorerId : e.type === 'interception' ? e.defenderId : '';
+      }
+      expect(id, kind).not.toBe('');
+      const end = draw(vs).at(-1)!;
+      expect(end.ball.distanceTo(end.chest.get(id)), kind).toBeLessThan(0.6);
+    }
+  }, 60000);
+
+  it('a fumble lost on the spot is with the man who got it', () => {
+    const vs = views('insideZone', 3, () => []), end = vs.at(-1)!, had = lastCarrier(vs), near = end.players.filter((p) => p.side === 'defense').sort((a, b) => Math.hypot(a.pos.x - end.ball.pos.x, a.pos.y - end.ball.pos.y) - Math.hypot(b.pos.x - end.ball.pos.x, b.pos.y - end.ball.pos.y))[0]!;
+    vs[vs.length - 1] = { ...end, events: [...end.events.filter((e) => e.type !== 'tackle'), { type: 'fumble', carrierId: had, recoveredById: near.id, timeMs: end.timeMs }] };
+    const last = draw(vs).at(-1)!;
+    expect(last.held.get(near.id)).toBe(1);
+    expect(last.held.get(had)).toBe(0);
   }, 60000);
 });

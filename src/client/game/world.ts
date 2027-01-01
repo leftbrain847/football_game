@@ -1204,8 +1204,20 @@ export class FieldPlay {
     const b = v.ball;
     if (b.status === 'held' && b.carrierId && v.phase !== 'presnap') this.had = { id: b.carrierId, atMs: v.timeMs };
     else if (b.status !== 'dead' || b.loose || v.phase === 'presnap' || (this.had && v.timeMs < this.had.atMs)) this.had = null;
+    if (b.status !== 'dead' || b.loose) return;
+    // The play ended this tick, straight from his hands to dead: thrown away, spiked, lost, or caught and over at once.
+    for (const e of v.events) {
+      if (e.type === 'incomplete' || e.type === 'spike') this.had = null;
+      else if (e.type === 'fumble') this.had = { id: e.recoveredById, atMs: v.timeMs };
+      else if (e.type === 'interception') this.had = { id: e.defenderId, atMs: v.timeMs };
+      else if (e.type === 'touchdown') this.had = { id: e.scorerId, atMs: v.timeMs };
+      else if (e.type === 'catch') this.had = { id: e.receiverId, atMs: v.timeMs };
+    }
+    // A man down in a tackle with it is the surest word, unless the ball changed hands as he fell.
+    const down = this.contacts.downedCarrier();
+    if (this.had && down && !v.events.some((e) => e.type === 'fumble' || e.type === 'interception')) this.had.id = down;
     // A replay moved on past a throw or a fumble: the ball lies away from him.
-    const him = this.had && b.status === 'dead' ? v.players.find((p) => p.id === this.had!.id) : null;
+    const him = this.had && v.players.find((p) => p.id === this.had!.id);
     if (him && Math.hypot(him.pos.x - b.pos.x, him.pos.y - b.pos.y) > this.m.deadWithYds) this.had = null;
   }
 
@@ -1213,7 +1225,7 @@ export class FieldPlay {
   private hasBall(id: string, v: RenderView): boolean {
     const b = v.ball;
     if (v.phase === 'presnap' || b.loose) return false;
-    return b.status === 'held' ? b.carrierId === id : b.status === 'dead' && (this.had?.id === id || this.contacts.downedCarrier() === id);
+    return b.status === 'held' ? b.carrierId === id : b.status === 'dead' && this.had?.id === id;
   }
 
   /** The nearest man against the carrier, in the carrier's own frame (m): the ball goes in the arm away from him. */
