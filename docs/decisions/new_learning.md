@@ -25,10 +25,10 @@ How much a man learns from **other people's** experience. His own always counts 
 - Both are numbers in config. The range, the curve and the meaning of 1.0 may be tuned from measurements; the reason goes here.
 - A saved league with no setting is `classic`. New leagues too, until J switches the default.
 - **Measured (2026-12-31 and 2027-01-01, leagues of 12, three builds, `docs/away/lanes/NS.md`): both 1.0s stand, and the curve is as first written.**
-  - Coaches mostly sets how alike teams are: two teams share about 45% of their defensive calls at 1.0 and about 80% at 2.0. Scoring doesn't pick a setting, and no setting stops it climbing. At 0 nobody copies, so offenses learn less.
+  - Coaches mostly sets how alike teams are: two teams share 41 to 58% of their defensive calls at 1.0, by build, and about 80% at 2.0. Scoring doesn't pick a setting, and no setting stops it climbing. At 0 nobody copies, so offenses learn less.
   - In one league with classic staffs, New wins at 2.0 and loses at 1.0 (`docs/away/lanes/NM.md`): the film is the edge, and in an all-New league nobody has it.
   - Players changes little that three or four leagues can show. A house rule that pays for a move works at every setting, 0 too: carriers work out its points by themselves.
-  - Leagues of 32: `docs/away/lanes/NF.md`.
+  - Leagues of 32: 1.0 stands there too (`docs/away/lanes/NF.md`).
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
 - **The screen** (League rules, Coaches tab, under adaptation speed; `src/client/sandbox/learning.ts`, words in `learning/words.ts`): Classic or New, a line on switching back, and on New both sliders in tenths with 1.0 marked. The line under a slider is worked out from the numbers the code uses, so a retuned curve changes the words too. The game has one look (dark), so there is no light version.
 - **On the record:** a season whose way of learning changed is marked like one whose speed or rules did: in the trends, the rulebook's list of changes and the almanac, with the week when it was during a season (`learningEdits`).
