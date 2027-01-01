@@ -13,6 +13,7 @@
  * Pure: hosts back it (the plays store, a fixture file).
  */
 import type { SpeedStamp } from '../adapt/speed';
+import type { LearningStamp } from '../learning/stamp';
 import type { AlmanacSource } from '../almanac';
 import type { SeasonSummary } from '../history';
 import type { Warehouse } from '../playlog';
@@ -45,6 +46,8 @@ export interface SeasonLine {
   rules: Record<string, unknown>;
   /** The speeds the league adapted at (../adapt/speed.ts), when any side was not at Normal. */
   speeds?: SpeedStamp[];
+  /** What the league learned by (../learning/stamp.ts), when it wasn't Classic throughout. */
+  learning?: LearningStamp[];
 }
 
 /**
@@ -156,6 +159,7 @@ export function seasonLinesOf(history: readonly SeasonSummary[]): SeasonLine[] {
     records: Object.fromEntries(Object.entries(h.records).map(([t, r]) => [t, { w: r[0], l: r[1], t: r[2], pf: r[3], pa: r[4] }])),
     rules: h.rules as Record<string, unknown>,
     ...(h.speeds?.length ? { speeds: h.speeds } : {}),
+    ...(h.learning?.length ? { learning: h.learning } : {}),
   }));
 }
 

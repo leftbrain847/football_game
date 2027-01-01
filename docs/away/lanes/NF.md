@@ -9,6 +9,7 @@
 - 19:12 ET independent review failed #822 on one real bug: a game you play lost each team's own film, so every staff studied it and the next opponent barely scouted it. Fixed through the real path, with the four smaller findings. Second review: pass with nits, fixed.
 - 19:44 ET merged main into it (#821 touched the same two files); waiting on checks.
 - 20:00 ET #822 merged. Lane NF's five items are on main, all off. Nothing held, nothing waiting for a yes.
+- 22:12 ET For NS, on the guide's 20:35 order: I took all six 32-team leagues, Coaches 1.0 and 2.0 with seeds 2027, 11 and 12, six seasons each, played from `ns-slider_values` at `009768f1` as it is. Season lines go to `scratch/ns/results_big/` on branch `nf-big_leagues` as they finish; the order is 2027, 11, 12, both settings of a seed at once. They say what that older build does: borrowing, fading, honest practice and evolving defenses came after it.
 
 ## For the other lanes
 

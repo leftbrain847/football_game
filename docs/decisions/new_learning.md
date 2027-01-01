@@ -26,6 +26,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - A saved league with no setting is `classic`. New leagues too, until J switches the default.
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
 - **The screen** (League rules, Coaches tab, under adaptation speed; `src/client/sandbox/learning.ts`, words in `learning/words.ts`): Classic or New, a line on switching back, and on New both sliders in tenths with 1.0 marked. The line under a slider is worked out from the numbers the code uses, so a retuned curve changes the words too. The game has one look (dark), so there is no light version.
+- **On the record:** a season whose way of learning changed is marked like one whose speed or rules did: in the trends, the rulebook's list of changes and the almanac, with the week when it was during a season (`learningEdits`).
 
 ## Decided by J, 2026-12-31
 
@@ -33,7 +34,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - Staffs learn only what a rule or physics change did to the worth of bodies, never their worth in general (`adjusted_overall.md` stands).
 - No "Nothing" setting (adaptation speed Off is that). "Everything" (the whole matrix, tried or not) is a sandbox option, off.
 - At adaptation speed Off, a rule change fades nothing.
-- Defenses that evolve (#801) stay off until the matrix can test them.
+- Defenses that evolve (#801) stay off until the matrix can test them. Inside `new` they are a part of their own, `defenses`, off ([defenses_evolve.md](defenses_evolve.md)).
 - The older plan for one slider for everyone is replaced by the two above.
 
 ## How it is built (2026-12-31)
@@ -53,6 +54,7 @@ How much a man learns from **other people's** experience. His own always counts 
 | `practice.ts` `inventNew` | a staff's new plays, in place of classic's loop ([honest_practice.md](honest_practice.md)) | `adaptOffseason` |
 | `change.ts` `changeDue`, `changing` | work before a season's first game, kept in `adaptNew` | `practicing` |
 | `players.ts` `playersFilm` | how much league film a man is given | `withFilm` |
+| `defenses.ts` `evoIn` | whether staffs keep defenses of their own, and how (the only part that ships off) | `startGame`, `adaptOffseason` |
 | `film.ts` `ownCamera`, `teamTape` | who was on the field, and what each staff makes of it | `match.ts`, `studyFilm`, `staffBefore` |
 
 - **New film stays out of classic's memory:** a decision only `new` keeps goes in `NEW_DECISIONS` (`state.ts`); `classicTape` drops it. Classic's own film of the same choice is still written.
@@ -81,3 +83,27 @@ How much a man learns from **other people's** experience. His own always counts 
 - **The rules lab's values expire.** A new league's staffs start from the lab's values of each position, a guess from before anyone played. Classic reads them for good, whatever the rules become. With `new` they are read until there is a season of film, and only under the rules the lab was run on (`labStands`, `learning/change.ts`).
 - **A ball carrier's weight counts once.** Classic gives a carrier's weight a draft and free agency multiplier from the league's carries, beside the same film's points in his worth. With `new` only his worth counts, like every other position.
 - **Measured first** (two 8-team leagues, 5-minute quarters, four summers each, every summer run both ways): the multiplier moved a carrier's value by 7% on average and up to its 25% cap, while in his worth, which has a bar for noise, no weight of back had cleared it yet. So mostly it was noise counted once, not a true reading counted twice. Taking it out moves the average drafted carrier 0 to 8 picks, and the backs drafted weigh the same to 2 lb.
+
+## Trying the game out (lane NR, 2026-12-31, `src/league/learning/trial.ts`)
+
+A league on `new` tries itself out before its next game when it is new, when its rules or physics change (the clock alone aside), and when a position's men are 20 lb or 2.5 in from what they were at the last trial. Classic never does.
+
+- **The games:** full games between its own teams under the rules as they now are, every staff calling its own book. At least 24, and at least 2 a team.
+- **Old rules against new:** each snap is played once more from the same seed as the game was before the change, and the difference is added up by kind of play. So the staffs learn that a rule pays runs, say, without being told what it is about. A difference counts only as far as it stands clear of its own error.
+- **What a staff gets:** its own trial games are film, by the coaches slider, like any other. And what it remembers of each kind of play from before the change is put at what that kind is worth now (`putRight`), each side at its speed: one set to Off keeps what it has.
+- **What it doesn't get:** nothing about who carried the ball or how big he was. Trial snaps don't count as plays faced, so a new idea still surprises the first time it counts, nor as proof for copying a play.
+- **How long it lasts:** for the season's games, then the summer's study folds it into what the staffs know and it is dropped. A league switched to classic before that summer loses it.
+- **Bodies and attributes:** what a house rule or a change of physics did to them is still the teams' practice (`trait_practice.ts`), the same for both systems. Changed downs or scoring are not practiced for bodies.
+- **Workers:** a trial's games are dealt out like the teams' practice, and end in the same league either way. The page says "Teams are trying the game out before the season".
+
+**Does it help?** In a 12-team league's first season half the teams had their trial film and half didn't, then the halves swapped (`coaches` 1, full-length quarters, 10 games a team). Points a game better off with it, same team in the same league, net of points against; the bar (1 point, and twice the standard error) was on file before these seeds were played:
+
+| League | Seeds 5 to 8 | Average | Standard error |
+|---|---|---|---|
+| Standard rules | 4.3, 2.9, 0.0, 2.7 | **+2.5** | 0.9 |
+| Two points for a run of five yards | 8.4, 11.2, -0.2, 5.7 | **+6.3** | 2.4 |
+
+Both clear the bar. In the league that pays for runs, teams with a trial ran on 90% of plays in the first three weeks; those without on 63 to 68%. Four leagues a row is not many, and both halves play the same season, so it says a team with a trial beats one without, not that the league scores more.
+
+**Bodies under a changed rulebook: tried, not built.** The same finished play can be valued in both games (four downs or three) and the nudged pairs compared as for a house rule. At 2,000 snaps twice, three downs showed nothing above luck in a first league, while a league that had changed nothing came within a hair of trusting "better backs all round" (3.5 standard errors, the bar is 4): what points are worth is itself measured with error, and that error lets general worth in. Staffs must never learn that, so changed downs and scoring say nothing about bodies.
+

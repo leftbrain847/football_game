@@ -5,17 +5,58 @@
  * with the practice (`learningRules`, ../store/rewind.ts; `withLearned`, src/client/league/learn.ts), and nothing else of it.
  * `changeDue` must be false once it is there.
  */
-import { labOf, rulesKey } from '../lab';
+import { deepMerge, type DeepPartial, type GameConfig } from '../../../engine/src';
+import { epRulesKey } from '../adapt/ep_table';
+import { sameFootball } from '../adapt/learn';
+import { ratesOf } from '../adapt/speed';
 import type { LeagueSimConfig } from '../config';
 import type { EpLearning } from '../ep_bootstrap';
-import type { Dealt } from '../trait_practice';
+import { labOf, rulesKey } from '../lab';
+import { gameFranchise, newSeason, withFilm, type Coaching, type GameContext } from '../season';
+import { practiceGame, type Dealt } from '../trait_practice';
 import type { LeagueWorld } from '../world';
 import { newLearning, type LearningConfig } from './config';
+import { adaptInUse } from './state';
+import { addTrial, averageMen, otherMen, trialJobs, type TrialGame, type TrialWas } from './trial';
+import { DEFAULT_TRIAL } from './trial_config';
+import type { TrialMemory } from './trial_film';
 
-export const changeDue = (_w: LeagueWorld, _now: LearningConfig): boolean => false;
+const clear = (rules: LeagueWorld['rules']): string => JSON.stringify(rules ?? {});
 
-export function* changing(w: LeagueWorld, _now: LearningConfig, _cfg: Pick<LeagueSimConfig, 'traits'>, _dealt: boolean): Dealt<EpLearning, LeagueWorld> {
-  return w;
+/** Why the league has to try itself out before its next game, if it does. `noted`: it knows this game well enough, and only its men are written down, for the next time they change. */
+function tryOut(w: LeagueWorld, now: LearningConfig): 'new' | 'rules' | 'bodies' | 'noted' | null {
+  const a = adaptInUse(w), rates = ratesOf(w.franchise);
+  // It is film for staffs that study their own (./film.ts), and a league that isn't learning learns nothing from it.
+  if (!a || !now.film.enabled || (!rates.offense && !rates.defense) || w.franchise.league.teams.length < 2) return null;
+  const rules = clear(w.rules), had = a.trial;
+  if (had && !sameFootball(had.rules, rules)) return 'rules';
+  if (had) return otherMen(had.bodies, averageMen(w.franchise)) ? 'bodies' : null;
+  return !sameFootball(a.rulesKey, rules) ? 'rules' : w.history.length ? 'noted' : 'new';
+}
+
+export const changeDue = (w: LeagueWorld, now: LearningConfig): boolean => tryOut(w, now) !== null;
+
+/** `engine`: a rulebook merged into the league's game settings. */
+export function* changing(w: LeagueWorld, now: LearningConfig, cfg: LeagueSimConfig, ruled: LeagueSimConfig, coaching: Coaching | undefined, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
+  const why = tryOut(w, now), a = adaptInUse(w);
+  if (!why || !a) return w;
+  const rules = clear(w.rules), year = w.franchise.clock.year;
+  const keep = (x: Pick<TrialMemory, 'games' | 'film' | 'moved'>): LeagueWorld => ({ ...w, adaptNew: { ...a, trial: { v: 1, rules, year, bodies: averageMen(w.franchise), ...x } } });
+  if (why === 'noted') return keep({ games: 0 });
+  // The game its staffs remember: the one they last studied, or the standard one for a new league.
+  const changed = !sameFootball(a.rulesKey, rules), engine = changed ? deepMerge(cfg.game.engine as GameConfig, JSON.parse(a.rulesKey) as GameConfig) as DeepPartial<GameConfig> : null;
+  const was: TrialWas | undefined = engine ? { engine, ep: a.epKey === epRulesKey(engine) ? a.ep : {} } : undefined;
+  const ctx: GameContext = withFilm({ franchise: gameFranchise(w.franchise), game: ruled.game, ...(coaching ? { coaching } : {}), learnBase: w.tendencies ?? {} }, newSeason(w.franchise, ruled));
+  const jobs = trialJobs(w.franchise, rules, was, { ...DEFAULT_TRIAL, ...cfg.trial });
+  // This season's film from before another change stays on it, and counts for as little as any from other rules.
+  let all: TrialGame = { film: a.trial?.year === year ? a.trial.film ?? {} : {}, moved: {} };
+  for (const [g, job] of jobs.entries()) {
+    const handed = dealt ? yield { ctx, job, next: (n) => jobs.slice(g + 1, g + 1 + n) } : null;
+    if (dealt && !handed) throw new Error('a trial game was asked for and not handed back');
+    for (const s of handed || practiceGame(ctx, job)) { if (s.trial) all = addTrial(all, s.trial); if (!handed) yield { done: Math.floor((100 * g) / jobs.length), games: 100, traits: 'trial' }; }
+    yield { done: Math.floor((100 * (g + 1)) / jobs.length), games: 100, traits: 'trial' };
+  }
+  return keep({ games: jobs.length, film: all.film, ...(was ? { moved: all.moved } : {}) });
 }
 
 /** Does the new system do its part in this league about a changed game? */

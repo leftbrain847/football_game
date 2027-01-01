@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { newWorld } from '../../src/league';
+import { newWorld, rulesLog } from '../../src/league';
+import { changeKind, ruleChangeWords, ruleChanges } from '../../src/league/insight/model';
+import type { LearningStamp } from '../../src/league/learning/stamp';
 import { DEFAULT_LEARNING, fullLearning, learningOf, trimLearning, type LeagueLearning } from '../../src/league/learning/config';
 import { weightsAt } from '../../src/league/learning/film';
 import { SLIDERS_SAY, SYSTEM_SAYS, SYSTEM_SWITCH, learningChanges, learningLines, sliderNow } from '../../src/league/learning/words';
@@ -95,6 +97,27 @@ describe('a change of it, in a list of changes', () => {
   it('is enough on its own for a Look ahead to list', () => {
     const f0 = smallFranchise(11), f = franchiseOf(newWorld(f0, { adaptive: true }), f0.league.teams[0]!.id);
     expect(lookWordsOf(f, { sandbox: { learning: { system: 'new' } }, book: {}, rulebook: {}, bodies: 'changed', setup: false }).changes).toEqual(['Learning: Classic → New']);
+  });
+});
+
+describe('what a season was learned by', () => {
+  const season = (year: number, learning?: LearningStamp[]) => ({ season: year, year, rules: {}, ...(learning ? { learning } : {}) });
+  const history = [season(2026), season(2027, [[1, 'new', 1, 1]]), season(2028, [[1, 'new', 1, 1], [5, 'new', 1.5, 1]]), season(2029)];
+
+  it('marks the trends where it changed', () => {
+    expect(ruleChanges(history).map((c) => [c.season, ruleChangeWords(c), changeKind(c)])).toEqual([
+      [2027, 'Learning: Classic → New', 'change of learning'],
+      [2028, 'Coaches learn from others: 1.0 → 1.5 from week 5', 'change of learning'],
+      [2029, 'Learning: New → Classic', 'change of learning'],
+    ]);
+  });
+
+  it('and stands in the rulebook’s list of changes, newest first', () => {
+    expect(rulesLog(history).map((e) => [e.year, e.week, e.changes.map((c) => c.text)])).toEqual([
+      [2029, undefined, ['Learning: New → Classic']],
+      [2028, 5, ['Coaches learn from others: 1.0 → 1.5']],
+      [2027, undefined, ['Learning: Classic → New']],
+    ]);
   });
 });
 
