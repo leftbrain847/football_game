@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { addLines, emptyBox, KICK_KEYS, matchLineups, packLine, tallyKick, unpackLine, type GameBox, type StatKey, type StatLine, type TeamLineup } from '../../src/franchise';
 import { DEFAULT_LEAGUE_SIM_CONFIG, gameSeed, newSeason, newWorld, nextWeekGames, playGame, simYears, summarize, type GameResult, type LeagueSimConfig, type LeagueWorld } from '../../src/league';
 import { DEFAULT_ALMANAC_CONFIG, honoursOf } from '../../src/league/almanac';
-import { addCareers, kicksSince, type CareerTotals, type SeasonSummary } from '../../src/league/history';
+import { addCareers, kicksSince, leadersIn, packKicks, type CareerTotals, type SeasonSummary } from '../../src/league/history';
 import { COL, PLAY_KINDS } from '../../src/league/playlog';
 import { yearsHere } from '../../src/league/mind/stay';
 import { dealTerms } from '../../src/league/deals';
@@ -87,6 +87,19 @@ describe('seasons and careers', () => {
     const { kicks: _k, ...half } = s;
     expect(summarize(f, half, cfg(true)).leaders).not.toHaveProperty('fgm');
     expect(newSeason(f, cfg(false))).not.toHaveProperty('kicks');
+  });
+
+  it('the history keeps the four boards as one list of men, and gives each back as it was', () => {
+    const l = (id: string, value: number, pos: 'K' | 'P' | 'QB', team = home) => ({ id, name: `Man ${id}`, pos, team, value, gp: 9 });
+    const records = Object.fromEntries(f.league.teams.map((t) => [t.id, [0, 0, 0, 0, 0, 0] as [number, number, number, number, number, number]]));
+    const leaders = { py: [l('q', 900, 'QB')], fgm: [l('b', 9, 'K'), l('a', 7, 'K', away), l('c', 7, 'K')], fgl: [l('q', 61, 'QB'), l('b', 55, 'K')], xpm: [], pny: [l('p', 800, 'P')] }, kept = packKicks({ leaders, records });
+    for (const k of ['py', 'fgm', 'fgl', 'xpm', 'pny'] as const) { expect(leadersIn(kept, k), k).toEqual(leaders[k]); expect(leadersIn({ leaders, records }, k), k).toEqual(leaders[k]); }
+    expect(JSON.stringify(kept).length).toBeLessThan(JSON.stringify({ leaders, records }).length - 200);
+    // A season that counted no kicks has no boards, and is kept as it is.
+    const none = { leaders: { py: leaders.py }, records };
+    expect(packKicks(none)).toBe(none);
+    expect(leadersIn(none, 'fgm')).toBeUndefined();
+    expect(kicksSince([{ year: 2030, ...none }, { year: 2031, ...kept }], 2032)).toBe(2031);
   });
 
   it('two seasons and two summers of an adaptive league come out the same, counted or not: only the record holds more', () => {

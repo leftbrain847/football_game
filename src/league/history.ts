@@ -34,6 +34,7 @@ export interface SeasonSummary {
   records: Record<TeamId, [number, number, number, number, number, number]>;
   playoffs: { r: number; h: TeamId; a: TeamId; s: [number, number]; ot: boolean }[];
   averages: LeagueAverages;
+  /** Read a season of the history with `leadersIn`: it keeps its kicking boards packed (`packKicks`). */
   leaders: Partial<Record<StatKey, Leader[]>>;
   archetypes: Partial<Record<Position, Archetype>>;
   /**
@@ -120,6 +121,34 @@ export const LEADER_KEYS: readonly StatKey[] = ['py', 'pt', 'ry', 'rt', 'cy', 'r
 export function kicksSince(history: readonly Pick<SeasonSummary, 'year' | 'leaders'>[], now: number): number | null {
   if (!history.length || history[0]!.leaders.fgm) return null;
   return history.find((h) => h.leaders.fgm)?.year ?? now;
+}
+
+/** The kicking boards, in the order a packed man's numbers are kept. */
+const KICK_BOARDS = ['fgm', 'fgl', 'xpm', 'pny'] as const;
+/** A man on any kicking board, once: id, name, position, his team (its place in `records`), games, then his number on each of `KICK_BOARDS` (0: he isn't on that one). */
+type KickMan = [PlayerId, string, Position, number, number, number, number, number, number];
+
+/**
+ * A season as the history keeps it: its four kicking boards as one list of the men on them, under `fgm`. The same few
+ * kickers lead three of the four, and four boards of full rows were a seventh of an old season's size (film.ts
+ * `SLIM_BUDGET`). Nothing is lost: `leadersIn` gives each board back as it was.
+ */
+export function packKicks<T extends Pick<SeasonSummary, 'leaders' | 'records'>>(h: T): T {
+  if (!h.leaders.fgm) return h;
+  const { fgm, fgl, xpm, pny, ...leaders } = h.leaders, boards = [fgm, fgl, xpm, pny].map((b) => b ?? []), teams = Object.keys(h.records);
+  const men = new Map(boards.flat().map((l) => [l.id, l] as const));
+  const packed: KickMan[] = [...men.values()].map((l) => [l.id, l.name, l.pos, teams.indexOf(l.team), l.gp, ...(boards.map((b) => b.find((x) => x.id === l.id)?.value ?? 0) as [number, number, number, number])]);
+  return { ...h, leaders: { ...leaders, fgm: packed as unknown as Leader[] } };
+}
+
+/** A season's board for a stat, best first, however the history keeps it (`packKicks`); undefined: that season has none. */
+export function leadersIn(h: Pick<SeasonSummary, 'leaders'> & Partial<Pick<SeasonSummary, 'records'>>, key: StatKey): Leader[] | undefined {
+  const at = (KICK_BOARDS as readonly string[]).indexOf(key), kept = h.leaders.fgm as unknown as (Leader | KickMan)[] | undefined;
+  if (at < 0 || !kept || (kept[0] && !Array.isArray(kept[0]))) return h.leaders[key];
+  const teams = Object.keys(h.records ?? {}), i = (5 + at) as 5 | 6 | 7 | 8;
+  return (kept as KickMan[]).filter((m) => m[i] > 0)
+    .map((m): Leader => ({ id: m[0], name: m[1], pos: m[2], team: teams[m[3]] ?? '', value: m[i], gp: m[4] }))
+    .sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
 }
 
 export function averagesOf(s: LeagueSeason): LeagueAverages {

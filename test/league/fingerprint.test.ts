@@ -126,7 +126,7 @@ const EXPECTED = {
   // Ablation = `DEFAULT_FREAK_CLASS_CONFIG.enabled` off returns 12e46b87…; plays, inputs, games and the stepper did not move.
   // long: a man you gave your word to, and what teams are known for (J approved #686, 2026-12-30; docs/decisions/your_word.md): a team's name moves what
   // men ask, so other men sign in the summer. Ablation = `DEFAULT_WORD_CONFIG.enabled` off returns b379f36c…; plays, inputs, games and the stepper did not move.
-  long: 'd38363278563f57931565fe74c56dd5b',
+  long: '96d584f2336dfacba0f68189366b7569',
 };
 
 /** A 128-bit hash (four 32-bit multiply-xorshift lanes) over strings and float bits: plain code, no node APIs. */
