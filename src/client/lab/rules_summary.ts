@@ -3,6 +3,7 @@
  * the franchise's pending rules (src/league/lab/setup.ts) and the sandbox settings, no DOM.
  */
 import { speedLines } from '../../league/adapt/speed_words';
+import { madeOn } from '../../league/learning/made_on';
 import { learningLines } from '../../league/learning/words';
 import type { FranchiseState } from '../../franchise';
 import { ruleChanges } from '../../league/rulebook';
@@ -16,7 +17,7 @@ export function setupChanges(state: FranchiseState, sandbox: SandboxSettings): s
   const bodies = Object.keys(t.players ?? {}), coaches = Object.keys(t.coaches ?? {});
   if (bodies.length) changes.push(`Bodies reshaped: ${bodies.join(', ')}`);
   if (coaches.length) changes.push(`Coaches reshaped: ${coaches.length} setting${coaches.length === 1 ? '' : 's'}`);
-  changes.push(...speedLines(t.speed), ...learningLines(t.learning));
+  changes.push(...speedLines(t.speed), ...learningLines(t.learning, madeOn(state)));
   const lateral = lateralWords(t.aiLaterals);
   if (lateral) changes.push(lateral);
   if (t.practiceSnaps) changes.push(`Teams practice house rules for ${t.practiceSnaps} snaps`);

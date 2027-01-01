@@ -2,7 +2,7 @@
  * Franchise screens: the save slots, a new franchise (whose team, how it starts, its rules; saved as soon as it's made), the team hub (./hub.ts),
  * and export / import as copy-paste text. Logic lives in src/franchise; storage in ./store.ts.
  */
-import { deriveSeed, draftOf, readSave, startFranchise, writeSave, type FranchiseState, type StartMode } from '../../franchise';
+import { deriveSeed, draftOf, readSave, writeSave, type FranchiseState, type StartMode } from '../../franchise';
 import { generateLeague, teamName, withTeamIn, type LeagueSpec, type TeamSpec } from '../../teams';
 import { openEditor } from '../teams/editor';
 import { loadTeams } from '../teams/store';
@@ -18,6 +18,7 @@ import { deleteSlot, exportSlot, freeSlot, listSlots, loadFranchise, openSaves, 
 import { markRoute, setShellFranchise } from '../shell/shell';
 import { pageHeader, section, skeleton } from '../ds/components';
 import { withNewDecides } from '../../league/decide';
+import { newLeague } from './new_league';
 import { dropAhead, learnAhead } from '../league/learn';
 import { learningNow } from '../league/learn_first';
 import { leagueSim } from '../league/job_app';
@@ -156,7 +157,7 @@ function showModes(onExit: () => void, seed: number, league: LeagueSpec, team: T
 /** Step 3: the league is made and saved, then its rules (every start), then the draft room or the hub. */
 async function build(onExit: () => void, seed: number, league: LeagueSpec, team: TeamSpec, mode: StartMode): Promise<void> {
   await loading(`Building ${teamName(team)}`, 'A new league: every roster, coach and schedule, made fresh.');
-  const state = withNewDecides(startFranchise(seed, mode, { leagueSpec: league, userTeamId: team.id, pastDrafts: mode === 'pre_draft' ? 'to_come' : 'held' }));
+  const state = newLeague(seed, mode, league, team.id);
   // Saved at once, so the rules, the draft and depth chart edits have a slot to land in.
   const b = await saves(), free = freeSlot(await listSlots(b));
   let slot: string | null = null, note = 'Not saved yet: every slot is full. Delete one, then save.';

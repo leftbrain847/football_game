@@ -6,7 +6,7 @@
  * the rules it was played under, each stretch of a season changed part-way through too (`SeasonSummary.eras`). Pure.
  */
 import { speedEdits, speedsAfter } from './adapt/speed_words';
-import { learnedAfter, learningEdits } from './learning/words';
+import { learnedAfter, learnedFirst, learningEdits } from './learning/words';
 import { DEFAULT_GAME_CONFIG, type DeepPartial, type GameConfig } from '../../engine/src';
 import { customRuleWords, type CustomRule } from '../../engine/src';
 import type { SeasonSummary } from './history';
@@ -247,7 +247,7 @@ export interface RulesLogEntry { year: number; week?: number; changes: RuleChang
  */
 export function rulesLog(history: readonly Pick<SeasonSummary, 'year' | 'rules' | 'eras' | 'speeds' | 'learning'>[], next?: { year: number; rules: DeepPartial<GameConfig> }): RulesLogEntry[] {
   const out: RulesLogEntry[] = [];
-  let prev: DeepPartial<GameConfig> = {}, speed = speedsAfter(undefined), learned = learnedAfter(undefined);
+  let prev: DeepPartial<GameConfig> = {}, speed = speedsAfter(undefined), learned = learnedFirst(history[0]?.learning);
   for (const h of history) {
     const at = out.length;
     // A season whose rules changed during it: each stretch against the one before.
