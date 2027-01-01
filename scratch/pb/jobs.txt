@@ -1,0 +1,16 @@
+mix_a 14
+mix_b 14
+mix_a 15
+mix_b 15
+mix_a 16
+mix_b 16
+mix_a 17
+mix_b 17
+mix_evolve_a 14
+mix_evolve_b 14
+mix_evolve_a 15
+mix_evolve_b 15
+mix_evolve_a 16
+mix_evolve_b 16
+mix_evolve_a 17
+mix_evolve_b 17
