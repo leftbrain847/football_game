@@ -230,8 +230,9 @@ export function playPriors(staff: Pick<TeamStaff, 'book' | 'style'>, sit: Situat
 export function playWeights(staff: TeamStaff, sit: Situation, base: GameConfig, cfg: CallerConfig = DEFAULT_CALLER_CONFIG, sk: string = situationOf(sit, base), plus?: readonly number[]): number[] {
   // The hierarchy: the book in this situation → the book overall → an average play (0).
   const mean = bookMean(staff, cfg), offset = shrink(bookFilm(staff, sk), mean, cfg.adaptive.priorSnaps) - mean;
-  const values = staff.book.map((e, i) => scoreOf(staff, e.program.id, sk, cfg, playStart(staff, e.program.id, mean), offset) + (plus?.[i] ?? 0));
-  return chooseWeights(playPriors(staff, sit, base, cfg), values, chooserOf(staff.style), cfg.adaptive);
+  const lean = weighing(staff, chooserOf(staff.style), cfg.adaptive, 'offense'), sits = lean.sitSnaps === cfg.adaptive.sitPriorSnaps ? cfg : { ...cfg, adaptive: { ...cfg.adaptive, sitPriorSnaps: lean.sitSnaps } };
+  const values = staff.book.map((e, i) => scoreOf(staff, e.program.id, sk, sits, playStart(staff, e.program.id, mean), offset) + (plus?.[i] ?? 0));
+  return chooseWeights(playPriors(staff, sit, base, cfg), values, lean.who, lean.a);
 }
 
 /** The share of a staff's calls in a situation that are runs (what `playWeights` gives its runs). */

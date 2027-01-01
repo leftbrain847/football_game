@@ -21,6 +21,9 @@
 | Different plays in the league's books after 6 seasons | 110 (100, 119) | 89 (77, 100) |
 | Teams' plays alike | 36% | 51% (+15 ± 1) |
 | Teams' calls alike | 60% | 83% (+24 ± 2) |
+- 01:26 ET | By the 00:55 order the 32-team leagues moved to `bfdfd717`, from season 1. On `a91a087c0` one seed (2027) had finished: 61 points a game in seasons 4-6 at Coaches 1.0, 52 at 2.0; 54 different plays against 45. One league each: a lead, no more.
+- 02:22 ET | On `bfdfd717`, seed 2027: 62 points a game in seasons 4-6 at 1.0, 47 at 2.0. Seeds 11 and 12 are playing. The table comes when they are in.
+- 03:18 ET | **#886 is ready and held for J:** new leagues start on New, his stay on Classic. Green, reviewed, no expected value moved, pictures in it. Line to paste: "OK to merge football_game #886". It must go in after ND's fix for older seasons. Found on the way: simming week 1 of a fresh 32-team league took 84 seconds on New against 48 on Classic here (one try each), because every team plays a trial game first.
 
 ## For the other lanes
 
@@ -37,3 +40,4 @@
 1. While `new` makes the calls, classic studies every season but invents nothing. Inventing too would double every summer's practice, for plays nobody runs. Recommendation and default taken: study only.
 2. What a position or a body is worth on the field (`src/league/usage`) stays league-wide at every coaches setting: the table speaks of plays, and thin film there would make rosters lurch. Default taken: leave it.
 3. A staff scouts its next opponent's plays as if it had faced them, snap for snap, the weight you gave games you play. If new plays stop paying because of it, `FilmConfig.scouted` is the number to lower (NS and NM measure it).
+4. #886: start new leagues at Coaches 1.0, as you set it, or higher? Default taken: 1.0. The whole leagues at 1.0, 1.5 and 2.0 (NS's log, due 08:00) are what to read first.
