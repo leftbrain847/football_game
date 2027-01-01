@@ -5,7 +5,7 @@
  * rows have been evicted the pick comes from its index and the film from its kept plays, if the snap was kept; else
  * the card says the film is gone. The pick is pure (src/league/playweek.ts); this file reads the store and draws.
  */
-import { carrierOf, COL, adaptNow, leagueOf, partOf, playOfWeek, playOfWeekIndexed, unpackWarehouse, weekWords, type KeptPlays, type PackedWarehouse, type Warehouse, type WeekPlay } from '../../league';
+import { carrierOf, COL, adaptTold, leagueOf, partOf, playOfWeek, playOfWeekIndexed, unpackWarehouse, weekWords, type KeptPlays, type PackedWarehouse, type Warehouse, type WeekPlay } from '../../league';
 import { simVocabulary, snapFacts, snapFilm } from '../../league/insight';
 import { lineageOf, worldForSeason } from '../../league/store/chunks';
 import type { FranchiseState } from '../../franchise';
@@ -53,7 +53,7 @@ const sign = (x: number): string => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixe
 
 /** The card for a found play. */
 export function playOfWeekCard(state: FranchiseState, f: WeekFind, openPlay?: OpenPlay): HTMLElement {
-  const l = leagueOf(state), vocab = simVocabulary({ franchise: state, adapt: adaptNow(state) });
+  const l = leagueOf(state), vocab = simVocabulary({ franchise: state, adapt: adaptTold(state) });
   const p = f.pick, facts = f.wh ? snapFacts(f.wh, f.row, vocab) : null;
   const who = p.carrier ? state.players[p.carrier] : undefined;
   const yards = f.wh ? f.wh.plays[f.row]![COL.yards]! / 100 : p.yards;

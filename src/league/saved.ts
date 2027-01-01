@@ -74,6 +74,20 @@ export function adaptNow(state: FranchiseState): AdaptState | null {
   return l && adaptInUse({ ...l, franchise: state });
 }
 
+/**
+ * `adaptNow` for the pages that tell the league's story: with the plays only the other memory knows, so a season played
+ * before a switch keeps its plays' names. No team runs those now: each is gone since the last season it was on film.
+ * `adaptNow` itself in a league that never switched.
+ */
+export function adaptTold(state: FranchiseState): AdaptState | null {
+  const l = leagueOf(state), now = adaptNow(state), other = l && (now === l.adapt ? l.adaptNew : l.adapt);
+  if (!now || !other) return now;
+  const gone = Object.entries(other.lore).filter(([id]) => !now.lore[id]);
+  if (!gone.length) return now;
+  const last = (id: string): number | undefined => l.history.reduce<number | undefined>((y, h) => (h.tape.plays[id] ? Math.max(y ?? h.year, h.year) : y), undefined);
+  return { ...now, lore: { ...Object.fromEntries(gone.map(([id, p]) => [id, { ...p, teams: 0, died: p.died ?? last(id) ?? p.born }])), ...now.lore } };
+}
+
 /** A league with a person's change made in both its memories (./learning/state.ts): a play he gives a team is there whichever makes the calls. */
 export const inBothMemories = (league: LeagueSave, change: (a: AdaptState) => AdaptState): LeagueSave =>
   ({ ...league, ...(league.adapt ? { adapt: change(league.adapt) } : {}), ...(league.adaptNew ? { adaptNew: change(league.adaptNew) } : {}) });

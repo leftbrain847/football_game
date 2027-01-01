@@ -32,6 +32,7 @@ How much a man learns from **other people's** experience. His own always counts 
 - The settings screen says what 1.0 means and what moving either way does, in plain words.
 - **The screen** (League rules, Coaches tab, under adaptation speed; `src/client/sandbox/learning.ts`, words in `learning/words.ts`): Classic or New, a line on switching back, and on New both sliders in tenths with 1.0 marked. The line under a slider is worked out from the numbers the code uses, so a retuned curve changes the words too. The game has one look (dark), so there is no light version.
 - **On the record:** a season whose way of learning changed is marked like one whose speed or rules did: in the trends, the rulebook's list of changes and the almanac, with the week when it was during a season (`learningEdits`).
+- **Plays keep their names after a switch** (2027-01-01): each system remembers only the plays its own staffs drew up or copied, so a league back on Classic showed the plays of its New seasons as "A play since forgotten", or by code. The pages that tell its story now read both memories (`adaptTold`, `saved.ts`); a play only the waiting one knows is shown as gone since the last season it was run. Games and books are as they were.
 
 ## Decided by J, 2026-12-31
 
