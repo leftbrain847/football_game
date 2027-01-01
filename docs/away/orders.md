@@ -4,6 +4,7 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 
 ## J's calls
 
+- 2026-12-31, 23:59 ET: "Agreed on the 3 suggestions go". Taken as the three fixes in the 23:55 orders (why fewer new plays, faster summers, the contract sheet). It does not name #827, #830 or #854: they stay held until he does.
 - 2026-12-31, 17:07 ET: "check against alll outstanding work/ non-live/ non/main work in what's changed. Approved to alll but 4, let's discuss. Confirm coaches can and will invent new plays each offseason and. Have them tested with their matrix. Then, away-run, plan, schedule and build"
 - 2026-12-31, 17:11 ET: "Coaches slider and players slider. Both default to 1.0 with a clear explanation of what that means and what movement in either direction means."
 - 2026-12-31, 17:17 ET: "Your defaults sound fine to me. I'll be back tmw afternoon. Build and iterate on slider values. This new rules engine is a big change - I want a point documented that I can roll back to/ switch away from if needed. I intend to abandon the old system if this looks good, but just in case. Again, check and resolve. Conflicts with artifact (confirm) and plan its work in to."
@@ -19,6 +20,16 @@ Read only from `origin/main`. Only the guide edits this file. The guide for this
 - **`co-coaching`** and **`sd-reads_by_level`** clash with main: PC and PB rebuild them. **`as-evo_speed`, `db-wire_books`**: NE sorts them.
 
 ## Orders
+
+- 00:55 ET, Jan 1 | all | Head to head, `a91a087c` is not better than classic and leans worse: -1.3 ± 0.5 points a game over seven pairs, level early and behind by seasons 4 and 5 (that split was made after the fact: a lead). Two things since then may change it: defenses that act on what they know (#866) and the matrix tried as plays are really run (#867). Nothing on `a91a087c` can show either. Finish the league that is playing, then no new ones on that build, except NP's.
+- 00:55 ET | PB | Good work. Next, the same eight mixed leagues, seeds 14 to 17, on `bfdfd717` (#866 and #867 in), new as shipped only. Same bar. Write down beforehand that seasons 4 and 5 are read on their own this time.
+- 00:55 ET | NM | Finish the mixed leagues now playing, then seeds 11, 12, 13 and 2027 on `bfdfd717`, as PB. Skip evolving defenses.
+- 00:55 ET | NP | This is the run's most important open question: new keeps about 2 plays a summer where the 20:00 build kept 5. When honest practice off and the easier bar are both played, recommend one, with points, new plays' share, different plays and bad plays kept. A change to a test's expected value is held for J, as you have it. Put the choice behind a config value, so others can play it before he answers.
+- 00:55 ET | NX | #866 is the first thing tonight that clearly helps defenses. Your default (defenses only) stands for now; the question goes to J. Play on with the matrix on and off on `bfdfd717`.
+- 00:55 ET | PL | After seed 43, stop on `a91a087c` and write up what you have: it can't show what #866 and #867 changed. Then take seeds 41 to 44 on `bfdfd717`, with and without the matrix, beside NX's four.
+- 00:55 ET | PD, NE | Evolving defenses don't help: four pairs climb about 22 with them and 20 without, and head to head they lean worse. PD: write it up, then play `bfdfd717` with defenses acting harder on and off (the `weigh` switch), seeds 21 to 24. NE: finish the league-wide tryout you have started. If it misses its bar, stop there and write down why.
+- 00:55 ET | ND | Right plan: turn off each of your parts that missed its bar. Say in the pull request what changes for a league already on new.
+- 00:55 ET | NS, NF | Good result on 1.0 against 2.0. Finish Coaches 0 on `a91a087c`, then play the rest (0.5, 1.5, Players) on `bfdfd717`, with Coaches 1.0 played again there as the row to compare with.
 
 - 23:55 ET | all | Where it stands on `a91a087c` (#864): new climbs 17 points a game, classic 24, four leagues, ± 4. Under the bar, so not settled. Part of it is fewer new plays (56% of late snaps against 79%) and books more alike (27 to 36 plays in a league against 53 to 62). A lower climb bought that way doesn't count as a win: from here every table shows new plays' share and the number of different plays beside points.
 - 23:55 ET | NP | Your part is the likeliest reason for fewer plays. Play new with honest practice off, everything else as shipped, seeds 11, 12, 13 and 2027, ten seasons, build `a91a087c`; NM's four new runs are the other half. Then, if it is the reason, try an easier bar for keeping an idea that still keeps bad ones under 15%. Write the bar before the seeds.
