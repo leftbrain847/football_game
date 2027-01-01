@@ -13,9 +13,14 @@
 - 20:51 | #847 open, held for J: a saved season may be 1.2 KB bigger, for the four kicking boards. #827 stays red on that one test until it is in.
 - 21:05 | #830 brought up to date, with four real seasons played with and without coaches: nothing that can be told from luck.
 - 21:15 | Built on `pc-who_teaches`, to be held for J: the card says why he passes down as much as he does.
+- 22:30 | #847 closed: the kicks are stored smaller in #827 instead, and the size limit stays as it was. #854 (why he passes down as much as he does) and #827 green, held.
+- 02:31 ET, 1-1 | On J's 01:57 go: #827, #830 and #854 are in. #830's pin was worked out again on top of #827 and proved both ways.
+- 04:40 | Pictures for J's page, from a league really played (12 teams, 13 seasons, every snap): [kicking leaders](https://raw.githubusercontent.com/leftbrain847/football_game/de919ea2648aab93bb24b80f8f3664bf8a65fdde/real_kicking_leaders.png), [a staff with a former player as head coach](https://raw.githubusercontent.com/leftbrain847/football_game/de919ea2648aab93bb24b80f8f3664bf8a65fdde/real_staff.png), [his page](https://raw.githubusercontent.com/leftbrain847/football_game/de919ea2648aab93bb24b80f8f3664bf8a65fdde/real_coach_page.png). First hire after season 6, first head coach after season 11.
+- 04:45 | Playing 32-team leagues at Coaches 1.5, seeds 12 and 13, on `bfdfd717`, for NF's table. Season lines on branch `pc-big_leagues`, `scratch/ns/results_big/`.
 
 ## Questions for J
 
-1. Should former players go on to run sides and teams in your leagues? Recommend yes. In four test leagues about one in ten of those jobs is theirs after 10 years, and about one in three after 30. Coaches do grow a little more alike over the decades. Default taken: off, with the switch-on held for you.
+1. (Answered 1-1, 01:57: #830 is in.) Former players go on to run sides and teams.
 2. Should hard work and years in the league also decide how much a man passes down, beside leadership? Built, both at 0. At a quarter each a lesson is worth 13% more and the league is no different that we could measure. Recommend yes, later: it moves a pinned result for a small effect. Default taken: 0.
 3. A kicker's or coach's numbers start the day these switches go on; older seasons aren't filled in. Recommend leaving it so, and saying so on the page, as it does now.
+4. Is 7,500 bytes still the right limit for an old season in a save? The test's one small league passes by 46 bytes; of 30 seasons in six such leagues, 7 were over before kicks were counted and 19 are now. No save breaks. Default taken: left alone.
