@@ -115,7 +115,8 @@ function teachLine(c: ImpactContext, from: PersonalityKey | TraitId): string {
   const when = canTeach(c.player, M) ? '' : `From season ${M.minSeasons} of his career: `;
   const who = `${when ? 'y' : 'Y'}oung men at his position who aren't as good as him yet`;
   if (from === 'mentor') { const more = at(M.label); return `${when}${who} grow another ${points(more, more)} a year faster with him on the team, unless someone there teaches better.`; }
-  const lo = at(teachingShare(Math.max(0, e.mean - e.sd), false, M)), hi = at(teachingShare(Math.min(100, e.mean + e.sd), false, M));
+  const also = { workEthic: c.character.workEthic.mean, seasons: Math.max(M.minSeasons, c.player.experience + 1) };
+  const lo = at(teachingShare(Math.max(0, e.mean - e.sd), false, M, also)), hi = at(teachingShare(Math.min(100, e.mean + e.sd), false, M, also));
   const labelled = (c.known ? c.known.traits ?? [] : c.player.traits).includes('mentor');
   if (hi < SHOWN) return labelled ? 'His leadership adds nothing to what he teaches.' : "Not enough of a leader to speed up anyone's growth.";
   return `${when}${who} ${lo < SHOWN ? `may grow up to ${points(hi, hi)}` : `grow ${points(lo, hi)}`} a year faster with him on the team, unless someone there teaches better.`;

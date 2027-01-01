@@ -3,7 +3,7 @@
  * today and what it is worth, by what you know of each man's leadership (never the true score), and who would step in
  * if a teacher left. After: who a man has taught, counted. Pure.
  */
-import { DEFAULT_CHARACTER_CONFIG } from '../../franchise/mind/character';
+import { DEFAULT_CHARACTER_CONFIG, readOf } from '../../franchise/mind/character';
 import { fullName, overall } from '../../franchise/player';
 import { whereIs } from '../../franchise/roster';
 import { countOf } from '../../franchise/words';
@@ -13,7 +13,7 @@ import { growthRate, growthShown } from '../develop';
 import { leagueOf } from '../saved';
 import { characterIn } from './know';
 import { jobNow } from './coaching';
-import { DEFAULT_MENTOR_CONFIG, lessonsOf, sureGiven, sureOf, teachingShare, type Lesson, type PositionCoach, type TaughtRow } from './mentor';
+import { canTeach, DEFAULT_MENTOR_CONFIG, lessonsOf, sureGiven, sureOf, teachingShare, type Lesson, type MentorConfig, type PositionCoach, type TaughtRow, type TeachingScore } from './mentor';
 
 /** Overall points a year, from the least to the most it can be by what you know. */
 export interface Worth { lo: number; hi: number }
@@ -27,9 +27,9 @@ export function passingDown(state: FranchiseState, team: TeamId, cfg: LeagueSimC
   const M = cfg.mentor ?? DEFAULT_MENTOR_CONFIG, r = state.rosters[team], home = state.league.teams.find((t) => t.id === team);
   if (!M.enabled || !r || !home) return [];
   const year = state.clock.year + 1, coaches = { [team]: leagueOf(state)?.coaches?.[team] ?? [] };
-  const seen = new Map<PlayerId, { mean: number; sd: number }>();
-  const known = (id: PlayerId): { mean: number; sd: number } => { let e = seen.get(id); if (!e) { e = characterIn(state, id)?.character.leadership ?? DEFAULT_CHARACTER_CONFIG.prior; seen.set(id, e); } return e; };
-  const lead = (p: Player): number => known(p.id).mean;
+  const seen = new Map<PlayerId, Record<TeachingScore, { mean: number; sd: number }>>();
+  const known = (id: PlayerId): Record<TeachingScore, { mean: number; sd: number }> => { let e = seen.get(id); if (!e) { e = characterIn(state, id)?.character ?? { leadership: DEFAULT_CHARACTER_CONFIG.prior, workEthic: DEFAULT_CHARACTER_CONFIG.prior }; seen.set(id, e); } return e; };
+  const lead = (p: Player, score: TeachingScore): number => known(p.id)[score].mean;
   const only: FranchiseState = { ...state, league: { ...state.league, teams: [home] } };
   const without = (gone: PlayerId | null): Map<PlayerId, Lesson> => {
     const keep = (ids: readonly PlayerId[]): PlayerId[] => ids.filter((id) => id !== gone);
@@ -38,7 +38,7 @@ export function passingDown(state: FranchiseState, team: TeamId, cfg: LeagueSimC
   const by = new Map<PlayerId, TeacherView>();
   for (const [id, l] of without(null)) {
     const q = state.players[id]!, t = state.players[l.teacher], worthOf = (share: number): number => Math.max(0, Math.min(growthShown(q, cfg.aging) * (growthRate(q, 0, cfg.aging, share) - growthRate(q, 0, cfg.aging)), q.potential - overall(q)));
-    const e = l.coach ? null : known(l.teacher), at = (x: number): number => worthOf(teachingShare(Math.min(100, Math.max(0, x)), !!t?.traits.includes('mentor'), M));
+    const k = l.coach ? null : known(l.teacher), e = k?.leadership, at = (x: number): number => worthOf(teachingShare(Math.min(100, Math.max(0, x)), !!t?.traits.includes('mentor'), M, k && t ? { workEthic: k.workEthic.mean, seasons: t.experience + 1 } : undefined));
     const band = Math.floor(l.share / COACH_BAND) * COACH_BAND;
     const view = by.get(l.teacher) ?? { id: l.teacher, name: l.name, coach: !!l.coach, pupils: [] };
     view.pupils.push({ id, worth: e ? { lo: at(e.mean - e.sd), hi: at(e.mean + e.sd) } : { lo: worthOf(band), hi: worthOf(band + COACH_BAND) }, instead: null });
@@ -107,7 +107,22 @@ export function teachersOf(state: FranchiseState, id: PlayerId): { name: string;
   }).sort((a, b) => b.sure - a.sure || (a.name < b.name ? -1 : 1));
 }
 
-export interface PassingWords { teaches: string[]; learns: string | null; gave: string | null; pupils: string[]; had: string[] }
+/**
+ * Why he passes down as much as he does: only what the rule reads (`MentorConfig`), each as the impression you have of
+ * it, never the score behind it. Null for a man who doesn't teach.
+ */
+export function whyWords(state: FranchiseState, p: Player, M: MentorConfig = DEFAULT_MENTOR_CONFIG): string | null {
+  const c = characterIn(state, p.id)?.character;
+  if (!c || !canTeach(p, M)) return null;
+  const said = (k: TeachingScore): string | null => { const r = readOf(k, c[k]); return r.words ? `${r.hedge ? `${r.hedge.toLowerCase()} ` : 'is '}${r.words.charAt(0).toLowerCase()}${r.words.slice(1)}` : null; };
+  const lead = said('leadership'), work = M.also?.workEthic ? said('workEthic') : null, seasons = p.experience + 1;
+  const parts = [...(lead ? [`he ${lead}`] : []), ...(work ? [`he ${work}`] : []), ...(M.also?.years && seasons > M.minSeasons ? [`he has ${seasons} seasons behind him`] : [])];
+  const from = ['his leadership', ...(M.also?.workEthic ? ['how hard he works'] : []), ...(M.also?.years ? ['his years in the league'] : []), ...(p.traits.includes('mentor') ? ['being known as a mentor'] : [])];
+  const list = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  return `How much he passes down comes from ${list(from)}${parts.length ? `: ${list(parts)}` : ''}.`;
+}
+
+export interface PassingWords { /** What decides how much he passes down (`whyWords`). */ why: string | null; teaches: string[]; learns: string | null; gave: string | null; pupils: string[]; had: string[] }
 
 /** Everything passing it down says of one man in the league, before and after; null when it says nothing (or the switch is off). */
 export function passingWords(state: FranchiseState, id: PlayerId, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): PassingWords | null {
@@ -126,6 +141,6 @@ export function passingWords(state: FranchiseState, id: PlayerId, cfg: LeagueSim
   const mine = views.flatMap((v) => v.pupils.filter((p) => p.id === id).map((p) => ({ v, w: worthWords(p.worth) })))[0];
   const learns = mine?.w ? `${mine.v.coach ? `Coach ${mine.v.name}` : mine.v.name} would teach him: he would grow ${mine.w} faster.` : null;
   const rows = taughtBy(state, id), had = teachersOf(state, id).map((t) => `${t.name}: ${gaveWords(t.sure)}, from ${offseasons(t.times)}`);
-  const out = { teaches, learns, gave: taughtSummary(rows), pupils: taughtMost(rows), had };
+  const out = { why: teaches.length || rows.length ? whyWords(state, state.players[id]!, cfg.mentor ?? DEFAULT_MENTOR_CONFIG) : null, teaches, learns, gave: taughtSummary(rows), pupils: taughtMost(rows), had };
   return teaches.length || learns || rows.length || had.length ? out : null;
 }

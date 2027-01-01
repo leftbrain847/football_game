@@ -22,7 +22,7 @@ import { metBy, staleAt, teamTape } from './learning/film';
 import type { Tape } from './match';
 import { bootDue, seasonBooting, seasonEp, type EpLearning, type SeasonBoot } from './ep_bootstrap';
 import { DEFAULT_ONE_EP, epRulesKey } from './adapt/ep_table';
-import { addCareers, isNotable, retiredEntry, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
+import { addCareers, isNotable, packKicks, retiredEntry, summarize, type CareerTotals, type HallEntry, type SeasonSummary } from './history';
 import { aiTrades, developAll, freeAgency, freeAgents, rebuildDepthCharts, retirements, runDraft, tradeModelsOf } from './offseason';
 import { addRecords, learnedAt, playSeason, rankTeams, type Coaching, type LeagueSeason, type WeekStep } from './season';
 import { inSeasonDepth, withCharts } from './usage/inseason';
@@ -525,7 +525,7 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
   // Each player's decision record takes the season's games; players who left the league leave it.
   const tendencies = recordsAfter(w.tendencies ?? {}, learnedAt(season.learned, w.franchise.players, w.adapt ? ratesOf(w.franchise) : undefined), world.franchise.players);
   // Only the newest seasons keep their full film (film.ts): a long league's save stays small.
-  const next: LeagueWorld = { ...world, tendencies, history: trimFilm([...w.history, { ...summary, moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
+  const next: LeagueWorld = { ...world, tendencies, history: trimFilm([...w.history, { ...packKicks(summary), moves: o.moves, ...(adapt ? { adapt } : {}) }], cfg.history.tapeSeasons) };
   // A league that has been measured is measured again every offseason, as it now stands (rosters, staffs, rules).
   const mcfg = cfg.adjusted ?? (w.adjusted ? DEFAULT_ADJUSTED_CONFIG : undefined);
   // One expected-points source: the coming season's start is worked out now and kept, so the saved world carries it.

@@ -11,7 +11,7 @@
  *
  * Pure. Nothing here touches a snap. Off nothing calls it: every offseason is as it was. On by default (docs/decisions/passing_it_down.md).
  */
-import type { PersonalityKey, TraitId } from '../../franchise/config';
+import type { PersonalityKey } from '../../franchise/config';
 import { ageOf, careerAges, fullName, overall } from '../../franchise/player';
 import type { Position } from '../../franchise/positions';
 import type { FranchiseState, Player, PlayerId, TeamId } from '../../franchise/types';
@@ -27,6 +27,12 @@ export interface MentorConfig {
   leadership: number;
   from: number;
   label: number;
+  /**
+   * What makes a leader teach more or less, as shares of what his leadership adds (0 and 0: leadership alone, as it
+   * began): `workEthic` for a work ethic of 100, taken off for one of 0, nothing at 50; `years` once he has finished
+   * `fullYears` seasons, growing from nothing at `minSeasons`. Absent (a season kept from before it): leadership alone. A man who is no leader has nothing to make more of.
+   */
+  also?: { workEthic: number; years: number; fullYears: number };
   /** Finished seasons a man needs before he teaches. */
   minSeasons: number;
   /** A man who has given this many overall points to at least this many men gets the Mentor label for it. */
@@ -38,16 +44,27 @@ export interface MentorConfig {
 export const DEFAULT_MENTOR_CONFIG: MentorConfig = {
   enabled: true,
   leadership: 0.24, from: 50, label: 0.12, minSeasons: 5,
+  also: { workEthic: 0, years: 0, fullYears: 12 },
   earn: { points: 4, pupils: 3 },
   coach: { points: 3, pace: 0.75, years: 4 },
 };
 
-/** What a man of this leadership (0 to 100) adds to a pupil's share of growth. */
-export const teachingShare = (leadership: number, label: boolean, cfg: MentorConfig = DEFAULT_MENTOR_CONFIG): number =>
-  cfg.leadership * Math.max(0, (leadership - cfg.from) / (100 - cfg.from)) + (label ? cfg.label : 0);
+/** What else a teacher brings (`MentorConfig.also`): his work ethic (0 to 100), and the seasons he has finished. */
+export interface Also { workEthic: number; seasons: number }
+/** How much more, or less, of his leadership a man passes on for the rest of what he is (1: as it is). */
+export const alsoShare = (a: Also, cfg: MentorConfig = DEFAULT_MENTOR_CONFIG): number =>
+  (cfg.also ? Math.max(0, 1 + cfg.also.workEthic * ((a.workEthic - 50) / 50) + cfg.also.years * Math.min(1, Math.max(0, (a.seasons - cfg.minSeasons) / Math.max(1, cfg.also.fullYears - cfg.minSeasons)))) : 1);
 
-type Teacher = { personality: Pick<Record<PersonalityKey, number>, 'leadership'>; traits: readonly TraitId[] };
-const shareOf = (p: Teacher, cfg: MentorConfig, leadership = p.personality.leadership): number => teachingShare(leadership, p.traits.includes('mentor'), cfg);
+/** What a man of this leadership (0 to 100) adds to a pupil's share of growth; `also`: his work ethic and years (absent: a man of 50 in his first season of teaching). */
+export const teachingShare = (leadership: number, label: boolean, cfg: MentorConfig = DEFAULT_MENTOR_CONFIG, also?: Also): number =>
+  cfg.leadership * Math.max(0, (leadership - cfg.from) / (100 - cfg.from)) * (also ? alsoShare(also, cfg) : 1) + (label ? cfg.label : 0);
+
+/** The scores that decide how much a man passes on. */
+export type TeachingScore = Extract<PersonalityKey, 'leadership' | 'workEthic'>;
+/** A man's score as a page may know it; the offseason reads the true one. */
+export type ScoreRead = (p: Player, score: TeachingScore) => number;
+const TRUE_SCORE: ScoreRead = (p, k) => p.personality[k];
+const shareOf = (p: Player, cfg: MentorConfig, read: ScoreRead = TRUE_SCORE): number => teachingShare(read(p, 'leadership'), p.traits.includes('mentor'), cfg, { workEthic: read(p, 'workEthic'), seasons: p.experience + 1 });
 
 /** A retired man on a team's staff: `share` is what he adds, `until` the last season whose offseason he teaches in. */
 export interface PositionCoach { id: PlayerId; name: string; pos: Position; share: number; since: number; until: number }
@@ -65,16 +82,16 @@ export const canTeach = (p: Pick<Player, 'experience'>, cfg: MentorConfig = DEFA
 /**
  * Every lesson of the offseason that ages the league into `year`, by pupil, from the rosters the season ended with (a
  * man who retires that summer still taught his last season). A practice squad man can learn but not teach. The teacher
- * is whoever adds most (a tie: the lower id). `leadership`: what each teacher is taken to have; a preview for a person
+ * is whoever adds most (a tie: the lower id). `read`: what each teacher is taken to have; a preview for a person
  * hands in what he knows of it (mind/passing.ts), the offseason itself reads the true one.
  */
-export function lessonsOf(state: FranchiseState, year: number, coaches: Coaches = {}, cfg: MentorConfig = DEFAULT_MENTOR_CONFIG, leadership: (p: Player) => number = (p) => p.personality.leadership): Map<PlayerId, Lesson> {
+export function lessonsOf(state: FranchiseState, year: number, coaches: Coaches = {}, cfg: MentorConfig = DEFAULT_MENTOR_CONFIG, read: ScoreRead = TRUE_SCORE): Map<PlayerId, Lesson> {
   const out = new Map<PlayerId, Lesson>();
   for (const { id: team } of state.league.teams) {
     const r = state.rosters[team];
     if (!r) continue;
     const at = (ids: readonly PlayerId[]): Player[] => ids.flatMap((id) => state.players[id] ?? []);
-    const teachers = at([...r.active, ...r.reserve]).filter((p) => canTeach(p, cfg)).map((p) => ({ p, share: shareOf(p, cfg, leadership(p)), ovr: overall(p) })).filter((t) => t.share > 0);
+    const teachers = at([...r.active, ...r.reserve]).filter((p) => canTeach(p, cfg)).map((p) => ({ p, share: shareOf(p, cfg, read), ovr: overall(p) })).filter((t) => t.share > 0);
     for (const q of at([...r.active, ...r.reserve, ...r.practice])) {
       if (!growing(q, year)) continue;
       const mine = overall(q);

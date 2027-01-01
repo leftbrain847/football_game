@@ -11,7 +11,7 @@ import { deriveSeed } from '../../franchise/seeds';
 import { startFranchise } from '../../franchise/draft/start';
 import type { FranchiseState } from '../../franchise/types';
 import { generateLeague, type LeagueSpec } from '../../teams';
-import type { SeasonSummary } from '../history';
+import { leadersIn, type SeasonSummary } from '../history';
 import { rulesKey } from '../lab';
 import { applySetup, setupRules } from '../lab/setup';
 import type { RuleValue } from '../rulebook';
@@ -193,7 +193,7 @@ export function measureChallenge(q: ChallengeQuestion, history: readonly Pick<Se
       return pick(choices[i >= 0 ? i : m.edges.length]!.id, `${k} different champion${k === 1 ? '' : 's'} in ${n} seasons`);
     }
     case 'leaderGroup': {
-      const top = last.leaders[m.stat]?.[0];
+      const top = leadersIn(last, m.stat)?.[0];
       if (!top) return pick('other', `${m.noun}: nobody in season ${n}`);
       const g = m.groups.find((x) => x.positions.includes(top.pos));
       return pick(g?.id ?? 'other', `${m.noun} in season ${n}: a ${top.pos} with ${top.value}`);

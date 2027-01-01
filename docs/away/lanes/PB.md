@@ -14,6 +14,8 @@
 - 19:45 ET | #818 merged by the guide on J's 19:44 approval. Everything in lane PB is on main.
 - 23:02 ET | Took half of NM's item 2, as ordered: seeds 14 to 17 on `a91a087c`, both halves, without and with evolving defenses. This machine first replayed a season of NM's and got every number the same.
 - 00:43 ET, 1-1 | All sixteen leagues done. Below.
+- 01:02 ET | The guide's 00:55 order: the same eight leagues on `bfdfd717`. How they will be read was committed to `pb-mixed_leagues` first. NM's script needed a one-character fix for #866 (`bundle_bfdfd717.mjs` there); with nobody on new the mixed league is still classic to the last number.
+- 01:54 ET | Done, no failures. Below.
 
 ## Old and new staffs in one league (for NM and the guide)
 
@@ -34,6 +36,22 @@ Half the teams learn by new, half by classic, then the same league with the halv
 - **My reading, a guess:** new plays are what wins (NM's item 1), honest practice keeps fewer of them, and nothing in new makes up for it. NP's runs with honest practice off are the test.
 
 Script, every season's numbers and the tables: `scratch/pb/` on branch `pb-mixed_leagues`.
+
+### Again on `bfdfd717`: defenses act on what they know (#866), the matrix tried as plays are run (#867)
+
+The same eight leagues, new as shipped. Both readings were fixed before a game was played. NM's three pairs are what it had finished by 01:55 ET.
+
+| New's points a game less classic's | My 4 pairs | With NM's 3 | By the bar |
+| --- | --- | --- | --- |
+| All five seasons | -1.1 ± 0.3 (-2.0, -0.7, -1.2, -0.6) | -1.5 ± 0.6 | no clear difference, just short of worse |
+| **Seasons 4 and 5 alone** | **-2.1 ± 0.5** (-3.0, -1.5, -1.1, -2.6) | **-2.3 ± 0.6** | **worse** |
+
+- **New still falls behind with time.** It was a lead on `a91a087c`; here it was named beforehand and it held.
+- **The two new parts didn't show a gain.** The same four pairs moved +0.2 ± 1.0 over five seasons and +0.7 ± 1.7 in seasons 4 and 5. Four pairs can't rule out a gain of a point or two.
+- **Where it loses, seasons 4 and 5, all games:** new's teams score 24.2 and allow 25.4; classic's score 27.1 and allow 25.9. So the gap is mostly new's offense scoring less, not its defense allowing more.
+- **Plays:** new's six teams hold 13 different new plays against classic's 17, and 4.8 a team against 7.4. New plays are 44% of snaps in season 5 (48% with NM's).
+- **Points a game:** 43 in seasons 1 and 2, 51 in 4 and 5, as before.
+- **What I would do, for the guide:** put the next hour on new's offense keeping and copying more good plays (NP's easier bar) before more work on its defense. That the thinner books are the cause is still a guess: this shows they go together.
 
 ## Questions for J
 

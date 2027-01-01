@@ -141,3 +141,6 @@ One summer in Chrome slowed four times, in seconds (four workers worked out from
 
 If it has to be shorter on one thread, the cheapest thing to test first is `maxSnaps` for the matrix and `confirm` for practice, both plain settings.
 
+## What's left before `new` is the default
+
+- **An older season on `new`, made again, is played by today's parts.** A saved season keeps only what its league changed (`{ system: 'new' }`, in `snapshotOf`, `src/league/store/season_log.ts`), not which parts were on or their numbers, and `configOfSnapshot` restores neither. So when a default inside `new` moves (#866, #877), its games come out different. Seen: week 2 of the same season, scores differ with borrowing, fading and personnel on and off. Classic seasons are safe, and no live build has `new` yet. To fix: keep the whole setting and the parts' numbers with the season, and play it again by those; a season that doesn't say was played before this was kept. Best done once the numbers stop moving.

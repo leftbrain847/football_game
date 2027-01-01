@@ -7,7 +7,7 @@
 import type { FranchiseState, PlayerId, TeamId } from '../../franchise/types';
 import { teamName } from '../../teams';
 import { roundLabel } from '../almanac';
-import type { SeasonSummary } from '../history';
+import { leadersIn, type SeasonSummary } from '../history';
 import { columnsOf, counted, filesOf, followed, itemsOf as all, LEADER_WORDS, manOfTheYear, mostNamed, nth, say, summer, word } from './book_people';
 import type { Turn } from './threads';
 import type { Chapter, Column, Fact, Item, Take, Thread, When } from './types';
@@ -108,7 +108,7 @@ export function seasonFacts(s: BookSeason, team: TeamId, teams: BookSource['team
     }));
   } else if (s.champion) out.push(fact('finish', 'season_finish', { how: 'missed' }));
   for (const [key, stat] of LEADER_WORDS) {
-    const all = s.leaders[key] ?? [], least = all[all.length - 1]?.value;
+    const all = leadersIn(s, key) ?? [], least = all[all.length - 1]?.value;
     for (const l of all) {
       const place = 1 + all.filter((x) => x.value > l.value).length;
       // Level with the last man listed: someone unlisted may be level too, so only "among the top N" is known of him.
