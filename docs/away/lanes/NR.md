@@ -22,6 +22,8 @@
 - 00:50 ET, Jan 1 | the contract sheet no longer freezes after a rule change: 47 seconds frozen before, 1 now, measured in the browser. Its own pull request.
 - 00:58 ET #873 merged (the contract sheet).
 - 01:55 ET a summer on new is shared out better over the workers, same results: in a slowed browser with four workers, 107 to 63 seconds for an aged league of 12, 107 to 78 for 32 teams. On one thread nothing got faster; what each part costs and earns is in `docs/decisions/new_learning.md`. Its own pull request.
+- 02:16 ET #879 merged (summers shared out better).
+- 02:30 ET the way back, walked in the app at phone size (one season on classic, three on new, back, and on): no error and nothing missing but one thing. While new was on, classic's side went on copying, so 42 plays had been pushed out of 24 teams' classic books. Fixed: the system that waits studies and leaves its books alone. The whole walk is being played again on the fix.
 
 ## For the guide
 
