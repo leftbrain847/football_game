@@ -1,0 +1,12 @@
+mix PB: 4 pairs, margin -1.33 ± 0.88 by pair, ± 1.23 by league [(14, 0.2), (15, -2.6), (16, -3.1), (17, 0.2)]; seasons 1-2 0.8 ± 0.4, 4-5 -2.8 ± 1.3; points a game y1-2 42.3, y4-5 51.2; new plays' share of snaps in y5 45%
+mix NM: 3 pairs, margin -1.14 ± 0.06 by pair, ± 0.93 by league [(11, -1.1), (13, -1.2), (2027, -1.0)]; seasons 1-2 0.5 ± 0.6, 4-5 -2.5 ± 0.5; points a game y1-2 42.7, y4-5 51.5; new plays' share of snaps in y5 49%
+mix PB+NM: 7 pairs, margin -1.25 ± 0.47 by pair, ± 0.78 by league [(11, -1.1), (13, -1.2), (2027, -1.0), (14, 0.2), (15, -2.6), (16, -3.1), (17, 0.2)]; seasons 1-2 0.7 ± 0.3, 4-5 -2.7 ± 0.7; points a game y1-2 42.5, y4-5 51.3; new plays' share of snaps in y5 47%
+  mix new's six teams after 5 seasons: 11.1 different new plays in their books, 4.1 a team, 0.9 of them its own
+  mix classic's six teams after 5 seasons: 16.8 different new plays in their books, 6.6 a team, 2.4 of them its own
+  mix new less classic, different plays: -5.6 ± 1.3 [-2, -2, -5, -12, -6, -9, -7, -2]
+mix_evolve PB: 4 pairs, margin -2.22 ± 0.46 by pair, ± 0.91 by league [(14, -2.6), (15, -1.3), (16, -3.3), (17, -1.7)]; seasons 1-2 -0.9 ± 0.6, 4-5 -4.0 ± 1.5; points a game y1-2 42.3, y4-5 56.2; new plays' share of snaps in y5 48%
+mix_evolve NM: 2 pairs, margin -0.30 ± 0.72 by pair, ± 2.05 by league [(13, -1.0), (2027, 0.4)]; seasons 1-2 -0.5 ± 0.9, 4-5 -1.0 ± 0.3; points a game y1-2 43.5, y4-5 58.6; new plays' share of snaps in y5 57%
+mix_evolve PB+NM: 6 pairs, margin -1.58 ± 0.53 by pair, ± 0.90 by league [(13, -1.0), (2027, 0.4), (14, -2.6), (15, -1.3), (16, -3.3), (17, -1.7)]; seasons 1-2 -0.8 ± 0.4, 4-5 -3.0 ± 1.1; points a game y1-2 42.7, y4-5 57.0; new plays' share of snaps in y5 51%
+  mix_evolve new's six teams after 5 seasons: 11.1 different new plays in their books, 4.0 a team, 0.9 of them its own
+  mix_evolve classic's six teams after 5 seasons: 15.1 different new plays in their books, 6.5 a team, 1.8 of them its own
+  mix_evolve new less classic, different plays: -4.0 ± 1.1 [-3, -4, -2, -7, -4, -9, -4, 1]
