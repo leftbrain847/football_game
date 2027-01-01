@@ -707,14 +707,15 @@ export function adaptOffseason(state: FranchiseState, a: AdaptState, tape: Tape,
     }
     staffs[t] = { ...st, book };
   }
-  // (Threads working ahead on a few staffs leave it: it needs them all.)
-  if (EVO.enabled && EVO.tryouts && rd > 0 && !only) {
+  // (Threads working ahead on a few staffs each play some defenses' first round of it, which needs everyone's film.)
+  if (EVO.enabled && EVO.tryouts && rd > 0) {
+    const all = only ? Object.fromEntries(state.league.teams.map(({ id: t }) => [t, staffs[t] ?? studyFilm(seed, year, withLearning(a.staffs[t]!, o.learning), tape, keep, cfg, rates)])) : staffs;
     const legal = deepMerge(deepMerge(DEFAULT_GAME_CONFIG, game.engine), rules);
     const d = tryoutSummer({
-      state, staffs, tries, prep: practicePrep(state, teamIds[0]!, rules, game), tape, year, seed, rate: rd, changed, ep, ecfg: cfg.epa, caller: cfg.caller, lore: evoLore, names: defenseNames,
+      state, staffs: all, tries, ...(memo ? { memo } : {}), ...(only ? { only } : {}), prep: practicePrep(state, teamIds[0]!, rules, game), tape, year, seed, rate: rd, changed, ep, ecfg: cfg.epa, caller: cfg.caller, lore: evoLore, names: defenseNames,
       plays: facedPlays(Object.entries(tape.plays).flatMap(([pid, l]) => (a.lore[pid] && programLegal(a.lore[pid]!.program, legal) ? [{ program: a.lore[pid]!.program, snaps: l[0] }] : []))),
     }, EVO.tryouts, EVO);
-    for (const t of teamIds) staffs[t] = forgetOthers(d.staffs[t]!);
+    for (const t of only ? [] : teamIds) staffs[t] = forgetOthers(d.staffs[t]!);
     for (const l of d.born) bornDefenses[l.design.id] = l;
     report.defenses = d.report;
   }

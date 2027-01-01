@@ -21,7 +21,7 @@ import { bookWorth, deepSeats, evolved, facedSnap, startingShare, type FacedPlay
 import { EVO_DECISION, type DefenseEvoConfig } from '../adapt/defense_evo_config';
 import { defenseIdeaFrom, defenseText } from '../adapt/defense_mutate';
 import type { EpModel, EpaConfig } from '../adapt/epa';
-import type { PracticePrep } from '../adapt/learn';
+import type { PracticeMemo, PracticePrep } from '../adapt/learn';
 import { playName } from '../adapt/names';
 import { repEpa } from '../adapt/practice_rep';
 import { callCounter, counterMemo, type CallerConfig, type TeamStaff } from '../adapt/staff';
@@ -67,6 +67,9 @@ export interface TryoutSummer {
   ep: EpModel; ecfg: EpaConfig; caller: CallerConfig;
   lore: Readonly<Record<string, DefenseLore>>;
   names: Set<string>;
+  /** First rounds worked out by other threads, or for them (`only`: this thread's teams; nothing is decided then). */
+  memo?: PracticeMemo;
+  only?: ReadonlySet<TeamId>;
 }
 export interface TryoutResult { staffs: Record<TeamId, TeamStaff>; born: DefenseLore[]; report: { tried: number; kept: number; cut: number; copied: number; dropped: number } }
 
@@ -85,24 +88,40 @@ export function cellsPlayed(decisions: Tape['decisions']): CellUse[] {
 /** What a defense in a book is thought to save in a situation: its tryouts there, pulled toward what the film says. */
 const thought = (e: DefenseBookEntry, sit: string, film: ReturnType<typeof bookWorth>, doubt: number): number => { const t = e.tried?.[sit]; return shrink(t ? [t[0], t[0] * t[1]] : undefined, film(e, sit), doubt); };
 
-/** Plays the rounds of one cell: each arm beside what the defending staff would have called on the same snap. */
-export function runRounds(fields: readonly { f: PracticeField; staff: TeamStaff }[], mix: Readonly<Record<string, number>>, arms: readonly DefenseDesign[], cell: Pick<CellUse, 'sit' | 'packageId'>, seed: number, cfg: TryoutsConfig): Map<string, Shown> {
+/**
+ * Plays the rounds of one cell: each arm beside what the defending staff would have called on the same snap. The first
+ * round, most of the work, needs nobody's results: threads may each play it for some arms (`only`, by place in the list)
+ * and leave what it showed in `memo`.
+ */
+export function runRounds(fields: readonly { f: PracticeField; staff: TeamStaff }[], mix: Readonly<Record<string, number>>, arms: readonly DefenseDesign[], cell: Pick<CellUse, 'sit' | 'packageId'>, seed: number, cfg: TryoutsConfig, memo?: PracticeMemo, only?: (arm: number) => boolean): Map<string, Shown> {
   const sums = new Map(arms.map((d) => [d.id, [0, 0, 0] as [number, number, number]])), memos = fields.map(() => counterMemo());
   // Most snaps are with other men on the field: looked at and passed over, never played.
   const most = 40 * cfg.rounds.reduce((n, r) => n + r.snaps, 0);
   let left = [...arms], next = 0;
-  for (const r of cfg.rounds) {
+  const key = (d: DefenseDesign, what: string): string => `tryout|${seed}|${cfg.rounds[0]?.snaps}|${defenseText(d)}|${what}`;
+  for (const [k, r] of cfg.rounds.entries()) {
+    if (k > 0 && only) break;
     const mean = (d: DefenseDesign): number => { const v = sums.get(d.id)!; return v[1] / Math.max(1, v[0]); };
     left = [...left].sort((a, b) => mean(b) - mean(a) || (a.id < b.id ? -1 : 1)).slice(0, Math.max(cfg.atLeast, Math.ceil(arms.length * r.share)));
+    let play = left;
+    if (k === 0) {
+      if (only) left = arms.filter((_, i) => only(i));
+      // Whoever was tried elsewhere is done with this round; the rest play it here.
+      for (const d of left) { const n = memo?.get(key(d, 'n')); if (n !== undefined) { sums.set(d.id, [n, memo!.get(key(d, 's'))!, memo!.get(key(d, 'q'))!]); next = Math.max(next, memo!.get(key(d, 'next'))!); } }
+      play = left.filter((d) => memo?.get(key(d, 'n')) === undefined);
+      if (!play.length) continue;
+      next = 0;
+    }
     for (let n = 0; n < r.snaps && next < most;) {
       const i = next++, { f, staff } = fields[i % fields.length]!, s = facedSnap(f, { sit: cell.sit, playKind: '' }, seed, i, 0);
       if (!s) return new Map();
       const own: DefenseCall = callCounter(staff, s.setup, f.prep.base, s.offense, mix, deriveSeed(seed, 'own', i), f.caller, memos[i % fields.length]);
       if (own.packageId !== cell.packageId) continue;
       const plain = repEpa(s.rep(own), f.ep, f.ecfg);
-      for (const d of left) { const v = sums.get(d.id)!, x = plain - repEpa(s.rep(d), f.ep, f.ecfg); v[0]++; v[1] += x; v[2] += x * x; }
+      for (const d of play) { const v = sums.get(d.id)!, x = plain - repEpa(s.rep(d), f.ep, f.ecfg); v[0]++; v[1] += x; v[2] += x * x; }
       n++;
     }
+    if (k === 0 && memo) for (const d of play) { const v = sums.get(d.id)!; memo.set(key(d, 'n'), v[0]).set(key(d, 's'), v[1]).set(key(d, 'q'), v[2]).set(key(d, 'next'), next); }
   }
   return new Map([...sums].filter(([, v]) => v[0] > 1).map(([id, [n, s, q]]) => [id, { snaps: n, saved: s / n, error: Math.sqrt(Math.max(0, q - (s * s) / n) / (n - 1) / n) }]));
 }
@@ -144,9 +163,10 @@ export function tryoutSummer(x: TryoutSummer, cfg: TryoutsConfig, evo: DefenseEv
   // The same pairs of teams for everything, spread over the league by id.
   const mix = Object.fromEntries(x.plays.map((p) => [p.program.id, p.snaps])), half = Math.max(1, teams.length >> 1), fields = Array.from({ length: Math.min(cfg.pairs, teams.length) }, (_, k) => {
     const i = Math.floor((k * teams.length) / Math.min(cfg.pairs, teams.length)), o = teams[i]!, d = teams[(i + half) % teams.length]!;
-    return { staff: x.staffs[d]!, f: { prep: { ...prep, lineups: matchLineups(state, o, d) }, faced, plays: x.plays, ep: x.ep, ecfg: x.ecfg, mastery: MASTERY, caller: x.caller } satisfies PracticeField };
+    return { staff: byFilm(x.staffs[d]!), f: { prep: { ...prep, lineups: matchLineups(state, o, d) }, faced, plays: x.plays, ep: x.ep, ecfg: x.ecfg, mastery: MASTERY, caller: x.caller } satisfies PracticeField };
   }).filter((p) => p.f.prep.lineups);
-  const shown = cells.map((c, k) => (fields.length && x.plays.length ? runRounds(fields, mix, [...arms[k]!.values()].map((a) => a.design), c, deriveSeed(seed, 'tryout', year, c.sit, c.packageId), cfg) : new Map<string, Shown>()));
+  const shown = cells.map((c, k) => (fields.length && x.plays.length ? runRounds(fields, mix, [...arms[k]!.values()].map((a) => a.design), c, deriveSeed(seed, 'tryout', year, c.sit, c.packageId), cfg, x.memo, x.only && ((i) => x.only!.has(teams[i % teams.length]!))) : new Map<string, Shown>()));
+  if (x.only) return { staffs: { ...x.staffs }, born, report };
   const full = cfg.rounds.reduce((n, r) => n + r.snaps, 0), staffs: Record<TeamId, TeamStaff> = {};
   for (const t of teams) {
     const st = x.staffs[t]!, f = film.get(t)!, { seen, proof } = x.tries[t] ?? { seen: () => 0, proof: Infinity }, copycat = st.style.copycat * x.rate, mostCopied = Math.round(evo.copy.max * Math.max(1, copycat));
@@ -187,6 +207,9 @@ export function tryoutSummer(x: TryoutSummer, cfg: TryoutsConfig, evo: DefenseEv
   report.cut = report.tried - report.kept;
   return { staffs, born, report };
 }
+
+/** The staff without this summer's matrix: threads working ahead haven't got it, and its calls must be theirs too. It calls by its film, as it did all season. */
+const byFilm = (st: TeamStaff): TeamStaff => { if (!st.learning?.matrix) return st; const { matrix: _m, ...learning } = st.learning; return { ...st, learning }; };
 
 /** How well the offense runs every play in a tryout, as a team that has run it a while. */
 const MASTERY = 0.85;

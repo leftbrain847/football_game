@@ -80,7 +80,7 @@ describe('a league with it on', { timeout: 180_000 }, () => {
   it('practice worked out ahead by other threads gives the same summer, and the save keeps the books', () => {
     const { w, season, after } = year(), ruled = ruledOf(w, SMALL), ids = w.franchise.league.teams.map((t) => t.id);
     const ahead = [ids.slice(0, 4), ids.slice(4)].flatMap((teams) => practiceAhead(w, season, ruled, teams, SMALL, undefined, QUICK));
-    expect(ahead.some(([k]) => k.startsWith('evo|'))).toBe(true);
+    expect(ahead.filter(([k]) => k.startsWith('tryout|') && k.endsWith('|n')).length).toBeGreaterThan(20);
     expect(afterSeason(w, season, ruled, SMALL, undefined, QUICK, { practice: ahead })).toEqual(after);
     expect(worldOf(JSON.parse(JSON.stringify(franchiseOf(after, null)))).adaptNew!.staffs).toEqual(JSON.parse(JSON.stringify(after.adaptNew!.staffs)));
   });

@@ -12,7 +12,7 @@
 - 21:24 ET the switch, off: #851. 21:30 a fresh review: pass with nits; fixed the real ones (ideas were practiced against its own offense's plays too; the copying bar went by the offense's speed; wording; more tests).
 
 - 23:00 ET main joined into #801 itself. Red there, all explained above, plus `play_recall` (one random season keeps no play of your team's) and `defenses.test.ts` (it took classic's setting from the default; fixed on main with my next change).
-- 01:00 ET the guide's question, why a defense that wins in practice doesn't win in games: answered below. What came of it is built, off: one tryout for the whole league.
+- 00:15 ET the guide's question, why a defense that wins in practice doesn't win in games: answered below. What came of it is built, off: one tryout for the whole league.
 
 ## Why a defense that wins in practice didn't win in games
 
