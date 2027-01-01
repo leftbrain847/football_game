@@ -5,20 +5,15 @@
 import { shrink, type Belief } from '../adapt/choose';
 import type { TeamStaff } from '../adapt/staff';
 import { borrowed } from './borrow';
+import { DEFAULT_MATRIX_CONFIG } from './matrix/config';
 import { matrixGain, matrixLevel, matrixValue } from './matrix/memory';
-
-/**
- * Snaps of film the tries' word on one matchup is worth. Classic gives its average 20 (`sitPriorSnaps`). Measured on
- * 16 seasons of film against the season after: 40 to 80 told best what a call would allow a play, 20 and 160 worse.
- */
-export const TRIED_SNAPS = 60;
 
 /** What a call allows a play: the staff's film of it, pulled toward what it starts from. `mean`: the call's own average; `snaps`: classic's pull. */
 export function matchupWorth(staff: TeamStaff, film: Readonly<Belief> | undefined, call: string, pid: string, mean: number, snaps: number): number {
   const now = staff.learning;
   if (!now) return shrink(film, mean, snaps);
   const tried = now.config.matrix.enabled ? matrixValue(now, staff, call, pid, mean) : null;
-  if (tried !== null) return shrink(film, tried, TRIED_SNAPS);
+  if (tried !== null) return shrink(film, tried, DEFAULT_MATRIX_CONFIG.filmWorth);
   return shrink(film, (now.config.borrow.enabled ? borrowed(now, staff, call, pid, mean) : null) ?? mean, snaps);
 }
 

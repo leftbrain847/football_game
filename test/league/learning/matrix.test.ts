@@ -14,7 +14,7 @@ import { emptyTape } from '../../../src/league/match';
 import type { LeagueWorld } from '../../../src/league/world';
 import { worthOf } from '../../../src/league/adapt/practice_rep';
 import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
-import { TRIED_SNAPS, callStart, matchupWorth, playStart } from '../../../src/league/learning/matchup';
+import { callStart, matchupWorth, playStart } from '../../../src/league/learning/matchup';
 import { callKey, type TeamStaff } from '../../../src/league/adapt/staff';
 import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
 import { findingsFor, matrixAhead, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
@@ -120,7 +120,7 @@ describe('the budget', () => {
     expect(n.get(pass.id)! / look.length).toBeGreaterThan(0.45);
     expect(plays.every((p) => (n.get(p.id) ?? 0) >= Math.floor(CFG.looks * (1 - CFG.byUse)))).toBe(true);
   });
-  it('is never overrun', () => { for (const maxSnaps of [100, 700, 1500, CFG.maxSnaps]) expect(runMatrix(input(1), pretend(1, (s) => (isTwoBackPass(s.play) ? 0.5 : 0)), { ...CFG, maxSnaps }).snaps).toBeLessThanOrEqual(maxSnaps); });
+  it('is never overrun', () => { for (const maxSnaps of [100, 700, 1500, CFG.maxSnaps]) expect(runMatrix({ ...input(1), ran: (id) => id.length ** 3 }, pretend(1, (s) => (isTwoBackPass(s.play) ? 0.5 : 0)), { ...CFG, maxSnaps }).snaps).toBeLessThanOrEqual(maxSnaps); });
 });
 
 describe('from one summer to the next', () => {
@@ -193,7 +193,7 @@ describe('what a staff goes by', () => {
     expect(callStart(staff, 'nobody calls it', 0.1)).toBe(0.1);
     expect(callStart(fresh, calls[2]!, 0.1)).toBe(0.1);
     const tried = matrixValue(m, staff, calls[0]!, pass.id, 0.1)!;
-    expect(matchupWorth(staff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo((20 + TRIED_SNAPS * tried) / (20 + TRIED_SNAPS), 9);
+    expect(matchupWorth(staff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo((20 + CFG.filmWorth * tried) / (20 + CFG.filmWorth), 9);
     // Nothing tried, and a league on classic: as it always was.
     expect(matchupWorth(staff, [20, 20], calls[0]!, 'untried', 0.1, 20)).toBeCloseTo(0.55, 9);
     expect(matchupWorth({ ...staff, learning: undefined } as unknown as TeamStaff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo(0.55, 9);
@@ -201,13 +201,29 @@ describe('what a staff goes by', () => {
   it('a staff averages a call over the plays it has met: one it never saw tells it nothing, even about the call', () => {
     const row = calls.map(() => 0), t = now(), new1 = 'a.1.0', c0 = calls[0]!;
     // The new play beats the first call; the standard one does not.
-    const m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels: row, ran: { [pass.id]: 0.5, [new1]: 0.5 }, plays: { [pass.id]: [-0.3, ...row.slice(1)], [new1]: [0.3, ...row.slice(1)] } } } }, has = { book: [], beliefs: { [new1]: [5, 0] as [number, number] } };
+    const m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels: row, used: calls.map((_, k) => (k === 1 ? 1 : 0)), ran: { [pass.id]: 0.5, [new1]: 0.5 }, plays: { [pass.id]: [-0.3, ...row.slice(1)], [new1]: [0.3, ...row.slice(1)] } } } }, has = { book: [], beliefs: { [new1]: [5, 0] as [number, number] } };
     expect(callStart({ ...fresh, beliefs: {}, learning: m }, c0, 0.1)).toBeCloseTo(-0.2, 9);
     expect(callStart({ ...has, learning: m }, c0, 0.1)).toBeCloseTo(0.1, 9);
     expect(callStart({ ...fresh, beliefs: {}, learning: { ...m, config: { ...config, everything: true } } }, c0, 0.1)).toBeCloseTo(0.1, 9);
     // And the play itself is weighed once: from the call's own average for this staff.
     expect(matrixValue(m, { book: [], beliefs: {} }, c0, pass.id, -0.2)).toBeCloseTo(-0.2, 9);
     expect(matrixValue(m, has, c0, pass.id, 0.1)).toBeCloseTo(-0.2, 9);
+  });
+  it('what a staff has met is not counted twice: easier plays all round are already in its own average', () => {
+    const t = now(), even0 = calls.map(() => 1 / calls.length), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels: calls.map(() => 0), used: even0, ran: { [pass.id]: 0.5, 'a.1.0': 0.5 }, plays: { [pass.id]: calls.map(() => -0.2), 'a.1.0': calls.map(() => 0.2) } } } };
+    expect(callStart({ ...fresh, beliefs: {}, learning: m }, calls[0]!, -0.2)).toBeCloseTo(-0.2, 9);
+    expect(matrixValue(m, { book: [], beliefs: {} }, calls[0]!, pass.id, -0.2)).toBeCloseTo(-0.2, 9);
+  });
+  it('a play put in its book counts from then on, its film the same as before', () => {
+    const t = now(), idea = { ...pass, id: 'a.1.0' }, m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels: calls.map(() => 0), used: calls.map(() => 0), ran: { [pass.id]: 0.5, [idea.id]: 0.5 }, plays: { [pass.id]: calls.map(() => -0.2), [idea.id]: calls.map(() => 0.2) } } } }, beliefs = {};
+    expect(callStart({ book: [], beliefs, learning: m }, calls[0]!, 0)).toBeCloseTo(-0.2, 9);
+    expect(callStart({ book: [{ program: idea, mastery: 1, since: 1, origin: 'user' }], beliefs, learning: m }, calls[0]!, 0)).toBeCloseTo(0, 9);
+  });
+  it('a table saved before these parts were in it still reads', () => {
+    const t = now(), { sorts: _s, ...old } = t.matrix!.table!, m: LearningNow = { ...t, plays: { 'a.9.0': factsOf(pass) }, matrix: { v: 1, table: old } }, knows = { book: [], beliefs: { 'a.9.0': [1, 0] as [number, number] } };
+    expect(matrixValue(m, knows, calls[0]!, 'a.9.0', 0)).toBeNull();
+    expect(matrixValue(m, knows, calls[0]!, pass.id, 0)).toBe(table[pass.id]![0]);
+    expect(callStart({ ...knows, learning: m }, calls[0]!, 0.1)).toBe(0.1);
   });
   it('an offense starts a play from what it gained in the tries; without them from its book\'s average', () => {
     const t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, gains: { [pass.id]: 0.2 } } } };

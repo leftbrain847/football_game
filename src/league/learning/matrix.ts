@@ -72,7 +72,7 @@ export function unpackCells(f: MatrixFilm, plays: ReadonlyMap<string, PlayProgra
  * (`made`: shares, in `calls`' order), and apart from it how each call does. Each sort of play's too, for one drawn up
  * since; and that worth of its own (`gains`), for the offense.
  */
-export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: readonly string[], ran: (pid: string) => number, made: readonly number[], inGames: MatrixConfig['inGames']): Required<Pick<MatrixTable, 'plays' | 'sorts' | 'gains' | 'levels' | 'ran'>> {
+export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: readonly string[], ran: (pid: string) => number, made: readonly number[], inGames: MatrixConfig['inGames']): Required<Pick<MatrixTable, 'plays' | 'sorts' | 'gains' | 'levels' | 'ran' | 'used'>> {
   const on = calls.map(callOfKey), rows = plays.map((p) => on.map((c) => worthIn(pool, p, c))), total = plays.reduce((a, p) => a + ran(p.id), 0);
   const level = calls.map((_, k) => plays.reduce((a, p, i) => a + rows[i]![k]! * (total > 0 ? ran(p.id) / total : 1 / plays.length), 0)), to = (v: number): number => (Math.round(v * 1000) || 0) / 1000;
   const usual = level.reduce((a, v, k) => a + v * made[k]!, 0);
@@ -81,6 +81,7 @@ export function worthTable(pool: Pool, plays: readonly PlayProgram[], calls: rea
   const sorts = Object.fromEntries(plays.map((p) => [sortOf(factsOf(p)), on.map((c) => worthIn(pool, p, c, SORT_FACTORS))]));
   return {
     plays: Object.fromEntries(plays.map((p, i) => [p.id, over(rows[i]!)])), sorts: Object.fromEntries(Object.entries(sorts).map(([k, row]) => [k, over(row)])),
+    used: made.map((v) => (Math.round(v * 1e4) || 0) / 1e4),
     ran: Object.fromEntries(plays.map((p) => [p.id, (Math.round((total > 0 ? ran(p.id) / total : 1 / plays.length) * 1e4) || 0) / 1e4])),
     levels: level.map((v) => to(inGames.call * (v - usual))),
     gains: Object.fromEntries(plays.map((p, i) => [p.id, to(inGames.play * own(rows[i]!))])),
