@@ -19,6 +19,7 @@ import {
   type PlayState,
   type ResolvedConfig,
   type SimEvent,
+  type TouchConfig,
 } from '../../engine/src';
 import { YOU_PLAY } from './session';
 import { DEFAULT_THROW_DEMO, type ThrowDemoConfig } from './throw_demo';
@@ -137,8 +138,17 @@ function lessonPassPlay(id: string, label: string, route: string | PassPlayDef['
 /** The engine's book with a lesson's play added (the lesson calls it; nothing else changes). */
 const withPlays = (...extra: PassPlayDef[]): PlayDef[] => [...DEFAULT_GAME_CONFIG.plays.entries, ...extra];
 
-/** A move that always beats the man closing on him (the drill teaches the moves, not the odds). */
-const SURE_MOVE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 900, slackMs: 1 } };
+/**
+ * A move that always beats the man closing on him, if it is made in time: in the last half second before he gets there
+ * (the drill teaches the timing, not the odds). Sooner is wasted, and he is on you before the next.
+ */
+export const SURE_MOVE = { minChance: 1, maxChance: 1, window: { fromMs: 0, toMs: 500, slackMs: 1 } };
+/**
+ * Lessons and drills on moves (`moves.touch`): a truck or a stiff-arm lands when the two men touch, and a spin goes round
+ * him. About 3.5 feet centre to centre is two men chest to chest; 1.35 yards to the side is clear of his shoulders. Games
+ * don't have this: there a won truck lands about 5 feet away.
+ */
+export const DRILL_TOUCH: TouchConfig = { gapYds: 0.5, shoveMs: 200, roundYds: 1.35, roundMaxYds: 2.5, roundYps: 8 };
 /** The run lesson's moves under Ball carrier (`next.bc.chain`): no odds lost to a repeat or a chained move. */
 const SURE_CHAIN = { chance: 1, repeatFactor: 1, repeatFloor: 1 };
 
@@ -235,12 +245,12 @@ export const DEFAULT_TUTORIAL: TutorialConfig = {
       playId: 'insideZone',
       setup: { yardsToGoal: 80 },
       layer: {
-        // You, the back and a defender every 20 yards. Each waits in your lane until you're close; any move beats him.
+        // You, the back and a defender every 20 yards. Each waits in your lane until you're close; any move made in time beats him.
         formation: { offenseCount: 2, receiverRoles: ['RB'], defenseCount: 4, defenseBands: [15, 35, 55, 75].map((depthYds) => ({ depthYds, weight: 1 })) },
         defense: { speedMultiplier: 0.9, pursuitRangeYds: 8 },
         yac: { maxMs: 30000 },
-        // (At contact a juke pressed with no time for its hop fails: here every press works, so the lesson keeps the plain moves.)
-        moves: { contact: { enabled: false }, stamina: { regenPerS: 10 }, moves: { juke: SURE_MOVE, spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE, hurdle: SURE_MOVE } },
+        // (At contact a juke pressed with no time for its hop fails: here every press in time works, so the lesson keeps the plain moves.)
+        moves: { contact: { enabled: false }, touch: DRILL_TOUCH, stamina: { regenPerS: 10 }, moves: { juke: SURE_MOVE, spin: SURE_MOVE, truck: SURE_MOVE, stiffArm: SURE_MOVE, hurdle: SURE_MOVE } },
         // With Ball carrier on (lessons follow your switch) a sure move stays sure: the same one again, or one flowed
         // into, wins as often as the first, and a truck or stiff-arm that won doesn't trip him. `drillOwn` puts this over the feature's layer.
         next: { bc: { chain: SURE_CHAIN, stumble: { afterMove: { truck: 0, stiffArm: 0 } } } },

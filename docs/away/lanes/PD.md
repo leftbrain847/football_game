@@ -4,6 +4,8 @@
 - 18:48 #816 opened, held for J: moves in the lessons land on touch, a spin goes round the tackler, a move wins only in the last half second.
 - 18:48 #817 opened, held for J: a card with a picture for every lesson and drill, four words at most in play, the right touch lit after a miss.
 - 19:00 An independent review failed both. #816: a quick second move cancelled the first one's hit, and Two in a row needed the stick held. #817: one red check (a style value with no default). All fixed and pushed; no check or expected result changed.
+- 19:10 Second reviews: both pass, small notes only.
+- 20:17 and 20:20 #817 and #816 merged, each green, on J's OK of 19:44. Tested together before the second went in: 88 lesson, drill and move tests pass. The queue for PD is done; the questions below are still open.
 
 ## For the guide
 
