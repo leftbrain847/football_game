@@ -12,6 +12,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - The Players tab's sample men come from `sampleClass` (`src/league/sandbox/samples.ts`), never from a real class (2026-12-30).
 - The player card says how far a moved man is through the `learning` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 - League rules › Coaches opens with how fast each side of the league adapts (`src/client/sandbox/speed.ts`, words in `src/league/adapt/speed_words.ts`, 2026-12-30, [decision](../decisions/adaptation_speed.md)); each line fits two rows at 390 px so the Apply bar never covers it. Anything that says what a coach does passes the league's rates to `coachTraits`.
+- Under it, what the league learns from: Classic or New, and New's two sliders (`src/client/sandbox/learning.ts`, words in `src/league/learning/words.ts`, 2026-12-31, [decision](../decisions/new_learning.md)). Picking Classic saves no slider values; the sentence under a slider keeps three lines' room, so a longer one would move the page. The Apply bar says "Changes not applied yet" when something was only put back to standard (nothing to count). A season's page and the rulebook's list mark a change of it as they do a change of speed (`insight/drill.ts`, `src/client/league/rules.ts`).
 - The player card and the career page say where a man was drafted, or that nobody did (`draftedLine`, `src/franchise/draft/drafted.ts`, 2026-12-31, [decision](../decisions/draft_records.md)).
 - The player card says who is hurt through the `hurt` hook (`explore/hooks.ts`), set by the hub (2026-12-30).
 
@@ -26,6 +27,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/faces/plan` (used by franchise, game_screen)
 - `src/client/insight` (used by franchise, league)
 - The designers say when a design is used (`playbookWords` in `src/client/designer/host.ts`; `usedWords` in `designer/defense_use.ts`), and a defense's page sets it: how often, package, down, yards to go, each tap kept at once (2026-12-30, [decision](../decisions/your_defenses.md)).
+- In a league whose defenses evolve, a copied design with no coverage of its own is weighed, not always played: `wordsNow` in `designer/host.ts` says so (2026-12-31).
 - `src/client/nav/keep` (used by franchise, league)
 - `src/client/plays/source` (used by franchise, league)
 - `src/client/plays/store` (used by franchise, league)

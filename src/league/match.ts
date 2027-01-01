@@ -100,8 +100,8 @@ import { addWpSample, mergeWpSamples, wpKey, wpOf, type WpBin, type WpModel, typ
 import { familyOf } from './adapt/family';
 import { DEFAULT_LANDING_CONFIG, landKey } from './adapt/landing';
 import { DEFAULT_DEFENSE_IDEAS, placedLayer } from './adapt/defense_ideas';
+import { evoIn } from './learning/defenses';
 import { OWN, callOf, evoCell, evoKey, evoMemo, facedKey, pickDefense, runShareOf, startingShare } from './adapt/defense_evo';
-import { DEFAULT_DEFENSE_EVO } from './adapt/defense_evo_config';
 import { playKindOf } from './adapt/play_kinds';
 import { DESIGN_DECISION, OWN_CALL, packageSeats, pickDesign } from './adapt/defense_learn';
 import { defenseDesignFor, setDesignFor, type DefenseBookEntry } from './adapt/defense_book';
@@ -893,9 +893,9 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
   // staffs reads nothing. Off: never written, never read.
   const IG = cfgSim.ingame ?? DEFAULT_INGAME_CONFIG;
   // Where throws come down goes on film (./adapt/landing.ts); it changes no snap.
-  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, evoSet = cfgSim.defenseEvo ?? DEFAULT_DEFENSE_EVO, EVO = { ...evoSet, enabled: evoSet.enabled && !!o.staffs }, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
+  const DI = cfgSim.defenseIdeas ?? DEFAULT_DEFENSE_IDEAS, land = cfgSim.landing ?? DEFAULT_LANDING_CONFIG, evoSets = [0, 1].map((k) => evoIn(cfgSim, o.staffs?.[k as Team].staff.learning)), evoBy = evoSets.map((e) => e.enabled && !!o.staffs), EVO = { ...(evoBy[1] && !evoBy[0] ? evoSets[1]! : evoSets[0]!), enabled: evoBy[0]! || evoBy[1]! }, LAND = { ...land, enabled: land.enabled || DI.enabled || EVO.enabled };
   // Where defenses don't adapt (./adapt/speed.ts), a staff that never had such a book isn't given one: it calls as it did.
-  const evos = [home, away].map((t) => evoMemo(!EVO.enabled ? undefined : o.staffs?.[0].rates?.defense === 0 ? [] : startingShare(state.seed, t, base, 0, EVO)));
+  const evos = [home, away].map((t, k) => evoMemo(!evoBy[k] ? undefined : o.staffs?.[k as Team].rates?.defense === 0 ? [] : startingShare(state.seed, t, base, 0, EVO)));
   // How fast each side of the league learns (./adapt/speed.ts): a side that doesn't reads nothing of the game either, a
   // slower one needs more snaps of it to be moved as far, a faster one fewer.
   const RT = o.staffs?.[0].rates ?? NORMAL_RATES;
@@ -1345,14 +1345,14 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // The defense's read: the opponent mix its chooser weighs is the season's blended with what this offense has
       // called today (the same film values it, the same draw picks).
       const mix = readD ? mixNow(def.opponentMix, film[offense], situationOf(sit, base), () => filmOf(defTeam), IGD) : null;
-      if (EVO.enabled) pkgNote.values = new Map();
+      if (evoBy[defTeam]) pkgNote.values = new Map();
       dcall = callCounter(def.staff, sit, base, pcall.layer, def.opponentMix, s * 7, DEFAULT_CALLER_CONFIG, counters[defTeam], undefined, pkgNote, mix);
       if (mix) read.call = !!pkgNote.own && (pkgNote.own.coverage !== dcall.coverage || pkgNote.own.blitzers !== dcall.blitzers);
       // Its own book of whole defenses (./adapt/defense_evo.ts): one of them in place of the coordinator's call, on the
       // package he sent. Where the user gave the team a design for this package, or set one for this down, that is played as ever and nothing is
       // weighed; a person's own call is his, and what goes on it is worked out below as it always was.
       let evo: DefenseBookEntry | null = null;
-      if (EVO.enabled && !def.defenseDesign && !mine?.against && !theirs?.defense && !setDesignFor(def.staff, dcall, sit, s, designAllowed)) {
+      if (evoBy[defTeam] && !(def.defenseDesign && designAllowed(def.defenseDesign)) && !mine?.against && !theirs?.defense && !setDesignFor(def.staff, dcall, sit, s, designAllowed)) {
         const gift = defenseDesignFor({ defenseBook: (def.staff.defenseBook ?? []).filter((e) => e.origin === 'user') }, dcall);
         if (!gift || !designAllowed(gift)) {
           evo = pickDefense(def.staff, dcall, sk, runShareOf(mix ?? def.opponentMix, offS.staff.book), new Map(callOptions(def.staff, sit, base).map((x) => [callKey(x), x.w])), pkgNote.values ?? new Map(), [...(sit.yardsToGoal <= EVO.call.goalLineYds ? ['goalLine'] : []), ...(lv && (mode === 'twoMinute' || mode === 'lastPlay') ? ['twoMinute'] : [])], saltedUnit(s, 11), designAllowed, EVO, DEFAULT_CALLER_CONFIG, evos[defTeam]!).entry;
@@ -1374,7 +1374,7 @@ export function startGame(state: FranchiseState, home: TeamId, away: TeamId, see
       // (./adapt/defense_learn.ts) the chooser weighs those here against the call as it is.
       const called = theirs?.defense ? theirs.design ?? null : def.defenseDesign || evoFilm ? null : setDesignFor(def.staff, dcall, sit, s, designAllowed);
       const weighed = DI.enabled && !EVO.enabled && !theirs?.defense && !called && !def.defenseDesign ? pickDesign(def.staff, dcall, mix ?? def.opponentMix, saltedUnit(s, 11), designAllowed) : null;
-      const dd = called ? called.design : theirs?.defense ? null : def.defenseDesign ?? (evoFilm ? evo?.design ?? null : weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
+      const dd = called ? called.design : theirs?.defense ? null : evoFilm ? evo?.design ?? null : def.defenseDesign ?? (weighed ? weighed.design : defenseDesignFor(def.staff, dcall));
       if (dd && designAllowed(dd)) { designLayer = (called ?? weighed?.entry ?? evo)?.turns ? turnedLayer(dd, dcall, defenseLayer(dcall), pcall.layer, flipLayer, raw) : defenseDesignLayer(defenseProgramOf(dd)); if (designLayer || evo) designId = dd.id; }
       if (theirs?.design && designId === theirs.design.design.id) used.push('design');
       // A whole defense (one with its own `call`) is what was played: the film, the log and the notes say so.

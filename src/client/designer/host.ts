@@ -25,6 +25,7 @@ import { exhibitionLayer } from '../sandbox/store';
 import type { KeyValue } from '../teams/store';
 import { el } from '../ui';
 import { DEFAULT_DEFENSE_EVO } from '../../league/adapt/defense_evo_config';
+import { defensesEvolve } from '../../league/learning/defenses';
 import { DEFAULT_DEFENSE_IDEAS } from '../../league/adapt/defense_ideas';
 import { DEFAULT_ADAPT_CONFIG } from '../../league/adapt/learn';
 import { forBook } from './defense';
@@ -256,7 +257,7 @@ export function franchiseDefenseHost(o: FranchiseHostOptions): DefenseHost {
     const rules = leagueRulesOf(o.state()), entries = book(), packs = rules.formation.defensePackages;
     const bad = new Set(entries.filter((e) => defenseViolationsOf(e.design, rules).length).map((e) => e.design.id));
     // With its own ideas on, the staff weighs what it drew up or copied itself, on calls none of yours took.
-    const learns = DEFAULT_DEFENSE_IDEAS.enabled || DEFAULT_DEFENSE_EVO.enabled;
+    const learns = DEFAULT_DEFENSE_IDEAS.enabled || DEFAULT_DEFENSE_EVO.enabled || defensesEvolve(o.state());
     const yours = { defenseBook: entries.filter((e) => !coachs(e, learns)) }, ids = packs.map((p) => p.id), downs = rules.sport.series.downsPerSeries, ok = (d: DefenseDesign): boolean => !bad.has(d.id);
     const used = designsUsed(yours, ids, downs, ok), left = callsLeft(yours, ids, downs, ok);
     return (id) => {

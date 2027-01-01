@@ -14,6 +14,7 @@ Read this before working in this area; update it in every PR that changes the ar
 - `src/game/`
 - `src/client/game/`
 - In a franchise game the league's adaptation speed holds on you too (2026-12-30, [decision](../decisions/adaptation_speed.md)): `AdMemory` takes the defense's rate, `LiveStaff.rates` / `GameStaff.rates` the offense's; anything new that learns you in a game asks them.
+- Your defense cards leave out the defenses your staff evolves for itself (`evolved`, `screen.ts`, 2026-12-31, [decision](../decisions/defenses_evolve.md)); there are none unless a league has them switched on.
 - `src/game/next/star_card.ts` (2026-12-30, [decision](../decisions/player_card_parts.md)): star styles off the field, in words whose numbers are the engine's, and who has one, by the chart his team plays now (`withChartInForce`). The player card shows it: a screen asks `starOnCard`, never `styleFor`, which reads true ratings. A new rule for a style needs its words here.
 
 ## Contract with other areas

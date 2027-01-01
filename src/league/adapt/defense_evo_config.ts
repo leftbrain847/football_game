@@ -27,6 +27,12 @@ export interface DefenseEvoConfig {
     doubtSnaps: number;
     /** Kept when it gives up this much less than its parent (EPA a snap). */
     keepMargin: number;
+    /**
+     * A second look for one that clears that: this many fresh snaps (0: none), all against what this defense faced in the situation, as it would
+     * meet them. They alone say what it is worth: kept when it gives up `keepMargin` less on them and by `errors` standard errors, and
+     * believed as far as `doubtSnaps` says.
+     */
+    confirm: { snaps: number; keepMargin: number; errors: number; doubtSnaps: number };
     /** After `snaps` of them, one more than `margin` short of the bar is dropped (0: no quick cut). */
     screen: { snaps: number; margin: number };
   };
@@ -65,6 +71,8 @@ export interface DefenseEvoConfig {
     share: number;
     /** How often a starting defense is called in a situation it isn't meant for, beside one it is (before film). */
     offMoment: number;
+    /** The book's share goes by how near its likeliest call is to the staff's own likeliest here: a staff set on a coverage no defense of its has keeps calling it. */
+    byStyle: boolean;
     /** This close to the end zone (yards) is the goal line, for a defense meant for it. */
     goalLineYds: number;
     /** Snaps of film before a defense's record counts as much as where it started. */
@@ -79,9 +87,9 @@ export interface DefenseEvoConfig {
 
 export const DEFAULT_DEFENSE_EVO: DefenseEvoConfig = {
   enabled: true,
-  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, doubtSnaps: 150, keepMargin: 0.1, screen: { snaps: 12, margin: 0.5 } },
+  invent: { maxIdeas: 4, maxTried: 24, ruleChangeBoost: 2, snaps: 32, aimedShare: 0.5, doubtSnaps: 150, keepMargin: 0.1, confirm: { snaps: 0, keepMargin: 0, errors: 0, doubtSnaps: 0 }, screen: { snaps: 12, margin: 0.5 } },
   mutate: { crossChance: 0.35, maxEdits: 3, parentShare: 0.5, minParents: 4, weights: { coverage: 1, blitz: 1, zone: 1, man: 1, fit: 1 }, moveYds: { across: 6, depth: 6 } },
   copy: { proofShare: 0.002, minProof: 15, margin: 0.05, max: 2 },
   book: { startShare: 0.5, max: 20, keepPackage: 2 },
-  call: { share: 0.5, offMoment: 0.25, goalLineYds: 3, priorSnaps: 60, sitPriorSnaps: 20, perEpa: 10, explore: 0.08 },
+  call: { share: 0.5, offMoment: 0.25, byStyle: false, goalLineYds: 3, priorSnaps: 60, sitPriorSnaps: 20, perEpa: 10, explore: 0.08 },
 };

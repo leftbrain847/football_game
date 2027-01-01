@@ -235,6 +235,7 @@ export interface HistoryConfig {
 import type { AdjustedConfig } from './adjusted/config';
 import type { FreakClassConfig } from '../franchise/outliers';
 import type { CoachingConfig } from './mind/coaching';
+import type { TrialConfig } from './learning/trial_config';
 import type { MentorConfig } from './mind/mentor';
 import type { MovedSnapsConfig } from './moved_snaps';
 import type { StayConfig } from './mind/stay';
@@ -295,6 +296,8 @@ export interface LeagueSimConfig {
   freaks?: FreakClassConfig;
   /** Overrides on `DEFAULT_USAGE_CONFIG.traits`: how much the teams practice a league's house rules and changed physics (./trait_practice.ts). */
   traits?: Partial<UsageConfig['traits']>;
+  /** Overrides on `DEFAULT_TRIAL` (./learning/trial.ts): the games a new or changed league's teams try it out in, with the new learning system. */
+  trial?: Partial<Pick<TrialConfig, 'games' | 'perTeam'>>;
   /**
    * Adjusted overall's measurement (src/league/adjusted): given, every offseason measures the league with these
    * settings. Absent: a league is measured each offseason only once its commissioner has measured it (`measured` in

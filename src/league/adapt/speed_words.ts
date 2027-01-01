@@ -63,4 +63,4 @@ export function speedEdits(speeds: readonly SpeedStamp[] | undefined, before: re
 /** When in a season a change was made: "from week 5", "in the playoffs". */
 export const weekFrom = (week: number): string => (week >= PLAYOFFS ? 'in the playoffs' : `from week ${week}`);
 /** "Slow", or "Slow from week 5". */
-export const speedEditAfter = (e: SpeedEdit): string => (e.week > 1 ? `${e.after} ${weekFrom(e.week)}` : e.after);
+export const speedEditAfter = (e: Pick<SpeedEdit, 'after' | 'week'>): string => (e.week > 1 ? `${e.after} ${weekFrom(e.week)}` : e.after);

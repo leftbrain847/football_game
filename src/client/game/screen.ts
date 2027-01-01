@@ -360,6 +360,7 @@ import { bookPrograms, staffBookPlays } from '../../game/staff_book';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
 import { flipLayers, flipOnEnter, flippedConfig } from '../../game/flip';
 import type { TeamStaff } from '../../league/adapt/staff';
+import { evolved } from '../../league/adapt/defense_evo';
 import type { DefenseDesign } from '../../league/adapt/defense_design';
 import type { EpModel } from '../../league/adapt/epa';
 import { loadSuggest, saveSuggest, suggestPanel } from '../coach_suggest';
@@ -1714,9 +1715,9 @@ export function runGame(
   // Every program card: with a book, its plays the engine doesn't have (designs, the staff's own and copied plays).
   const designs = bookOn ? bookPrograms(yourBook!, base, engineIdSet()) : opts.designs ?? [];
   function designOf(id: string): { program: PlayProgram; mastery: number } | undefined { return designs.find((x) => x.program.id === id); }
-  // Your defense cards: the standard calls, then the defenses in your book, less the whole ones your staff evolves for itself (src/league/adapt/defense_evo.ts) (quick games: your library's). Reps and lessons have the standard calls.
+  // Your defense cards: the standard calls, then the defenses in your book, less the ones your staff evolves for itself (quick games: your library's). Reps and lessons have the standard calls.
   const defenseCards: readonly (DefensivePlay | YourDefense)[] = opts.tutorial || opts.rep ? C.defense.plays
-    : [...C.defense.plays, ...yourDefenses(yourBook ? (yourBook.defenseBook ?? []).filter((e) => e.origin === 'user' || !e.design.call) : (opts.defenses ?? []).map((design) => ({ design })), base, C.defense)];
+    : [...C.defense.plays, ...yourDefenses(yourBook ? (yourBook.defenseBook ?? []).filter((e) => !evolved(e)) : (opts.defenses ?? []).map((design) => ({ design })), base, C.defense)];
   const defenseCard = (id: string | null): DefensivePlay | YourDefense | undefined => defenseCards.find((x) => x.id === id);
   const designLayer = (id: string): DeepPartial<LayeredConfig>[] => {
     const d = designOf(id);

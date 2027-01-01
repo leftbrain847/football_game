@@ -20,6 +20,7 @@ import type { TeamStaff } from '../adapt/staff';
 import { withoutClock } from '../clock_presets';
 import type { Tape, TapeLine } from '../match';
 import type { LearningNow } from './state';
+import { TRIAL_WEIGHT } from './trial_film';
 
 /** Snaps and their EPA (summed, hundredths). */
 export type OwnLine = [number, number];
@@ -145,11 +146,12 @@ export const staleAt = (keepOnRuleChange: number, rates: AdaptRates): AdaptRates
 
 /**
  * The season's film as `team`'s staff counts it. `stale`: what is left of film from other rules than the ones in force
- * (`now.filmKey`; not known: all of it is about these).
+ * (`now.filmKey`; not known: all of it is about these). The games its league tried itself out in (./trial.ts) are on it too:
+ * what plays and calls came to in them, not as plays faced, so a new idea still surprises the first time it counts.
  */
 export function teamTape(film: Tape, team: TeamId, now: LearningNow, stale: AdaptRates): TeamTape {
   const out: TeamTape = { ...film, plays: {}, sits: {}, carriers: {}, matchups: {}, defSits: {}, decisions: {}, seen: {} };
-  const own = film.own ?? {}, parts = Object.entries(own);
+  const own = film.own ?? {}, parts = [...Object.entries(own).map(([k, t]) => [k, t, 1] as const), ...Object.entries(now.trial?.film ?? {}).map(([k, t]) => [k, t, TRIAL_WEIGHT] as const)];
   const { near, far } = weightsAt(now.config.coaches, gamesOver(film, team, (now.teams ?? 1)));
   const calls: Pick<Tape, 'matchups' | 'defSits'> | null = near < 1 ? { matchups: {}, defSits: {} } : null;
   const put = (m: Record<string, TapeLine>, lines: Readonly<Record<string, OwnLine>> | undefined, w: number): void => {
@@ -160,8 +162,8 @@ export function teamTape(film: Tape, team: TeamId, now: LearningNow, stale: Adap
   const byside = (lines: Readonly<Record<string, OwnLine>> | undefined, w: AdaptRates): void => {
     for (const [k, l] of Object.entries(lines ?? {})) put(out.decisions!, { [k]: l }, w[sideOfDecision(k)]);
   };
-  for (const [key, teams] of parts) {
-    const old = now.filmKey !== undefined && key !== now.filmKey, o = old ? stale.offense : 1, d = old ? stale.defense : 1, me = teams[team], all = far ? leagueOfFilm(teams) : undefined;
+  for (const [i, [key, teams, each]] of parts.entries()) {
+    const old = now.filmKey !== undefined && key !== now.filmKey, o = each * (old ? stale.offense : 1), d = each * (old ? stale.defense : 1), me = teams[team], all = far ? leagueOfFilm(teams) : undefined;
     // Everyone's games less its own: its own snaps come in at their own weight.
     const mine = 1 - far, other = near - far;
     for (const kind of ['plays', 'sits', 'carriers'] as const) { put(out[kind], all?.[kind], o * far); put(out[kind], me?.ball[kind], o * mine); put(out[kind], me?.without[kind], o * other); }
@@ -173,6 +175,7 @@ export function teamTape(film: Tape, team: TeamId, now: LearningNow, stale: Adap
     byside(me?.ball.decisions, { offense: o * mine, defense: d * other });
     byside(me?.without.decisions, { offense: o * other, defense: d * mine });
     // Knowing a play: every snap faced, its own offense's by the slider, and of everyone else's what a staff can take in (one team's share).
+    if (i >= Object.keys(own).length) continue;
     const shared = far / Math.max(1, (now.teams ?? 1));
     count(me?.without.plays, d * (1 - shared)); count(me?.ball.plays, d * (near - shared)); count(all?.plays, d * shared);
   }

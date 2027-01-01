@@ -43,6 +43,7 @@ import { DEFAULT_MENTOR_CONFIG, earnedLabel, lessonsOf, withCoaches, withLessons
 import { countWeek, countsWeeks, heldMen, holdSpots, settleVows, vowsAfterSigning, wordReader, wordRules, wordTerms } from './mind/word';
 import { coachesArrive, coachingYear, DEFAULT_COACHING_CONFIG, emptyCoaching, jobNow, type CoachingLife } from './mind/coaching';
 import { addToLedger, emptyLedger, injuryMoves, openingCharts, withMoves, type Ledger, type Transaction } from './transactions';
+import { DEFAULT_DEFENSE_EVO } from './adapt/defense_evo_config';
 import { DEFAULT_ADAPT_CONFIG, adaptOffseason, newAdaptState, type AdaptConfig, type AdaptOffseasonOptions, type AdaptState, type PracticeMemo } from './adapt/learn';
 import { isNormal, rateAt, ratesOf, type AdaptRates } from './adapt/speed';
 import type { TeamId } from '../franchise/types';
@@ -215,7 +216,7 @@ function toPractice(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'>): Pract
 export const practiceDue = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): boolean =>
   toPractice(w, cfg).length > 0 || (!!w.adapt && ((l) => !!l?.change.enabled && changeDue(w, l))(newLearning(w.franchise)));
 /** What they practice first: what a page says before the first step. */
-export const firstPractice = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): Practiced => toPractice(w, cfg)[0] ?? 'rules';
+export const firstPractice = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): Practiced | 'trial' => toPractice(w, cfg)[0] ?? 'trial';
 
 /** The most snaps of practice without a word to the page running it. */
 const PRACTICE_QUIET = 10;
@@ -227,7 +228,7 @@ export function practicing(w: LeagueWorld, cfg: LeagueSimConfig, dealt: boolean)
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, dealt = false): Dealt<EpLearning, LeagueWorld> {
   for (const what of toPractice(w, cfg)) w = yield* practicingOne(w, cfg, what, dealt);
   const learning = w.adapt ? newLearning(w.franchise) : undefined;
-  return learning?.change.enabled && changeDue(w, learning) ? yield* changing(w, learning, cfg, dealt) : w;
+  return learning?.change.enabled && changeDue(w, learning) ? yield* changing(w, learning, cfg, ruledOf(w, cfg), coachingOf(w, ruledOf(w, cfg).game), dealt) : w;
 }
 
 function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, dealt: boolean): Dealt<EpLearning, LeagueWorld> {
@@ -506,10 +507,10 @@ export function afterSeason(w: LeagueWorld, season: LeagueSeason, ruled: LeagueS
       const a = adaptOffseason(world.franchise, was, tape, year, w.rules, game, by, o), moves: SchemeMove[] = [], own = o.learning?.config.film.enabled ? o.learning : undefined;
       return { ...a, moves, staffs: evolveSchemes(a.adapt.staffs, { games: season.games, allowed, mix: a.adapt.mix, ...(own ? { met: (t: TeamId) => metBy(tape, t, own.config.coaches) } : {}) }, world.franchise.seed, year, acfg.scheme, acfg.caller, moves, ratesOf(w.franchise).defense) };
     };
-    const memo = x.practice ? { practice: new Map(x.practice) } : {}, idle = idleStudy(acfg, ruled.game);
+    const memo = x.practice ? { practice: new Map(x.practice) } : {}, idle = idleStudy(acfg, ruled.game), evolves = (ruled.game.defenseEvo ?? DEFAULT_DEFENSE_EVO).enabled;
     // Two memories, one making the calls (./learning/state.ts): the other studies the same season and draws up nothing.
     const kept: LearningState | undefined = config ? w.adaptNew ?? w.adapt : w.adaptNew;
-    const old = config ? summer(w.adapt, classicTape(season.tape), idle.acfg, idle.game, {}) : summer(w.adapt, classicTape(season.tape), acfg, ruled.game, memo);
+    const old = config ? summer(w.adapt, classicTape(season.tape, evolves), idle.acfg, idle.game, {}) : summer(w.adapt, classicTape(season.tape, evolves), acfg, ruled.game, memo);
     const readied = kept && config?.matrix.enabled ? matrixSummer(kept, { world, tape: season.tape, year, game: ruled.game, config }) : kept, learning = learningNow(w, readied, ruled.game.engine);
     const fresh = readied && (learning ? summer(readied, season.tape, acfg, ruled.game, { ...memo, learning }) : summer(readied, season.tape, idle.acfg, idle.game, {}));
     const { staffs, moves, ...a } = learning && fresh ? fresh : old;
