@@ -1,0 +1,18 @@
+aged/11 {}: tried 0, kept 0, tryouts [[100,1],[500,0.6]] early-long nickel: best saves 0.187 (as shown), 381 s
+aged/2027 {}: tried 0, kept 0, tryouts [[100,1],[500,0.6]] early-long nickel: best saves 0.289 (as shown), 445 s
+    in early-long nickel: 0.086 a snap over 15121 snaps, 0% by its own defenses
+  none: 55.1 points, 0.137 a snap, invented 0% of snaps; beside none 0.0 ± 0.0
+    in early-long nickel: 0.069 a snap over 18711 snaps, 0% by its own defenses
+  none: 72.1 points, 0.142 a snap, invented 0% of snaps; beside none 0.0 ± 0.0
+    saved a snap beside every call in the same cell: best 0.061 (2), own! -0.000 (27215)
+    in early-long nickel: 0.087 a snap over 15114 snaps, 0% by its own defenses
+  {"share":0.0001,"perEpa":0}: 55.1 points, 0.137 a snap, invented 0% of snaps; beside none 0.0 ± 0.0
+    saved a snap beside every call in the same cell: best -1.242 (2), own! 0.000 (29933), plain 0.090 (1)
+    in early-long nickel: 0.069 a snap over 18692 snaps, 0% by its own defenses
+  {"share":0.0001,"perEpa":0}: 72.0 points, 0.141 a snap, invented 0% of snaps; beside none -0.1 ± 0.1
+    saved a snap beside every call in the same cell: best -0.000 (15048), own! 0.000 (4473), plain -0.000 (7513)
+    in early-long nickel: 0.100 a snap over 15048 snaps, 100% by its own defenses
+  {"share":1,"perEpa":100,"explore":0,"byStyle":false}: 55.3 points, 0.134 a snap, invented 0% of snaps; beside none 0.2 ± 1.4
+    saved a snap beside every call in the same cell: best -0.000 (18312), own! -0.000 (3423), plain -0.000 (7964)
+    in early-long nickel: -0.050 a snap over 18312 snaps, 100% by its own defenses
+  {"share":1,"perEpa":100,"explore":0,"byStyle":false}: 66.3 points, 0.037 a snap, invented 15% of snaps; beside none -5.8 ± 1.6

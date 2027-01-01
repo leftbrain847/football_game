@@ -1,0 +1,10 @@
+v3-evo-11: as it is 56.7 points, 0.083 a snap; in the cell 0.049 over 8653
+v3-evo-2027: as it is 110.1 points, 0.332 a snap; in the cell 0.203 over 8426
+  [[0],[[18,1],[54,0.3],[180,0.1]]]: best def.base.nickel_poach 0.24±0.11, def.base.nickel_tampa 0.15±0.10, def.base.nickel_trap 0.13±0.11; 9 s; 55.7 points (-1.0 ± 1.6), 0.084 a snap, in the cell 0.064
+  [[0],[[18,1],[54,0.3],[180,0.1]]]: best def.richmond_ironwoods.2029.2 0.28±0.12, def.chicago_downbursts.2036.1 0.23±0.12, def.base.nickel_cover1_blitz 0.03±0.10; 9 s; 105.9 points (-4.2 ± 2.0), 0.315 a snap, in the cell 0.172
+  [[96],[[18,1],[54,0.25],[180,0.06]]]: best new.0.7 0.35±0.10, def.base.nickel_poach 0.24±0.11, new.0.54 0.24±0.11; 29 s; 53.7 points (-3.0 ± 1.8), 0.024 a snap, in the cell -0.032
+  [[96],[[18,1],[54,0.25],[180,0.06]]]: best new.0.23 0.22±0.13, new.0.3 0.15±0.14, new.0.2 0.14±0.14; 29 s; 107.6 points (-2.5 ± 2.0), 0.330 a snap, in the cell 0.226
+  [[64,48,48],[[18,1],[54,0.25],[180,0.08]]]: best new.1.22 0.46±0.42, new.0.7 0.40±0.42, new.1.30 0.39±0.39; 57 s; 54.6 points (-2.1 ± 1.8), 0.030 a snap, in the cell -0.035
+  [[64,48,48],[[18,1],[54,0.25],[180,0.08]]]: best new.0.21 0.34±0.14, new.1.45 0.28±0.36, new.1.9 0.21±0.21; 53 s; 105.7 points (-4.4 ± 2.0), 0.316 a snap, in the cell 0.179
+  [[300],[[18,1],[54,0.2],[180,0.03]]]: best new.0.7 0.35±0.10, new.0.242 0.25±0.10, def.base.nickel_poach 0.24±0.11; 63 s; 52.0 points (-4.6 ± 1.7), 0.021 a snap, in the cell -0.046
+  [[300],[[18,1],[54,0.2],[180,0.03]]]: best new.0.130 0.33±0.12, new.0.272 0.32±0.13, new.0.101 0.23±0.13; 64 s; 103.7 points (-6.4 ± 2.0), 0.293 a snap, in the cell 0.143

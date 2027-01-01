@@ -1,0 +1,20 @@
+aged/2027 {}: tried 0, kept 0, tryouts none early-long nickel: best saves 0.000 (as shown), 0 s
+aged/11 {}: tried 0, kept 0, tryouts none early-long nickel: best saves 0.000 (as shown), 0 s
+  league tryout 36 s: early-long/nickel 17 arms: def.base.nickel_tampa 0.20/480 def.base.nickel_robber 0.11/480 def.base.nickel_trap 0.08/480 def.birmingham_muskoxen.2032.0 0.06/480 def.base.nickel_cover2 0.06/480 def.houston_stevedores.2030.2 0.06/180;
+  league tryout 50 s: early-long/nickel 26 arms: def.hartford_redtails.2028.2 0.61/480 def.base.nickel_poach 0.37/480 def.rochester_tempest.2031.0 0.36/480 def.charlotte_shearwaters.2033.2 0.32/480 def.rochester_tempest.2030.2 0.22/480 def.rochester_tempest.2030.1 0.16/480;
+    in early-long nickel: 0.086 a snap over 15121 snaps, 0% by its own defenses
+  none: 55.1 points, 0.137 a snap, invented 0% of snaps; beside none 0.0 ± 0.0
+    in early-long nickel: 0.069 a snap over 18711 snaps, 0% by its own defenses
+  none: 72.1 points, 0.142 a snap, invented 0% of snaps; beside none 0.0 ± 0.0
+    saved a snap beside every call in the same cell: dropped -0.037 (679), good 0.021 (5410), own! -0.012 (15306), plain 0.053 (1841), untried -0.000 (3749)
+    in early-long nickel: 0.079 a snap over 14842 snaps, 53% by its own defenses
+  {}: 52.9 points, 0.124 a snap, invented 4% of snaps; beside none -2.2 ± 1.2
+    saved a snap beside every call in the same cell: best 0.046 (15029), dropped -0.440 (349), good -0.240 (271), own! -0.070 (9781), plain -0.380 (120), untried 0.066 (3903)
+    in early-long nickel: -0.218 a snap over 17446 snaps, 90% by its own defenses
+  {}: 57.5 points, -0.032 a snap, invented 54% of snaps; beside none -14.6 ± 1.5
+    saved a snap beside every call in the same cell: dropped -0.082 (358), good 0.011 (10108), own! -0.020 (10381), plain 0.004 (1003), untried 0.022 (5154)
+    in early-long nickel: 0.068 a snap over 14839 snaps, 77% by its own defenses
+  {"perEpa":25}: 54.4 points, 0.128 a snap, invented 3% of snaps; beside none -0.7 ± 1.3
+    saved a snap beside every call in the same cell: best 0.027 (16024), dropped -0.396 (256), good -0.128 (155), own! -0.081 (7712), plain -0.336 (92), untried 0.061 (5558)
+    in early-long nickel: -0.243 a snap over 17625 snaps, 94% by its own defenses
+  {"perEpa":25}: 56.5 points, -0.048 a snap, invented 59% of snaps; beside none -15.6 ± 1.3
