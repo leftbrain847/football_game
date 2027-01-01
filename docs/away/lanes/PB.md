@@ -18,6 +18,8 @@
 - 01:54 ET | Done, no failures. Below.
 - 02:00 ET | The guide's 01:55 order: the same leagues with new's half at Coaches 2.0. The rule for reading them was committed to `pb-mixed_leagues` first.
 - 02:45 ET | Done, no failures. Seeing more film is the answer. Below.
+- 02:55 ET | The guide's 02:55 order: the same leagues at Coaches 1.5. The rule was committed to `pb-mixed_leagues` first.
+- 03:39 ET | Done, no failures. Below.
 
 ## Old and new staffs in one league (for NM and the guide)
 
@@ -70,6 +72,21 @@ The same eight leagues, new as shipped. Both readings were fixed before a game w
 - **Which side of the ball** (seasons 4 and 5, all games, all eight pairs; corrected 02:55 ET, an earlier version misread its own numbers). At 1.0 the gap is new's offense: it scores 24.9 against classic's 27.7, and allows about the same, 26.0 against 26.6. At 2.0 its offense has nearly caught up, 25.9 against 26.6, and its defense is the better one, 24.6 allowed against 28.0. These are all games, so each half's own games against itself are in them too.
 - **So my guess was wrong.** I had put it on new's thinner books. At 2.0 my leagues' new teams still hold fewer different new plays than classic's (13 against 16), and they win anyway.
 - **What it doesn't say:** that 2.0 is the right default. In a mixed league new's half plays against staffs who see everything; in a league all on 1.0 nobody has that edge. How scoring climbs and how alike books get at 2.0 is NS's table. For one player switching his whole league to new, 1.0 is fair to every team in it.
+
+### New's half at Coaches 1.5: level with classic
+
+`bfdfd717`, seeds 14 to 17, the same four pairs at all three settings. Four pairs only.
+
+| New's points a game less classic's | 1.0 | 1.5 | 2.0 | 1.0 to 1.5 | 1.5 to 2.0 |
+| --- | --- | --- | --- | --- | --- |
+| All five seasons | -1.1 ± 0.3 | +0.7 ± 0.3 (0.1, 0.9, 1.3, 0.5) | +2.0 ± 0.5 | **+1.8 ± 0.3** | +1.3 ± 0.6 |
+| Seasons 4 and 5 | -2.1 ± 0.5 | -0.3 ± 0.3 | +2.6 ± 1.5 | +1.8 ± 0.2 | +2.9 ± 1.6 |
+
+- **The guide's question, does 1.5 give at least half of 2.0's move? Yes over five seasons:** 1.8 of 3.1, and six times its error. It is a little over half (58%), not "most", and four pairs can't tell 58% from 50%.
+- **In seasons 4 and 5, no:** 1.8 of 4.7, under half. What 2.0 adds there varies a lot from seed to seed (-0.5 to 7.1).
+- **Against classic, 1.5 is no clear difference** by NM's bar.
+- **Plays:** new's six teams hold 12 different new plays against classic's 16, and 5.7 a team against 7.2. New plays are 50% of snaps in season 5 (44% at 1.0, 53% at 2.0).
+- **Points a game:** 40 in seasons 1 and 2, 52 in 4 and 5 (43 and 51 at 1.0; 42 and 55 at 2.0).
 
 ## Questions for J
 
