@@ -25,8 +25,8 @@ export function bootstrapEp(state: FranchiseState, game: GameSimConfig, seed: nu
 }
 
 /** How far a bootstrap sim is: `done` of its `games` played. */
-/** `traits`: the teams' practice (./trait_practice.ts) under the house rules or the changed physics, `done` of `games` (100) its share. */
-export interface EpLearning { done: number; games: number; traits?: 'rules' | 'physics' }
+/** `traits`: the teams' practice (./trait_practice.ts) under the house rules or the changed physics, or their trial of the game as it now is (./learning/trial.ts), `done` of `games` (100) its share. */
+export interface EpLearning { done: number; games: number; traits?: 'rules' | 'physics' | 'trial' }
 
 /** One practice game of a bootstrap sim: who plays whom, and its seed. Plain data (a worker can be sent it). */
 export interface BootJob { home: TeamId; away: TeamId; seed: number }

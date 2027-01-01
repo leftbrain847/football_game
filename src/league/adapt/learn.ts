@@ -46,6 +46,7 @@ import { DEFAULT_SCHEME_CONFIG, type SchemeConfig } from './scheme';
 import { NORMAL_RATES, keepAt, ratesOf, sideOfDecision, type AdaptRates } from './speed';
 import { fadedMix } from '../learning/fade';
 import { DEFAULT_FILM, copyProof, gamesOver, metBy, ownFilmOn, plusSeen, scoutedPlays, seenBefore, staleAt, teamTape, type TeamTape } from '../learning/film';
+import { putRight } from '../learning/trial_film';
 import { inventNew } from '../learning/practice';
 import { withLearning, withoutLearning, type LearningNow } from '../learning/state';
 import { DEFAULT_CALLER_CONFIG, DEFAULT_WATCHED, withWatched, bookMean, scoreOf, type Belief, type BookEntry, type CallerConfig, type Style, type TeamStaff, type WatchedConfig } from './staff';
@@ -238,7 +239,7 @@ export function studyFilm(seed: number, year: number, staff: TeamStaff, tape: Ta
   // The new system: this staff's own film (../learning/film.ts), every snap counted by whose it was, none twice.
   const mine = teamTape(tape, staff.teamId, now, staleAt(cfg.keepOnRuleChange, rates)), was = seenBefore(staff, (now.teams ?? 1));
   const seen = rates.defense ? seenAfter(was, mine.seen, keepAll, cfg, rates.defense) : was;
-  return { ...watchedAfter(studiedFilm(seed, year, staff, mine, keepAll, { ...cfg, ownWeight: 1 }, rates), tape, keepAll, cfg, rates), seen };
+  return { ...watchedAfter(studiedFilm(seed, year, putRight(staff, now), mine, keepAll, { ...cfg, ownWeight: 1 }, rates), tape, keepAll, cfg, rates), seen };
 }
 
 /** How well a defense knows each play a year on (`TeamStaff.seen`): what it knew faded, the season's added. */
@@ -391,7 +392,7 @@ export function withSeasonFilm(staff: TeamStaff, film: Tape, cfg: AdaptConfig = 
 export function staffBefore(staff: TeamStaff, film: Tape, them?: TeamId, rates: AdaptRates = NORMAL_RATES, cfg: AdaptConfig = DEFAULT_ADAPT_CONFIG): TeamStaff {
   const now = ownFilmOn(staff);
   if (!now) return readyFor(withSeasonFilm(staff, film, cfg, rates), film, them, rates.defense);
-  const stale = staleAt(cfg.keepOnRuleChange, rates), st = now.oldRules ? remembered(staff, stale, (now.teams ?? 1)) : staff, mine = teamTape(film, staff.teamId, now, stale), rate = cfg.inSeasonFilm * rates.defense;
+  const stale = staleAt(cfg.keepOnRuleChange, rates), st = now.oldRules ? remembered(putRight(staff, now), stale, (now.teams ?? 1)) : staff, mine = teamTape(film, staff.teamId, now, stale), rate = cfg.inSeasonFilm * rates.defense;
   const seen = plusSeen(plusSeen(seenBefore(st, (now.teams ?? 1)), mine.seen, rate), them === undefined ? {} : scoutedPlays(film, them, now, stale.defense), rate);
   return readyFor({ ...withSeasonFilm(st, mine, cfg, rates), seen }, film, them, rates.defense);
 }
