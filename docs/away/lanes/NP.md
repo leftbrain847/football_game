@@ -5,6 +5,8 @@
 - 20:12 ET joined NF's own film (#822).
 - 20:40 ET honest practice built: #846.
 - 20:50 ET independent review failed it on one real bug: at Coaches 1.0 an idea also met the calls the team's own defense makes. Fixed with a test through the real film; settings checked on ideas they weren't chosen on.
+- 21:13 ET second review: pass with nits, fixed. Green at 21:45 and 22:08 ET, each time behind other lanes' notes by then.
+- 22:08 ET two leagues of 8 seasons, on against off: scoring climbs 6 and 10 points less with honest practice, under the bar of 10, so not shown. Fewer than half as many new plays are kept. Table in `docs/decisions/honest_practice.md`.
 
 ## For the other lanes
 
@@ -13,4 +15,4 @@
 
 ## Questions for J
 
-None yet.
+1. Honest practice keeps fewer than half as many new plays as today's test in two 8-season leagues (39 of 520 ideas against 89 of 519), because most of today's are luck. Later summers sometimes keep one or none in the whole league. If you want to see more new plays each year, `HonestConfig.errors` (1.5) is the number to lower, and more lucky ones come with them. Recommendation and default taken: leave it.

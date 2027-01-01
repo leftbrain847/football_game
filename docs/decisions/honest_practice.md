@@ -35,3 +35,14 @@ Ideas from two 12-team leagues' summers, each tried 200 to 300 snaps beside its 
 - **How many are kept:** 19 of 102 ideas in those three summers, against 14 by classic's test.
 - These leagues were played on classic, so the ideas met the league's calls, not each team's own.
 - It isn't meant to slow scoring: what climbs is good new plays (lane NM), and this keeps those.
+
+## In leagues (2026-12-31)
+
+Two 12-team leagues of 8 seasons on the new learning, before the parts that help defenses borrow and forget, with this part on and off. Points a game, both teams; the climb is seasons 6 to 8 less seasons 1 and 2. Only 10 points or more was to count, set after two seasons of the first league had been seen.
+
+| League | Climb, honest | Climb, classic's test | Kept of ideas tried, honest | Classic's test |
+| --- | --- | --- | --- | --- |
+| 2027 | 33 | 39 | 24 of 296 | 57 of 295 |
+| 11 | 12 | 22 | 15 of 224 | 32 of 224 |
+
+Both climbed less, by 6 and 10, neither by the bar: not shown, and two leagues can't settle it. Both still climb. Staffs kept fewer than half as many new plays. A whole summer took 56 to 81 seconds on one core of a busy machine, against 32 to 39.
