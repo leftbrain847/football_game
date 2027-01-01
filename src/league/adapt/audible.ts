@@ -40,8 +40,8 @@ export interface AudibleConfig {
 /**
  * Defaults: on; a hot route (a slant for the deepest route) on 10% of pass snaps whose look is a blitz; a back in motion (jet,
  * shiftOut or orbit) on 4% of snaps against man (`man`, `cover1`) looks; the better back carries on 50% of two-back runs
- * when he is 3 points better; salts 41-44. Measured (PR #241 A7, docs/decisions/ai_audibles.md): forced on every eligible
- * snap a hot route gains +0.64 yd a snap (a blitzed pass) and a motion +0.04 (nothing); in 14 seeded seasons these chances
+ * when he is 3 points better; salts 41-44. Measured (PR #241 A7, docs/decisions/ai_audibles.md): with `reads` at `call`, forced on every eligible
+ * snap a hot route gains +0.64 yd a snap (a blitzed pass; not measured on `look`) and a motion +0.04 (nothing); in 14 seeded seasons these chances
  * moved points per team game 33.8 -> 35.4 (a control that perturbs without audibling: 34.1), turnovers, the pass share
  * and snaps a game not at all. Higher chances (0.2/0.08, 0.4/0.15) read no larger.
  */
