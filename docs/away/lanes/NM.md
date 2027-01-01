@@ -11,8 +11,8 @@
 - 21:00 ET | **Early warning:** the new system as it stood at 20:00 ET climbs more than classic, not less (two leagues). See item 2.
 - 21:10 ET | Mixed leagues started on `51f4eca8`: half the teams on new, half on classic.
 
-- 22:05 ET | Mixed leagues on `51f4eca8` done, eight of them: no clear difference between old and new so far.
-- 22:05 ET | Started whole leagues on what is about to land: main at `87e39112` joined, on this machine only, with the open branches for practice (`2d40118f`), fading (`b6d1817c`), the league's trial (`2a5d470c`) and evolving defenses (`03cb31cb`). Not in it: `nx-threads` and personnel. Two kinds: new, and new with evolving defenses on.
+- 21:44 ET | Mixed leagues on `51f4eca8` done, eight of them: no clear difference between old and new so far.
+- 21:44 ET | Started whole leagues on what is about to land: main at `87e39112` joined, on this machine only, with the open branches for practice (`2d40118f`), fading (`b6d1817c`), the league's trial (`2a5d470c`) and evolving defenses (`03cb31cb`). Not in it: `nx-threads` and personnel. Two kinds: new, and new with evolving defenses on.
 
 ## What is measured, written down before any result
 
