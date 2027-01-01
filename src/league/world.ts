@@ -215,7 +215,7 @@ function toPractice(w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'>): Pract
 export const practiceDue = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): boolean =>
   toPractice(w, cfg).length > 0 || (!!w.adapt && ((l) => !!l?.change.enabled && changeDue(w, l))(newLearning(w.franchise)));
 /** What they practice first: what a page says before the first step. */
-export const firstPractice = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): Practiced => toPractice(w, cfg)[0] ?? 'rules';
+export const firstPractice = (w: LeagueWorld, cfg: Pick<LeagueSimConfig, 'traits'> = DEFAULT_LEAGUE_SIM_CONFIG): Practiced | 'trial' => toPractice(w, cfg)[0] ?? 'trial';
 
 /** The most snaps of practice without a word to the page running it. */
 const PRACTICE_QUIET = 10;
@@ -227,7 +227,7 @@ export function practicing(w: LeagueWorld, cfg: LeagueSimConfig, dealt: boolean)
 export function* practicing(w: LeagueWorld, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG, dealt = false): Dealt<EpLearning, LeagueWorld> {
   for (const what of toPractice(w, cfg)) w = yield* practicingOne(w, cfg, what, dealt);
   const learning = w.adapt ? newLearning(w.franchise) : undefined;
-  return learning?.change.enabled && changeDue(w, learning) ? yield* changing(w, learning, cfg, dealt) : w;
+  return learning?.change.enabled && changeDue(w, learning) ? yield* changing(w, learning, cfg, ruledOf(w, cfg), coachingOf(w, ruledOf(w, cfg).game), dealt) : w;
 }
 
 function* practicingOne(w: LeagueWorld, cfg: LeagueSimConfig, what: Practiced, dealt: boolean): Dealt<EpLearning, LeagueWorld> {

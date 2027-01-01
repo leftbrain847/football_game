@@ -293,7 +293,7 @@ export function rulesToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAU
 }
 
 /** What the coming season's learning starts with: the practice games (none), or what the teams practice. */
-export const learnsFirst = (state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): 'rules' | 'physics' | null => (epToLearn(state, cfg) ? null : firstPractice(yearWorld(state), cfg));
+export const learnsFirst = (state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): 'rules' | 'physics' | 'trial' | null => (epToLearn(state, cfg) ? null : firstPractice(yearWorld(state), cfg));
 
 /** Is the bootstrap sim itself due (not only the teams' practice)? */
 export function epToLearn(state: FranchiseState, cfg: LeagueSimConfig = DEFAULT_LEAGUE_SIM_CONFIG): boolean {

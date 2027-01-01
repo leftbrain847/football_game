@@ -11,6 +11,7 @@
 - 20:10 ET the guide's 19:35 order taken up: the look goes to the plays defenses face most, whole calls start from the tries too, and the mix is scored while the play has to be guessed.
 - 20:28 ET four leagues a row started: the new system with the matrix, and the same without it. Written before the result: the matrix stays as it is if points a game over seasons 8 to 10 are lower with it, on average over the four, by more than 3.5.
 - 21:14 ET the first two of the four: over seasons 8 to 10, 65 points a game with the matrix against 81 without, and 59 against 63.
+- 22:00 ET all four leagues in: 62.6 points a game with the matrix, 64.1 without. That misses the bar. One league went 18 the other way, so this way of testing is too loose. Started a tighter one: the same season of an aged league played twice, same men, books and schedule, with and without the matrix. Written before the result: it helps if points a game fall by more than twice the error.
 
 ## For the other lanes
 

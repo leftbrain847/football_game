@@ -59,10 +59,24 @@ function metOnly(now: LearningNow, m: MatrixTable, staff: Pick<TeamStaff, 'book'
   return out;
 }
 
-/** `mean`: what the call allows on this staff's film. */
+/** A play's row, or its sort's. Undefined: this staff has nothing to go by. */
+function rowOf(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, pid: string): readonly number[] | undefined {
+  const m = now.matrix?.table, facts = now.plays[pid];
+  return m && mayRead(now, staff, pid) ? m.plays[pid] ?? (facts && m.sorts?.[sortOf(facts)]) : undefined;
+}
+
+/** What a call allows a play. `mean`: what the call allows on this staff's film. Null: nothing to go by. */
 export function matrixValue(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pid: string, mean: number): number | null {
-  const m = now.matrix?.table, facts = now.plays[pid], k = m ? m.calls.indexOf(call) : -1, v = (m?.plays[pid] ?? (facts && m?.sorts?.[sortOf(facts)]))?.[k];
-  return v === undefined || !mayRead(now, staff, pid) ? null : mean + v - (metOnly(now, m!, staff)?.by[k] ?? 0);
+  const m = now.matrix?.table, k = m ? m.calls.indexOf(call) : -1, v = rowOf(now, staff, pid)?.[k];
+  return v === undefined ? null : mean + v - (metOnly(now, m!, staff)?.by[k] ?? 0);
+}
+
+/** How much better or worse a call does against a play than it does against others, the play's own worth left out. Null: nothing to go by. */
+export function matrixEdge(now: LearningNow, staff: Pick<TeamStaff, 'book' | 'beliefs'>, call: string, pid: string): number | null {
+  const m = now.matrix?.table, k = m ? m.calls.indexOf(call) : -1, row = rowOf(now, staff, pid), v = row?.[k];
+  if (v === undefined) return null;
+  const met = metOnly(now, m!, staff), own = m!.used ? row!.reduce((a, x, i) => a + x * m!.used![i]!, 0) : 0;
+  return v - own - (met ? met.by[k]! - met.usual : 0);
 }
 
 /** What a call allows before this staff's own film of it: `pooled`, what every call allows on its film. Null: nothing to go by. */

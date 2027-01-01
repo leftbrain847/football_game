@@ -6,6 +6,7 @@
  */
 import { countOf } from '../../franchise/words';
 import { speedEdits, speedsAfter } from '../../league/adapt/speed_words';
+import { isLearning, learnedAfter, learningEdits } from '../../league/learning/words';
 import {
   compare, decadesOf, erasOf, familyDetail, familyPage, ruleChangeWords, ruleChanges, rulePage, seasonInsight, shareStream,
   situationWords, snapFacts, snapFilm, teamDetail, teamPage, ruleEdits, type Era, type RuleChange,
@@ -150,15 +151,15 @@ export function seasonPage(nav: Nav, r: Extract<Route, { k: 'season' }>): HTMLEl
   ]);
 }
 
-/** The heading over a stretch's changes: rules, or how fast a side adapts too. */
-const changesTitle = (rules: Parameters<typeof ruleChangeWords>[0][]): string => (rules.some((c) => c.edits.some((e) => / adapt$/.test(e.label))) ? 'Rule and speed changes' : 'Rule changes');
+/** The heading over a stretch's changes: rules, or how fast a side adapts and what the league learns from too. */
+const changesTitle = (rules: Parameters<typeof ruleChangeWords>[0][]): string => { const labels = rules.flatMap((c) => c.edits.map((e) => e.label)); return labels.some(isLearning) ? 'Rule and learning changes' : labels.some((l) => / adapt$/.test(l)) ? 'Rule and speed changes' : 'Rule changes'; };
 
 /** A season's rules in the rulebook's words: the change that took effect that season, and the house rules in force. */
 function seasonRules(nav: Nav, season: number): HTMLElement | null {
   const lines = nav.src.seasonLines(), line = lines.find((l) => l.season === season);
   const change = ruleChanges(lines).find((c) => c.season === season);
   const [offense, defense] = speedsAfter(line?.speeds);
-  const inForce = line ? [...ruleEdits({}, line.rules as DeepPartial<GameConfig>), ...speedEdits([[1, offense, defense]])] : [];
+  const inForce = line ? [...ruleEdits({}, line.rules as DeepPartial<GameConfig>), ...speedEdits([[1, offense, defense]]), ...learningEdits([[1, ...learnedAfter(line.learning)]])] : [];
   if (!change && !inForce.length) return null;
   return section('Rules', [
     ...(change ? [el('button', { className: 'ins-snapline', onClick: () => nav.go({ k: 'rule', season }) }, [el('b', { text: `Changed this season: ${ruleChangeWords(change)}` }), el('span', { text: 'Before and after' }), el('span', { className: 'ins-chev', text: '›' })])] : []),

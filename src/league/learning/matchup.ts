@@ -1,20 +1,30 @@
 /**
- * What a staff's film is pulled toward when it is thin: what was tried (./matrix/memory.ts), else what it borrows
- * (./borrow.ts), else classic's own average. Called for every call and play once a game: keep it cheap.
+ * What a defense's film is pulled toward when it is thin: what was tried (./matrix/memory.ts), else what it borrows
+ * (./borrow.ts), else classic's own average. With borrowing on, what was tried is laid over what the play makes and what
+ * the call does to every play, in place of the call's raw average: nearer the truth, and both are on the same scale.
+ * Called for every call and play once a game: keep it cheap.
  */
 import { shrink, type Belief } from '../adapt/choose';
-import type { TeamStaff } from '../adapt/staff';
-import { borrowed } from './borrow';
+import type { CounterMemo, TeamStaff } from '../adapt/staff';
+import { borrowMemo, borrowed, usualOf } from './borrow';
 import { DEFAULT_MATRIX_CONFIG } from './matrix/config';
-import { matrixGain, matrixLevel, matrixValue } from './matrix/memory';
+import { matrixEdge, matrixGain, matrixLevel, matrixValue } from './matrix/memory';
 
-/** What a call allows a play: the staff's film of it, pulled toward what it starts from. `mean`: the call's own average; `snaps`: classic's pull. */
-export function matchupWorth(staff: TeamStaff, film: Readonly<Belief> | undefined, call: string, pid: string, mean: number, snaps: number): number {
+/** The value a call's film against a play is pulled toward. `mean`: the call's own average on this staff's film. */
+export function matchupStart(staff: TeamStaff, call: string, pid: string, mean: number, memo: CounterMemo): number {
   const now = staff.learning;
-  if (!now) return shrink(film, mean, snaps);
-  const tried = now.config.matrix.enabled ? matrixValue(now, staff, call, pid, mean) : null;
-  if (tried !== null) return shrink(film, tried, DEFAULT_MATRIX_CONFIG.filmWorth);
-  return shrink(film, (now.config.borrow.enabled ? borrowed(now, staff, call, pid, mean) : null) ?? mean, snaps);
+  if (!now) return mean;
+  const tries = now.config.matrix.enabled;
+  if (!now.config.borrow.enabled) return (tries ? matrixValue(now, staff, call, pid, mean) : null) ?? mean;
+  // What the play makes is this film's to say; the tries say what the call does, to every play and to this one.
+  const film = (memo.borrow ??= borrowMemo(now, staff.defense)), does = (tries ? matrixLevel(now, staff, call, 0) : null) ?? 0, edge = tries ? matrixEdge(now, staff, call, pid) : null;
+  return edge === null ? borrowed(now, staff.defense, call, pid, film, undefined, does) : usualOf(film, call, pid, undefined, does) + edge;
+}
+
+/** What a call allows a play: the staff's film of it pulled toward where it starts, harder when that was tried. `snaps`: classic's pull. */
+export function matchupWorth(staff: TeamStaff, film: Readonly<Belief> | undefined, call: string, pid: string, mean: number, snaps: number, memo: CounterMemo): number {
+  const now = staff.learning, tried = now?.config.matrix.enabled && matrixEdge(now, staff, call, pid) !== null;
+  return shrink(film, matchupStart(staff, call, pid, mean, memo), tried ? DEFAULT_MATRIX_CONFIG.filmWorth : snaps);
 }
 
 /** The value a call's film against everything is pulled toward: what was tried, else classic's `pooled` (every call's average). */

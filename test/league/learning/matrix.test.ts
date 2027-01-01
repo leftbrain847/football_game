@@ -14,13 +14,14 @@ import { emptyTape } from '../../../src/league/match';
 import type { LeagueWorld } from '../../../src/league/world';
 import { worthOf } from '../../../src/league/adapt/practice_rep';
 import { baseBook, type PlayProgram } from '../../../src/league/adapt/program';
-import { callStart, matchupWorth, playStart } from '../../../src/league/learning/matchup';
-import { callKey, type TeamStaff } from '../../../src/league/adapt/staff';
+import { callStart, matchupStart, matchupWorth, playStart } from '../../../src/league/learning/matchup';
+import { callKey, counterMemo, type TeamStaff } from '../../../src/league/adapt/staff';
 import { fullLearning, type LearningConfig } from '../../../src/league/learning/config';
 import { findingsFor, matrixAhead, matrixSummer, matrixValue, packCells, summerEp, unpackCells, worthTable } from '../../../src/league/learning/matrix';
 import { factsOf, groupOf, learningNow, type LearningNow, type LearningState } from '../../../src/league/learning/state';
 import { allCalls, callAt, callShares } from '../../../src/league/learning/matrix/calls';
 import { DEFAULT_MATRIX_CONFIG as CFG } from '../../../src/league/learning/matrix/config';
+import { matrixEdge } from '../../../src/league/learning/matrix/memory';
 import { gapOf, nextFlag, patternId, searchOf } from '../../../src/league/learning/matrix/find';
 import { fitPool, worthIn } from '../../../src/league/learning/matrix/pool';
 import { matrixPrep, matrixRep, matrixSnap } from '../../../src/league/learning/matrix/practice';
@@ -188,15 +189,15 @@ describe('what a staff goes by', () => {
     expect(matrixValue(as({ ...pass, formation: { ...pass.formation, receivers: ['TE', 'TE', 'TE', 'TE', 'TE'] } }), knows, calls[0]!, idea, 0)).toBeNull();
   });
   it('a call is worth what it allows the league\'s plays; a defense starts from that, and holds to the tries against thin film', () => {
-    const levels = calls.map((_, k) => k / 10), t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels } } }, staff = { ...fresh, learning: m } as unknown as TeamStaff;
+    const levels = calls.map((_, k) => k / 10), t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, levels } } }, staff = { ...fresh, defense: {}, learning: { ...m, config: { ...config, borrow: { enabled: false } } } } as unknown as TeamStaff;
     expect(callStart(staff, calls[2]!, 0.1)).toBeCloseTo(0.3, 9);
     expect(callStart(staff, 'nobody calls it', 0.1)).toBe(0.1);
     expect(callStart(fresh, calls[2]!, 0.1)).toBe(0.1);
     const tried = matrixValue(m, staff, calls[0]!, pass.id, 0.1)!;
-    expect(matchupWorth(staff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo((20 + CFG.filmWorth * tried) / (20 + CFG.filmWorth), 9);
+    expect(matchupWorth(staff, [20, 20], calls[0]!, pass.id, 0.1, 20, counterMemo())).toBeCloseTo((20 + CFG.filmWorth * tried) / (20 + CFG.filmWorth), 9);
     // Nothing tried, and a league on classic: as it always was.
-    expect(matchupWorth(staff, [20, 20], calls[0]!, 'untried', 0.1, 20)).toBeCloseTo(0.55, 9);
-    expect(matchupWorth({ ...staff, learning: undefined } as unknown as TeamStaff, [20, 20], calls[0]!, pass.id, 0.1, 20)).toBeCloseTo(0.55, 9);
+    expect(matchupWorth(staff, [20, 20], calls[0]!, 'untried', 0.1, 20, counterMemo())).toBeCloseTo(0.55, 9);
+    expect(matchupWorth({ ...staff, learning: undefined } as unknown as TeamStaff, [20, 20], calls[0]!, pass.id, 0.1, 20, counterMemo())).toBeCloseTo(0.55, 9);
   });
   it('a staff averages a call over the plays it has met: one it never saw tells it nothing, even about the call', () => {
     const row = calls.map(() => 0), t = now(), new1 = 'a.1.0', c0 = calls[0]!;
@@ -224,6 +225,14 @@ describe('what a staff goes by', () => {
     expect(matrixValue(m, knows, calls[0]!, 'a.9.0', 0)).toBeNull();
     expect(matrixValue(m, knows, calls[0]!, pass.id, 0)).toBe(table[pass.id]![0]);
     expect(callStart({ ...knows, learning: m }, calls[0]!, 0.1)).toBe(0.1);
+  });
+  it('beside borrowed film, the tries say what a call does, and the film what the play makes', () => {
+    const t = now(), c = calls.length, used = calls.map(() => 1 / c), levels = calls.map((_, k) => (k === 0 ? -0.2 : 0)), m: LearningNow = { ...t, config: { ...config, everything: true }, matrix: { v: 1, table: { ...t.matrix!.table!, levels, used, plays: { [pass.id]: calls.map((_, k) => 0.5 + (k === 0 ? -0.3 : 0.3 / (c - 1))) } } } };
+    // Every play makes 0.1 on this film, none of it against the first call.
+    const staff = { ...fresh, defense: { [`${calls[1]!}|${pass.id}`]: [200, 20], [`${calls[1]!}|other`]: [200, 20] }, learning: m } as unknown as TeamStaff, at = (k: number): number => matchupStart(staff, calls[k]!, pass.id, 0.1, counterMemo());
+    expect(matrixEdge(m, staff, calls[0]!, pass.id)).toBeCloseTo(-0.3, 9);
+    expect(at(0)).toBeCloseTo(0.1 - 0.2 - 0.3, 2);
+    expect(at(2)).toBeCloseTo(0.1 + 0.3 / (c - 1), 2);
   });
   it('an offense starts a play from what it gained in the tries; without them from its book\'s average', () => {
     const t = now(), m: LearningNow = { ...t, matrix: { v: 1, table: { ...t.matrix!.table!, gains: { [pass.id]: 0.2 } } } };
