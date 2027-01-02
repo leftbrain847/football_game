@@ -50,13 +50,14 @@ Mostly yes. Today's AI plays the six core passes at 7 on 7, zone and man; only w
 | Practice reps | Learned receiver v today's AI | Today's AI v learned defender | Both learned |
 |---|---|---|---|
 | 0 | 19% | 69% | 24% |
-| 100 | 61 / 60 / 57% | 56 / 57 / 52% | 55 / 54 / 47% |
-| 1,000 | 65 / 59 / 60% | 56 / 63 / 58% | 60 / 61 / 54% |
-| 5,000 | 68 / 63 / 64% | 58 / 54 / 59% | 57 / 53 / 62% |
-| 20,000 | 66 / 64 / 66% | 55 / 54 / 61% | 56 / 58 / 60% |
+| 100 | 60 / 60 / 58% | 56 / 57 / 52% | 55 / 54 / 47% |
+| 1,000 | 65 / 59 / 61% | 56 / 63 / 58% | 60 / 62 / 54% |
+| 5,000 | 67 / 62 / 64% | 58 / 54 / 59% | 56 / 52 / 62% |
+| 20,000 | 65 / 64 / 67% | 55 / 54 / 61% | 58 / 58 / 60% |
 
 - At 20,000 reps the receiver catches more than today's AI on all three seeds. The defender gives up fewer on two and about the same on the third.
-- A cell moves about 2 points by luck of the draw, so neighbouring stages are not clearly apart here. All 22 (203 throws, seed 1) looks the same: receiver 68% v the AI's 65%, defender 58%.
+- A cell moves about 2 points by luck of the draw, so neighbouring stages are not clearly apart here. All 22 (203 throws, seed 1) looks the same: receiver 70% v the AI's 65%, defender 58%.
+- The table above was trained and measured just before a driven receiver got the sharper cut of a drawn route (#973). On today's engine the same minds (seed 1) catch 69% v an empty defender and 33% v a 20,000-rep one; this section is on today's engine. His own route running shapes that cut and he doesn't see it yet.
 - Not checked: everyone on a mind at once (lane RT's runs), and who gets the yards after the catch.
 
 ## Not in it
