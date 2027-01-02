@@ -1,7 +1,7 @@
 /**
  * Run blocker v defender: what each man can do and what he sees (docs/decisions/learned_matchups.md). Every option is
- * something his body can do; nothing here says when. A man sees only what he could see: the blocker knows the gap but not
- * where the back is until the back is level with him, and the defender sees the ball and is never told the gap.
+ * something his body can do; nothing here says when. Both see the man with the ball, as the pass blocker
+ * and his rusher do; the blocker knows the gap, and the defender is never told it.
  */
 import { ballHolder, diskParams, engagementOf, openActs, ratingDelta, type PlayerInput, type PlayState, type Ratings, type Stone, type Vec } from '../../../../engine/src';
 import type { Men, Scene, Sent, Side } from '../drill';
@@ -85,7 +85,7 @@ export function sideOf(s: PlayState, scene: Scene, side: Side, men: Men): 1 | -1
 
 const unit = (v: number, r: Range): number => (v - (r.lo + r.hi) / 2) / ((r.hi - r.lo) / 2);
 /** How many numbers a man sees. */
-export const BLOCK_SEEN = 34 + BLOCK_RATINGS.back.length + BLOCK_RATINGS.tackler.length + 6;
+export const BLOCK_SEEN = 33 + BLOCK_RATINGS.back.length + BLOCK_RATINGS.tackler.length + 6;
 
 /** What a man sees, as numbers near −1 to 1. */
 export function seeBlock(s: PlayState, scene: Scene, side: Side, men: Men, out: Float32Array, at: number): void {
@@ -100,10 +100,10 @@ export function seeBlock(s: PlayState, scene: Scene, side: Side, men: Men, out: 
   // The gap: the blocker's alone.
   const gx = mine ? (s.spotX + gapX - me.pos.x) * m : 0;
   put(gx / 3); put(mine ? gx - dx : 0); put(mine ? (dx > gx ? 1 : -1) : 0);
-  // The back: the defender faces him; the blocker has his back to him until they are level.
-  const seen = !mine || r.pos.y >= b.pos.y - 0.5, rx = seen ? (r.pos.x - me.pos.x) * m : 0, ry = seen ? r.pos.y - me.pos.y : 0;
-  put(seen ? 1 : 0); put(rx / 3); put(ry / 5); put(seen ? (r.vel.x * m) / 8 : 0); put(seen ? r.vel.y / 8 : 0);
-  put(seen ? Math.sqrt(rx * rx + ry * ry) / 4 - 0.5 : 0);
+  // The man with the ball.
+  const rx = (r.pos.x - me.pos.x) * m, ry = r.pos.y - me.pos.y;
+  put(rx / 3); put(ry / 5); put((r.vel.x * m) / 8); put(r.vel.y / 8);
+  put(Math.sqrt(rx * rx + ry * ry) / 4 - 0.5);
   // The block: on or not, for how long, which way it faces; and how soon he can try to throw him off again.
   put(e ? 1 : -1); put(e ? Math.min(2, (now - e.sinceMs) / 1000) : 0);
   const drive = e?.drive ?? { x: 0, y: 0 };
@@ -112,7 +112,7 @@ export function seeBlock(s: PlayState, scene: Scene, side: Side, men: Men, out: 
   put(d.stunUntilMs !== null && d.stunUntilMs > now ? 1 : 0);
   put((now - (s.snapTimeMs ?? now)) / 1500 - 1);
   // The job: how far the line is, the down, how far to score, and what going down here would be worth.
-  const gained = seen ? r.pos.y - s.losY : 0;
+  const gained = r.pos.y - s.losY;
   put((sit.distance - gained) / 4); put((sit.distance - gained) / 12); put(gained >= sit.distance ? 1 : -1);
   for (let q = 1; q <= 4; q++) put(sit.down === q ? 1 : 0);
   put(Math.min(sit.yardsToGoal, 100) / 50 - 1); put(epaOf(sit, gained) / 2); put((Math.min(sit.yardsToGoal, LANE_YDS) - gained) / 15 - 0.5);

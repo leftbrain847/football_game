@@ -1,7 +1,7 @@
 /**
  * Receiver v coverage: what each man can do and see (docs/decisions/learned_matchups.md). Every option is a place to run
  * at and how fast; none is worth anything until he has learned. The receiver sees his spot and the clock. The cover man
- * sees the receiver, the field and, once it is thrown, the ball: never the spot or the time. Everything here takes the
+ * sees the receiver, the field and, once it is thrown, the ball: never the spot or the time. On some reps his job is an area, and he sees where it is. Everything here takes the
  * two men's ids and a `Route`, so a full play can call it too.
  */
 import { diskParams, ratingDelta, type PlayState, type ResolvedConfig, type StepInput, type Stone, type Vec } from '../../../../engine/src';
@@ -26,7 +26,7 @@ export const RECEIVER_OPTIONS: readonly ReceiverOption[] = [
   { id: 'back', words: 'turned back', deg: 180, pace: 1 },
 ];
 /** `lead`: seconds ahead of the receiver; `up`, `in`: yards past him, and toward the ball. */
-export interface CoverOption extends DrillOption { lead?: number; up?: number; in?: number; bail?: boolean; ball?: boolean; stand?: boolean }
+export interface CoverOption extends DrillOption { lead?: number; up?: number; in?: number; bail?: boolean; ball?: boolean; area?: boolean; stand?: boolean }
 export const COVER_OPTIONS: readonly CoverOption[] = [
   { id: 'stand', words: 'stood there', stand: true },
   { id: 'attack', words: 'ran at his man', lead: 0, up: 0, in: 0 },
@@ -37,6 +37,7 @@ export const COVER_OPTIONS: readonly CoverOption[] = [
   { id: 'outside', words: 'took away the outside', lead: 0.3, up: 0.5, in: -1.8 },
   { id: 'bail', words: 'backed up', bail: true },
   { id: 'ball', words: 'went to the ball', ball: true },
+  { id: 'area', words: 'went to the middle of his area', area: true },
 ];
 
 const clamp = (v: number): number => (v < -2 ? -2 : v > 2 ? 2 : v);
@@ -50,8 +51,9 @@ function aim(s: PlayState, R: Route, men: Men): { ux: number; uy: number; dist: 
   return { ux, uy, dist, m: (d.pos.x - r.pos.x) * uy - (d.pos.y - r.pos.y) * ux >= 0 ? 1 : -1 };
 }
 
-/** The options open to him, one bit each: only the ball has to be in the air before he can go to it. */
-export const coverageOpen = (s: PlayState, side: Side): number => (side === 'back' ? (1 << RECEIVER_OPTIONS.length) - 1 : (1 << COVER_OPTIONS.length) - 1 - (s.ball.status === 'inFlight' ? 0 : 1 << COVER_OPTIONS.findIndex((o) => o.ball)));
+const AREA = 1 << COVER_OPTIONS.findIndex((o) => o.area), BALL = 1 << COVER_OPTIONS.findIndex((o) => o.ball);
+/** The options open to him, one bit each: the ball has to be in the air before he can go to it, and he needs an area to go to that. */
+export const coverageOpen = (s: PlayState, R: Route, side: Side): number => (side === 'back' ? (1 << RECEIVER_OPTIONS.length) - 1 : ((1 << COVER_OPTIONS.length) - 1) & ~(s.ball.status === 'inFlight' ? 0 : BALL) & ~(R.area ? 0 : AREA));
 
 /** What an option sends him to do. */
 function goingFor(s: PlayState, R: Route, side: Side, option: number, men: Men): Going {
@@ -68,12 +70,13 @@ function goingFor(s: PlayState, R: Route, side: Side, option: number, men: Men):
   const o = COVER_OPTIONS[option]!;
   if (o.stand) return { ...d.pos, pace: 0, settle: true };
   if (o.ball && s.ball.status === 'inFlight') return { ...s.ball.to, pace: 1, settle: true };
+  if (o.area && R.area) return { ...R.area, pace: 1, settle: true };
   if (o.bail) return { x: d.pos.x, y: d.pos.y + FAR, pace: 1, settle: false };
   return { x: r.pos.x + r.vel.x * (o.lead ?? 0) - R.side * (o.in ?? 0), y: r.pos.y + r.vel.y * (o.lead ?? 0) + (o.up ?? 0), pace: 1, settle: true };
 }
 
 /** The engine's order for it: a direction whose length is the share of his top speed. Settling, he slows in time to stop there. */
-function goOf(man: Stone, to: Going, config: ResolvedConfig): Vec {
+export function goOf(man: Stone, to: Going, config: ResolvedConfig): Vec {
   const dx = to.x - man.pos.x, dy = to.y - man.pos.y, dist = Math.sqrt(dx * dx + dy * dy);
   if (to.pace <= 0 || dist < 0.15) return { x: 0, y: 0 };
   const p = diskParams(config, man), pace = to.settle ? Math.min(to.pace, Math.sqrt(2 * p.accel * dist) / p.maxSpeed) : to.pace;
@@ -88,7 +91,7 @@ export function coverageOrder(s: PlayState, config: ResolvedConfig, R: Route, si
 /** The option that comes closest to running this way (`go`: a direction, its length the pace). */
 export function nearestOption(s: PlayState, config: ResolvedConfig, R: Route, side: Side, go: Vec, men: Men): number {
   if (go.x * go.x + go.y * go.y < 0.04) return 0;
-  const me = manOf(s, men[side]), open = coverageOpen(s, side), n = (side === 'back' ? RECEIVER_OPTIONS : COVER_OPTIONS).length;
+  const me = manOf(s, men[side]), open = coverageOpen(s, R, side), n = (side === 'back' ? RECEIVER_OPTIONS : COVER_OPTIONS).length;
   let best = 0, top = -Infinity;
   for (let i = 1; i < n; i++) {
     if (!(open & (1 << i))) continue;
@@ -103,7 +106,7 @@ const bodyOf = (d: Stone, b: CoverageConfig['receiverBody']): [number, number] =
   return [((d.body?.heightIn ?? mid(b.heightIn)) - mid(b.heightIn)) / half(b.heightIn), ((d.body?.weightLb ?? mid(b.weightLb)) - mid(b.weightLb)) / half(b.weightLb)];
 };
 const MEN = COVERAGE_REP.receiverRatings.length + COVERAGE_REP.coverRatings.length + 4;
-export const COVERAGE_SEEN = 27 + MEN;
+export const COVERAGE_SEEN = 31 + MEN;
 
 /** What a man sees, as numbers near −1 to 1 (the coach adds his assignment's share). Both men fill the same number of places. */
 export function coverageSee(s: PlayState, config: ResolvedConfig, sit: Situation, R: Route, side: Side, men: Men, out: Float32Array, from = 0): void {
@@ -139,6 +142,7 @@ export function coverageSee(s: PlayState, config: ResolvedConfig, sit: Situation
     put((r.pos.y - s.losY) / 10 - 1);
     put(epaOf(sit, at.y - s.losY) / 2);
     put(epaOf(sit, 0) / 2);
+    for (let n = 0; n < 4; n++) put(0);
   } else {
     // Seen with the ball always to the same hand: + is toward it.
     const inn = -R.side, dx = (r.pos.x - d.pos.x) * inn, dy = r.pos.y - d.pos.y;
@@ -161,6 +165,11 @@ export function coverageSee(s: PlayState, config: ResolvedConfig, sit: Situation
     put(fly ? epaOf(sit, fly.to.y - s.losY) / 2 : 0);
     put(epaOf(sit, r.pos.y - s.losY) / 2);
     put(epaOf(sit, 0) / 2);
+    // His area, if guarding one is his job: where its middle is from him, and how far his man is from it.
+    put(R.area ? 1 : -1);
+    put(R.area ? ((R.area.x - d.pos.x) * inn) / 8 : 0);
+    put(R.area ? (R.area.y - d.pos.y) / 8 : 0);
+    put(R.area ? Math.sqrt((r.pos.x - R.area.x) ** 2 + (r.pos.y - R.area.y) ** 2) / COVERAGE_REP.guard.radiusYds - 1 : 0);
   }
   for (const x of COVERAGE_REP.receiverRatings) put(ratingDelta(r, x, config.ratings));
   for (const x of COVERAGE_REP.coverRatings) put(ratingDelta(d, x, config.ratings));

@@ -17,6 +17,8 @@ import { IN_PLAY, type InPlay, type Play } from './in_play';
 /** Engine ticks between two looks, as in the drills. */
 const LOOK_TICKS = 2;
 const MAX_LOOKS = 90;
+/** The back's job on a called run is to take it through his gap: where he crosses the line may be this far off it, yards. */
+const GAP_YDS = 3.5;
 
 /** Who a man is this snap. `ask`: how strongly he follows his assignment. */
 export interface Learned {
@@ -53,6 +55,8 @@ export class Team {
   private done: { id: string; r: Running; ask: Assignment }[] = [];
   /** Men the engine has for the handoff or a loose ball. */
   private lent = new Set<string>();
+  /** Where the ball crossed the line on a called run, yards across; null: it hasn't. */
+  private crossed: number | null = null;
   private matches: Matches | null = null;
   constructor(readonly config: ResolvedConfig, readonly sit: Situation, readonly men: Readonly<Record<string, Learned>>, private seed: number, private draw: () => number = () => 1) {}
 
@@ -69,6 +73,8 @@ export class Team {
   orders(s: PlayState): StepInput[] {
     if (s.phase !== 'live' || s.tick % LOOK_TICKS !== 0) return [];
     this.matches = matchesAt(s, this.config, this.matches);
+    const ball = this.crossed === null && s.call.type === 'run' && s.yac ? s.disks.find((d) => d.id === s.yac!.carrierId) : undefined;
+    if (ball && ball.pos.y >= s.losY) this.crossed = ball.pos.x;
     const p: Play = { s, config: this.config, sit: this.sit, jobs: this.jobs }, out: StepInput[] = [];
     for (const id of Object.keys(this.men)) {
       const m = this.matches.by[id]!, side = sideOf(s, id), now = this.runs.get(id);
@@ -134,13 +140,19 @@ export class Team {
     if (r.graded === null && r.due !== null) r.graded = r.on.drill.job(over(s), r.sit, r.side, r.men);
   }
 
+  /** A back who was given a gap did his job only if he took the ball through it. Running somewhere else is for EPA. */
+  private byTheCall(id: string, r: Running): boolean {
+    const gap = r.matchup === 'tackle' && r.side === 'back' && this.jobs[id]?.kind === 'carry' ? this.jobs[id]!.spot?.x : undefined;
+    return gap === undefined || (this.crossed !== null && Math.abs(this.crossed - gap) <= GAP_YDS);
+  }
+
   /** The whistle: everyone is paid, his job as it was judged and his share of the snap's EPA. */
   end(s: PlayState): Stretch[] {
     for (const id of [...this.runs.keys()]) this.leave(id, s);
     if (!this.done.length) return [];
     const epa = outcomeOf(s, this.sit).epa;
     this.stretches = this.done.map(({ id, r, ask }) => {
-      const share = SHARE[ask], job = share > 0 ? (r.graded ?? r.on.drill.job(s, r.sit, r.side, r.men)) : 0;
+      const share = SHARE[ask], job = share > 0 && this.byTheCall(id, r) ? (r.graded ?? r.on.drill.job(s, r.sit, r.side, r.men)) : 0;
       const all = ask === 'none' ? 0 : share * job + (1 - share) * epa * (r.side === 'back' ? 1 : -1);
       r.trace.got[r.trace.n - 1] = all - r.at;
       return { id, matchup: r.matchup, side: r.side, trace: r.trace };

@@ -22,11 +22,11 @@ export type Library = Partial<Record<MatchupId, Nets>>;
 /** One snap: the play, who is on the field, the call, the situation, and the seed that draws the men. */
 export interface Snap { play: string; part: CorePart; defense: CoreDefenseId; sit: Situation; seed: number }
 /**
- * What is practiced: the six passes, the inside run and the toss. `parts` in turn: passes without the lines, runs with only
- * the lines (J, 05:10), runs with the linebackers too (with only the lines there is nobody left to beat past them), and one
- * time in four all 22, so the same minds hold up there.
+ * What is practiced: the six passes, the inside run and the toss. `parts` in turn: passes without the lines three times in
+ * four, else all 22; runs with only the lines one time in four (J, 05:10), else with the linebackers or all 22: with only
+ * the lines nobody is out wide, and a back who practiced mostly there ran round everyone (lane RP, 2027-01-02).
  */
-const PARTS: Record<'pass' | 'run', readonly CorePart[]> = { pass: ['no_lines', 'no_lines', 'no_lines', 'full'], run: ['lines', 'lines_backers', 'lines', 'full'] };
+const PARTS: Record<'pass' | 'run', readonly CorePart[]> = { pass: ['no_lines', 'no_lines', 'no_lines', 'full'], run: ['lines', 'lines_backers', 'full', 'lines_backers'] };
 export const PRACTICED: readonly { play: string; parts: readonly CorePart[] }[] = CORE_PLAYS.slice(0, 8).map((p) => ({ play: p.id, parts: PARTS[p.type] }));
 
 /** Typical bodies by position, inches and pounds; ratings are drawn on their own, as in the drills. */

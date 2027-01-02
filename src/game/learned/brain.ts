@@ -5,7 +5,7 @@
  * physics, the odds and the controls are one for everyone, and a person's reps can teach him.
  */
 import { canMove, defenderAction, nextFloat, ratingDelta, threatOf, type MoveKind, type PlayerInput, type PlayState, type ResolvedConfig, type Stone } from '../../../engine/src';
-import { inputsOf, seeAll, type Men, type Scene, type Side } from './drill';
+import { SHARE, inputsOf, seeAll, type Men, type Scene, type Side } from './drill';
 import { MATCHUP, idsOf } from './matchup';
 import { beyondOf, epaOf, LANE_YDS } from './situation';
 import { forward, scratchOf, type Net, type Scratch } from './net';
@@ -177,6 +177,12 @@ export interface ChoiceConfig {
   stick: number;
 }
 export const CHOICE: ChoiceConfig = { mix: 0.03, stick: 0.015 };
+/**
+ * A job pays 0 to 1 where EPA runs from about -5 to 5, so a man who sees his share (`Drill.strength`) tells his options
+ * apart this many times finer when his job alone pays him (1 in 100, not 3), and in between for a share. With one
+ * fineness for both, the men held to their jobs played them worst (found by lane R5, 2027-01-02).
+ */
+export const JOB_FINER = 3;
 
 export interface Look { option: number; /** What each option is worth to him from here, in what his assignment pays (a chance, or EPA); NaN = not open. */ worth: number[] }
 
@@ -192,12 +198,13 @@ export function decide(net: Net, s: PlayState, scene: Scene, side: Side, roll: n
   const q = forward(net, seenNow, 0, space(net)), mask = scene.drill.open(s, scene, side, men), n = net.outputs;
   // No assignment and nothing for EPA: whatever he has learned, nothing here is worth anything to him.
   const off = scene.drill.strength && scene.asks?.[side] === 'none';
+  const fine = scene.drill.strength ? 1 + (JOB_FINER - 1) * SHARE[scene.asks?.[side] ?? 'line'] : 1, mix = c.mix / fine, stick = c.stick / fine;
   const worth: number[] = [];
   let top = -Infinity;
   for (let i = 0; i < n; i++) {
     const v = mask & (1 << i) ? (off ? 0 : q[i]!) : NaN;
     worth.push(v);
-    const w = v + (i === last ? c.stick : 0);
+    const w = v + (i === last ? stick : 0);
     if (w > top) top = w;
   }
   // Nothing is worth more than anything else: he has no reason to move.
@@ -205,7 +212,7 @@ export function decide(net: Net, s: PlayState, scene: Scene, side: Side, roll: n
   if (live.every((v) => v === live[0])) return { option: 0, worth };
   // Odds fall with what an option gives up (a plain curve, no exp: the same on every device).
   let sum = 0;
-  const odds = worth.map((v, i) => { if (Number.isNaN(v)) return 0; const gap = (top - v - (i === last ? c.stick : 0)) / Math.max(1e-6, c.mix), p = gap > 4 ? 0 : 1 / (1 + gap * gap * gap * gap); sum += p; return p; });
+  const odds = worth.map((v, i) => { if (Number.isNaN(v)) return 0; const gap = (top - v - (i === last ? stick : 0)) / Math.max(1e-6, mix), p = gap > 4 ? 0 : 1 / (1 + gap * gap * gap * gap); sum += p; return p; });
   let r = roll * sum;
   let option = worth.findIndex((v) => !Number.isNaN(v));
   for (let i = 0; i < n; i++) { if (odds[i]! <= 0) continue; option = i; r -= odds[i]!; if (r < 0) break; }

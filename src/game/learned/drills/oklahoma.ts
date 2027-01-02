@@ -1,7 +1,7 @@
 /** Learned Oklahoma as a drill: carrier v tackler in a lane. Its field and line-up are `matchup.ts`, its eyes and options `brain.ts`. */
 import { resolveConfig, type PlayState, type ResolvedConfig } from '../../../../engine/src';
-import { BACK_OPTIONS, DIVE, SEEN, TACKLER_OPTIONS, inputsFor, openOptions, readPerson, see } from '../brain';
-import type { Drill, MindRow, Side } from '../drill';
+import { BACK_OPTIONS, DIVE, SEEN, TACKLER_OPTIONS, inputsFor, mirrorOf, openOptions, readPerson, see } from '../brain';
+import type { Drill, Men, MindRow, Side } from '../drill';
 import { engineLayers } from '../layers';
 import { MATCHUP, depthFor, drawPair, idsOf, laneBase, matchupLayer, matchupSetup } from '../matchup';
 import { GOALS, beyondOf, drawSituation, epaOf, goalSituation, madeIt, situationWords, type Situation } from '../situation';
@@ -76,3 +76,15 @@ export const OKLAHOMA: Drill = {
     return { made: ok, yards, headline: lost ? 'Fumble!' : ok ? 'Reached the line' : 'Stopped short', detail: `${n} yard${Math.abs(n) === 1 ? '' : 's'}${beyond >= 1 ? ` · ${Math.round(beyond)} beyond` : ''}` };
   },
 };
+
+/**
+ * The same drill in the lab, where the carrier also sees the gap his play gives him: how far across it is (`Situation.ask`,
+ * yards from the ball). The drill gives him none, so it is straight ahead of the ball. The tackler isn't told.
+ */
+export const OKLAHOMA_GAP: Drill = {
+  ...OKLAHOMA,
+  seen: SEEN + 1,
+  see(s, scene, side, men, out, at) { OKLAHOMA.see(s, scene, side, men, out, at); out[at + SEEN] = side === 'back' ? gapSeen(s, scene.sit, men) : 0; },
+};
+/** How far across the gap is from the carrier, on the side his eyes are mirrored to. */
+export const gapSeen = (s: PlayState, sit: Situation, men: Men): number => Math.max(-2, Math.min(2, ((s.spotX + (sit.ask ?? 0) - s.disks.find((d) => d.id === men.back)!.pos.x) * mirrorOf(s, men)) / 5));
