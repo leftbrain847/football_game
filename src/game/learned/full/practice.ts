@@ -18,8 +18,13 @@ import { Team, type Learned } from './team';
 export type Library = Partial<Record<MatchupId, Nets>>;
 /** One snap: the play, who is on the field, the call, the situation, and the seed that draws the men. */
 export interface Snap { play: string; part: CorePart; defense: CoreDefenseId; sit: Situation; seed: number }
-/** What is practiced: the six passes without the lines, the inside run and the toss with the lines (J, 05:10), and every other time with the linebackers too: with only the lines there is nobody left to beat past them. */
-export const PRACTICED: readonly { play: string; part: CorePart }[] = CORE_PLAYS.slice(0, 8).map((p) => ({ play: p.id, part: p.type === 'pass' ? 'no_lines' : 'lines' }));
+/**
+ * What is practiced: the six passes, the inside run and the toss. `parts` in turn: passes without the lines, runs with only
+ * the lines (J, 05:10), runs with the linebackers too (with only the lines there is nobody left to beat past them), and one
+ * time in four all 22, so the same minds hold up there.
+ */
+const PARTS: Record<'pass' | 'run', readonly CorePart[]> = { pass: ['no_lines', 'no_lines', 'no_lines', 'full'], run: ['lines', 'lines_backers', 'lines', 'full'] };
+export const PRACTICED: readonly { play: string; parts: readonly CorePart[] }[] = CORE_PLAYS.slice(0, 8).map((p) => ({ play: p.id, parts: PARTS[p.type] }));
 
 /** Typical bodies by position, inches and pounds; ratings are drawn on their own, as in the drills. */
 const BODIES: Record<string, [number, number, number, number]> = { QB: [71, 78, 195, 245], WR: [68, 77, 165, 225], TE: [74, 79, 230, 270], RB: [67, 74, 185, 240], OL: [74, 80, 290, 340], DL: [73, 79, 250, 335], LB: [71, 77, 220, 255], CB: [68, 75, 175, 210], S: [69, 76, 185, 220] };
@@ -59,8 +64,8 @@ export function playSnap(x: Snap, of: (id: string, side: Side) => Learned | null
 
 /** Snap number `n` of the practice: every play against both calls, over and over; the drills' goals in turn, then any situation every other time round. */
 export function snapAt(n: number, seed: number): Snap {
-  const P = PRACTICED[n % PRACTICED.length]!, k = Math.floor(n / PRACTICED.length), round = Math.floor(k / 2);
-  return { ...P, part: P.part === 'lines' && round % 2 ? 'lines_backers' : P.part, defense: k % 2 ? 'man' : 'zone', sit: (round >> 1) % 2 ? drawSituation(seed) : goalSituation(GOALS[(round >> 2) % GOALS.length]!), seed };
+  const P = PRACTICED[n % PRACTICED.length]!, k = Math.floor(n / PRACTICED.length), round = Math.floor(k / 2), turn = Math.floor(round / P.parts.length);
+  return { play: P.play, part: P.parts[round % P.parts.length]!, defense: k % 2 ? 'man' : 'zone', sit: turn % 2 ? drawSituation(seed) : goalSituation(GOALS[(turn >> 1) % GOALS.length]!), seed };
 }
 
 export class TeamCoach {

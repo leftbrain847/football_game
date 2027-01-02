@@ -41,11 +41,11 @@ function together(reps: number, seed: number): Library {
   return out;
 }
 /** Offense with one library against defense with another, both on one assignment, on `n` fresh snaps of every play. */
-function meet(off: Library | null, def: Library | null, ask: Assignment, n: number, kind?: 'pass' | 'run'): { epa: number; good: number } {
+function meet(off: Library | null, def: Library | null, ask: Assignment, n: number, part?: 'no_lines' | 'lines' | 'full'): { epa: number; good: number } {
   let epa = 0, good = 0, k = 0;
   for (let i = 0; k < n; i++) {
     const x = snapAt(i, 800_000_000 + i);
-    if (kind && (kind === 'pass') !== (x.part === 'no_lines')) continue;
+    if (part && x.part !== part) continue;
     const of = (_: string, side: Side) => { const L = side === 'back' ? off : def; return L && { ask, wander: 0, learns: false, mind: (m: MatchupId, s: Side) => L[m]?.[s] ?? null }; };
     const r = playSnap(x, of);
     epa += r.epa; good += r.epa > 0 ? 1 : 0; k++;
@@ -67,10 +67,10 @@ if (cmd === 'train') {
 } else if (cmd === 'table') {
   const seeds = (rest.length ? rest : ['1']).map(Number), N = Number(process.env.N ?? '240'), out: string[] = [];
   const have = STAGES.filter((r) => seeds.every((s) => existsSync(fileOf(r, s))));
-  for (const kind of ['pass', 'run'] as const) for (const ask of ['line', 'epa'] as Assignment[]) {
+  for (const part of ['no_lines', 'lines', 'full'] as const) for (const ask of ['line', 'epa'] as Assignment[]) {
     const row = (name: string, f: (seed: number, defense: Library) => number): string => `| ${name} | ${[0, ...have].map((r) => seeds.map((s) => f(s, together(r, s)).toFixed(2)).join(' / ')).join(' | ')} |`;
-    out.push('', `**${kind === 'pass' ? 'Passes, 7 on 7' : 'Runs, lines and the back'}, everyone on ${ask === 'line' ? 'full assignment' : 'EPA only'}**: EPA a snap. Columns: the defense's stage, after practicing together.`, '', `| offense | ${[0, ...have].join(' | ')} |`, `|---|${[0, ...have].map(() => '---|').join('')}`);
-    for (const r of [0, ...have]) { out.push(row(`${r}, together`, (s, d) => meet(together(r, s), d, ask, N, kind).epa)); if (r) out.push(row(`${r}, drills only`, (_, d) => meet(drills(r), d, ask, N, kind).epa)); }
+    out.push('', `**${{ no_lines: 'Passes, 7 on 7', lines: 'Runs, the lines and the back', full: 'All 22, passes and runs' }[part]}, everyone on ${ask === 'line' ? 'full assignment' : 'EPA only'}**: EPA a snap. Columns: the defense's stage, after practicing together.`, '', `| offense | ${[0, ...have].join(' | ')} |`, `|---|${[0, ...have].map(() => '---|').join('')}`);
+    for (const r of [0, ...have]) { out.push(row(`${r}, together`, (s, d) => meet(together(r, s), d, ask, N, part).epa)); if (r) out.push(row(`${r}, drills only`, (_, d) => meet(drills(r), d, ask, N, part).epa)); }
   }
   out.push('', `${N} fresh snaps a cell a seed, seeds ${seeds.join(', ')}.`);
   console.log(out.join('\n')); writeFileSync(`${dir}/plays_table.md`, out.join('\n'));
