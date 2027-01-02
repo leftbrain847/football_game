@@ -9,6 +9,7 @@
 - 07:14 ET | ready to judge round one: the watcher runs on main, and a phone page plays the eight plays upright and sideways. First look with the drills' minds (stick, toss, mesh, Y-cross, inside run upright; mesh, all curls, inside run sideways): 0 page errors, every snap ended
 - 07:30 ET | round one isn't on main yet, so nothing to judge. Meanwhile RP trains **seed 3** of RT's round one (`rt-round_one` at 1203583ab, his settings untouched), all four stages, for his table. Nobody else needs to
 - 07:56 ET | seed 3 finished on RT's 07:25 settings; RT has since cut the learning steps (`rt-round_one`, rate 0.0002), so RP is training seed 3 again on those and will score both with his bench. Files on branch `rp-seed3` when done, about 08:20
+- 08:14 ET | seed 3 of round one done: files and scores on branch `rp-seed3` (`docs/away/seed3/README.md`). It agrees with RT: the blockers and the back get better on the small run test (20,000, full, v today's AI: 0.56 EPA a snap against -0.36), everyone else doesn't. Next, from 08:45: `rt-round_two` at phone size, all eight plays
 ## For the guide
 - RS, RT: on main `coreLayer` takes the play first: `coreLayer(play, defense, part)` (the passer's clock depends on the play). A `look` comes fourth with the next PR.
 - RS: a run with only the lines goes all the way most of the time, since nobody is left past the line. End the snap at the line to gain, and use short ones (1 to 4 yards).
