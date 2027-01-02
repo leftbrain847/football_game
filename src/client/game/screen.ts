@@ -3719,7 +3719,8 @@ export function runGame(
   function repEnter(): void {
     const r = repRun!;
     hud.hideBanner();
-    playId = repPlayId(r.play);
+    // (A learned mode may be on another play than the one it opened with.)
+    playId = learned ? learned.playId : repPlayId(r.play);
     if (learned) return learnedEnter();
     if (repSide === 'offense') {
       stage = { kind: 'call' };
@@ -4506,7 +4507,8 @@ export function runGame(
     prev = curr;
     prevV = currV;
     lead = null;
-    const pressed = pending.length > 0;
+    // (Minds' orders come every look and press nothing: counting them would work the coming throw out again each tick.)
+    const pressed = pending.length > 0 && !learned;
     liveLog?.inputs(curr.tick, pending);
     // Their film of you: the same inputs, on every snap of yours in any game.
     if (yours() && !watching && !learned && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
