@@ -123,3 +123,36 @@ Both on EPA only:
 
 - **Practice still helps both men on all three seeds,** but the blocker is worse than in round one at 5,000 and 20,000 reps: against his equal at 20,000 he holds 64/66/71% (round one 71/74/77%). Against today's rusher, 3 s, he is beaten 30/26/33% (round one 17/18/20%).
 - **In a full play** (600 snaps a row, seed 1, give or take about 1.5 points): sacks 12.0% with the whole line at 20,000 reps (round one 8.3%, today's line 10.2%), 16.5% with both lines on it (8.3%), 16.3% with the whole rush on it (10.2%).
+
+## Round two, trained again with the finer choosing (the file on this branch)
+
+Same drill, trained from zero on three seeds after the finer choosing went in. Old and new minds then met the same opponents (600 reps a cell a seed, all choosing finely, seeds 1/2/3, full assignment). How often the blocker held:
+
+| Reps | Old blocker v the old 20,000-rep rusher | New blocker, same rusher | Old rusher v the old 20,000-rep blocker | New rusher, same blocker |
+|---|---|---|---|---|
+| 100 | 31/34/31% | 25/21/24% | 81/85/93% | 85/87/95% |
+| 1,000 | 18/32/32% | 42/31/33% | 78/82/91% | 80/79/79% |
+| 5,000 | 51/49/50% | 55/60/48% | 74/83/75% | 68/75/75% |
+| 20,000 | 64/69/66% | 66/68/69% | 64/69/66% | 57/66/72% |
+
+In the last two columns lower is better for the rusher. On average both men are a little better from 1,000 reps on and a little worse at 100; at 20,000 the gain is within the noise (about 2 points a cell). On 50% and EPA only it is the same picture.
+
+Both on full assignment:
+
+| Blocker's reps | v 0 | v 100 | v 1,000 | v 5,000 | v 20,000 |
+|---|---|---|---|---|---|
+| 0 | 100/100/100% (0.60) | 40/58/41% (−0.80) | 26/18/17% (−1.36) | 13/19/14% (−1.45) | 15/11/24% (−1.41) |
+| 100 | 100/100/100% (0.60) | 52/55/66% (−0.52) | 36/30/36% (−1.11) | 30/28/32% (−1.18) | 29/19/35% (−1.23) |
+| 1,000 | 100/100/100% (0.60) | 67/72/79% (−0.15) | 56/45/39% (−0.81) | 51/42/31% (−0.92) | 38/27/36% (−1.08) |
+| 5,000 | 100/100/100% (0.60) | 86/87/87% (0.17) | 80/72/62% (−0.29) | 68/72/51% (−0.48) | 55/59/51% (−0.64) |
+| 20,000 | 100/100/100% (0.60) | 83/87/98% (0.27) | 73/75/83% (−0.13) | 68/72/74% (−0.24) | 63/65/73% (−0.34) |
+
+Both on EPA only:
+
+| Blocker's reps | v 0 | v 100 | v 1,000 | v 5,000 | v 20,000 |
+|---|---|---|---|---|---|
+| 0 | 100/100/100% (0.60) | 73/75/54% (−0.29) | 19/18/11% (−1.49) | 10/19/12% (−1.53) | 12/12/14% (−1.57) |
+| 100 | 100/100/100% (0.60) | 54/68/78% (−0.33) | 31/31/39% (−1.11) | 17/32/34% (−1.25) | 17/25/31% (−1.37) |
+| 1,000 | 100/100/100% (0.60) | 86/86/86% (0.19) | 53/47/44% (−0.80) | 42/41/37% (−0.99) | 38/30/33% (−1.12) |
+| 5,000 | 100/100/100% (0.60) | 84/88/89% (0.21) | 82/65/57% (−0.33) | 69/63/55% (−0.50) | 60/49/49% (−0.70) |
+| 20,000 | 100/100/100% (0.60) | 90/92/96% (0.35) | 81/75/81% (−0.05) | 73/73/79% (−0.20) | 67/64/69% (−0.37) |
