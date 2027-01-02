@@ -40,14 +40,16 @@ async function startDrill(drill: Drill, onExit: () => void): Promise<void> {
   const { league } = allTeams();
   const home = league[0], away = league[1] ?? league[0];
   if (!home || !away) return onExit();
-  const [{ runGame }, { learnedRun }, { PracticeRunner }, { COACH, freshNets, LearnedSession, readKept, readLearned, readStages }, { laneBase }, file] = await Promise.all([
-    import('./game/screen'), import('./game/learned_run'), import('./game/learned_practice'), import('../game/learned/session'), import('../game/learned/matchup'),
+  const [{ runGame }, { learnedRun }, { PracticeRunner }, { COACH, freshNets, LearnedSession, readKept, readLearned, readStages }, { laneBase }, { packNet }, file] = await Promise.all([
+    import('./game/screen'), import('./game/learned_run'), import('./game/learned_practice'), import('../game/learned/session'), import('../game/learned/matchup'), import('../game/learned/net'),
     drill.strength && drill.trained ? drill.trained().catch(() => null) : null,
   ]);
   const at = learnedStore(drill.id, drill.strength), kept = readKept(read(at.minds), drill), settings = readLearned(read(at.settings), drill);
   // The minds remember what they were asked to do; with none kept, both start empty and unasked.
   settings.asks = kept ? { ...kept.asks } : { back: 'none', tackler: 'none' };
-  const trained = readStages((file as { default?: unknown } | null)?.default ?? file, drill);
+  const made = readStages((file as { default?: unknown } | null)?.default ?? file, drill), none = freshNets(1, COACH.hidden, drill);
+  // An empty mind is made, never loaded.
+  const trained = made.length && made[0]!.reps > 0 ? [{ reps: 0, back: packNet(none.back), tackler: packNet(none.tackler) }, ...made] : made;
   const session = new LearnedSession(settings, crypto.getRandomValues(new Uint32Array(1))[0] ?? 1, freshNets(kept?.seed ?? 1, COACH.hidden, drill), drill);
   const practice = new PracticeRunner(session, kept?.seed ?? 1, kept);
   const keep = (): void => { write(at.settings, session.settings); if (practice.kept) write(at.minds, practice.kept); };

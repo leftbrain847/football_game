@@ -39,3 +39,12 @@
 /* The result sits under the minds, not behind them. */
 body:has(.lo-mind) .hud-banner { top: 42%; }
 body:has(.lo-mind) .hud-hint { display: none; }
+/* The lab's settings are longer (two more rows a man): they take the screen, and the minds wait for the snap. */
+.lo-panel.set.lab { max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); }
+body:has(.lo-panel.set.lab) .lo-mind { display: none; }
+.lo-panel.lab .lo-chip { padding: 3px; font-size: 12px; }
+/* On its side: the two men next to each other. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .lo-panel.set.lab { display: grid; grid-template-columns: 1fr 1fr; align-items: start; width: min(820px, calc(100vw - 20px)); max-height: calc(100vh - 56px); max-height: calc(100dvh - 56px); }
+  .lo-panel.set.lab > .lo-end { grid-column: 1 / -1; }
+}

@@ -30,6 +30,8 @@ export const LEARNED_WORDS = {
   seed: (n: number) => `Empty minds (seed ${n})`, seedNew: 'Empty, new seed', sure: 'Tap again to empty',
   stage: (reps: number) => (reps ? `As of ${reps.toLocaleString()} reps` : 'As of zero'), now: 'Now', earlier: 'Earlier', later: 'Later',
   sameMen: 'Same men', snap: 'Snap', settings: 'Settings', close: 'Done',
+  /** What he says is what he believes, not the odds: after 1,000 reps both men can be far too sure. */
+  sure100: 'How sure he is it works if he…',
   mind: { none: 'No assignment', epa: 'EPA if he…', mixed: 'Worth if he…' },
   trying: 'trying something', learned: 'Learned',
   send: {
@@ -93,7 +95,7 @@ class MindPanel {
     const W = LEARNED_WORDS, D = this.session.drill;
     for (const side of SIDES) {
       const c = this.cols[side], m = this.session.mind[side], a = this.session.settings.asks[side], you = this.session.yours === side;
-      c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${a === 'none' ? W.mind.none : a === 'line' ? D.words.chance[side] : a === 'epa' ? W.mind.epa : W.mind.mixed}${m?.tried ? ` (${W.trying})` : ''}`;
+      c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${a === 'none' ? W.mind.none : a === 'line' ? (D.strength ? W.sure100 : D.words.chance[side]) : a === 'epa' ? W.mind.epa : W.mind.mixed}${m?.tried ? ` (${W.trying})` : ''}`;
       D.rows[side].forEach((r, i) => {
         const open = m ? r.of.filter((o) => !Number.isNaN(m.worth[o] ?? NaN)) : [], v = open.length ? Math.max(...open.map((o) => m!.worth[o]!)) : NaN;
         const R = c.rows[i]!, on = !!m && r.of.includes(m.option);
@@ -176,13 +178,13 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
       ...(trained.length ? [row(`${V.man[s]} ${W.learnedTo}`, [...trained.map((t) => chip(W.level(t.reps), session.level[s] === t.reps, () => { practice.load(s, { reps: t.reps, mind: t[s] }); set.stage = null; acts?.again(); })),
         chip(W.yours, session.level[s] === undefined, () => { if (session.level[s] !== undefined) practice.load(s, null); acts?.again(); })])] : []),
     ]);
-    return el('div', { className: 'lo-panel' }, [
+    return el('div', { className: `lo-panel set${lab ? ' lab' : ''}` }, [
       who,
       row('Who you are', SEATS.map((id) => chip(sideOf(id) ? V.seat[sideOf(id)!] : W.watch, set.seat === id, () => { set.seat = id; acts?.again(); }))),
       job('back'), job('tackler'),
       el('div', { className: 'lo-job' }, [el('span', { text: V.goal }), row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : String(g), set.goal === g, () => { set.goal = g; changed(); })))]),
       row('Reps', [chip(W.sameMen, set.same, () => { set.same = !set.same; acts?.redraw(); }), ...SPEEDS.map((x) => chip(`${x}×`, set.speed === x, () => { set.speed = x; acts?.redraw(); }))]),
-      practiceRow(), ...progress(),
+      ...(lab ? [...progress(), practiceRow()] : [practiceRow(), ...progress()]),
       el('div', { className: 'lo-foot' }, [empty('same', W.seed(practice.seed)), empty('new', W.seedNew)]),
       el('div', { className: 'lo-row lo-end' }, [chip(W.close, null, () => { open = false; acts?.redraw(); }), snapBtn()]),
     ]);
