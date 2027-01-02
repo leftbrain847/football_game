@@ -41,3 +41,7 @@
 - Not played: outside toss, outside zone and power; the minds themselves; how smooth it is (this machine draws without a graphics chip, so its speed says nothing about a phone)
 - 06:08 ET | #963 merged. R1 (`44bccffa`) and R2 (`c3357b19`) again, now with trained levels: all ten level settings each, every rep ended, 0 page errors, and the shorter words fit on one line. Words are fixed for R1 and R2; R3, R4 and R5 to re-check
 - 06:08 ET | **RF, before J compares levels: a man set to "1,000" still does something at random on 45% of his looks** (8% from 4,000 on; `wanderAt`), because Learning is on by default and trying things out is how he learns. So 1,000 beside 20,000 shows mostly the randomness, not what he knows. Ask: picking a trained level turns that man's Learning off (J can turn it back on). RS's screen already starts with "Keeps learning: off"
+- 06:11 ET | Main after #960 (RF): the live Learned Oklahoma is as J saw it: same words, and the same numbers on seed 3 at 100 to 5,000 reps
+- 06:11 ET | R3 (`9b92806c`) and R5 (`19cfb258`) again, with trained levels: 20 reps each, all ended, 0 page errors. R3's and R5's words now fit, routes have names, the spot is drawn on the field. Left:
+  - **RF:** the level row still has no name and no Empty; speeds and practice still hide under the Snap bar
+  - **R3:** eight route buttons in one row cut off "Shallow" and "Cross": two rows
