@@ -31,7 +31,8 @@ const rep = async (name, keepShot = true) => {
   await page.click('.lo-snap');
   await page.waitForSelector('.lo-panel', { state: 'detached', timeout: 8000 }).catch(() => say(`${name}: never snapped`, true));
   await page.waitForTimeout(600); if (keepShot) await shot(`${name}_live`);
-  const mind = await text('.lo-mind-col');
+  const mind = [await text('.lo-mind-col')];
+  for (let i = 1; i < 4; i++) { await page.waitForTimeout(450); mind.push(await text('.lo-mind-col')); if (keepShot && i === 2) await shot(`${name}_later`); }
   const back = await page.waitForSelector('.lo-panel', { timeout: 60000 }).then(() => true, () => false);
   if (keepShot) await shot(`${name}_after`);
   say(name, { ms: Date.now() - t0, back, mind, after: await text('.lo-lesson, .lo-count') });
