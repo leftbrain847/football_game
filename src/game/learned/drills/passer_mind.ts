@@ -100,9 +100,9 @@ export function seePass(s: PlayState, C: ResolvedConfig, sit: Situation, side: S
     // Where he would meet a ball thrown now with touch, and one fired: how long it takes, how deep, and who is nearer to it.
     const arm = armTopSpeed(q, C);
     for (const o of [TOUCH, HARD]) {
-      const th = PASSER_OPTIONS[o]!.throw!, a = aimAt(q, t, s, C, th.style, undefined, arm * th.speed), air = (a.ticks * C.sim.tickMs) / 1000, his = c ? gap(c.pos, a.target) : 12;
+      const th = PASSER_OPTIONS[o]!.throw!, a = aimAt(q, t, s, C, th.style, undefined, arm * th.speed), air = (a.ticks * C.sim.tickMs) / 1000, near = s.disks.reduce<Stone | undefined>((b, e) => (e.side === 'defense' && e.id !== who.rusher && (!b || gap(e.pos, a.target) < gap(b.pos, a.target)) ? e : b), undefined), his = near ? gap(near.pos, a.target) : 12;
       put(air - 1); put((a.target.y - line) / 5); put(a.target.y >= line ? 1 : -1); put(gap(t.pos, a.target) / 8 - 1);
-      put(his / 6 - 1); put((his - (c ? diskParams(C, c).maxSpeed * air : 0)) / 5);
+      put(his / 6 - 1); put((his - (near ? diskParams(C, near).maxSpeed * air : 0)) / 5);
       put(gap(q.pos, a.target) / 20 - 1); put(Math.min(a.target.x, W - a.target.x) / 5 - 1);
     }
     // The man on him.

@@ -4,8 +4,8 @@
  * from the moment it is in the air both men decide for themselves. This file is the scene: who they are, where the ball
  * comes down, how they got there. What each can do and sees is `mind.ts`.
  */
-import { DEFAULT_GAME_CONFIG, createPlay, nextFloat, type DeepPartial, type GameConfig, type LayeredConfig, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type StepInput, type Stone } from '../../../../engine/src';
-import type { Man, Men, Pair } from '../drill';
+import { DEFAULT_GAME_CONFIG, createPlay, nextFloat, type DeepPartial, type GameConfig, type LayeredConfig, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Stone } from '../../../../engine/src';
+import type { Man, Men, Pair, Sent } from '../drill';
 import type { Range } from '../matchup';
 import { LANE_YDS, type Situation } from '../situation';
 
@@ -133,9 +133,9 @@ export function catchSetup(config: ResolvedConfig, seed: number, pair: Pair, sit
 export const ballIsUp = (s: PlayState): boolean => s.phase === 'live' && (s.ball.status === 'inFlight' || s.yac !== null);
 
 /** The lead-in's orders this tick: both men run to their marks, then the ball goes up. Nothing once it has. */
-export function leadInputs(s: PlayState, sit: Situation, widthYds: number, men: Men, c: CatchConfig = CATCH): StepInput[] {
+export function leadInputs(s: PlayState, sit: Situation, widthYds: number, men: Men, c: CatchConfig = CATCH): Sent[] {
   if (s.phase !== 'live' || ballIsUp(s)) return [];
-  const lead = drawLead(leadSeed(s, men, c), sit, widthYds, c), out: StepInput[] = [];
+  const lead = drawLead(leadSeed(s, men, c), sit, widthYds, c), out: Sent[] = [];
   const at = (p: V): V => ({ x: p.x, y: s.losY + p.y });
   const go = (id: string, to: V, easeYds: number): number => {
     const p = manOf(s, id).pos, x = to.x - p.x, y = to.y - p.y, d = len(x, y), share = Math.min(1, d / easeYds);

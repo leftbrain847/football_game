@@ -109,7 +109,7 @@ export interface Drill {
   snap?(s: PlayState, men: Men): Sent[];
   /** Sent once, before the first tick after it. */
   start?(s: PlayState, men: Men): Sent[];
-  /** Sent every live tick for anyone on the field who isn't learning (the passer who must throw it, say). */
+  /** Sent every tick of the play, before `live` too, for anyone on the field who isn't learning (the passer who must throw it, say). */
   extra?(s: PlayState, scene: Scene, men: Men): Sent[];
 
   // A person in his place

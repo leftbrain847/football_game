@@ -3,9 +3,9 @@
  * from the moment the ball is in the air. Nothing here says which is right: every option is something his body can do,
  * sent to the engine as the orders any mind sends (`engine/src/sim/minds.ts`), on the engine's own odds.
  */
-import { diskParams, openActs, ratingDelta, type CatchCall, type MindAct, type PlayState, type ResolvedConfig, type StepInput } from '../../../../engine/src';
+import { diskParams, openActs, ratingDelta, type CatchCall, type MindAct, type PlayState, type ResolvedConfig, type PlayerInput } from '../../../../engine/src';
 import { epaOf, LANE_YDS, type Situation } from '../situation';
-import type { Men, Side } from '../drill';
+import type { Men, Sent, Side } from '../drill';
 import { CATCH, len, manOf } from './matchup';
 
 type V = { x: number; y: number };
@@ -83,20 +83,22 @@ function frameOf(s: PlayState, men: Men): Frame {
 }
 
 /** An option as orders to the engine. */
-export function catchInputs(s: PlayState, config: ResolvedConfig, side: Side, option: number, men: Men): StepInput[] {
+export function catchInputs(s: PlayState, config: ResolvedConfig, side: Side, option: number, men: Men): Sent[] {
   const o = catchOptions(side)[option]!, id = men[side], me = manOf(s, id), other = manOf(s, men[side === 'back' ? 'tackler' : 'back']), f = frameOf(s, men);
   let go: V = { x: 0, y: 0 };
-  const toward = (p: V, ease: number): void => {
+  const body = diskParams(config, me);
+  // As fast as he can, and able to stop there (or straight through it).
+  const toward = (p: V, stop: boolean): void => {
     const x = p.x - me.pos.x, y = p.y - me.pos.y, d = len(x, y);
     if (d < 0.05) return;
     const left = s.ball.status === 'inFlight' ? Math.max(0.05, (s.ball.arriveMs - s.timeMs) / 1000) : 0;
-    const share = o.timed ? Math.min(1, d / left / diskParams(config, me).maxSpeed) : Math.min(1, d / ease);
+    const share = Math.min(1, o.timed ? d / left / body.maxSpeed : stop ? Math.sqrt(2 * body.accel * d) / body.maxSpeed : 1);
     go = { x: (x / d) * share, y: (y / d) * share };
   };
-  if (o.along !== undefined) toward({ x: f.spot.x + f.on.x * o.along, y: f.spot.y + f.on.y * o.along }, 0.6);
-  else if (o.man) toward(other.pos, 0.1);
+  if (o.along !== undefined) toward({ x: f.spot.x + f.on.x * o.along, y: f.spot.y + f.on.y * o.along }, true);
+  else if (o.man) toward(other.pos, false);
   else if (o.run) go = { x: o.run.x * f.side, y: o.run.y };
-  else if (o.leadS !== undefined) toward({ x: other.pos.x + other.vel.x * o.leadS, y: other.pos.y + other.vel.y * o.leadS }, 0.1);
+  else if (o.leadS !== undefined) toward({ x: other.pos.x + other.vel.x * o.leadS, y: other.pos.y + other.vel.y * o.leadS }, false);
   return [{ type: 'mind', id, go, ...(o.act ? { act: o.act } : {}) }];
 }
 
@@ -169,24 +171,34 @@ export function catchSee(s: PlayState, config: ResolvedConfig, sit: Situation, m
   put(((r.body?.weightLb ?? mid(R.weightLb)) - mid(R.weightLb)) / half(R.weightLb));
   put(((d.body?.heightIn ?? mid(D.heightIn)) - mid(D.heightIn)) / half(D.heightIn));
   put(((d.body?.weightLb ?? mid(D.weightLb)) - mid(D.weightLb)) / half(D.weightLb));
-  if (k - at !== CATCH_SEEN) throw new Error(`He sees ${k - at} numbers, not ${CATCH_SEEN}`);
 }
 
 /** A defender's jump at the ball in the air, if he has made one. */
 function jumpOf(s: PlayState, id: string): { atMs: number; how?: string } | null {
   const b = s.ball;
   if (b.status !== 'inFlight') return null;
-  const e = s.minds?.[id]?.jump;
+  const e = s.minds?.[id]?.hand?.jump;
   return e && e.launchMs === b.launchMs ? e : null;
 }
 
+/** A person's thumbs as orders for his man: the stick is where he goes, a button what he does. */
+export function catchMine(s: PlayState, side: Side, yours: readonly PlayerInput[], men: Men): Sent[] {
+  const id = men[side];
+  return yours.flatMap((i): Sent[] => {
+    if (i.type === (side === 'back' ? 'steer' : 'defSteer')) return [{ type: 'mind', id, go: { x: i.x, y: i.y } }];
+    if (side === 'back') return i.type === 'catchCall' ? [{ type: 'mind', id, act: { do: 'catch', call: i.call } }] : i.type === 'move' ? [i] : [];
+    if (i.type === 'defAction') return [{ type: 'mind', id, act: { do: inAir(s) ? 'swat' : 'tackle' } }];
+    return i.type === 'defMove' && (i.move === 'pick' || i.move === 'swat') ? [{ type: 'mind', id, act: { do: i.move } }] : [];
+  });
+}
+
 /** The option a person's thumbs come closest to: the button he pressed, or the way he is steering. */
-export function catchRead(s: PlayState, config: ResolvedConfig, side: Side, yours: readonly StepInput[], men: Men): number {
-  const O = catchOptions(side), last = <T extends StepInput['type']>(t: T): Extract<StepInput, { type: T }> | undefined => [...yours].reverse().find((i): i is Extract<StepInput, { type: T }> => i.type === t);
+export function catchRead(s: PlayState, config: ResolvedConfig, side: Side, yours: readonly PlayerInput[], men: Men): number {
+  const O = catchOptions(side), last = <T extends PlayerInput['type']>(t: T): Extract<PlayerInput, { type: T }> | undefined => [...yours].reverse().find((i): i is Extract<PlayerInput, { type: T }> => i.type === t);
   const called = last('catchCall'), pressed = yours.some((i) => i.type === 'defAction'), moved = last('defMove');
   const act = side === 'back' ? (called ? O.findIndex((o) => o.act?.do === 'catch' && o.act.call === called.call) : -1) : O.findIndex((o) => (pressed && o.act?.do === (inAir(s) ? 'swat' : 'tackle')) || (!!moved && o.act?.do === moved.move));
   if (act >= 0) return act;
-  const st = side === 'back' ? last('steer') ?? s.control : last('defSteer') ?? s.human?.steer ?? { x: 0, y: 0 };
+  const st = last(side === 'back' ? 'steer' : 'defSteer') ?? s.minds?.[men[side]]?.go ?? { x: 0, y: 0 };
   if (st.x === 0 && st.y === 0) return 0;
   // Standing, and the options with a button of their own, are never read off the stick.
   let best = 0, top = -Infinity;
