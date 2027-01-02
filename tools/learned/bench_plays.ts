@@ -14,8 +14,10 @@ function meet(off: Library | null, def: Library | null, ask: Assignment, part: s
   for (let i = 0; k < N; i++) { const x = snapAt(i, 810_000_000 + i); if (x.part !== part) continue; k++; epa += playSnap(x, (_: string, side: Side) => { const L = side === 'back' ? off : def; return L && { ask, wander: 0, learns: false, mind: (m: MatchupId, s: Side) => L[m]?.[s] ?? null }; }).epa; }
   return epa / N;
 }
+/** `file@run_block,tackle.back@5000`: those matchups (or one side of one) from the file, the rest the drills' at so many reps. */
+const mixed = (f: string): Library => { const [file, only, r] = f.split('@'); if (!only) return lib(f); const a = lib(file!), b = drills(Number(r)), on = only.split(','); return Object.fromEntries(IDS.map((m) => [m, { back: (on.includes(m) || on.includes(`${m}.back`) ? a : b)[m]!.back, tackler: (on.includes(m) || on.includes(`${m}.tackler`) ? a : b)[m]!.tackler }])); };
 const yard = drills(5000);
 for (const a of process.argv.slice(2)) {
-  const [name, file] = a.includes('=') ? a.split('=') as [string, string] : [a, a], L = lib(file);
+  const [name, file] = a.includes('=') ? a.split('=') as [string, string] : [a, a], L = mixed(file);
   for (const ask of ['line', 'epa'] as Assignment[]) console.log(`${name.padEnd(12)} ${ask.padEnd(5)}` + ['no_lines', 'lines', 'full'].map((p) => `  ${p}: off ${meet(L, null, ask, p).toFixed(2)} ${meet(L, yard, ask, p).toFixed(2)} def ${meet(null, L, ask, p).toFixed(2)} ${meet(yard, L, ask, p).toFixed(2)}`).join(' |'));
 }

@@ -80,7 +80,7 @@ export interface PracticeConfig {
   /** The most a step of learning goes: these men know their drills already. */
   rate: number;
 }
-export const PRACTICE: PracticeConfig = { few: 0.25, drillReps: 1, rate: 1e-3 };
+export const PRACTICE: PracticeConfig = { few: 0.25, drillReps: 1, rate: 2e-4 };
 const IDS = Object.keys(IN_PLAY) as MatchupId[];
 
 export class TeamCoach {
