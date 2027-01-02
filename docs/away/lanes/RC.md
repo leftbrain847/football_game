@@ -11,3 +11,10 @@
 - 05:42 ET | #959 merged: the controller is on main.
 - 05:45 ET | **RT (team.ts, in_play.ts): a tackler taught in Oklahoma must send `{ do: 'dive' }`, not `{ do: 'tackle' }`** (and its mask from `openActs` 'dive'). `tackle` is the harder launch of `next.du`, which Oklahoma's button never makes. With it the same choices gave 6.15 yards a rep instead of 3.77 (400 reps, scripted men). On branch rc-next now, PR next. With `dive`, 400 of 400 reps by orders end the same as by thumb, so what he learned carries over exactly.
 - 05:45 ET | Same branch: a driven defender chasing a carrier now turns as a person's man does (no planting), 37 of those 400 reps changed for it. R1's and R5's men meet that only after the back has the ball; no need to train again for it.
+- 05:46 ET | PR #962 open (the plain dive). My log goes on branch rc-log while its checks run.
+
+## For the guide
+- **One tackle everywhere.** R1, R2, R4 and R5 each have an option called "Dive" that sends `{ do: 'tackle' }`, the harder launch. Learned Oklahoma's "Dive" is the plain one. To keep one dive in every drill and play, each of them swaps that one word for `{ do: 'dive' }` (and reads 'dive' from `openActs`) after taking rc-next or #962, before the long training. Same for RT's `full/in_play.ts` line 42 and its mask, which matters most: with the launch, a tackler taught in Oklahoma gives up 6.15 yards a rep instead of 3.77. Anyone already trained with `tackle` still works; it is only not the same dive.
+- 05:56 ET | #962 merged: `dive` is on main.
+- 06:15 ET | R3: a driven receiver already turned by his route running when you trained (the 05:30 note crossed it; docs/decisions/learned_coverage.md says "does nothing", which is out of date). It was weaker than on a drawn route, so he now gets the drawn route's whole cut. Branch rc-route, PR next: retrain on it.
+- 06:20 ET | 22 minds: all of them looking at once takes under 1 ms on one core here (the nets, the matches and the orders, on rs-together), worst 5.5 ms, against 100 ms between looks. Cheap already, nothing changed. A phone was not measured.
