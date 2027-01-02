@@ -44,5 +44,20 @@ Seeds 1 / 2 / 3, 300 fresh reps a cell a seed, goals 1, 4, 10, 15 and 20 in turn
 - **The three seeds agree on direction, not on size:** cells differ by up to 22 points. Seed 1 ships.
 - Full assignment and EPA only come out alike here: a catch is most of what the snap is worth. An earlier run looked as if full assignment taught the defender less; this one, the same learner after the engine's plain dive came in, doesn't show it, so that was noise.
 
+## Does it hold in a real pass play?
+Mostly yes. Today's AI plays the six core passes at 7 on 7, zone and man; only while the ball is up do the man it is for and the man matched with him use these minds, on full assignment. The same 480 snaps and throws in every row (`tools/learned/at_ball_in_play.ts`). Caught, seeds 1 / 2 / 3; today's AI against itself: 60%.
+
+| Practice reps | Learned receiver v today's AI | Today's AI v learned defender | Both learned |
+|---|---|---|---|
+| 0 | 19% | 69% | 24% |
+| 100 | 61 / 60 / 57% | 56 / 57 / 52% | 55 / 54 / 47% |
+| 1,000 | 65 / 59 / 60% | 56 / 63 / 58% | 60 / 61 / 54% |
+| 5,000 | 68 / 63 / 64% | 58 / 54 / 59% | 57 / 53 / 62% |
+| 20,000 | 66 / 64 / 66% | 55 / 54 / 61% | 56 / 58 / 60% |
+
+- At 20,000 reps the receiver catches more than today's AI on all three seeds. The defender gives up fewer on two and about the same on the third.
+- A cell moves about 2 points by luck of the draw, so neighbouring stages are not clearly apart here. All 22 (203 throws, seed 1) looks the same: receiver 68% v the AI's 65%, defender 58%.
+- Not checked: everyone on a mind at once (lane RT's runs), and who gets the yards after the catch.
+
 ## Not in it
 Other defenders near the ball, a receiver looking back late, pushing off, a flag for getting there early, tipped balls beyond the engine's own.
