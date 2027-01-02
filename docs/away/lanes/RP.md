@@ -16,8 +16,8 @@
 - 09:22 ET | #994 (merged 09:29): the tool and what it found on main. Round two at 491306588 measured the same way (150 snaps a play, defense and stage, seed 1): table first below. Phone walk and its brief lines next
 - 09:26 ET | round two at 491306588 walked at phone size, upright and sideways, all eight plays at 20,000: 0 page errors, every snap ended, everyone in the picture, and the line about zone not being learned is gone
 ## For the guide
-- **Lines for the brief, if J gets round two (09:26, as it stands at 491306588; I redo them if RT changes what ships):**
-  - **Try first:** Full play, Four verticals, no lines, zone. Offense on Empty, then 100, 1,000, 20,000, Full; Defense on Today's AI. Phone sideways: upright the men are very small. "Try 100 snaps" gives the numbers. **Second:** the other way round, Offense on Today's AI and Defense from Empty to 20,000: that is where round two gained most.
+- **Lines for the brief, if J gets round two (09:26, final for #995 at a9c7c1e01; the back trained together ships):**
+  - **Try first:** Full play, Four verticals, no lines, zone. Offense on Empty, then 100, 1,000, 20,000, Full; Defense on Today's AI. Phone sideways: upright the men are very small. "Try 100 snaps" gives the numbers. **Second, RT's pick and the best run:** Outside toss, only the lines, everyone learned, 3rd & 4: Empty, 1,000, 20,000. I get 0, 77 and 73% made (RT 73 and 72), and he runs it wide as drawn. **Third:** Offense on Today's AI and Defense from Empty to 20,000.
   - **What he should see.** Offense, six passes together, yards a snap in zone: 0 empty, 2 at 100 reps (3 in 4 never thrown), 6 at 1,000, 5 or 6 at 5,000, 9 at 20,000 (today's AI 12). Four verticals: 0, 1, 9, 7, 10. Defense, yards given up in zone: 50 empty, 20 at 100 and 1,000, **28 at 5,000**, 19 at 20,000 (today's AI 12).
   - **What will look wrong:**
     - 5,000 is the weak setting: no better than 1,000 on passes, and in zone the defense gets clearly worse there before it gets better.
