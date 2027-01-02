@@ -213,7 +213,7 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
 
   return {
     playId: D.playId,
-    title: V.title,
+    title: lab ? V.tile : V.title,
     stick: !!D.mine,
     throws: !!D.throws,
     wide: lab && lineUp(D, session.scene.config, D.setup(session.scene.config, session.seed, session.spec)).call.type === 'pass',
