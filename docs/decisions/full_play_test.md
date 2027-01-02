@@ -13,12 +13,15 @@ A run with only the lines ends at the line to gain: nobody is left past it.
 
 **While it runs,** a card shows what the picked man is thinking: his matchup, whom he is on, and what each option is worth to him. Freeze stops the snap; ‹ › go to the next man, frozen or not. "Same snap" plays the same one again: same seed, same dials, same result.
 
+**Try 100 snaps** plays the setting a hundred times with no screen and says what it came to: yards, EPA and how often the snap gained EPA. Every try uses the same hundred seeds, so two settings meet the same luck, and the last three stay up to compare. One try is one sample: a gap of a tenth of an EPA is noise. It uses the minds as they ship, not what a man has picked up here.
+
 **Never in secret:** a man nobody has trained for what he is doing stands still, his card turns red and he is ringed on the map. The handoff and a loose ball are the engine's, and the card says so. White rings on the field mark the picked man and the place his job is about.
 
 ## How it is built
 
 - `src/game/learned/full/team.ts` decides and pays (the same class the long training runs), `in_play.ts` fits each drill to a play.
 - `full/dials.ts` is the two dials and the map, `full/session.ts` the snap, `full/minds.ts` which trained mind a man has and his own copy. No screen code in any of them.
+- `full/trial.ts` is the hundred snaps.
 - `src/client/game/full_run.ts` is the panel and the card. The game screen runs it as a learned drill you watch (`LearnedRun`).
 - The men are average for their positions. Dials are kept by place (LT, X, NB), since a man's id changes with who is on the field.
 
