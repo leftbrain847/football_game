@@ -1,16 +1,16 @@
 /** Receiver v coverage as a drill: be open at the spot when the ball gets there, or don't let him be. The rep is `coverage_rep.ts`, the two minds `coverage_mind.ts`. */
-import type { PlayState, StepInput, Vec } from '../../../../engine/src';
+import { DEFAULT_GAME_CONFIG, type PlayState, type PlayerInput, type Vec } from '../../../../engine/src';
 import type { Drill, Men, Scene, Side } from '../drill';
 import { situationWords } from '../situation';
 import { COVERAGE_SEEN, COVER_OPTIONS, RECEIVER_OPTIONS, coverageOpen, coverageOrder, coverageSee, nearestOption } from './coverage_mind';
-import { COVERAGE_MEN, COVERAGE_REP, ROUTE_GOALS, coverageConfig, coverageGoal, coverageSetup, drawCoverage, epaOfGrade, gradeOf, lineUpCoverage, routeOf, throwsNow, type CoverageSit, type Grade, type Route } from './coverage_rep';
+import { COVERAGE_MEN, COVERAGE_REP, ROUTE_GOALS, coverageConfig, coverageGoal, coverageSetup, drawCoverage, epaOfGrade, gradeOf, routeOf, throwsNow, type CoverageSit, type Grade, type Route } from './coverage_rep';
 
 const sitOf = (sit: Scene['sit']): CoverageSit => sit as CoverageSit;
 const route = (s: PlayState, sit: Scene['sit'], men: Men): Route => routeOf(s, sitOf(sit), men);
 /** The rep's grade, once the ball is there. */
 const gradeAt = (s: PlayState, sit: Scene['sit'], men: Men): Grade => gradeOf(s, route(s, sit, men), coverageConfig(sitOf(sit)), men);
 /** The way a person's thumb sends his man: the last one this tick, or none (he keeps going as he was). */
-const thumb = (yours: readonly StepInput[]): Vec | null => { const i = [...yours].reverse().find((x) => x.type === 'steer' || x.type === 'defSteer'); return i?.type === 'steer' || i?.type === 'defSteer' ? { x: i.x, y: i.y } : null; };
+const thumb = (yours: readonly PlayerInput[]): Vec | null => { const i = [...yours].reverse().find((x) => x.type === 'steer' || x.type === 'defSteer'); return i?.type === 'steer' || i?.type === 'defSteer' ? { x: i.x, y: i.y } : null; };
 const goals = ROUTE_GOALS.map((g) => g.up);
 
 export const COVERAGE: Drill | null = {
@@ -42,8 +42,9 @@ export const COVERAGE: Drill | null = {
   goal: coverageGoal,
   draw: (seed, sit) => drawCoverage(seed, sit),
   config: (sit) => coverageConfig(sitOf(sit)),
+  // A whole field, not the lane.
+  base: () => DEFAULT_GAME_CONFIG,
   setup: (_config, seed, spec) => coverageSetup(seed, spec),
-  lineUp: lineUpCoverage,
   men: () => COVERAGE_MEN,
   seen: COVERAGE_SEEN,
   strength: true,
@@ -51,7 +52,8 @@ export const COVERAGE: Drill | null = {
   open: (s, _scene, side) => coverageOpen(s, side),
   inputs: (s, { config, sit }, side, option, men) => coverageOrder(s, config, route(s, sit, men), side, option, men),
   live: (s) => s.phase === 'live',
-  start: (_s, men) => [{ type: 'mind', id: men.back }, { type: 'mind', id: men.tackler }],
+  // Both are taken from the engine at the snap: it decides nothing for either.
+  snap: (_s, men) => [{ type: 'mind', id: men.back }, { type: 'mind', id: men.tackler }],
   // The passer puts it on the spot at its time, whoever is there.
   extra: (s, { config, sit }, men) => { const r = route(s, sit, men); return throwsNow(s, r, config) ? [{ type: 'throwAt', x: r.at.x, y: r.at.y }] : []; },
   read: (s, { config, sit }, side: Side, yours, men) => nearestOption(s, config, route(s, sit, men), side, thumb(yours) ?? { x: 0, y: 0 }, men),
