@@ -127,7 +127,7 @@ export function openPass(s: PlayState, C: ResolvedConfig, side: Side, who: Cast)
   // He stays behind the line: across it he is a runner, which is another matchup.
   if (side === 'back') return man(s, who.passer)!.pos.y > s.losY - 1.5 ? ALL & ~(1 << STEP_UP) : ALL;
   const r = man(s, who.rusher);
-  return !r || stuck(s, r, who) ? 1 : 0b011111 | (openActs(s, r.id, C).includes('tackle') ? 1 << DIVE : 0);
+  return !r || stuck(s, r, who) ? 1 : 0b011111 | (openActs(s, r.id, C).includes('dive') ? 1 << DIVE : 0);
 }
 
 /** The way a rusher's option sends him (length 1). */
@@ -149,7 +149,7 @@ export function passOrders(s: PlayState, C: ResolvedConfig, side: Side, option: 
   const r = man(s, who.rusher), o = RUSHER_OPTIONS[option]!;
   if (!r) return [];
   if (o.leadS === undefined) return [{ type: 'mind', id: r.id, go: { x: 0, y: 0 } }];
-  return [{ type: 'mind', id: r.id, go: runTo(s, o, who, m), ...(o.dive ? { act: { do: 'tackle' as const } } : {}) }];
+  return [{ type: 'mind', id: r.id, go: runTo(s, o, who, m), ...(o.dive ? { act: { do: 'dive' as const } } : {}) }];
 }
 
 const last = <K extends PlayerInput['type']>(yours: readonly PlayerInput[], type: K): Extract<PlayerInput, { type: K }> | undefined => [...yours].reverse().find((i) => i.type === type) as Extract<PlayerInput, { type: K }> | undefined;
@@ -175,7 +175,7 @@ export function passThumbs(s: PlayState, C: ResolvedConfig, side: Side, yours: r
   if (held) return st ? [...out, { type: 'mind', id, go: { x: st.x * LEAN, y: st.y * LEAN } }] : out;
   if (st) out.push({ type: 'mind', id, go: { x: st.x, y: st.y } });
   for (const i of yours) {
-    if (side === 'tackler') { if (i.type === 'defAction') out.push({ type: 'mind', id, act: { do: 'tackle' } }); continue; }
+    if (side === 'tackler') { if (i.type === 'defAction') out.push({ type: 'mind', id, act: { do: 'dive' } }); continue; }
     const more = (i.type === 'throw' || i.type === 'throwAt') ? { ...(i.style ? { style: i.style } : {}), ...(i.speedYdsPerS ? { speedYdsPerS: i.speedYdsPerS } : {}) } : {};
     if (i.type === 'throw') out.push({ type: 'mind', id, act: { do: 'throw', to: i.receiverId, ...more } });
     else if (i.type === 'throwAt') out.push({ type: 'mind', id, act: { do: 'throw', to: { x: i.x, y: i.y }, ...more } });
