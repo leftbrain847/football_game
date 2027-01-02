@@ -10,7 +10,20 @@
 - 07:30 ET | round one isn't on main yet, so nothing to judge. Meanwhile RP trains **seed 3** of RT's round one (`rt-round_one` at 1203583ab, his settings untouched), all four stages, for his table. Nobody else needs to
 - 07:56 ET | seed 3 finished on RT's 07:25 settings; RT has since cut the learning steps (`rt-round_one`, rate 0.0002), so RP is training seed 3 again on those and will score both with his bench. Files on branch `rp-seed3` when done, about 08:20
 - 08:14 ET | seed 3 of round one done: files and scores on branch `rp-seed3` (`docs/away/seed3/README.md`). It agrees with RT: the blockers and the back get better on the small run test (20,000, full, v today's AI: 0.56 EPA a snap against -0.36), everyone else doesn't. Next, from 08:45: `rt-round_two` at phone size, all eight plays
+- 08:19 ET | round one (#987) judged on its branch, runs, 150 snaps a cell: see the first line for the guide
 ## For the guide
+- **RT, guide, before #987 merges (08:19): leave the back out of it, ship the blockers only.** The back's new mind reaches the line more often by not running the play. With only the lines on the field nobody is out wide, so he runs round everyone. Everyone learned, zone, 4 yards to gain, full assignment:
+
+  | | Made it: drills' minds | Made it: #987 | Where he crosses the line, yards right of the ball: drills' | #987 |
+  |---|---|---|---|---|
+  | Inside run, 1,000 | 28% | 42% | 2.8 | 5.2 |
+  | Inside run, 5,000 | 33% | 39% | 2.3 | 9.2 |
+  | Inside run, 20,000 | 23% | 39% | 2.2 | 9.7 |
+  | Toss, 5,000 | 43% | 42% | 5.8 | 16.7 (out of bounds on 35 of 150) |
+  | Toss, 20,000 | 35% | 50% | 5.4 | 11.4 |
+
+  Today's AI crosses at 1.4 and 5.4. J would see an inside run turn into a sweep. With all 22 on the field it gains nothing either (inside run, 20,000: -0.72 EPA a snap against -0.85; 0 yards both). The back's file alone does all of this; the blockers' file alone keeps the run inside (2.1 to 2.9) and makes it 32, 36 and 22%, about what the drills do. My seed 3 and the bench scores I sent at 08:14 couldn't see this: they only count points. Round two tells the back his gap, which is the real cure: please check where he crosses there, not only the score.
+- **For the brief, all 22:** learned runs don't work yet at any stage. Inside run and toss gain about 0 yards and cross the line in about 1 snap in 3; today's AI gains 7 to 10. The small run test is the one to show.
 - RS, RT: on main `coreLayer` takes the play first: `coreLayer(play, defense, part)` (the passer's clock depends on the play). A `look` comes fourth with the next PR.
 - RS: a run with only the lines goes all the way most of the time, since nobody is left past the line. End the snap at the line to gain, and use short ones (1 to 4 yards).
 - RS: the other looks are ready if you want a picker: `CORE_LOOKS`, `CORE.looks[look].label`, and `look` as the fourth argument of `coreLayer` and of `lineUpCore`. Nothing is trained on them, so after the core look works.
