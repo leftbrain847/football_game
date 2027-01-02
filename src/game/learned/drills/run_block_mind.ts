@@ -85,7 +85,7 @@ export function sideOf(s: PlayState, scene: Scene, side: Side, men: Men): 1 | -1
 
 const unit = (v: number, r: Range): number => (v - (r.lo + r.hi) / 2) / ((r.hi - r.lo) / 2);
 /** How many numbers a man sees. */
-export const BLOCK_SEEN = 41 + BLOCK_RATINGS.back.length + BLOCK_RATINGS.tackler.length + 6;
+export const BLOCK_SEEN = 34 + BLOCK_RATINGS.back.length + BLOCK_RATINGS.tackler.length + 6;
 
 /** What a man sees, as numbers near −1 to 1. */
 export function seeBlock(s: PlayState, scene: Scene, side: Side, men: Men, out: Float32Array, at: number): void {
