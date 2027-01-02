@@ -28,10 +28,12 @@ export interface CoachConfig {
   repSteps: number;
   /** He is saved as he was at these many reps. */
   stages: readonly number[];
+  /** The long training only (`Coach.plan`). `old`: the share of reps one of the two is as he was at an earlier stage, the empty one too, and only the other learns: without it a man forgets how to beat those he no longer meets. `rateLast`: what the learning rate falls to, evenly, by the last stage. */
+  old: number; rateLast: number;
   /** A point of the curve is this many practice reps. */
   curveReps: number;
 }
-export const COACH: CoachConfig = { hidden: 48, keep: 60_000, rate: 1e-3, first: 0.6, least: 0.08, settled: 4000, steps: 1.2, earlySteps: 3, earlyReps: 1500, repSteps: 10, stages: [0, 100, 1000, 5000, 20_000], curveReps: 50 };
+export const COACH: CoachConfig = { hidden: 48, keep: 60_000, rate: 1e-3, first: 0.6, least: 0.08, settled: 4000, steps: 1.2, earlySteps: 3, earlyReps: 1500, repSteps: 10, stages: [0, 100, 1000, 5000, 20_000], curveReps: 50, old: 0.25, rateLast: 2e-4 };
 
 export interface Stage { reps: number; back: PackedNet; tackler: PackedNet }
 /** The option whose worth a rep moved most for a man, on average over what he saw in it. */
@@ -39,7 +41,7 @@ export interface Lesson { option: number; from: number; to: number }
 /** What the phone keeps between visits. */
 export interface Kept { version: number; seed: number; reps: number; asks: Assignments; stages: Stage[]; now: Stage; curve: number[];
   /** The trained level each man was last set to (`Coach.load`), his reps before the count began, and his own mind put by meanwhile. */
-  level?: Partial<Record<Side, number>>; base?: Partial<Record<Side, number>>; own?: Partial<Record<Side, { mind: PackedNet; base: number }>> }
+  level?: Partial<Record<Side, number>>; base?: Partial<Record<Side, number>>; own?: Partial<Record<Side, { mind: PackedNet; had: number }>> }
 export const KEPT_VERSION = 3;
 
 const fits = (n: Net | null, side: Side, d: Drill): n is Net => !!n && n.inputs === inputsOf(d) && n.outputs === d.options[side].length;
@@ -67,6 +69,8 @@ export function readKept(v: unknown, d: Drill = OKLAHOMA): Kept | null {
 
 /** How often a man tries things at random after `reps` of practice. */
 export const wanderAt = (reps: number, c: CoachConfig = COACH): number => Math.max(c.least, c.first * (1 - reps / c.settled));
+/** How far a step of learning goes after `reps` of the long training. */
+export const rateAt = (reps: number, c: CoachConfig = COACH): number => c.rate + (c.rateLast - c.rate) * Math.min(1, reps / c.stages[c.stages.length - 1]!);
 
 export class Coach {
   nets: Nets; reps: number; asks: Assignments; stages: Stage[]; curve: number[];
@@ -101,9 +105,9 @@ export class Coach {
     const own = this.own[side], to = level ? mindOf(level.mind, side, this.drill) : own ? mindOf(own.mind, side, this.drill) : null;
     if (!to) return;
     if (level) {
-      if (!own) this.own[side] = { mind: packNet(this.nets[side]), base: this.base[side] ?? 0 };
+      if (!own) this.own[side] = { mind: packNet(this.nets[side]), had: this.had(side) };
       this.level[side] = level.reps; this.base[side] = level.reps - this.reps;
-    } else { this.base[side] = own!.base; delete this.own[side]; delete this.level[side]; }
+    } else { this.base[side] = own!.had - this.reps; delete this.own[side]; delete this.level[side]; }
     this.nets = { ...this.nets, [side]: to };
     this.learners[side] = this.learner(side);
   }
@@ -138,14 +142,22 @@ export class Coach {
     this.reps += n;
     if (this.c.stages.some((s) => s > 0 && this.reps >= s && this.reps - n < s)) this.stages.push(this.stage());
   }
+  /** One of the two as he was at an earlier stage, now and then. */
+  private earlier(): { side: Side; net: Net } | null {
+    if (this.draw() >= this.c.old) return null;
+    const side = SIDES[this.draw() < 0.5 ? 0 : 1]!, at = this.stages[Math.floor(this.draw() * this.stages.length)]!, net = mindOf(at[side], side, this.drill);
+    return net && { side, net };
+  }
   /** Run what is left of the practice until `until()` says stop. */
   run(until: () => boolean): void {
     while (this.left > 0 && !until()) {
+      const was = this.plan ? this.earlier() : null, learns = (side: Side): boolean => was?.side !== side && this.learns(side, asks);
       const seed = Math.floor(this.draw() * 0xffffffff), p = this.plan?.(this.draw), asks = p?.asks ?? this.asks, rep = this.drill.draw(seed, p ? p.sit : this.goal);
-      const d = (side: Side, c: Scene): Chooser => brainDriver(this.nets[side], c, seed, this.learns(side, asks) ? wanderAt(this.had(side), this.c) : 0, this.draw);
+      const d = (side: Side, c: Scene): Chooser => brainDriver(was?.side === side ? was.net : this.nets[side], c, seed, learns(side) ? wanderAt(this.had(side), this.c) : 0, this.draw);
       const x = playRep(seed, rep, (c) => ({ back: d('back', c), tackler: d('tackler', c) }), asks, this.drill);
-      for (const side of SIDES) if (this.learns(side, asks)) this.learners[side].add(x.driver.traces[side]);
-      for (this.due += this.reps < this.c.earlyReps ? this.c.earlySteps : this.c.steps; this.due >= 1; this.due--) for (const side of SIDES) if (this.learns(side, asks)) this.learners[side].step(this.draw);
+      for (const side of SIDES) if (learns(side)) this.learners[side].add(x.driver.traces[side]);
+      if (this.plan) for (const side of SIDES) this.learners[side].adam.rate = rateAt(this.had(side), this.c);
+      for (this.due += this.reps < this.c.earlyReps ? this.c.earlySteps : this.c.steps; this.due >= 1; this.due--) for (const side of SIDES) if (learns(side)) this.learners[side].step(this.draw);
       this.made += x.made ? 1 : 0;
       if (++this.counted >= this.c.curveReps) { this.curve.push(Math.round((100 * this.made) / this.counted)); this.made = this.counted = 0; }
       this.left--;
