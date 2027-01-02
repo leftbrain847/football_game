@@ -1,0 +1,29 @@
+.sf { display: flex; flex: none; flex-direction: column; gap: 6px; color: #fff; font-size: 13px; }
+.sf-map { width: 100%; border-radius: 10px; background: #2c5a36; touch-action: manipulation; }
+.sf-yard { stroke: rgb(255 255 255 / 0.16); stroke-width: 0.12; }
+.sf-los { stroke: #6fb1ff; stroke-width: 0.28; }
+.sf-goal { stroke: #ffd24a; stroke-width: 0.28; }
+.sf-on { stroke: rgb(255 255 255 / 0.55); stroke-width: 0.22; }
+.sf-on.picked { stroke: #ffd24a; stroke-width: 0.5; }
+.sf-man circle { fill: #f4f6f8; }
+.sf-man.defense circle { fill: #1d2730; stroke: #fff; stroke-width: 0.16; }
+.sf-man .sf-touch, .sf-man.defense .sf-touch { fill: transparent; stroke: none; }
+.sf-man.idle { opacity: 0.55; }
+.sf-man.picked circle:not(.sf-touch) { stroke: #ffd24a; stroke-width: 0.5; }
+.sf-man text { fill: #10151a; font-size: 1.45px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.sf-man.defense text { fill: #fff; }
+.sf-man .sf-worth { fill: #ffb199; stroke: #17301d; stroke-width: 0.5px; paint-order: stroke; font-size: 2.1px; text-anchor: start; }
+.sf-man .sf-worth.left { text-anchor: end; }
+.sf-man .sf-worth.up { fill: #a9f0b4; }
+.sf-ball { fill: #8b4a1f; stroke: #fff; stroke-width: 0.15; pointer-events: none; }
+.sf-story { min-height: 18px; text-align: center; }
+.sf-time { display: flex; align-items: center; gap: 6px; }
+.sf-time input { flex: 1; min-width: 0; min-height: 36px; accent-color: #ffd24a; }
+.sf-time .lo-chip { flex: 0 0 40px; font-size: 20px; }
+.sf-time b { flex: 0 0 auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sf-table { display: flex; flex-direction: column; gap: 3px; }
+.sf-row { display: grid; grid-template-columns: 1.4fr 0.8fr 0.8fr 1.3fr; font-variant-numeric: tabular-nums; }
+.sf-row > :not(:first-child) { text-align: right; }
+.sf-row.head { font-size: 12px; }
+.sf-row > :first-child, .sf-row.known > :last-child { font-weight: 700; }
+.sf-note { font-size: 12px; text-align: center; }

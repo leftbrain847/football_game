@@ -6,14 +6,17 @@ import { RECORD, type RecordConfig } from './config';
 import { eligibleOf } from './eligible';
 import { outcomeOf } from './epa';
 import { matchesAt, reachS } from './match';
-import { measureTargets, targetsAt, type MeasureOptions, type Sent } from './targets';
-import { MATCHUP_IDS, SNAP_RECORD_VERSION, type Choice, type ManFacts, type Matches, type SnapFacts, type SnapRecord, type TickFacts } from './types';
+import { measureTargets } from './measure';
+import { targetsAt, type MeasureOptions, type Sent } from './targets';
+import { MATCHUP_IDS, SNAP_RECORD_VERSION, type AssignmentFact, type Choice, type ManFacts, type Matches, type SnapFacts, type SnapRecord, type TickFacts } from './types';
 
 export interface RecorderOptions {
   seed: number;
   game?: SnapFacts['game'];
   /** Each man's two dials, by id. */
   dials?: Readonly<Record<string, { reps: number | null; strength: 'off' | 'epa' | number }>>;
+  /** What each man was asked, by id, where the play says it better than the engine does (`coreJobs`). */
+  jobs?: Readonly<Record<string, AssignmentFact>>;
   /** Play out the throws at every so many ticks (practice only); absent: never. */
   measureEvery?: number;
   measure?: MeasureOptions;
@@ -67,7 +70,7 @@ export class SnapRecorder {
     const count = (side: string, ...roles: string[]): number => s.disks.filter((d) => d.side === side && roles.includes(d.role)).length;
     this.men = s.disks.map((d) => {
       const dial = this.o.dials?.[d.id], body = d.body ?? config.body.neutral[d.role];
-      return { id: d.id, side: d.side, role: d.role, ...(slots[d.id] ? { slot: slots[d.id] } : {}), start: { ...d.home }, ratings: { ...d.ratings } as Record<string, number>, heightIn: body.heightIn, weightLb: body.weightLb, ...(who[d.id] ? { eligible: who[d.id]! } : {}), assignment: { ...jobs[d.id]!, ...(dial ? { reps: dial.reps, strength: dial.strength } : {}) } };
+      return { id: d.id, side: d.side, role: d.role, ...(slots[d.id] ? { slot: slots[d.id] } : {}), start: { ...d.home }, ratings: { ...d.ratings } as Record<string, number>, heightIn: body.heightIn, weightLb: body.weightLb, ...(who[d.id] ? { eligible: who[d.id]! } : {}), assignment: { ...jobs[d.id]!, ...this.o.jobs?.[d.id], ...(dial ? { reps: dial.reps, strength: dial.strength } : {}) } };
     });
     this.men.forEach((d, i) => this.at.set(d.id, i));
     this.snap = {

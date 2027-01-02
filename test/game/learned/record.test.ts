@@ -1,9 +1,10 @@
 /** The snap record (src/game/learned/record/): it reads a play and never touches it. */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, applyPresnapInputs, createPlay, resolveConfig, step, type PlayState } from '../../../engine/src';
+import { CORE_PLAYS, coreJobs, coreLayer, lineUpCore, partsOf } from '../../../src/game/learned/core_plays';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../../src/game/next';
 import {
-  MAN_COLUMNS, MATCHUP_IDS, assignmentsOf, canThrow, eligibleOf, gainEpa, lostEpa, matchesAt, measureTargets, recordSnap, targetsAt, type Matches, type SnapRecord,
+  MAN_COLUMNS, MATCHUP_IDS, assignmentsOf, canThrow, eligibleOf, gainEpa, lostEpa, matchesAt, measureTargets, recordSnap, targetsAt, SnapFilm, type Matches, type SnapRecord,
 } from '../../../src/game/learned/record';
 
 const layers = nextLayers(DEFAULT_NEXT_SETTINGS), zone = resolveConfig(DEFAULT_GAME_CONFIG, ...layers), man = resolveConfig(DEFAULT_GAME_CONFIG, ...layers, { defense: { coverage: 'man' } });
@@ -145,6 +146,40 @@ describe('a snap written down', () => {
       for (const t of back.ticks) for (const row of t.men) { expect(row).toHaveLength(MAN_COLUMNS.length); expect(row[5]).toBeLessThan(MATCHUP_IDS.length); }
       expect(back.end!.result.yards).toBe(s.result!.yards);
       expect(Number.isFinite(back.end!.epa)).toBe(true);
+    }
+  });
+});
+
+describe('the film of a snap', () => {
+  it('opens where the passer could last throw, and plays the throws out a few at a time to the same answer', () => {
+    const film = new SnapFilm(zone, sit, { throws: 3 });
+    let s = step(ready('stick', 2), [{ type: 'snap' }], zone);
+    while (s.phase !== 'resolved') { film.see(s); film.see(s); s = step(s, [], zone); }
+    film.see(s);
+    const at = film.opening, m = film.measuring(at);
+    expect(new Set(film.states).size).toBe(film.states.length);
+    expect(canThrow(film.states[at]!)).toBe(true);
+    expect(canThrow(film.states[at + 1]!)).toBe(false);
+    expect(film.targets(at).every((t) => t.measured === undefined)).toBe(true);
+    expect(m.total).toBe(15);
+    m.next();
+    expect(m.left).toBe(14);
+    while (m.next());
+    expect(Object.fromEntries(film.targets(at).map((t) => [t.id, t.measured]))).toEqual(measureTargets(film.states[at]!, zone, sit, { throws: 3 }));
+    expect(film.matches(film.states.length - 1).stage).toBe('over');
+  });
+});
+
+describe('on the core plays', () => {
+  it('every man is matched in every part, and is asked what the play asks him', () => {
+    for (const play of CORE_PLAYS) for (const part of partsOf(play)) for (const d of ['zone', 'man'] as const) {
+      const config = resolveConfig(DEFAULT_GAME_CONFIG, ...layers, coreLayer(play.id, d, part)), up = lineUpCore(config, { ...sit, seed: 3 }, play.id), jobs = coreJobs(up, config);
+      const { record } = recordSnap(up, config, sit, { seed: 3, jobs }), vs = MAN_COLUMNS.indexOf('vs');
+      for (const m of record.men) expect(m.assignment.words).toBe(jobs[m.id]!.words);
+      // Lined up and blocking or covering: everyone but the passer has a man.
+      record.men.forEach((m, i) => { if (m.role !== 'QB') expect(record.ticks[4]!.men[i]![vs]).toBeGreaterThanOrEqual(0); });
+      expect(record.end).not.toBeNull();
+      if (play.type === 'pass') expect(record.ticks[4]!.targets).toHaveLength(5);
     }
   });
 });
