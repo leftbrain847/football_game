@@ -65,7 +65,7 @@ describe('every learned man of a play at once', () => {
 describe('the men practicing together', () => {
   it('comes to every play, part, call and goal', () => {
     const many = Array.from({ length: PRACTICED.length * 2 * 4 * 5 }, (_, n) => snapAt(n, n));
-    expect(new Set(many.map((x) => `${x.play}|${x.part}|${x.defense}`)).size).toBe(6 * 2 + 2 * 2 * 2);
+    expect(new Set(many.map((x) => `${x.play}|${x.part}|${x.defense}`)).size).toBe(6 * 2 * 2 + 2 * 3 * 2);
   });
   it('moves the minds it was given in a copy', () => {
     const before = empty.coverage!.back.w.slice(), c = new TeamCoach(1, empty, 100);

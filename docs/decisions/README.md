@@ -117,7 +117,19 @@ One file per topic. Read the file for the area you're changing before you change
 - [One adaptive chooser](one_adaptive_chooser.md): every adaptive staff decision goes through `src/league/adapt/choose.ts` (pure;
 - [Laterals, learned](laterals_learned.md): in an adaptive league each offense's staff decides how often its carriers lateral, every snap, through the one chooser (`callLateral` in `sr
 - [Learned matchups](learned_matchups.md): the learning rebuild (decided, open, proposed) and its first playable piece, the one-on-one Learned Oklahoma drill.
+- [Learned passer](learned_passer.md): the passer v distance and pressure drill: when to throw, how hard, move or hold, against a rusher who comes at a time nobody is told.
+- [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
+- [Learned pass block](learned_pass_block.md): pass blocker v rusher as a learned drill: the rep, what each can do, what a near rusher costs a throw, and what three seeds learned.
 - [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
+- [Learned passer](learned_passer.md): the passer v distance and pressure drill: when to throw, how hard, move or hold, against a rusher who comes at a time nobody is told.
+- [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
+- [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
+- [Learned passer](learned_passer.md): the passer v distance and pressure drill: when to throw, how hard, move or hold, against a rusher who comes at a time nobody is told.
+- [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
+- [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
+- [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
+- [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
+- [Receiver v coverage, learned](learned_coverage.md): the job, what each man is told, how it pays, and how each stage of practice does against each other; in the lab.
 - [The full-play test](full_play_test.md): a core play with each man on his own two dials (how much he has learned, how strongly he follows his assignment), what the picked man is thinking while it runs, and how it is built.
 - [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
 - [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).

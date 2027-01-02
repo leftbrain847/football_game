@@ -156,12 +156,23 @@ const last = <K extends PlayerInput['type']>(yours: readonly PlayerInput[], type
 /** The way his thumb points, if it is on the stick (or has just let go: 0, 0). */
 const stickOf = (yours: readonly PlayerInput[]): { x: number; y: number } | undefined => last(yours, 'qbMove') ?? last(yours, 'defSteer') ?? last(yours, 'steer');
 
+/** How little a held rusher moves the way a person points him. */
+const LEAN = 0.01;
+/** A rusher a person is leaning goes, now that nobody holds him. */
+export function letGo(s: PlayState, who: Cast): StepInput[] {
+  const r = man(s, who.rusher), go = r && s.minds?.[r.id]?.go;
+  if (!r || !go || stuck(s, r, who)) return [];
+  const l = Math.sqrt(go.x * go.x + go.y * go.y);
+  return l > 0 && l <= LEAN * 1.5 ? [{ type: 'mind', id: r.id, go: { x: go.x / LEAN, y: go.y / LEAN } }] : [];
+}
+
 /** A person's thumbs as orders for his man. */
 export function passThumbs(s: PlayState, C: ResolvedConfig, side: Side, yours: readonly PlayerInput[], who: Cast): StepInput[] {
   const id = side === 'back' ? who.passer : who.rusher, out: StepInput[] = yours.filter((i) => i.type === 'snap');
   if (!id) return out;
-  const st = stickOf(yours), held = side === 'tackler' && openPass(s, C, side, who) === 1;
-  if (held) return out;
+  const st = stickOf(yours), r = man(s, who.rusher), held = side === 'tackler' && !!r && stuck(s, r, who);
+  // Held up: his stick is kept as a lean, and he goes that way the moment he is free (`letGo`).
+  if (held) return st ? [...out, { type: 'mind', id, go: { x: st.x * LEAN, y: st.y * LEAN } }] : out;
   if (st) out.push({ type: 'mind', id, go: { x: st.x, y: st.y } });
   for (const i of yours) {
     if (side === 'tackler') { if (i.type === 'defAction') out.push({ type: 'mind', id, act: { do: 'tackle' } }); continue; }

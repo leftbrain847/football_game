@@ -52,6 +52,7 @@ export const PASS_BLOCK: Drill = {
   mine: (s, _scene, side, yours, men) => holdThumbs(s, side, yours, men),
   job: (s, _sit, side) => holdJob(s, side),
   epa: holdEpa,
+  trained: () => import('../trained/pass_block.json'),
   tell(s, _sit, men) {
     const got = reached(s), t = secondsIn(s).toFixed(1);
     return { made: !got, yards: s.result?.yards ?? 0, headline: got ? 'He got there' : 'Held him off', detail: got ? `after ${t} s` : `${t} s · ${nearYds(s, men).toFixed(1)} yards away` };
