@@ -50,6 +50,13 @@ describe('pass blocker v rusher', () => {
     expect(paid(D, got.state, holdGoal(4), 'back', 'epa')).toBeLessThan(-1);
   });
 
+  it('in a play, only the rusher who got there is paid, and only his blocker failed', () => {
+    const x = Array.from({ length: 20 }, (_, i) => rep(i, ['stand'], ['straight'], 4)).find((r) => r.state.result?.reason === 'sack')!, sit = holdGoal(4), men = D.men(x.state);
+    const pay = (who: typeof men): number[] => [paid(D, x.state, sit, 'back', 'line', who), paid(D, x.state, sit, 'tackler', 'line', who)];
+    expect(pay(men)).toEqual([0, 1]);
+    expect(pay({ back: 'o9', tackler: 'd3' })).toEqual([1, 0]);
+  });
+
   it('a throw with a rusher nearer is never worth more', () => {
     for (let i = 1; i < THROW_EPA.length; i++) expect(THROW_EPA[i]![1]).toBeGreaterThan(THROW_EPA[i - 1]![1]);
     expect(throwEpa(0)).toBe(THROW_EPA[0]![1]);

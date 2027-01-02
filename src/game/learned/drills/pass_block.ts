@@ -50,7 +50,7 @@ export const PASS_BLOCK: Drill = {
   read: (s, _scene, side, yours, men) => holdRead(s, side, yours, men),
   pressed: (yours) => yours.some((i) => i.type === 'defAction' || i.type === 'defMove'),
   mine: (s, _scene, side, yours, men) => holdThumbs(s, side, yours, men),
-  job: (s, _sit, side) => holdJob(s, side),
+  job: (s, _sit, side, men) => holdJob(s, side, men),
   epa: holdEpa,
   trained: () => import('../trained/pass_block.json'),
   tell(s, _sit, men) {
