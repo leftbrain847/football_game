@@ -233,6 +233,7 @@ import {
   type SpreadWarmConfig,
   type WarmConfig,
 } from '../../game';
+import type { LearnedRun } from './learned_run';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type LineupPlayer, type PlayerId, type Position, type TeamLineup } from '../../franchise';
 import { axisOfPlay, difficultyLayer, edgeOf, guideOpacity, levelLabel, readsOf, type DifficultySide } from '../../game/difficulty';
@@ -552,6 +553,8 @@ export function runGame(
      * no drive) with its own snaps, points and auto next rep. `onEnd`: the session when you leave (its best for the menu).
      */
     drill?: { seed?: number; onEnd?: (s: OklahomaSession) => void };
+    /** The learned Oklahoma drill (src/client/game/learned_run.ts, docs/decisions/learned_matchups.md): one back, one tackler, brains for whoever you aren't. Runs as a rep. */
+    learned?: LearnedRun;
     /**
      * A shared score (the Daily Drive, a Daily Gauntlet snap): everyone plays it at the same level, so the stored
      * difficulty, run realism and auto patience are not read; the defaults play (`sharedLevel`), and the gear sheet says
@@ -653,7 +656,7 @@ export function runGame(
   };
   let toyLookNow: (() => ReturnType<typeof loadToyLook>) | null = null;
   const drawnLook = () => { const look = lookForRep(lookFor(fieldLook, [home.palette, away.palette]), repColours()); return opts.drill ? endlessLook(look) : look; };
-  const venue = new Venue(hud.canvas, home, away, opts.drill ? { ...C.stage, noGoals: true } : C.stage, drawnField, drawnLook());
+  const venue = new Venue(hud.canvas, home, away, opts.drill || opts.learned ? { ...C.stage, noGoals: true } : C.stage, drawnField, drawnLook());
   // The stadium's and field's shaders link before its first frame (in parallel where the browser can: drawn at once,
   // they held the page for seconds as the play picker came up), at most `warm.venueWaitMs`; the HUD works meanwhile.
   let venueReady = false;
@@ -811,7 +814,7 @@ export function runGame(
         saveSuggest(diffStore, on);
       })] : []),
       // Moves to try: from the next line-up.
-      ...(opts.tutorial || opts.rep || opts.drill ? [] : [tipsPanel(tipsOn, (on) => {
+      ...(opts.tutorial || opts.rep || opts.drill || opts.learned ? [] : [tipsPanel(tipsOn, (on) => {
         tipsOn = on;
         saveTipsOn(diffStore, on);
       })]),
@@ -967,7 +970,7 @@ export function runGame(
         timeout: game.clock ? timeoutLabel(game.clock.timeouts[0], YC) : YC.words.timeout, hurry: game.hurry ? YC.words.hurryOff : YC.words.hurryOn,
         changeDefense: W.changeDefense, nextDefense: repRun ? `${REP_COPY.vs} ${repRun.calls[repCallIx]?.label ?? REP_COPY.coordinator} ▸` : '',
         changeSide: s.at === 'theirsCall' ? REP_COPY.runInstead : REP_COPY.changeSide, skipTutorial: W.skipTutorial,
-        help: W.help, sound: sound.isMuted ? W.soundOff : W.soundOn, settings: W.settings, leave: repRun && !drillRun ? REP_COPY.back : W.leave,
+        help: W.help, sound: sound.isMuted ? W.soundOff : W.soundOn, settings: W.settings, leave: repRun && !drillRun && !learned ? REP_COPY.back : W.leave,
       };
       const run: Record<HudButton, () => void> = {
         pause: () => {}, camera: () => {}, changePlay: recall,
@@ -1445,7 +1448,7 @@ export function runGame(
   // Worked out once a game (and again when the switch turns), as is whether the board is light (drops are dark on it).
   let skyMemo: { seed: number; on: boolean; sky: GameSky } | null = null;
   const skyNow = (): GameSky => {
-    if (shared || opts.tutorial || opts.rep || opts.drill) return CLEAR_SKY;
+    if (shared || opts.tutorial || opts.rep || opts.drill || opts.learned) return CLEAR_SKY;
     // A league game that plays its own conditions: its sky, whatever the switch here says (the league's games have it).
     if (lg?.sky) return lg.sky;
     const on = nextHas(nextGame, 'wx');
@@ -1477,7 +1480,8 @@ export function runGame(
   // defense side: your call, kept from rep to rep until you change it), and its own test setup (teams and spots).
   // Oklahoma Run plays as a rep of its own play (src/game/oklahoma.ts): same flow, its own snaps and whistle.
   const drillRun = opts.drill ?? null;
-  const repRun: RepRun | null = opts.rep ?? (drillRun ? { play: OKLAHOMA.playId, name: OKLAHOMA.words.title, side: 'offense', calls: [] } : null);
+  const learned = opts.learned ?? null;
+  const repRun: RepRun | null = opts.rep ?? (learned ? { play: learned.playId, name: learned.title, side: learned.seat() === 'tackle' ? 'defense' : 'offense', calls: [] } : drillRun ? { play: OKLAHOMA.playId, name: OKLAHOMA.words.title, side: 'offense', calls: [] } : null);
   let drillSession: OklahomaSession | null = drillRun ? startOklahoma(drillRun.seed ?? randomSeed()) : null;
   let repSide: RepSide = repRun?.side ?? 'offense';
   let repN = 1;
@@ -1524,7 +1528,7 @@ export function runGame(
   // The player's saved views (./custom_views.ts, src/game/custom_views.ts): Custom 1-3, each with its own framing, turn
   // and values. A picked one sets them all; the stored preset is left as it was, for when he goes back to it. The
   // tutorial and play reps always open square on the preset (the stored pick stays stored).
-  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep || !!opts.drill);
+  const openingCam = openingView(loadCustomViews(diffStore), presetFraming(camPreset, CAM.style).mode, !!opts.tutorial || !!opts.rep || !!opts.drill || !!opts.learned);
   let customViews = openingCam.views;
   // The rig's framing under the view: the preset's (`presetFraming`: under Classic, its own shot), or the picked Custom view's own.
   // (`drawnOn`: a Custom view dialed with the sliders is drawn on the fixed camera, like the presets.)
@@ -1795,6 +1799,8 @@ export function runGame(
   let theirSnapDue = 0;
   // Oklahoma Run: the next rep's auto snap once he's lined up (`OKLAHOMA.snapDelayMs`).
   let drillSnapAt: number | null = null;
+  /** The learned drill, watching: when the next rep snaps itself (null: it waits for Snap). */
+  let learnedSnapAt: number | null = null;
   // Oklahoma Run: the camera's last live shot, held while a rep's result is up.
   let drillHeldShot: ReturnType<typeof rig.update> | null = null;
   // The rig reads its settings each frame; the look-ahead and the carry shot's placement are set per shot (src/game/config.ts) and eased by the rig.
@@ -2204,6 +2210,7 @@ export function runGame(
       const shown = stage.kind === 'result' ? Math.max(1, drillSession.rep - 1) : drillSession.rep;
       return hud.setSituation(`${W.rep(shown)} · ${drillSession.total.toLocaleString()} ${W.pts}${drillSession.bestRep > 0 ? ` · ${W.best} ${drillSession.bestRep.toLocaleString()}` : ''}`);
     }
+    if (learned) return hud.setSituation(learned.score());
     if (repRun) {
       const side = repSide === 'offense' ? REP_CONFIG.words.offense : REP_CONFIG.words.defense;
       // On offense, the defense you face: in the clock's cell, which is never cut short (a rep has no clock), before every
@@ -2641,6 +2648,7 @@ export function runGame(
   }
 
   function presnapControls(): void {
+    if (learned) return learnedControls();
     // Oklahoma Run snaps itself (`drillSnapAt`): nothing to pick or press before it.
     if (drillRun) {
       hud.controls();
@@ -2688,6 +2696,7 @@ export function runGame(
       juked = false;
       thrownFrom = null;
     } else if (drillRun && drillSession) np = oklahomaSnap(base, drillSession, [...extra, ...paceLayers(), ...realismLayers(), BC_NO_DOWNS]);
+    else if (learned) np = learned.snap();
     else if (repRun) np = repSnap(base, repSpec(yourCall), repN, [...extra, ...paceLayers(), ...realismLayers()]);
     else if (lg && lgNext) np = lgNext;
     else {
@@ -3410,7 +3419,7 @@ export function runGame(
   }
 
   /** Calls at the line are on for this snap (`next.ps`, logged with it): not in a drill, while watching, or in a lesson (but one that teaches the hot route). */
-  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute || !!lesson()?.mike) && !drillRun && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
+  const lineCallsOn = (): boolean => cfg().next.ps.enabled && !cfg().clockPlays.call && (!tut || !!lesson()?.hotRoute || !!lesson()?.mike) && !drillRun && !learned && !watching && !placing && curr.phase === 'presnap' && !pending.some((i) => i.type === 'snap');
   /** Make a call at the line and say it; on their ball the snap waits for you to see it. */
   function lineMove(m: LineMove | null): void {
     if (!m || !lineCallsOn()) return;
@@ -3503,6 +3512,9 @@ export function runGame(
       if (l?.defend) defenseLiveControls();
       const lw = l ? lessonWords(l, throwControl) : null;
       if (l && lw) hint(ranIt ? tut.config.words.qbRun : missed ? lw.retry : say(lw.hint));
+    } else if (learned) {
+      if (defending()) defenseLiveControls(); else hud.controls();
+      hud.setHint('');
     } else if (watching) {
       watchControls();
     } else if (yours()) {
@@ -3701,6 +3713,7 @@ export function runGame(
     const r = repRun!;
     hud.hideBanner();
     playId = repPlayId(r.play);
+    if (learned) return learnedEnter();
     if (repSide === 'offense') {
       stage = { kind: 'call' };
       newSnap(null, difficultyFor(playId, 'offense'));
@@ -3723,6 +3736,32 @@ export function runGame(
     }
   }
 
+  /** The learned drill: the next rep lined up, you in your seat (`learned.seat`), its settings up until the snap. */
+  function learnedEnter(): void {
+    const seat = learned!.seat();
+    watching = seat === 'watch';
+    repSide = seat === 'tackle' ? 'defense' : 'offense';
+    stage = seat === 'tackle' ? { kind: 'theirs', step: 'call' } : { kind: 'call' };
+    newSnap();
+    callNow(playId);
+    if (seat === 'tackle') takeDefender(defaultDefender(curr, cfg()));
+    stage = advance(stage, { type: 'called' });
+    theirSnapAt = null;
+    learnedSnapAt = seat === 'watch' && learned!.watchBeatMs !== null ? performance.now() + learned!.watchBeatMs : null;
+    learnedControls();
+    rig.snap();
+    ballTrim = NO_OFFSET;
+  }
+  function learnedControls(): void {
+    hud.controls(learned!.panel({
+      snap: () => { learnedSnapAt = null; snapNow(); },
+      // A new seat or level lines the same two men up again; the rest applies as it is.
+      again: () => { whistledAt = null; repEnter(); refreshScore(); },
+      redraw: () => { learnedSnapAt = null; learnedControls(); },
+    }));
+    hud.setHint(learned!.hint());
+  }
+
   /** On offense: the next of the defenses the play faced most (the pause menu's "vs …"). */
   function nextDefense(): void {
     if (!repRun || repRun.calls.length < 2) return;
@@ -3736,6 +3775,14 @@ export function runGame(
     whistledAt = now;
     stage = advance(stage, { type: 'whistle' });
     if (drillRun && drillSession) return drillWhistle(now);
+    if (learned) {
+      const told = learned.whistle(curr);
+      hud.showBanner(told.headline, told.detail, told.good ? 'good' : 'bad', learned.resultMs);
+      actionBtn = null;
+      hud.controls();
+      hud.setHint('');
+      return refreshScore();
+    }
     const line = repLine(np, curr, repN, repSide, repSide === 'defense' ? humanId : null);
     repTally = addRep(repTally, line);
     const won = repWon(line);
@@ -4443,6 +4490,8 @@ export function runGame(
     // A lesson on defense: their pass goes when it is due.
     const thrown = tut && defending() ? theirLessonThrow(lesson(), curr) : null;
     if (thrown && !pending.some((i) => i.type === 'throw')) pending.push(thrown);
+    // The learned drill: whoever you aren't presses his own, taken down with yours.
+    if (learned) pending = learned.inputs(curr, pending);
     const wasPre = curr.phase === 'presnap';
     // A state set outside a step (a call, a presnap input) is a drawn frame too.
     frames.push(curr);
@@ -4621,6 +4670,12 @@ export function runGame(
       }
       if (whistledAt !== null && stage.kind === 'result' && now - whistledAt >= OKLAHOMA.getUpMs) nextRep();
     }
+    if (learned && !paused() && !devPaused) {
+      if (learnedSnapAt !== null && now >= learnedSnapAt && stage.kind === 'presnap') { learnedSnapAt = null; snapNow(); }
+      if (whistledAt !== null && curr.phase === 'resolved' && now - whistledAt >= learned.resultMs / learned.speed()) nextRep();
+      // They practice while nothing is moving.
+      if (curr.phase !== 'live') learned.idle();
+    }
     if ((stage.kind === 'theirs' && stage.step === 'presnap' || (watching && stage.kind === 'presnap')) && theirSnapAt !== null && now >= theirSnapAt) {
       theirSnapAt = null;
       snapNow();
@@ -4647,7 +4702,7 @@ export function runGame(
   }
 
   const running = () => stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || stage.kind === 'theirs';
-  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed;
+  const speed = () => (stage.kind === 'theirs' ? F.theirSpeed : 1) * gameSpeed * (learned?.speed() ?? 1);
 
   /** The run guide's hole dots (A9): your run, before the snap, at the play's designed hole (`RunPlayDef.hole`). */
   function runHolesNow(): RunHoleDot[] {
@@ -4655,7 +4710,7 @@ export function runGame(
     const c = guidedRun(curr, cfg());
     if (!yours() || curr.phase !== 'presnap' || !c) return [];
     const def = runDefOf(cfg(), c.runId);
-    return def && !drillRun ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
+    return def && !drillRun && !learned ? runHoleDots({ losY: curr.losY, spotX: curr.spotX, dir: c.dir, hole: def.hole }, guideOpacity('run', difficulty.run)) : [];
   }
 
   /** The team the crowd roots for, as the screen counts them (you are 0): yours, unless you are the visitors. */
@@ -4698,7 +4753,7 @@ export function runGame(
     venue.resize(w, h);
     if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
-    if (curr.phase === 'presnap') { const line = drillRun ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
+    if (curr.phase === 'presnap') { const line = drillRun || learned ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
     const defMarks = stage.kind === 'theirs' && curr.phase === 'presnap' ? coverage : [];
@@ -6394,6 +6449,7 @@ export function runGame(
     const warn = credited ? null : opts.leaveWarning?.() ?? null;
     if (warn && !window.confirm(warn)) return;
     if (drillRun && drillSession) drillRun.onEnd?.(drillSession);
+    if (learned && learned.leaving(() => { stop(); onExit(); })) return;
     // Left part-way: the rest of a run is simmed by the caller, with the chart you left it with. Never throws: a broken
     // run keeps its lineup (the caller's sim then reports the run's own error).
     if (lg && !lg.done) depthOnLeave(gameDepth, depthHurt, (l) => lg.relineup(l));

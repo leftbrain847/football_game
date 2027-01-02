@@ -19,6 +19,7 @@ export default defineConfig({
     alias: [
       ENGINE_3D,
       { find: /^\.\/sim_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/league/sim_worker_url.inline.ts', import.meta.url).pathname) },
+      { find: /^\.\/learned_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/game/learned_worker_url.inline.ts', import.meta.url).pathname) },
       { find: /^\.\/scan_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/insight/scan_worker_url.none.ts', import.meta.url).pathname) },
       { find: /^\.\/lab_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/lab/lab_worker_url.none.ts', import.meta.url).pathname) },
       { find: /^\.\/nfldata_worker_url$/, replacement: decodeURIComponent(new URL('../src/client/nfldata/nfldata_worker_url.none.ts', import.meta.url).pathname) },

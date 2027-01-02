@@ -7,6 +7,7 @@ import config from '../../app.config.json';
 import { BUILD_WORDS } from './build_stamp';
 import { startGameFlow } from './game/pick';
 import { oklahomaTile, startOklahoma } from './oklahoma';
+import { startLearned } from './learned';
 import { showLicences } from './licences';
 import { DIFFICULTY_COPY, showSettings } from './difficulty';
 import { drillsNow, startDrills, startTutorial } from './tutorial';
@@ -37,6 +38,8 @@ export function showMenu(): void {
         menuTile('Daily Gauntlet', GAUNTLET_UI.words.tile, () => showGauntlet(showMenu, 'daily')),
         menuTile(oklahomaTile().title, oklahomaTile().sub, () => void startOklahoma(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, DEFAULT_TUTORIAL.words.tile, () => startTutorial(showMenu, () => startGameFlow(showMenu))),
+        // The learned matchups' MVP (docs/decisions/learned_matchups.md): take this line out and the mode is gone.
+        menuTile('Learned Oklahoma', 'Two empty minds · you teach them', () => void startLearned(showMenu)),
         // Next gameplay on (the gear sheet): its drills. Off, the menu is as it always was.
         ...(drills ? [menuTile(DRILL_COPY.title, drillsTile(drills), () => startDrills(showMenu))] : []),
       ]),
