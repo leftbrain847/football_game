@@ -6307,7 +6307,8 @@ export function runGame(
       } else if (stage.kind === 'theirs' && stage.step === 'presnap' && K.back.includes(key)) recall();
       return;
     }
-    const moment = momentOf(curr);
+    // (A learned drill's man without the ball is steered from the snap, as a carrier is.)
+    const moment = learnedStick() && !learned?.throws ? 'carry' : momentOf(curr);
     const mk = moment === 'carry' || (looseLive(curr) && yours()) ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();
