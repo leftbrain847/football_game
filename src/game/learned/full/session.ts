@@ -71,6 +71,7 @@ export class FullSession {
   running = false;
   private taken = false;
   seed: number;
+  /** What the next engine step runs under: read it again after `inputs`, which can change it. */
   config!: ResolvedConfig;
   setup!: PlaySetup;
   spots: Spot[] = [];
@@ -99,9 +100,7 @@ export class FullSession {
   /** The snap lined up (again: a setting changed before it). */
   line(): void {
     const S = this.settings;
-    const c = configOf(S);
-    // A snap's own copy: a run with men left out is whistled dead at the line to gain (`inputs`).
-    this.config = { ...c, yac: { ...c.yac } };
+    this.config = configOf(S);
     this.setup = { down: S.down, distance: S.distance, yardsToGoal: YARDS_TO_GOAL, seed: this.seed };
     this.setup = this.extra(this.setup, this.fresh);
     const s = this.fresh, ids = coreMenOf(s);
@@ -114,7 +113,8 @@ export class FullSession {
   /** What to send the engine this tick for every man who isn't today's AI. */
   inputs(s: PlayState): Sent[] {
     this.running = s.phase === 'live';
-    if (this.atLine(s)) this.config.yac.maxMs = 0;
+    // Whistled dead there. A new config, not a changed one: the engine keeps its own reading of each for a man on orders.
+    if (this.atLine(s) && this.config.yac.maxMs > 0) this.config = { ...this.config, yac: { ...this.config.yac, maxMs: 0 } };
     const first = !this.taken;
     this.taken = true;
     return this.minds.inputs(s, first);

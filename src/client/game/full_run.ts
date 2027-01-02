@@ -12,7 +12,7 @@ import { CORE, CORE_LOOKS, CORE_PLAYS, partsOf, placeName, type CorePart } from 
 import { TRIAL, Trial, sideDials, type Tried } from '../../game/learned/full/trial';
 import { DEFENSE_IDS, FullSession, SITUATIONS, SPEEDS, pickPlay, readFull } from '../../game/learned/full/session';
 import { DialMinds, type Library, type Now } from '../../game/learned/full/minds';
-import { describePlay } from '../../game/session';
+import { describePlay, type NextPlay } from '../../game/session';
 import { el } from '../ui';
 import type { LearnedRun, PanelActs } from './learned_run';
 import './learned_run.css';
@@ -34,6 +34,7 @@ export const FULL_WORDS = {
   tried: (t: Tried) => `${t.yards.toFixed(1)} yds · ${t.epa >= 0 ? '+' : ''}${t.epa.toFixed(2)} EPA · ${Math.round(100 * t.good)}% good`,
   side: (d: ManDials | null) => (!d ? 'Mixed' : d.learning === 'ai' ? "Today's AI" : `${FULL_WORDS.learned(d.learning)}${d.learning === 0 ? '' : ` ${FULL_WORDS.strong(d.strength)}`}`),
   zone: 'Nobody has learned to guard an area yet: in a zone, a learned defender goes with the nearest receiver.',
+  even: 'Near even: he mixes, and tends to keep going',
   none: 'No trained mind', stands: (why: string) => `No trained mind for this: ${why}. He stands.`,
   engine: (why: string) => `The engine does this part for him: ${why}.`, idle: (why: string) => `Nothing to decide: ${why}.`,
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
@@ -73,7 +74,8 @@ class ThoughtCard {
       (e.children[1]!.firstElementChild as HTMLElement).style.width = shut || open.every((v) => v === 0) ? '0%' : `${Math.round((100 * (r.worth - lo)) / span)}%`;
       e.children[2]!.textContent = shut ? '' : r.worth === 0 ? '0' : r.worth.toFixed(2);
     });
-    this.foot.textContent = lacked ? W.lacked(lacked) : '';
+    const best = Math.max(...open), took = now?.kind === 'mind' ? rows[now.picked]?.worth ?? NaN : NaN, even = now?.kind === 'mind' && !now.tried && took < best && best !== took;
+    this.foot.textContent = [even ? W.even : '', lacked ? W.lacked(lacked) : ''].filter(Boolean).join(' · ');
   }
 }
 
@@ -81,7 +83,7 @@ export interface FullOptions { stored: unknown; keep: (v: unknown) => void; libr
 
 export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   const W = FULL_WORDS;
-  let onField: Record<string, LineupPlayer> = {};
+  let onField: Record<string, LineupPlayer> = {}, np: NextPlay | null = null;
   // Average men on both sides, each with his own ratings and body.
   const withMen = (setup: PlaySetup, fresh: PlayState): PlaySetup => {
     onField = { ...personnelFor(fresh, averageLineup(), averageLineup()) };
@@ -207,9 +209,9 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
       up = true;
       card.root.hidden = true;
       drawCard();
-      return { offense: 0, setup: session.setup, config: session.config, onField, layers: [] };
+      return (np = { offense: 0, setup: session.setup, config: session.config, onField, layers: [] });
     },
-    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...session.inputs(s), ...yours]; if (up && s.phase === 'live') { up = false; card.root.hidden = false; } drawCard(); return out; },
+    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...session.inputs(s), ...yours]; if (np) np.config = session.config; if (up && s.phase === 'live') { up = false; card.root.hidden = false; } drawCard(); return out; },
     whistle(s) {
       over = true;
       const r = session.end(s), told = describePlay(s.result!, r.outcome as Parameters<typeof describePlay>[1], r.yards, { onField, toGo: session.setup.distance ?? 10 });
