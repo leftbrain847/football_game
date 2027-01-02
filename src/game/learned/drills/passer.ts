@@ -19,8 +19,8 @@ export const PASSER_SETUP = {
   rusherSideYds: 6, blockerYds: 2,
   /** The clock on the passer, s: this much, plus this much a yard of the throw asked for; drawn in steps. */
   clock: { from: 1.75, fromPerYd: 0.07, to: 3.25, toPerYd: 0.12, stepS: 0.25 },
-  /** The rusher is free after a drawn share of the clock, up to this much: past 1 he never gets there. */
-  freeUpTo: 1.2,
+  /** The rusher is free after a drawn share of the clock, up to this much; this often he is held up all rep, which is how 7 on 7 looks. */
+  freeUpTo: 0.6, heldAll: 0.25,
   /** His man's split from the ball, and how far off and to the side the defender on him starts. */
   split: { lo: 6, hi: 20 } as Range, cushion: { lo: 1, hi: 8 } as Range, shade: { lo: -1.5, hi: 1.5 } as Range,
   /** A route breaks this far past the line to gain, and never shorter than this. */
@@ -87,7 +87,10 @@ function baseOf(yards: number): ResolvedConfig {
 }
 
 /** How long the rusher is held up, ms after the snap. */
-const heldMs = (sit: Situation): number => Math.round((roll(lookOf(sit), 0x1f83d9ab)() * C.freeUpTo * (sit.ask ?? 3) * 1000) / 50) * 50;
+function heldMs(sit: Situation): number {
+  const u = roll(lookOf(sit), 0x1f83d9ab);
+  return u() < C.heldAll ? Infinity : Math.round((u() * C.freeUpTo * (sit.ask ?? 3) * 1000) / 50) * 50;
+}
 
 /** The last few reps' settings: the base with this rep's spots, route and clock. */
 const made = new Map<string, ResolvedConfig>();

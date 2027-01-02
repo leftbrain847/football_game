@@ -72,7 +72,7 @@ export function castOf(s: PlayState, passer: string, target: string, rusher: str
 export const passMirror = (s: PlayState, c: Cast): 1 | -1 => ((man(s, c.rusher) ?? man(s, c.target)!).pos.x >= man(s, c.passer)!.pos.x ? 1 : -1);
 
 const RATED = ['passer', 'rusher', 'target', 'cover'] as const;
-const FIELD = 49;
+const FIELD = 53;
 export const PASS_SEEN = FIELD + RATED.reduce((n, k) => n + PASS_RATINGS[k].length, 0);
 
 /** What he sees, as numbers near −1 to 1. The rusher has his back to the throw: nothing about the receiver, the man on him or the clock. */
