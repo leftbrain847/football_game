@@ -13,7 +13,7 @@
 - 08:19 ET | round one (#987) judged on its branch, runs, 150 snaps a cell: see the first line for the guide
 - 08:33 ET | `rt-round_two` at 7a3dbbd38 played (its retrained drill minds; the men together aren't in yet): all eight plays, upright and sideways, 0 page errors, every snap ended; and measured, 120 to 150 snaps a cell, seed 1. Findings first below
 - 08:51 ET | main with the back's drill mind put back (`rt-back_keeps_his_drill`) and the still camera: played upright and sideways (mesh, stick, both runs), 0 page errors; every man stays in the picture. Measured for the brief, below. Round two again when RT's run is in (about 09:10)
-- 09:22 ET | #994 merged: the tool and what it found on main. Round two at 491306588 measured the same way (150 snaps a play, defense and stage, seed 1): table first below. Phone walk and its brief lines next
+- 09:22 ET | #994 open (a notes conflict with main, being fixed): the tool and what it found on main. Round two at 491306588 measured the same way (150 snaps a play, defense and stage, seed 1): table first below. Phone walk and its brief lines next
 ## For the guide
 - **Round two (491306588) against main, 09:22, for RT's table and the guide:**
   - **Passes, offense learned, today's defense: a little better.** Yards a snap, zone / man: 1,000 reps 6.4 / 5.8 (main 5.9 / 4.4), 5,000 5.5 / 4.5 (5.4 / 3.8), 20,000 9.3 / 7.4 (8.4 / 7.4). Receivers are nearer their spots (5,000: nearly all under 2 yards).
