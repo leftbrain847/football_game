@@ -140,6 +140,8 @@ export const RUN_BLOCK: Drill | null = {
   read: blockRead,
   pressed: (yours) => yours.some((i) => i.type === 'defAction'),
   mine: blockSteer,
+  // Two posts either side of the gap, for whoever knows it: not the defender.
+  marks: (s, { sit }, seat) => (seat === 'tackler' ? [] : [-1, 1].map((m) => [-0.5, 2].map((y) => ({ x: s.spotX + (sit.ask ?? 0) + m * 0.7, y: s.losY + y })))),
   job(s, sit, side) {
     const g = backGain(s), ok = madeIt(sit, g.yards) && !g.lost;
     return side === 'back' ? (ok ? 1 : 0) : s.result && !ok ? 1 : 0;
