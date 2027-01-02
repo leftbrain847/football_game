@@ -25,6 +25,8 @@ export const PASSER_SETUP = {
   split: { lo: 4, hi: 14 } as Range, cushion: { lo: 1, hi: 8 } as Range, shade: { lo: -1.5, hi: 1.5 } as Range,
   /** A route breaks this far past the line to gain, and never shorter than this. */
   breakPast: 2, leastBreak: 4,
+  /** In any situation at all the route has nothing to do with the line, as in a real play: it breaks anywhere in here, and he may be split wider. */
+  any: { breakAt: { lo: 2, hi: 22 } as Range, split: { lo: 4, hi: 20 } as Range },
   /** The straight and deep routes only come up when the line is this far off. */
   deepFrom: 10,
 };
@@ -33,12 +35,14 @@ const C = PASSER_SETUP;
 const IDS = { passer: 'o0', target: 'o1', blocker: 'o2', rusher: 'd0', cover: 'd1' } as const;
 
 /** The situation of a rep here: `ask` is the passer's clock, s, and `look` the number everything nobody chose is drawn from (the route, the spots, when the rusher is free), so a rep kept to send plays again. */
-interface PassSit extends Situation { ask: number; look: number }
+interface PassSit extends Situation { ask: number; look: number; /** Where the route breaks, yards past the line of scrimmage, when that isn't just past the line to gain. */ breakAt?: number }
+/** Where his route breaks, yards past the line of scrimmage. */
+const breakOf = (sit: Situation): number => (sit as Partial<PassSit>).breakAt ?? Math.max(C.leastBreak, sit.distance + C.breakPast);
 const lookOf = (sit: Situation): number => (sit as Partial<PassSit>).look ?? 0;
 
-/** His man's routes for a distance. They start a yard behind the line. */
-const routes = (yards: number): PathDef[] => {
-  const deep = Math.max(C.leastBreak, yards + C.breakPast) + 1;
+/** His man's routes that break this deep. They start a yard behind the line. */
+const routes = (breakAt: number): PathDef[] => {
+  const deep = breakAt + 1;
   const all: [string, PathDef['end'], PathDef['waypoints']][] = [
     ['hitch', 'stop', [{ dx: 0, dy: deep + 1 }, { dx: -1, dy: deep, speed: 0.4 }]],
     ['out', 'continue', [{ dx: 0, dy: deep }, { dx: 14, dy: deep + 0.5 }]],
@@ -46,7 +50,7 @@ const routes = (yards: number): PathDef[] => {
     ['post', 'continue', [{ dx: 0, dy: Math.max(4, deep - 6) }, { dx: -10, dy: deep + 14 }]],
     ['go', 'continue', [{ dx: 0, dy: deep + 25 }]],
   ];
-  return all.slice(0, yards >= C.deepFrom ? 5 : 3).map(([id, end, waypoints]) => ({ id: `learned_${id}`, label: id, mirror: true, end, waypoints }));
+  return all.slice(0, breakAt - C.breakPast >= C.deepFrom ? 5 : 3).map(([id, end, waypoints]) => ({ id: `learned_${id}`, label: id, mirror: true, end, waypoints }));
 };
 
 const lerp = (u: number, r: Range): number => r.lo + u * (r.hi - r.lo);
@@ -65,13 +69,13 @@ function man(u: () => number, keys: readonly (keyof Ratings)[], b?: { heightIn: 
 }
 
 
-/** The engine for a distance, and who is free to stand where: made once. */
+/** The engine with the routes that break this deep: made once. */
 const bases = new Map<number, ResolvedConfig>();
-function baseOf(yards: number): ResolvedConfig {
-  let config = bases.get(yards);
+function baseOf(breakAt: number): ResolvedConfig {
+  let config = bases.get(breakAt);
   if (!config) {
     const layer: DeepPartial<LayeredConfig> = {
-      routes: { entries: [...DEFAULT_GAME_CONFIG.routes.entries, ...routes(yards)] },
+      routes: { entries: [...DEFAULT_GAME_CONFIG.routes.entries, ...routes(breakAt)] },
       formation: {
         offenseCount: 3, lineCount: 1, receiverRoles: ['WR'], defensePackageId: 'learned_rush',
         defensePackages: [...DEFAULT_GAME_CONFIG.formation.defensePackages, { id: 'learned_rush', label: 'One rusher, one corner', counts: { DL: 1, LB: 0, CB: 1, S: 0 } }],
@@ -81,7 +85,7 @@ function baseOf(yards: number): ResolvedConfig {
       // A catch ends it: what he does with the ball is another matchup.
       yac: { enabled: false },
     };
-    bases.set(yards, (config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), layer)));
+    bases.set(breakAt, (config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), layer)));
   }
   return config;
 }
@@ -95,9 +99,9 @@ function heldMs(sit: Situation): number {
 /** The last few reps' settings: the base with this rep's spots, route and clock. */
 const made = new Map<string, ResolvedConfig>();
 function configOf(sit: Situation): ResolvedConfig {
-  const ms = Math.round((sit.ask ?? 3) * 1000), key = `${sit.distance}|${ms}|${lookOf(sit)}`, had = made.get(key);
+  const ms = Math.round((sit.ask ?? 3) * 1000), key = `${breakOf(sit)}|${ms}|${lookOf(sit)}`, had = made.get(key);
   if (had) return had;
-  const base = baseOf(sit.distance), u = roll(lookOf(sit), 0x52dce729), side = u() < 0.5 ? -1 : 1, x = side * lerp(u(), C.split);
+  const base = baseOf(breakOf(sit)), u = roll(lookOf(sit), 0x52dce729), side = u() < 0.5 ? -1 : 1, x = side * lerp(u(), (sit as Partial<PassSit>).breakAt === undefined ? C.split : C.any.split);
   const rush = (u() * 2 - 1) * C.rusherSideYds, out = rush < 0 ? -1 : 1, shade = lerp(u(), C.shade), cushion = lerp(u(), C.cushion);
   const ways = base.routes.entries.filter((e) => e.id.startsWith('learned_')), route = ways[Math.min(ways.length - 1, Math.floor(u() * ways.length))]!.id;
   const config: ResolvedConfig = {
@@ -154,8 +158,9 @@ export const PASSER: Drill | null = {
   goals: GOALS,
   goal: goalSituation,
   draw(seed, sit) {
-    const u = roll(seed, 0x3c6ef372), at = sit ?? drawSituation(seed), K = C.clock, from = K.from + K.fromPerYd * at.distance, to = K.to + K.toPerYd * at.distance;
-    const clock = Math.round((from + u() * (to - from)) / K.stepS) * K.stepS, own = at as Partial<PassSit>, spec: PassSit = { ...at, ask: own.ask ?? clock, look: own.look ?? seed >>> 0 };
+    const u = roll(seed, 0x3c6ef372), at = sit ?? drawSituation(seed), K = C.clock, breakAt = sit ? (sit as Partial<PassSit>).breakAt : Math.round(lerp(roll(seed, 0x2b992ddf)(), C.any.breakAt));
+    const yards = breakAt === undefined ? at.distance : Math.max(1, breakAt - C.breakPast), from = K.from + K.fromPerYd * yards, to = K.to + K.toPerYd * yards;
+    const clock = Math.round((from + u() * (to - from)) / K.stepS) * K.stepS, own = at as Partial<PassSit>, spec: PassSit = { ...at, ask: own.ask ?? clock, look: own.look ?? seed >>> 0, ...(breakAt === undefined ? {} : { breakAt }) };
     return { pair: { back: man(u, PASS_RATINGS.passer, PASS_BODIES.passer), tackler: man(u, PASS_RATINGS.rusher, PASS_BODIES.rusher) }, sit: spec };
   },
   config: configOf,
