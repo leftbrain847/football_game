@@ -4,8 +4,8 @@
  * away is worth what throws with a rusher that near were worth.
  */
 import type { PlayState } from '../../../../engine/src';
-import { epaOf } from '../situation';
-import { holdIds, type HoldGoal, type HoldSide } from './lineup';
+import type { Men, Side } from '../drill';
+import { epaOf, type Situation } from '../situation';
 
 /**
  * EPA of a pass by how far the nearest rusher is (center to center, yards) when it leaves. Measured 2027-01-02: 24,000
@@ -20,25 +20,17 @@ export function throwEpa(yards: number): number {
   return T[n]![1];
 }
 
-export interface HoldEnd { /** He got his hands on the passer (a sack, or a grab the passer shook off). */ reached: boolean; /** When, seconds from the snap; the whole time if he never did. */ atS: number; epa: number; /** How near he was at the end, yards. */ nearYds: number }
-
-/** Reached so far: the passer is down, or in his grasp now. */
-export const inReach = (s: PlayState): boolean => !!s.grasp || s.result?.reason === 'sack';
-const secondsIn = (s: PlayState): number => (s.snapTimeMs === null ? 0 : (s.timeMs - s.snapTimeMs) / 1000);
-
-/** How the rep stands now. `reachedAt`: when he first had him (s), if he has (the driver keeps it). */
-export function holdEnd(s: PlayState, { sit }: HoldGoal, reachedAt: number | null): HoldEnd {
-  const ids = holdIds(s), p = s.disks.find((d) => d.id === ids.passer)!, r = s.disks.find((d) => d.id === ids.rusher)!;
-  const nearYds = Math.sqrt((p.pos.x - r.pos.x) ** 2 + (p.pos.y - r.pos.y) ** 2);
-  const lost = s.events.some((e) => e.type === 'fumble' && e.recoveredById !== e.carrierId);
-  const sacked = s.result?.reason === 'sack';
-  return { reached: reachedAt !== null || inReach(s), atS: reachedAt ?? secondsIn(s), epa: sacked ? epaOf(sit, s.result!.yards, lost) : throwEpa(nearYds), nearYds };
+/** He has him: the passer is down, or in his arms. */
+export const reached = (s: PlayState): boolean => !!s.grasp || s.result?.reason === 'sack';
+/** How near this rusher is to the passer, yards. */
+export function nearYds(s: PlayState, men: Men): number {
+  const p = s.disks.find((d) => d.role === 'QB')!, r = s.disks.find((d) => d.id === men.tackler)!;
+  return Math.sqrt((p.pos.x - r.pos.x) ** 2 + (p.pos.y - r.pos.y) ** 2);
 }
-
-/** The job's pay, 1 for doing it: reaching him counts the moment it happens, holding him off only once the time is up. */
-export const jobPay = (s: PlayState, side: HoldSide, reachedAt: number | null): number => {
-  const reached = reachedAt !== null || inReach(s);
-  return side === 'rusher' ? (reached ? 1 : 0) : s.phase === 'resolved' && !reached ? 1 : 0;
-};
-/** The rep's EPA as this man is paid it: the offense's for the blocker, its opposite for the rusher; nothing until it is over. */
-export const epaPay = (s: PlayState, side: HoldSide, goal: HoldGoal, reachedAt: number | null): number => (s.phase === 'resolved' ? holdEnd(s, goal, reachedAt).epa * (side === 'blocker' ? 1 : -1) : 0);
+/** The job's pay, 1 for doing it: reaching him counts once he has him, holding him off only once the time is up. */
+export const holdJob = (s: PlayState, side: Side): number => (side === 'tackler' ? (reached(s) ? 1 : 0) : s.phase === 'resolved' && !reached(s) ? 1 : 0);
+/** The offense's EPA: nothing until it is over. */
+export function holdEpa(s: PlayState, sit: Situation, men: Men): number {
+  if (!s.result) return 0;
+  return s.result.reason === 'sack' ? epaOf(sit, s.result.yards, s.events.some((e) => e.type === 'fumble' && e.recoveredById !== e.carrierId)) : throwEpa(nearYds(s, men));
+}

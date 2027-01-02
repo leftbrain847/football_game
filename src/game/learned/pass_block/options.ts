@@ -5,7 +5,9 @@
  * side rep seen in a mirror.
  */
 import { openActs, ratingDelta, type MindAct, type PlayState, type ResolvedConfig, type StepInput, type Stone } from '../../../../engine/src';
-import { HOLD, holdIds, type HoldGoal, type HoldSide } from './lineup';
+import type { Men, Side } from '../drill';
+import type { Situation } from '../situation';
+import { HOLD, holdS } from './lineup';
 import { THROW_EPA, throwEpa } from './pay';
 
 type V = { x: number; y: number };
@@ -54,7 +56,7 @@ export const RUSHER_OPTIONS: readonly HoldOption[] = [
   { id: 'spin_in', label: 'Spin', words: 'spun inside', when: 'block', work: -1, act: 'shed', move: 'spin' },
   { id: 'dive', label: 'Dive at him', words: 'dived at the passer', when: 'free', at: 'passer', act: 'tackle' },
 ];
-export const holdOptions = (side: HoldSide): readonly HoldOption[] => (side === 'blocker' ? BLOCKER_OPTIONS : RUSHER_OPTIONS);
+export const holdOptions = (side: Side): readonly HoldOption[] => (side === 'back' ? BLOCKER_OPTIONS : RUSHER_OPTIONS);
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const dist = (a: V, b: V): number => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
@@ -62,24 +64,25 @@ const mid = (r: { lo: number; hi: number }): number => (r.lo + r.hi) / 2;
 const half = (r: { lo: number; hi: number }): number => (r.hi - r.lo) / 2;
 const secondsIn = (s: PlayState): number => (s.snapTimeMs === null ? 0 : (s.timeMs - s.snapTimeMs) / 1000);
 
-interface Men { b: Stone; r: Stone; p: Stone; /** +1: outside is to the right. */ m: 1 | -1 }
-function menOf(s: PlayState): Men {
-  const ids = holdIds(s), of = (id: string): Stone => s.disks.find((d) => d.id === id)!, b = of(ids.blocker);
-  return { b, r: of(ids.rusher), p: of(ids.passer), m: b.home.x >= s.spotX ? 1 : -1 };
+interface Seen { b: Stone; r: Stone; p: Stone; /** +1: outside is to the right. */ m: 1 | -1 }
+function lookAt(s: PlayState, men: Men): Seen {
+  const of = (ok: (d: Stone) => boolean): Stone => s.disks.find(ok)!, b = of((d) => d.id === men.back);
+  return { b, r: of((d) => d.id === men.tackler), p: of((d) => d.role === 'QB'), m: b.home.x >= s.spotX ? 1 : -1 };
 }
-export const inBlock = (s: PlayState): boolean => { const id = holdIds(s).rusher; return !!s.line?.engagements.some((e) => e.rusherId === id); };
+/** The block he is in, if he is in one. */
+const blockOf = (s: PlayState, id: string) => s.line?.engagements.find((e) => e.rusherId === id || e.blockerIds.includes(id));
 
 /** The options open to him now, one bit each: the free ones or the block's, and an act only when the engine would do it. Standing always is. */
-export function holdOpen(s: PlayState, config: ResolvedConfig, side: HoldSide): number {
-  const now = inBlock(s) ? 'block' : 'free', acts = openActs(s, holdIds(s)[side], config);
+export function holdOpen(s: PlayState, config: ResolvedConfig, side: Side, men: Men): number {
+  const now = blockOf(s, men[side]) ? 'block' : 'free', acts = openActs(s, men[side], config);
   let mask = 0;
   holdOptions(side).forEach((o, i) => { if ((o.when === 'any' || o.when === now) && (!o.act || acts.includes(o.act))) mask |= 1 << i; });
   return mask;
 }
 
 /** An option as orders to the engine. Standing blocks nobody; a blocker doing anything else has his hands ready. */
-export function holdInputs(s: PlayState, side: HoldSide, option: number): StepInput[] {
-  const o = holdOptions(side)[option]!, { b, r, p, m } = menOf(s), me = side === 'blocker' ? b : r, other = side === 'blocker' ? r : b;
+export function holdInputs(s: PlayState, side: Side, option: number, men: Men): StepInput[] {
+  const o = holdOptions(side)[option]!, { b, r, p, m } = lookAt(s, men), me = side === 'back' ? b : r, other = side === 'back' ? r : b;
   let go: V = { x: 0, y: 0 };
   if (o.way) go = { x: o.way.x * m, y: o.way.y };
   else if (o.work !== undefined) go = { x: o.work * m, y: 0 };
@@ -91,7 +94,7 @@ export function holdInputs(s: PlayState, side: HoldSide, option: number): StepIn
     if (d > 0.05) go = { x: ((mark.x - me.pos.x) / d) * share, y: ((mark.y - me.pos.y) / d) * share };
   }
   const act: MindAct | undefined = !o.act ? undefined : o.act === 'shed' ? { do: 'shed', move: o.move!, ...(o.work ? { dir: (o.work * m) as -1 | 1 } : {}) } : ({ do: o.act } as MindAct);
-  return [{ type: 'mind', id: me.id, go, ...(side === 'blocker' ? { block: !o.stand } : {}), ...(act ? { act } : {}) }];
+  return [{ type: 'mind', id: me.id, go, ...(side === 'back' ? { block: !o.stand } : {}), ...(act ? { act } : {}) }];
 }
 /** In the rusher's way: on his line to the passer, a step and a half in front of where he will be in a third of a second. */
 function spotBetween(r: Stone, p: Stone): V {
@@ -104,8 +107,8 @@ export const HOLD_SEEN = 31 + HOLD.blockerRatings.length + HOLD.rusherRatings.le
 const BEST = THROW_EPA[THROW_EPA.length - 1]![1];
 
 /** What both men see, near −1 to 1: where the two of them are from the passer, how they move, the block, the clock, the down, and both men's ratings and bodies. Only the rusher knows when he is ready for another move. */
-export function holdSee(s: PlayState, config: ResolvedConfig, { holdS, sit }: HoldGoal, side: HoldSide, out: Float32Array, from = 0): void {
-  const { b, r, p, m } = menOf(s), t = secondsIn(s), now = s.timeMs, e = s.line?.engagements.find((x) => x.rusherId === r.id), rush = s.human?.id === r.id ? s.human.rush : undefined;
+export function holdSee(s: PlayState, config: ResolvedConfig, sit: Situation, side: Side, men: Men, out: Float32Array, from = 0): void {
+  const { b, r, p, m } = lookAt(s, men), t = secondsIn(s), now = s.timeMs, e = blockOf(s, r.id);
   let k = from;
   const put = (v: number): void => { out[k++] = clamp(v, -2, 2); };
   put(((b.pos.x - p.pos.x) * m) / 4); put((b.pos.y - p.pos.y) / 6);
@@ -119,8 +122,7 @@ export function holdSee(s: PlayState, config: ResolvedConfig, { holdS, sit }: Ho
   put(r.stunUntilMs !== null ? Math.max(0, r.stunUntilMs - now) / 500 : 0);
   // Leaning (+ outside), sat down, and how many times he has been moved on.
   put(0); put(0); put(0); put(0);
-  void rush;
-  put((holdS - t) / 2 - 1);
+  put((holdS(sit) - t) / 2 - 1);
   put(t / 2 - 1);
   put(Math.abs(b.home.x - s.spotX) / 1.6 - 1.5);
   for (let d = 1; d <= 4; d++) put(sit.down === d ? 1 : 0);
@@ -138,5 +140,36 @@ export function holdSee(s: PlayState, config: ResolvedConfig, { holdS, sit }: Ho
   void side;
   if (k - from !== HOLD_SEEN) throw new Error(`sees ${k - from}, not ${HOLD_SEEN}`);
 }
-/** The option as the panel's words. */
-export const holdWords = (side: HoldSide, option: number): string => holdOptions(side)[option]?.words ?? '';
+
+/** A person's thumbs on this man as orders any mind could send: the stick is where he goes, a flick is a rush move, the button dives at the passer, rips free, or (a blocker) sits down. */
+export function holdThumbs(s: PlayState, side: Side, yours: readonly StepInput[], men: Men): StepInput[] {
+  const id = men[side], out: StepInput[] = [], hands = side === 'back' ? { block: true } : {};
+  for (const i of yours) {
+    if (i.type === 'steer' || i.type === 'defSteer') out.push({ type: 'mind', id, go: { x: i.x, y: i.y }, ...hands });
+    else if (i.type === 'defMove' && side === 'tackler' && (i.move === 'swim' || i.move === 'rip' || i.move === 'bull' || i.move === 'spin')) out.push({ type: 'mind', id, act: { do: 'shed', move: i.move, ...(i.dir ? { dir: i.dir } : {}) } });
+    else if (i.type === 'defAction' || i.type === 'move') out.push({ type: 'mind', id, ...hands, act: side === 'back' ? { do: 'sit' } : blockOf(s, id) ? { do: 'shed', move: 'rip' } : { do: 'tackle' } });
+    else if (i.type !== 'pace') out.push(i);
+  }
+  return out;
+}
+
+/** The option a person's thumbs come closest to: what he did in the mind's own terms, so his reps can teach. */
+export function holdRead(s: PlayState, side: Side, yours: readonly StepInput[], men: Men): number {
+  const O = holdOptions(side), { m } = lookAt(s, men), block = !!blockOf(s, men[side]), last = [...yours].reverse();
+  const act = last.find((i) => i.type === 'defMove' || i.type === 'defAction' || i.type === 'move');
+  if (act) {
+    const move = act.type === 'defMove' ? act.move : 'rip', dir = act.type === 'defMove' && act.dir ? act.dir * m : 1;
+    const ix = side === 'back' ? (block ? O.findIndex((o) => o.act === 'sit') : -1) : block ? O.findIndex((o) => o.move === move && (!o.work || o.work === dir)) : O.findIndex((o) => o.act === 'tackle');
+    if (ix >= 0) return ix;
+  }
+  const st = last.find((i) => i.type === 'steer' || i.type === 'defSteer'), c = st && (st.type === 'steer' || st.type === 'defSteer') ? st : s.minds?.[men[side]]?.go ?? { x: 0, y: 0 };
+  if (block) { const w = Math.abs(c.x) < 0.35 ? 0 : Math.sign(c.x) * m; return O.findIndex((o) => o.when === 'block' && !o.act && o.work === w); }
+  if (c.x === 0 && c.y === 0) return 0;
+  let best = 0, top = -Infinity;
+  O.forEach((o, i) => {
+    if (o.when !== 'free' || o.act) return;
+    const way = holdInputs(s, side, i, men)[0], go = way?.type === 'mind' ? way.go : undefined, v = go ? go.x * c.x + go.y * c.y : -Infinity;
+    if (v > top) { top = v; best = i; }
+  });
+  return best;
+}
