@@ -1544,6 +1544,11 @@ export function runGame(
     camPreset = CAMERA_PRESETS.drill;
     camMode = presetFraming(camPreset, CAM.style).mode;
   }
+  // A learned drill with a throw opens wide, so the men out wide are in the picture (not stored; the camera button still changes it).
+  if (opts.learned?.wide) {
+    camPreset = 'wide';
+    camMode = presetFraming(camPreset, CAM.style).mode;
+  }
   camYaw = openingCam.yawDeg;
   const camLabel = () => (onPlayer() ? DEFENSE_CAMERA.player.label : customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
   /** The zoom, height and line position in force: the picked Custom view's, else the preset's (never one on top of the other). */
@@ -4756,7 +4761,7 @@ export function runGame(
     venue.resize(w, h);
     if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
-    const learnedMarks = learned ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
+    const learnedMarks = learned?.marks ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
     if (curr.phase === 'presnap') { const line = drillRun || learned ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
@@ -6302,7 +6307,8 @@ export function runGame(
       } else if (stage.kind === 'theirs' && stage.step === 'presnap' && K.back.includes(key)) recall();
       return;
     }
-    const moment = momentOf(curr);
+    // (A learned drill's man without the ball is steered from the snap, as a carrier is.)
+    const moment = learnedStick() && !learned?.throws ? 'carry' : momentOf(curr);
     const mk = moment === 'carry' || (looseLive(curr) && yours()) ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();

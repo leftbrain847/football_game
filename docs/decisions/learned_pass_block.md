@@ -64,4 +64,24 @@ So the trained rusher is a good deal better than today's. The trained blocker ho
 
 Agility counts for about as much as the pass rush and pass block ratings. Speed counts for little.
 
-**Not shown:** that a man picks the move that suits him. Strong rushers rip more than weak ones in all three seeds (49 to 71%, 64 to 72%, 68 to 71% of reps), but they don't bull more, and agile ones don't swim or spin more. The seeds also differ in which moves they use: one bulls in half its reps, the others in a tenth. How close his beliefs (the panel's percentages) are to what happens was not measured here. The shares between EPA only and full (25, 50, 75%) were trained but have no table.
+**Not shown:** that a man picks the move that suits him. Strong rushers rip more than weak ones in all three seeds (49 to 71%, 64 to 72%, 68 to 71% of reps), but they don't bull more, and agile ones don't swim or spin more. The seeds also differ in which moves they use: one bulls in half its reps, the others in a tenth.
+
+**The assignment dial changes little here,** because the job and EPA nearly agree: holding him off is what EPA wants too. Both at 20,000 reps, 500 reps a cell, the other man on full:
+
+| How often he was held off, seeds 1 / 2 / 3 | EPA only | 25% | 50% | 75% | Full |
+|---|---|---|---|---|---|
+| The blocker's setting | 74/78/75% | 75/78/78% | 75/76/77% | 71/77/77% | 72/73/70% |
+| The rusher's setting | 65/71/61% | 67/71/63% | 69/70/69% | 70/71/72% | 72/73/70% |
+
+The one thing that shows: a rusher on EPA only gets there a little more than one on full.
+
+**Are the panel's percentages true?** His best option's worth at his first look, against what happened (full assignment, seeds 1 / 2 / 3):
+
+| Reps | Blocker thinks he holds | He did | Rusher thinks he gets there | He did |
+|---|---|---|---|---|
+| 100 | 9/9/13% | 85/73/75% | 13/10/20% | 15/27/25% |
+| 1,000 | 112/112/110% | 52/62/61% | 62/55/71% | 48/38/39% |
+| 5,000 | 68/78/84% | 65/67/67% | 49/49/46% | 35/33/33% |
+| 20,000 | 81/77/78% | 72/73/70% | 43/42/44% | 28/27/30% |
+
+Too low at 100, far too sure at 1,000, and still 4 to 15 points too high at 20,000.

@@ -10,6 +10,9 @@
 .lo-chip { flex: 1; min-height: 36px; padding: 3px 6px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 13px; }
 .lo-chip.on { background: #fff; border-color: #fff; color: #10151a; font-weight: 600; }
 .lo-chip:disabled { opacity: 0.35; }
+.lo-row.goals { flex-wrap: wrap; }
+.lo-row.goals > .lo-chip { flex: 1 0 44px; }
+.lo-row.goals.many > .lo-chip { flex-basis: 22%; }
 .lo-stages { align-items: center; }
 .lo-stages > span { flex: 1.4; font-size: 13px; text-align: center; }
 .lo-count, .lo-lesson { font-size: 12px; text-align: center; }
@@ -22,9 +25,14 @@
 .lo-mind { position: fixed; z-index: 900; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; color: #fff; font-size: 11px; }
 .lo-mind-col { width: min(48%, 210px); padding: 6px; border-radius: 10px; background: rgb(12 16 20 / 0.72); }
 .lo-mind-head { min-height: 28px; margin-bottom: 3px; font-weight: 600; }
-.lo-mind-row { display: grid; grid-template-columns: 66px 1fr 32px; align-items: center; gap: 4px; height: 15px; opacity: 0.75; }
+.lo-mind-row { display: grid; grid-template-columns: 74px 1fr 32px; align-items: center; gap: 4px; height: 15px; opacity: 0.75; }
+/* One line a row whatever a drill calls it. */
+.lo-mind-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lo-mind-row b { text-align: right; font-weight: 500; }
 .lo-mind-row.shut { opacity: 0.3; }
+/* (A long list keeps its place, so nothing jumps: eight lines' height, the closed ones out.) */
+.lo-mind-col.long { min-height: 160px; }
+.lo-mind-col.long .lo-mind-row.shut { display: none; }
 .lo-mind-row.on { opacity: 1; font-weight: 700; }
 .lo-mind-bar { height: 7px; border-radius: 4px; background: rgb(255 255 255 / 0.14); overflow: hidden; }
 .lo-mind-bar i { display: block; height: 100%; width: 0; background: #7fa8d9; }
@@ -39,3 +47,14 @@
 /* The result sits under the minds, not behind them. */
 body:has(.lo-mind) .hud-banner { top: 42%; }
 body:has(.lo-mind) .hud-hint { display: none; }
+/* A long situation takes a second line, never cut. */
+body:has(.lo-mind) .game.rep .sit-text { white-space: normal; text-align: center; }
+/* The lab's settings are longer (two more rows a man): they take the screen, and the minds wait for the snap. */
+.lo-panel.set.lab { max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); }
+body:has(.lo-panel.set.lab) .lo-mind { display: none; }
+.lo-panel.lab .lo-chip { padding: 3px; font-size: 12px; }
+/* On its side: the two men next to each other. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .lo-panel.set.lab { display: grid; grid-template-columns: 1fr 1fr; align-items: start; width: min(820px, calc(100vw - 20px)); max-height: calc(100vh - 56px); max-height: calc(100dvh - 56px); }
+  .lo-panel.set.lab > .lo-end { grid-column: 1 / -1; }
+}

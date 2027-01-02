@@ -190,10 +190,12 @@ export function decide(net: Net, s: PlayState, scene: Scene, side: Side, roll: n
   if (seenNow.length < size) seenNow = new Float32Array(size);
   seeAll(s, scene, side, men, seenNow);
   const q = forward(net, seenNow, 0, space(net)), mask = scene.drill.open(s, scene, side, men), n = net.outputs;
+  // No assignment and nothing for EPA: whatever he has learned, nothing here is worth anything to him.
+  const off = scene.drill.strength && scene.asks?.[side] === 'none';
   const worth: number[] = [];
   let top = -Infinity;
   for (let i = 0; i < n; i++) {
-    const v = mask & (1 << i) ? q[i]! : NaN;
+    const v = mask & (1 << i) ? (off ? 0 : q[i]!) : NaN;
     worth.push(v);
     const w = v + (i === last ? c.stick : 0);
     if (w > top) top = w;
