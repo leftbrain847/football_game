@@ -9,7 +9,6 @@ import {
   applyPresnapInputs,
   createPlay,
   nextFloat,
-  type Body,
   type DeepPartial,
   type GameConfig,
   type LayeredConfig,
@@ -18,6 +17,7 @@ import {
   type Ratings,
   type ResolvedConfig,
 } from '../../../engine/src';
+import type { Man, Pair } from './drill';
 import { depthFor, LANE_YDS, type Situation } from './situation';
 
 /** Who you are this rep. */
@@ -59,8 +59,7 @@ export const MATCHUP: MatchupConfig = {
   tacklerBody: { heightIn: { lo: 68, hi: 78 }, weightLb: { lo: 175, hi: 320 } },
 };
 
-export interface Man { ratings: Partial<Ratings>; body: Body }
-export interface Pair { back: Man; tackler: Man }
+export type { Man, Pair } from './drill';
 
 const spread = (u: number, r: Range): number => Math.round(r.lo + u * (r.hi - r.lo));
 
