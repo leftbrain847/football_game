@@ -33,6 +33,7 @@ export const FULL_WORDS = {
   tryMany: `Try ${TRIAL.snaps} snaps`, trying100: (n: number) => `${n} of ${TRIAL.snaps}…`,
   tried: (t: Tried) => `${t.yards.toFixed(1)} yds · ${t.epa >= 0 ? '+' : ''}${t.epa.toFixed(2)} EPA · ${Math.round(100 * t.good)}% good`,
   side: (d: ManDials | null) => (!d ? 'Mixed' : d.learning === 'ai' ? "Today's AI" : `${FULL_WORDS.learned(d.learning)}${d.learning === 0 ? '' : ` ${FULL_WORDS.strong(d.strength)}`}`),
+  zone: 'Nobody has learned to guard an area yet: in a zone, a learned defender goes with the nearest receiver.',
   none: 'No trained mind', stands: (why: string) => `No trained mind for this: ${why}. He stands.`,
   engine: (why: string) => `The engine does this part for him: ${why}.`, idle: (why: string) => `Nothing to decide: ${why}.`,
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
@@ -177,6 +178,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   const build = (): HTMLElement => el('div', { className: 'lo-panel fp-panel' }, [
     row('Settings', [chip(W.men, tab === 'men', () => { tab = 'men'; acts?.redraw(); }), chip(W.call(session), tab === 'play', () => { tab = 'play'; acts?.redraw(); })]),
     ...(tab === 'men' ? [el('div', { className: 'fp-sides' }, menTab())] : playTab()),
+    ...(session.zoneUntaught ? [el('div', { className: 'lo-count', text: W.zone })] : []),
     ...(session.minds.lacked.size ? [el('div', { className: 'lo-count', text: W.lacked(session.minds.lacked.size) })] : []),
     ...trials.map((t) => el('div', { className: 'fp-tried' }, [el('span', { text: t.what }), el('b', { text: W.tried(t.tried) })])),
     el('div', { className: 'lo-row lo-end' }, [chip(trial ? W.trying100(trial.n) : W.tryMany, trial ? true : null, () => { if (trial) { trial = null; acts?.redraw(); } else tryMany(); }), el('button', { className: 'next lo-snap', text: W.snap, onClick: () => acts?.snap() })]),

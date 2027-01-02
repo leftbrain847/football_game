@@ -10,7 +10,8 @@ import { engineLayers } from '../layers';
 import type { DialMinds } from './minds';
 import type { Situation } from '../situation';
 import { outcomeOf } from '../record';
-import { readDials, type Dials, type Spot } from './dials';
+import { ZONE_TAUGHT } from './trained';
+import { dialsOf, readDials, type Dials, type Spot } from './dials';
 
 /** `part`: who is on the field. Every part is the full play with men left out. `look`: how they line up (`core_plays.ts`). */
 export interface FullSettings { play: string; defense: CoreDefenseId; part: CorePart; look: CoreLook; down: number; distance: number; same: boolean; speed: number; dials: Dials }
@@ -80,6 +81,10 @@ export class FullSession {
     this.line();
   }
   get play(): CorePlay { return corePlay(this.settings.play, this.settings.look); }
+  /** A learned man on the field has an area to guard, which nobody has been taught. */
+  get zoneUntaught(): boolean {
+    return !ZONE_TAUGHT && this.spots.some((x) => { const d = dialsOf(this.settings.dials, x.place); return this.jobs[x.id]?.kind === 'zone' && d.learning !== 'ai' && d.learning !== 0 && d.strength !== 'none'; });
+  }
   get situation(): Situation { return { down: this.settings.down, distance: this.settings.distance, yardsToGoal: YARDS_TO_GOAL }; }
   get fresh(): PlayState { return lineUpCore(this.config, this.setup, this.settings.play, this.settings.look); }
 

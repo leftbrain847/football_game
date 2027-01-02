@@ -4,6 +4,7 @@ import { AI_MAN, groupOf, mapOf, readDials, setDials, shared, shortName, type Di
 import { DialMinds, type Library } from '../../../src/game/learned/full/minds';
 import { IN_PLAY } from '../../../src/game/learned/full/in_play';
 import { CORE_PLAYS, partsOf } from '../../../src/game/learned/core_plays';
+import { ZONE_TAUGHT } from '../../../src/game/learned/full/trained';
 import { TRIAL, Trial, sideDials } from '../../../src/game/learned/full/trial';
 import { FullSession, readFull } from '../../../src/game/learned/full/session';
 import { inputsOf, type Side } from '../../../src/game/learned/drill';
@@ -105,6 +106,14 @@ describe('a full play', () => {
     expect(f.minds.lacked.has(idOf(f, 'LT'))).toBe(true);
     expect([...kinds].sort()).not.toContain('mind');
     expect(kinds).toContain('none');
+  });
+  it('says so when a learned man is given an area nobody has learned to guard', () => {
+    const f = session(madeUp, 'core_mesh');
+    f.settings.dials = setDials({}, ['CB_L'], { learning: 100 }); f.line();
+    expect(f.zoneUntaught).toBe(!ZONE_TAUGHT);
+    for (const to of [{ learning: 'ai' }, { learning: 0 }, { learning: 100, strength: 'none' }] as const) { f.settings.dials = setDials({}, ['CB_L'], to); f.line(); expect(f.zoneUntaught).toBe(false); }
+    f.settings.dials = setDials({}, ['CB_L'], { learning: 100 }); f.settings.defense = 'man'; f.line();
+    expect(f.zoneUntaught).toBe(false);
   });
   it('plays the same snap again exactly, minds and all', () => {
     const f = session(trained, 'toss');
