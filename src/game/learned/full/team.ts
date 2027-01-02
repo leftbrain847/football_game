@@ -5,7 +5,7 @@
  * play on screen all run this. Nothing here knows a position or says what to choose.
  */
 import { nextFloat, type PlayState, type ResolvedConfig, type StepInput } from '../../../../engine/src';
-import { decide } from '../brain';
+import { CHOICE, decide, type ChoiceConfig } from '../brain';
 import { coreJobs, type CoreJob } from '../core_plays';
 import { inputsOf, paid, seeAll, SHARE, type Assignment, type Drill, type Men, type MindRow, type Scene, type Side } from '../drill';
 import type { Net } from '../net';
@@ -17,6 +17,13 @@ import { IN_PLAY, type InPlay, type Play } from './in_play';
 /** Engine ticks between two looks, as in the drills. */
 const LOOK_TICKS = 2;
 const MAX_LOOKS = 90;
+/**
+ * A job pays 0 to 1 where EPA runs from about -5 to 5, so a man paid only for his job tells his options apart this many times
+ * finer (1 in 100, not 3), in between for a share. Measured on Oklahoma, same minds, the 20,000-rep back held to his job
+ * against the 20,000-rep tackler: 27/25% without, 34/31% with (seeds 1/2, 300 reps each); EPA only is the same either way.
+ */
+const JOB_FINER = 3;
+const choiceFor = (ask: Assignment): ChoiceConfig => { const k = 1 + (JOB_FINER - 1) * SHARE[ask]; return { mix: CHOICE.mix / k, stick: CHOICE.stick / k }; };
 
 /** Who a man is this snap. `ask`: how strongly he follows his assignment. */
 export interface Learned {
@@ -99,10 +106,10 @@ export class Team {
     } else if (r.men.back !== men.back || r.men.tackler !== men.tackler) { r.men = men; r.sit = on.sit(p, men, side); r.due = on.due?.(p, men) ?? r.due; }
     if (r.due !== null && r.graded === null && s.timeMs - (s.snapTimeMs ?? 0) >= r.due) r.graded = on.drill.job(over(s), r.sit, side, men);
     const roll = nextFloat((Math.imul(this.seed ^ hash(id), 0x9e3779b1) + Math.imul(s.tick + 1, 0x85ebca6b)) >>> 0).value;
-    let sit = r.sit, scene = this.scene(on, sit, side, L.ask), got = decide(net, s, scene, side, roll, r.last, undefined, men);
+    let sit = r.sit, scene = this.scene(on, sit, side, L.ask), got = decide(net, s, scene, side, roll, r.last, choiceFor(L.ask), men);
     // More than one thing to look at: the best of them all.
     for (const v of on.views?.(p, r.sit) ?? []) {
-      const sc = this.scene(on, v, side, L.ask), g = decide(net, s, sc, side, roll, r.last, undefined, men);
+      const sc = this.scene(on, v, side, L.ask), g = decide(net, s, sc, side, roll, r.last, choiceFor(L.ask), men);
       if (sit === r.sit || g.worth[g.option]! > got.worth[got.option]!) { sit = v; scene = sc; got = g; }
     }
     let option = got.option, tried = false;
