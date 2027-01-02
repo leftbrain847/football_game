@@ -40,8 +40,20 @@ In brackets: EPA a rep.
 - The cover man gets better too, most of it between 1,000 and 5,000 reps. To 20,000 he improves only on "EPA only"; on "full" he does not.
 - Three seeds agree on the direction; single cells differ by up to 42 points early on (100 reps).
 
+**What ratings are worth** (20,000 reps, both on EPA only, the same 210 reps with one rating at 20, then at 90; chance of the catch, seeds 1 / 2 / 3):
+
+| | At 20 | At 90 |
+|---|---|---|
+| Receiver's hands | 71 / 61 / 72% | 85 / 81 / 84% |
+| Receiver's speed | 75 / 70 / 76% | 82 / 73 / 82% |
+| Cover man's coverage | 84 / 80 / 82% | 72 / 65 / 75% |
+| Cover man's acceleration | 82 / 78 / 81% | 75 / 67 / 76% |
+| Cover man's speed | 79 / 74 / 82% | 78 / 70 / 77% |
+
+The receiver's acceleration, and both men's agility, moved it by 4 points or less, in either direction. Hands and coverage count through the engine's catch odds.
+
 ## Not in it
 - **No jam.** A receiver on his way has the right of way over the man covering him (today's rule), so the cover man can't stand in his path at the line. That favors the receiver.
 - **Route running does nothing here.** The engine reads that rating only on a drawn route, not for a man a mind is driving. He sees it; it changes nothing.
 - Help from a second defender, zone jobs, and a passer who reads the coverage: those come in the play test.
-- Whether players with better ratings win more has not been checked against the live game's coverage.
+- How close these odds are to the live game's coverage has not been checked.

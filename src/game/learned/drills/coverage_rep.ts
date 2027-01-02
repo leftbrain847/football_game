@@ -62,7 +62,7 @@ export const COVERAGE_REP: CoverageConfig = {
 };
 
 /** A rep's situation: down and distance, the spot, and where the two line up (`side` +1: right of the ball). */
-export interface CoverageSit extends Situation { spot: Spot; side: 1 | -1; splitYds: number; cushionYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn: boolean }
+export interface CoverageSit extends Situation { spot: Spot; side: 1 | -1; splitYds: number; cushionYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn?: boolean }
 
 const within = (u: number, r: Range): number => r.lo + u * (r.hi - r.lo);
 
