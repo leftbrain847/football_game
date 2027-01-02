@@ -32,7 +32,7 @@ export interface FullMinds {
   begin(seed: number, config: ResolvedConfig): void;
   drive(s: PlayState, config: ResolvedConfig, id: string, dials: ManDials, look: boolean): { now: Now | null; inputs: readonly Sent[] };
   /** The whistle: whoever goes on learning goes over it. */
-  end?(s: PlayState, dials: Dials): void;
+  end?(s: PlayState): void;
   /** Between snaps: go on studying until `until()` says stop; true while there is more. */
   study?(until: () => boolean): boolean;
   /** Snaps this man has learned from here. */
@@ -147,7 +147,7 @@ export class FullSession {
     this.running = false;
     const r = epaOfPlay(s, this.setup, this.config);
     this.tally.push({ epa: r.epa, yards: r.yards });
-    this.minds?.end?.(s, this.settings.dials);
+    this.minds?.end?.(s);
     return r;
   }
 }

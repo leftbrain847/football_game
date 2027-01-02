@@ -21,7 +21,7 @@ import { assignmentsOf, matchesAt, type AssignmentFact, type ManMatch, type Matc
 import type { Trace } from '../rep';
 import { COACH, readStages } from '../session';
 import type { Situation } from '../situation';
-import type { Dials, Learning, ManDials } from './dials';
+import type { Learning, ManDials } from './dials';
 import type { FullMinds, Now } from './session';
 
 const on = (d: Drill | null): Drill | null => (d ? withStrength(d) : null);
@@ -90,7 +90,7 @@ export async function loadLibrary(drills = FULL_DRILLS): Promise<Library> {
 
 const MAX_LOOKS = 84;
 /** What a man who keeps learning is writing down in one stretch of one matchup. */
-interface Note { matchup: MatchupId; side: Side; men: Men; trace: Trace; at: number; d: ManDials }
+interface Note { matchup: MatchupId; side: Side; men: Men; trace: Trace; at: number; d: ManDials; moved?: boolean }
 interface Busy { matchup: MatchupId; drill: Drill; side: Side; men: Men; option: number; hold: number }
 /** A man's own copy of a mind, once he has learned on his own. */
 interface Own { net: Net; learner: Learner; from: Learning; snaps: number }
@@ -104,6 +104,7 @@ export class SeatMinds implements FullMinds {
   private taken = new Set<string>();
   private empties = new Map<Drill, Record<Side, Net>>();
   private notes = new Map<string, Note>();
+  private left: { id: string; n: Note }[] = [];
   private own = new Map<string, Own>();
   private due: { own: Own; steps: number; looks: number }[] = [];
   constructor(private library: Library, private sit: () => Situation, private drills = FULL_DRILLS, private asks: Partial<Record<MatchupId, AskOf>> = {}) {}
@@ -111,7 +112,7 @@ export class SeatMinds implements FullMinds {
   begin(seed: number): void {
     this.seed = seed; this.rng = (seed ^ 0x6d2b79f5) >>> 0;
     this.matches = null; this.jobs = {};
-    this.busy.clear(); this.taken.clear(); this.notes.clear();
+    this.busy.clear(); this.taken.clear(); this.notes.clear(); this.left = [];
   }
   private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
 
@@ -154,12 +155,12 @@ export class SeatMinds implements FullMinds {
     }
     const M = this.at(s, config), m: ManMatch | undefined = M.by[id], man = s.disks.find((x) => x.id === id)!;
     if (M.stage === 'mesh' && man.side === 'offense' && (man.role === 'QB' || m?.matchup === 'tackle')) {
-      this.close(id, s);
+      this.close(id);
       return { now: { kind: 'ai', why: man.role === 'QB' ? 'handing it off' : 'taking the handoff' }, inputs: this.taken.delete(id) ? [{ type: 'mindOff', id }] : [] };
     }
     const take: Sent[] = this.taken.has(id) ? [] : [{ type: 'mind', id }];
     this.taken.add(id);
-    const stand = (now: Now): { now: Now; inputs: Sent[] } => { this.close(id, s); return { now, inputs: [{ type: 'mind', id, go: { x: 0, y: 0 }, ...(man.side === 'offense' ? { block: false } : {}) }] }; };
+    const stand = (now: Now): { now: Now; inputs: Sent[] } => { this.close(id); return { now, inputs: [{ type: 'mind', id, go: { x: 0, y: 0 }, ...(man.side === 'offense' ? { block: false } : {}) }] }; };
     if (!m?.matchup) return stand({ kind: 'idle', why: IDLE[m?.why ?? 'nobody'] ?? 'nobody is matched with him' });
     const side: Side = m.seat === 'first' ? 'back' : 'tackler', words = MATCHUP_WORDS[m.matchup][side], drill = this.drills[m.matchup];
     if (!drill) return stand({ kind: 'none', why: words.toLowerCase() });
@@ -192,12 +193,15 @@ export class SeatMinds implements FullMinds {
   private pay(n: Note, s: PlayState): number { const d = this.drills[n.matchup]!; return paid(d, s, this.sit(), n.side, n.d.strength, n.men); }
   private note(id: string, s: PlayState, v: PlayState, scene: Scene, b: Busy, d: ManDials, worth: readonly number[]): void {
     let n = this.notes.get(id);
-    if (n && (n.matchup !== b.matchup || n.side !== b.side || n.men.back !== b.men.back || n.men.tackler !== b.men.tackler)) { this.close(id, s); n = undefined; }
+    if (n && (n.matchup !== b.matchup || n.side !== b.side)) { this.close(id); n = undefined; }
+    // Another man to beat, the same job: one stretch, and nothing is paid for the change itself.
+    if (n && (n.men.back !== b.men.back || n.men.tackler !== b.men.tackler)) { const t = n.trace; if (t.n > 0 && t.n < MAX_LOOKS) t.got[t.n - 1] = this.pay(n, s) - n.at; n.men = b.men; n.at = this.pay(n, s); n.moved = true; }
     const size = inputsOf(b.drill);
     if (!n) this.notes.set(id, (n = { matchup: b.matchup, side: b.side, men: b.men, at: 0, d, trace: { n: 0, seen: new Float32Array(MAX_LOOKS * size), open: new Uint32Array(MAX_LOOKS), did: new Uint8Array(MAX_LOOKS), got: new Float32Array(MAX_LOOKS) } }));
     const t = n.trace, now = this.pay(n, s);
     if (t.n >= MAX_LOOKS) return;
-    if (t.n > 0) t.got[t.n - 1] = now - n.at;
+    if (t.n > 0 && !n.moved) t.got[t.n - 1] = now - n.at;
+    n.moved = false;
     seeAll(v, scene, b.side, b.men, t.seen, t.n * size);
     t.open[t.n] = worth.reduce((m, x, i) => (Number.isNaN(x) ? m : m | (1 << i)), 0);
     t.did[t.n] = b.option;
@@ -205,14 +209,16 @@ export class SeatMinds implements FullMinds {
     t.n++;
     n.at = now;
   }
-  /** He has left a matchup, or the whistle went: what he wrote down goes to his own mind. */
-  private close(id: string, s: PlayState): void {
+  /** He has left a matchup: what he wrote down waits for the whistle, since what he did there is worth what the play comes to. */
+  private close(id: string): void {
     this.busy.delete(id);
     const n = this.notes.get(id);
     if (!n) return;
     this.notes.delete(id);
+    if (n.trace.n) this.left.push({ id, n });
+  }
+  private learn(id: string, n: Note, s: PlayState, counted: Set<Own>): void {
     const t = n.trace, drill = this.drills[n.matchup]!, key = `${id}/${n.matchup}/${n.side}`;
-    if (!t.n) return;
     t.got[t.n - 1] = this.pay(n, s) - n.at;
     let o = this.own.get(key);
     if (!o || o.from !== n.d.learning) {
@@ -223,10 +229,15 @@ export class SeatMinds implements FullMinds {
       this.own.set(key, (o = { net, learner: new Learner(net, n.side, { ...LEARN, keep: KEEP_LOOKS, rate: COACH.rate, refresh: 200 }), from: n.d.learning, snaps: 0 }));
     }
     o.learner.add(t);
-    o.snaps++;
+    if (!counted.has(o)) { counted.add(o); o.snaps++; }
     this.due.push({ own: o, steps: COACH.repSteps, looks: t.n });
   }
-  end(s: PlayState, _dials: Dials): void { for (const id of [...this.notes.keys()]) this.close(id, s); }
+  end(s: PlayState): void {
+    for (const id of [...this.notes.keys()]) this.close(id);
+    const counted = new Set<Own>();
+    for (const { id, n } of this.left) this.learn(id, n, s, counted);
+    this.left = [];
+  }
   /** Go over what was written down until `until()` says stop (between snaps: a few ms a frame). */
   study(until: () => boolean): boolean {
     while (this.due.length && !until()) {
