@@ -5,7 +5,8 @@ import { dutiesOf } from './duties';
 import type { RunPlayDef } from '../config/run';
 import { techniquesOf } from '../config/defense';
 import { nextFloat } from '../math/rng';
-import { angleOf, distance, type Vec } from '../math/vec';
+import { angleOf, distance, length, type Vec } from '../math/vec';
+import { MINDS } from '../config/minds';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { pursuitPoint } from './pursuit';
@@ -14,7 +15,7 @@ import { ratingDelta } from './ratings';
 import { massUnits, weightEdgeUnits } from './body';
 import { staminaBlock } from './next/wx_stamina';
 import { armScale, bulkShed, sizedTackle } from './next/bz_size';
-import { compareIds, diskIndex, diskOf, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
+import { compareIds, diskIndex, diskOf, driven, holder, inTrenches, type Engagement, type LineState, type PlayState, type Stone } from './state';
 import type { Tendencies } from '../config/learning';
 import type { SteerCommand } from './steering';
 import * as det from '../math/det';
@@ -28,6 +29,8 @@ import { climbPocket, dodgeFactor, edgesOf, edgeRushPoint, feltWithin, heldReach
 import { protection, shedScale } from './next/ps_line';
 import { laneBlock, laneFight } from './next/ru_lanes';
 import { climbing, climbPoint, comboTick, helpTarget, leadTarget, leadSpot, leadThrough, pullStep, stepTo, isCombo, ruStart } from './next/ru_second_level';
+import { mindBlock } from './minds_block';
+import { mindTarget } from './minds_tick';
 import { rfCommand, rfShedFactor, rfSort, rfStart } from './next/rf_fits';
 import { closerBurst, closerPower, closerShed } from './next/st_stars';
 import { rushCommand, rushHelp, rushPhase } from './next/ol_rush';
@@ -580,9 +583,39 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
   // A back who has picked up a blitzer blocks too, and a man off the count joins the rushers once he is blocked (`next.ol.pickup`).
   let counted = line.rushers;
   const helpers = line.coming ? Object.values(line.coming).filter((c) => c.by && line.assignments[c.by] === undefined).map((c) => [c.by!, null] as const) : [];
+  // The two have met: he joins the block on him, or starts one.
+  const meet = (bid: string, b: Stone, target: Stone): void => {
+    const existing = engagements.find((e) => e.rusherId === target.id);
+    // (A driven defender who stands still beats nothing.)
+    if (!existing && run && !(state.minds?.[target.id] && length(state.minds[target.id]!.go) <= MINDS.deadZone)) {
+      // A run block: the defender may beat it at once (penetration).
+      const P = config.run.penetration;
+      const roll = nextFloat(rngT);
+      rngT = roll.state;
+      if (roll.value < P.chance * Math.max(P.minFactor, 1 + P.perPower * engagementDiff(target, [b], config, 'run'))) {
+        setFree(target.id, now + config.run.shed.freeMs);
+        emit({ type: 'shed', rusherId: target.id, timeMs: now });
+        return;
+      }
+    }
+    if (existing) {
+      if (existing.blockerIds.length >= L.maxBlockersPerRusher) return;
+      engagements[engagements.indexOf(existing)] = { ...existing, blockerIds: [...existing.blockerIds, bid] };
+    } else {
+      // A pass rusher the engine plays calls his rush move when he's first engaged (a side draw: no roll spent).
+      if (!run && RM.enabled && !driven(state, target.id) && decisionOf({ decisions }, target.id, 'rush') < 0) {
+        const option = line.plan?.first[target.id] ?? pickOption(rushMoveOdds(config, state.tendencies?.[target.id]), sideDraw(rngT, target.id, 'rush'));
+        decisions = [...(decisions ?? []), [target.id, 'rush', option]];
+      }
+      const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
+      engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null, ...(lanes ? laneFight(line, target, lanes.holeX, lanes.dir) : {}) });
+    }
+    if (!counted.includes(target.id)) counted = [...counted, target.id];
+    emit({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
+  };
   for (const [bid, assigned] of helpers.length ? [...entriesOf(line.assignments), ...helpers] : entriesOf(line.assignments)) {
     const b = get(bid);
-    if (!b || engaged(bid)) continue;
+    if (!b || engaged(bid) || state.minds?.[bid]) continue;
     const picked = line.coming ? pickedUpBy(bid, line, disks, now) : null;
     const bodies = bodiesOn(config);
     const reachOf = (t: Stone): number => bodies
@@ -611,32 +644,12 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
       if (!met) continue;
       target = met;
     }
-    const existing = engagements.find((e) => e.rusherId === target.id);
-    if (!existing && run) {
-      // A run block: the defender may beat it at once (penetration).
-      const P = config.run.penetration;
-      const roll = nextFloat(rngT);
-      rngT = roll.state;
-      if (roll.value < P.chance * Math.max(P.minFactor, 1 + P.perPower * engagementDiff(target, [b], config, 'run'))) {
-        setFree(target.id, now + config.run.shed.freeMs);
-        emit({ type: 'shed', rusherId: target.id, timeMs: now });
-        continue;
-      }
-    }
-    if (existing) {
-      if (existing.blockerIds.length >= L.maxBlockersPerRusher) continue;
-      engagements[engagements.indexOf(existing)] = { ...existing, blockerIds: [...existing.blockerIds, bid] };
-    } else {
-      // A pass rusher the engine plays calls his rush move when he's first engaged (a side draw: no roll spent).
-      if (!run && RM.enabled && target.id !== state.human?.id && decisionOf({ decisions }, target.id, 'rush') < 0) {
-        const option = line.plan?.first[target.id] ?? pickOption(rushMoveOdds(config, state.tendencies?.[target.id]), sideDraw(rngT, target.id, 'rush'));
-        decisions = [...(decisions ?? []), [target.id, 'rush', option]];
-      }
-      const contact = { x: (b.pos.x + target.pos.x) / 2, y: (b.pos.y + target.pos.y) / 2 };
-      engagements.push({ rusherId: target.id, blockerIds: [bid], contact, sinceMs: now, drive: run ? unit(b.pos, target.pos, UPFIELD) : null, ...(lanes ? laneFight(line, target, lanes.holeX, lanes.dir) : {}) });
-    }
-    if (!counted.includes(target.id)) counted = [...counted, target.id];
-    emit({ type: 'engage', blockerId: bid, rusherId: target.id, timeMs: now });
+    meet(bid, b, target);
+  }
+  // A driven blocker (`sim/minds.ts`) blocks whom he means to, once they meet.
+  if (state.minds) for (const id of Object.keys(state.minds)) {
+    const b = get(id), target = b && !engaged(id) ? mindTarget({ ...state, disks }, b, engagements, freeUntil, config) : null;
+    if (b && target) meet(id, b, target);
   }
 
   // Engaged pairs: move, place, and roll for the shed.
@@ -656,7 +669,13 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     let move: number;
     // A pocket with a shape (`next.ol`): the block's own step, and what the passer's depth does to the shed.
     let shaped: { step: Vec; shedFactor: number } | null = null;
-    if (e.drive) {
+    // With a driven man in it (`sim/minds.ts`) the block goes where the two of them work it.
+    const mind = state.minds ? mindBlock({ ...state, disks }, r, blockers[0]!, ball, e.drive, diff, line.mode, playS, distance(e.contact, ball.pos) - sizeOf(config, ball) - rr - L.push.stopShortYds, rr + sizeOf(config, blockers[0]!), config) : null;
+    if (mind) {
+      u = mind.u;
+      move = 0;
+      shaped = { step: mind.step, shedFactor: 1 };
+    } else if (e.drive) {
       // Run block: the blocker drives him along the drive (back toward the ball if the defender wins).
       const P = config.run.push;
       const v = Math.max(P.minYdsPerS, Math.min(P.maxYdsPerS, P.baseYdsPerS - P.perPowerYdsPerS * diff));
@@ -728,13 +747,13 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     const perS = space * (shed.basePerS + shed.growthPerS2 * playS + contain) * Math.max(shed.minFactor, 1 + shed.perPower * diff) * double * (rm?.shedFactor ?? 1) * (shaped?.shedFactor ?? 1) * shedScale(state, e.rusherId, config) * (line.rf ? rfShedFactor(state, r, ball.pos, config) : 1) * (r.star ? closerShed(r, blockers.length, line.mode, playS, config) : 1);
     const roll = nextFloat(rng);
     rng = roll.state;
-    if (roll.value < perS * dt) {
+    if (roll.value < (mind ? (mind.idle ? 0 : perS + mind.clearPerS) : perS) * dt) {
       setFree(e.rusherId, now + shed.freeMs);
       // Pass rush: he comes off the block already moving at the passer.
       if (!run && L.shed.burstYdsPerS > 0) {
         const cur = get(e.rusherId);
         if (cur) {
-          const to = unit(cur.pos, ball.pos, BACKFIELD);
+          const to = mind && state.minds?.[cur.id] ? unit({ x: 0, y: 0 }, mind.way, BACKFIELD) : unit(cur.pos, ball.pos, BACKFIELD);
           const burst = (pocket && isEdge(cur, state) ? config.next.ol.pocket.edge.burstYdsPerS : L.shed.burstYdsPerS) * (cur.star ? closerBurst(cur, config) : 1);
           put({ ...cur, vel: { x: to.x * burst, y: to.y * burst } });
         }

@@ -30,6 +30,7 @@ import { overTheTop } from './next/pu_air';
 import { chasersOf, pursuitPlan } from './next/pu_pursuit';
 import { rubFactor } from './next/mn_rubs';
 import { recoverFactor } from './next/mn_recover';
+import { mindCommand } from './minds_tick';
 import { breakdownCommand, countRun, fatigueFactor } from './realism';
 
 /** Steer every disk one tick: offense follows its path, defense its policy (which may update its memory). With `advanceMs`, the tick and the clock move on too. */
@@ -42,11 +43,13 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
   // The person's defender, while he steers him (or after he went up for the ball); `null` leaves him to the AI.
   const human = humanCommand(state, config);
   const humanId = human ? state.human?.id : undefined;
+  // The men driven from outside (`sim/minds.ts`): nobody else gives them an order. Until the snap they line up with everyone.
+  const minds = state.phase === 'live' ? state.minds : undefined;
   // Team pursuit (`next.pu`): the free defenders share out the carrier; their commands win over the policy's and the line's.  A man with a new play's own order (a key who bit) isn't free.
-  const chase = config.next.pu.enabled && state.yac ? pursuitPlan(state, chasersOf(state, config).filter((d) => !keyed?.[d.id]), humanId, config) : null;
+  const chase = config.next.pu.enabled && state.yac ? pursuitPlan(state, chasersOf(state, config).filter((d) => !keyed?.[d.id] && !minds?.[d.id]), humanId, config) : null;
   if (chase) Object.assign(line, chase.commands);
   // The defense policy needn't steer the defenders the trenches, the chase or the person already do (their commands win below).
-  const { commands, memory: policyMemory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined);
+  const { commands, memory: policyMemory } = defensePolicy(config.defense.policy).commands(state, config, (id) => id === humanId || line[id] !== undefined || minds?.[id] !== undefined);
   // With a pass in the air, the men who can't get to it in time take their angle on the catch.
   if (config.next.pu.enabled && state.ball.status === 'inFlight') Object.assign(commands, overTheTop(state, commands, config));
   const memory = chase ? { ...policyMemory, pursuit: chase.jobs } : policyMemory;
@@ -84,15 +87,16 @@ export function moveDisks(state: PlayState, config: ResolvedConfig, advanceMs = 
     const mine = d.id === humanId && !(state.loose && looseDown(state.loose, d.id)) ? human : null;
     // An engine-run defender on the carrier breaks down as he closes (`defense.breakdown`; not one in the trenches).
     // A waiting drill tackler (`config/drill.ts`) stands until he wakes.
-    const asked = loose?.[d.id] && !(mine && d.side === 'defense') ? loose[d.id] : reaches && reachOf(state, d.id) ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) || (grasped && isGrasping(state, d.id)) ? ({ type: 'coast' } as const) : d.side === 'defense' ? (mine ?? line[d.id] ?? fill?.[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (keyed?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? (tracker?.id === d.id ? tracker.cmd : undefined) ?? mv?.cmd ?? (d.id === state.wide?.carrierId ? undefined : stalk?.[d.id]) ?? offense[d.id] ?? line[d.id] ?? (placed?.id === d.id ? placed.cmd : undefined));
+    const mind = minds?.[d.id] !== undefined && !(state.loose && looseDown(state.loose, d.id)) ? (mv?.cmd ?? mindCommand(state, d, config)) : null;
+    const asked = loose?.[d.id] && !mind && !(mine && d.side === 'defense') ? loose[d.id] : reaches && reachOf(state, d.id) ? ({ type: 'coast' } as const) : d.dormant ? ({ type: 'stop' } as const) : isHolding(state.yac, d.id) || (grasped && isGrasping(state, d.id)) ? ({ type: 'coast' } as const) : mind ? mind : d.side === 'defense' ? (mine ?? line[d.id] ?? fill?.[d.id] ?? breakdownCommand(state, d, commands[d.id], config) ?? { type: 'stop' as const }) : (keyed?.[d.id] ?? (pocket?.id === d.id ? pocket.cmd : undefined) ?? (tracker?.id === d.id ? tracker.cmd : undefined) ?? mv?.cmd ?? (d.id === state.wide?.carrierId ? undefined : stalk?.[d.id]) ?? offense[d.id] ?? line[d.id] ?? (placed?.id === d.id ? placed.cmd : undefined));
     // A move that lifts his top speed (a burst) lifts the speed he's asked to run too, or the command would cap it.
     const lifted = asked?.type !== 'seek' ? asked : mv && mv.speed > 1 ? { ...asked, speed: asked.speed * mv.speed } : lift > 1 ? { ...asked, speed: asked.speed * lift } : asked;
     // The ball carrier plants and drives on a cut past 90° (`sim.turnCost.carrierPlant`), not during a move.
     const carrier = d.id === state.yac?.carrierId;
-    const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : plants && d.side === 'defense' && !mine && lifted?.type === 'seek' ? { ...lifted, plant: true } : lifted;
+    const cmd = !mv && lifted?.type === 'seek' && carrier && config.sim.turnCost.enabled && config.sim.turnCost.carrierPlant ? { ...lifted, plant: true } : plants && d.side === 'defense' && !mine && !mind && lifted?.type === 'seek' ? { ...lifted, plant: true } : lifted;
     // A person steering the carrier (or a defender) gets a quicker turn, so what the keys say is what you see.
     const steered = d.id === state.yac?.carrierId && config.yac.carrier.control === 'player';
-    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor * duTurn(state, config) : 1) * (mv?.turn ?? 1) * (stumbles ? stumbleTurn(state, d.id, config) : 1);
+    const turn = (steered ? config.yac.carrier.steeredTurnFactor : mine ? config.defender.turnFactor * duTurn(state, config) : mind && d.side === 'defense' && state.yac ? config.defender.turnFactor : 1) * (mv?.turn ?? 1) * (stumbles ? stumbleTurn(state, d.id, config) : 1);
     return countRun(d, advanceDisk(d, config, presnap && jumping(state, d.id) ? 'live' : state.phase, state.losY, state.timeMs, cmd, slow, turn, carrier && mv ? 'exempt' : carrier), config);
   });
   // `advanceMs`: the step loop's clock moves on in the same copy of the state (one copy a tick fewer).
