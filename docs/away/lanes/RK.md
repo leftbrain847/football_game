@@ -80,3 +80,17 @@
   - **For the brief:** in Oklahoma and at the ball the offense's man is as good at 1,000 as at 20,000 against a trained man. J will see little between those two
 - 06:51 ET | R2: the drill still opens on 4 seconds to hold (asked 05:35). Two empty men "hold" every time there
 - Not done: sideways for the five new drills beyond At the ball; EPA-only and in-between settings by level
+- 07:06 ET | R1, R2, R3 sideways (main 772d2dae): 43 reps before my own time limit, all ended, 0 page errors, both men's dials side by side
+- 07:06 ET | **The full-play test on main (#977), everyone at 5,000, upright:** Stick, Shallow cross, Y-cross, All curls, Outside zone and Power on every part of the field, all six settings, all 22 men's cards: every snap ended, 0 page errors. With what was walked earlier on its branch, all ten plays have been on the screen
+- 07:06 ET | The football there, same tool and snaps as 06:24 (drill minds of 06:58; nothing trained together yet), all passes and all runs:
+
+  | Everyone at | Passes: yards, EPA, gained | Runs: yards, EPA, gained |
+  |---|---|---|
+  | Today's AI | 12.2, +0.42, 64% | 8.7, +0.46, 94% |
+  | 100 | 7.6, +0.03, 30% | 4.1, -0.33, 48% |
+  | 1,000 | 4.3, -0.53, 27% | 5.3, -0.23, 55% |
+  | 5,000 | 2.5, -0.48, 21% | 6.4, 0.00, 78% |
+  | 20,000 | 6.1, -0.17, 31% | 6.5, -0.06, 70% |
+
+  Runs read like runs and mostly get better with reps. **Passes don't yet:** the 5,000-rep passer throws after 0.4 to 0.6 s on Mesh, Stick, Y-cross and Four verticals, before anyone is open. (Both sides learn at once, so this isn't who is better; it is whether it looks like football.)
+- 07:06 ET | RS: the line-to-gain whistle still doesn't stop a learned back on main (a 5,000-rep back alone: 21.8 yards a run with the lines only, where the whistle is at 10)
