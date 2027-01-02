@@ -47,13 +47,18 @@ export class Team {
   private jobs: Record<string, CoreJob> = {};
   private runs = new Map<string, Running>();
   private done: { id: string; r: Running; ask: Assignment }[] = [];
+  /** Men the engine has for the handoff. */
+  private lent = new Set<string>();
   private matches: Matches | null = null;
   constructor(readonly config: ResolvedConfig, readonly sit: Situation, readonly men: Readonly<Record<string, Learned>>, private seed: number, private draw: () => number = () => 1, private keep = true) {}
 
   /** Lined up: read the call, and take every learned man from the engine. */
   take(s: PlayState): StepInput[] {
     this.jobs = coreJobs(s, this.config);
-    return Object.keys(this.men).map((id) => ({ type: 'mind', id }));
+    const run = s.call.type === 'run', first = matchesAt(s, this.config);
+    // On a run the passer and the back are taken once the ball is handed over.
+    for (const id of Object.keys(this.men)) if (run && sideOf(s, id) === 'back' && (first.by[id]!.matchup === 'tackle' || first.by[id]!.why === 'handing_off')) this.lent.add(id);
+    return Object.keys(this.men).filter((id) => !this.lent.has(id)).map((id) => ({ type: 'mind', id }));
   }
 
   /** What to send the engine this tick. */
@@ -63,6 +68,9 @@ export class Team {
     const p: Play = { s, config: this.config, sit: this.sit, jobs: this.jobs }, out: StepInput[] = [];
     for (const id of Object.keys(this.men)) {
       const m = this.matches.by[id]!, side = sideOf(s, id), now = this.runs.get(id);
+      // Until the ball is handed over the exchange is the engine's: the passer and the man he gives it to run it.
+      if (this.matches.stage === 'mesh' && side === 'back' && (m.matchup === 'tackle' || m.why === 'handing_off')) { if (!this.lent.has(id)) { this.lent.add(id); out.push({ type: 'mindOff', id }); } this.doing.set(id, { kind: 'none', why: 'the handoff is the play\u2019s own' }); continue; }
+      if (this.lent.delete(id)) out.push({ type: 'mind', id });
       const on = m.matchup ? IN_PLAY[m.matchup] : null, alone = m.matchup === 'passer' && side === 'back';
       if (now && (now.matchup !== m.matchup || !on || (!m.vs && !alone))) this.leave(id, s);
       if (!on || (!m.vs && !alone)) { this.stand(id, out, WHY[m.why] ?? 'nothing he has practiced'); continue; }

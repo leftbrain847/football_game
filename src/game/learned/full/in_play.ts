@@ -15,6 +15,7 @@ import { PASSER } from '../drills/passer';
 import { castOf, openPass, passOrders, seePass } from '../drills/passer_mind';
 import { PASS_BLOCK } from '../drills/pass_block';
 import { RUN_BLOCK } from '../drills/run_block';
+import { MATCHUP } from '../matchup';
 import type { MatchupId } from '../record';
 import type { Situation } from '../situation';
 
@@ -44,16 +45,23 @@ function asOrders(id: string, sent: readonly Sent[]): StepInput[] {
 }
 const DIVE = 1 << TACKLER_OPTIONS.findIndex((o) => o.dive), MOVES = BACK_OPTIONS.reduce((m, o, i) => (o.move ? m | (1 << i) : m), 0);
 
+/** How far to move the field across so a spot sits in a lane `laneYds` wide: in its middle, or as near a sideline as he really is. */
+export const laneShift = (x: number, fieldYds: number, laneYds: number): number => (x < laneYds / 2 ? 0 : fieldYds - x < laneYds / 2 ? laneYds - fieldYds : laneYds / 2 - x);
+/** Oklahoma is played in a narrow lane with one tackler: in a play the lane goes with the carrier, and the tackler he is matched with is the one he reads. */
+function inLane(s: PlayState, config: ResolvedConfig, men: Men): PlayState {
+  const dx = laneShift(diskOf(s.disks, men.back)!.pos.x, config.sport.field.widthYds, MATCHUP.lane.widthYds);
+  return { ...s, disks: s.disks.filter((d) => d.id === men.back || d.id === men.tackler).map((d) => ({ ...d, pos: { x: d.pos.x + dx, y: d.pos.y } })) };
+}
 /** Carrier v tackler with any of 22 men: orders instead of thumbs, and a dive only when this man could make it. */
 const tackle: Drill = {
   ...OKLAHOMA,
+  see: (s, scene, side, men, out, at) => OKLAHOMA.see(inLane(s, scene.config, men), scene, side, men, out, at),
   open(s, scene, side, men) {
-    const can = openActs(s, men[side], scene.config);
-    if (side === 'tackler') return (OKLAHOMA.open(s, scene, side, men) & ~DIVE) | (can.includes('tackle') ? DIVE : 0);
-    const mask = OKLAHOMA.open(s, scene, side, men);
+    const can = openActs(s, men[side], scene.config), mask = OKLAHOMA.open(inLane(s, scene.config, men), scene, side, men);
+    if (side === 'tackler') return (mask & ~DIVE) | (can.includes('tackle') ? DIVE : 0);
     return can.includes('move') ? mask : mask & ~MOVES;
   },
-  inputs: (s, scene, side, option, men) => asOrders(men[side], OKLAHOMA.inputs(s, scene, side, option, men)),
+  inputs: (s, scene, side, option, men) => asOrders(men[side], OKLAHOMA.inputs(inLane(s, scene.config, men), scene, side, option, men)),
 };
 
 /** The passer at 7 on 7 and up: the drill's eyes and orders on the man he is looking at, and on whoever is rushing (at 7 on 7 nobody). */
