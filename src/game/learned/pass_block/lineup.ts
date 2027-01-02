@@ -25,8 +25,8 @@ export const HOLD = {
   shades: [-0.7, 0, 0.7, 1.4] as readonly number[],
 };
 
-/** The times you can set, seconds: a quick throw to a slow one. Each is third and ten at the offense's own 40. */
-export const HOLD_GOALS = [1.5, 2, 2.5, 3, 4] as const;
+/** The times you can set, seconds: a quick throw to a slow one (under 2 s even an unblocked rusher seldom gets there). Each is third and ten at the offense's own 40. */
+export const HOLD_GOALS = [2, 2.5, 3, 3.5, 4] as const;
 export const holdGoal = (seconds: number): Situation => ({ down: 3, distance: 10, yardsToGoal: 60, ask: seconds });
 /** How long he has to hold. In a play with no time set, as long as most throws take. */
 export const holdS = (sit: Situation): number => sit.ask ?? 2.5;
@@ -43,7 +43,7 @@ export function spotsOf(look: number): { blockerX: number; rusherX: number } {
   return { blockerX: side * x, rusherX: side * (x + HOLD.shades[Math.floor(k / HOLD.spots.length)]!) };
 }
 
-/** Two men, where they stand and what the rep is for, each thing drawn on its own: any time from 1.5 to 4 s (to the quarter), any down, distance and spot. */
+/** Two men, where they stand and what the rep is for, each thing drawn on its own: any time from 2 to 4 s (to the quarter), any down, distance and spot. */
 export function drawHold(seed: number, sit: Situation | null): RepSpec {
   const u = drawer(seed ^ 0x3c6ef372), whole = (r: Range): number => Math.round(within(u, r));
   const man = (keys: readonly (keyof Ratings)[], b: { heightIn: Range; weightLb: Range }): Man => {
