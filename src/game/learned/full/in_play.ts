@@ -3,7 +3,7 @@
  * drill's own. Only three things change when there are more men about: what the rep is for comes from the play's own
  * assignments, every man takes a mind's orders, and the EPA is the whole play's. One entry a matchup.
  */
-import { diskOf, openActs, type PlayState, type ResolvedConfig, type StepInput } from '../../../../engine/src';
+import { diskOf, isReceiver, openActs, type PlayState, type ResolvedConfig, type StepInput } from '../../../../engine/src';
 import { BACK_OPTIONS, TACKLER_OPTIONS } from '../brain';
 import type { CoreJob } from '../core_plays';
 import { withStrength, type Drill, type Men, type Sent, type Side } from '../drill';
@@ -12,6 +12,7 @@ import { COVERAGE } from '../drills/coverage';
 import type { CoverageSit } from '../drills/coverage_rep';
 import { OKLAHOMA } from '../drills/oklahoma';
 import { PASSER } from '../drills/passer';
+import { castOf, openPass, passOrders, seePass } from '../drills/passer_mind';
 import { PASS_BLOCK } from '../drills/pass_block';
 import { RUN_BLOCK } from '../drills/run_block';
 import type { MatchupId } from '../record';
@@ -26,6 +27,8 @@ export interface InPlay {
   sit(p: Play, men: Men, side: Side): Situation;
   /** When his job is judged, ms after the snap, if that is before the whistle (a route: when he should be open). */
   due?(p: Play, men: Men): number | null;
+  /** A man with more than one thing to look at (a passer: each man he could throw to) prices his options once for each; he takes the best of them all. */
+  views?(p: Play, sit: Situation): Situation[];
 }
 
 /** An Oklahoma man's inputs (a person's stick and buttons) as orders for a man by his id. */
@@ -53,6 +56,17 @@ const tackle: Drill = {
   inputs: (s, scene, side, option, men) => asOrders(men[side], OKLAHOMA.inputs(s, scene, side, option, men)),
 };
 
+/** The passer at 7 on 7 and up: the drill's eyes and orders on the man he is looking at, and on whoever is rushing (at 7 on 7 nobody). */
+type Looking = Situation & { target: string };
+const castFor = (s: PlayState, sit: Situation, men: Men) => castOf(s, men.back, (sit as Looking).target, men.tackler || null);
+const passer = (d: Drill): Drill => ({
+  ...d,
+  see: (s, { config, sit }, side, men, out, at) => seePass(s, config, sit, side, castFor(s, sit, men), out, at),
+  open: (s, { config, sit }, side, men) => openPass(s, config, side, castFor(s, sit, men)),
+  inputs: (s, { config, sit }, side, option, men) => passOrders(s, config, side, option, castFor(s, sit, men)),
+});
+const canCatch = (s: PlayState): string[] => s.disks.filter((d) => d.side === 'offense' && isReceiver(d)).map((d) => d.id);
+
 const as = (drill: Drill | null, rest: Omit<InPlay, 'drill'>): InPlay | null => (drill ? { drill: withStrength(drill), ...rest } : null);
 const jobOf = <K extends CoreJob['kind']>(p: Play, id: string, kind: K): Extract<CoreJob, { kind: K }> | null => { const j = p.jobs[id]; return j?.kind === kind ? (j as Extract<CoreJob, { kind: K }>) : null; };
 
@@ -69,7 +83,7 @@ export const IN_PLAY: Readonly<Record<MatchupId, InPlay | null>> = {
   run_block: as(RUN_BLOCK, { sit: (p, men) => { const j = jobOf(p, men.back, 'open_gap'); return { ...p.sit, ask: (j?.gapX ?? p.s.spotX) - p.s.spotX }; } }),
   pass_block: as(PASS_BLOCK, { sit: (p, men) => { const j = jobOf(p, men.back, 'protect'); return { ...p.sit, ask: (j?.untilMs ?? 3000) / 1000 }; } }),
   coverage: as(COVERAGE, { sit: routeSit, due: (p, men) => jobOf(p, men.back, 'route')?.byMs ?? null }),
-  passer: as(PASSER, { sit: (p) => p.sit }),
+  passer: as(PASSER && passer(PASSER), { sit: (p) => ({ ...p.sit, ask: p.config.sim.pocketTimerMs / 1000, target: canCatch(p.s)[0]! }), views: (p, sit) => canCatch(p.s).map((target) => ({ ...sit, target })) }),
   at_ball: as(AT_THE_BALL, { sit: (p) => p.sit }),
   tackle: as(tackle, { sit: (p) => p.sit }),
 };
