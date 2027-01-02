@@ -13,3 +13,16 @@
 - 05:42 ET: checked on `rt-plays`: the film works with RT's `Team`, and plays the throws out with the same minds. `drive: () => { const t = new Team(config, sit, men, seed); t.take(linedUp); return (s) => t.orders(s); }` (men with `wander: 0, learns: false`). One pass play, made-up minds.
 - 05:42 ET: matching checked on all ten core plays, every part, zone and man: everyone has a man; jobs agree with RP's.
 - 06:12 ET: on the guide's 06:05 order: `docs/learned_how.md` next. #958 and `rd-core_and_man` (built on it) stay where they are until J answers.
+- 06:20 ET: `docs/learned_how.md` written from the code (at the ball and Oklahoma on main; `r1-run_block`, `r2-pass_block`, `r3-coverage`, `r4-throw`, `rs-together`, `rt-trained_minds`). Read, not run.
+
+## For the guide: where a lane does it its own way (details behind the table in `docs/learned_how.md`)
+- **R1, now:** the tip of `r1-run_block` (b47161fdc) has merge conflict markers committed in `drills/run_block.ts`, `drills/oklahoma.ts` and `session.ts`. It can't build as it is.
+- **R2, small fix, no retraining:** `holdJob(s, side)` asks only whether anybody has the passer. In a play that pays every rusher, and costs every blocker, for any one man's sack. It needs `men`: did *this* rusher get him.
+- **R2, needs retraining:** the blocker's `front` option works out the side by itself; `slide_out` and `slide_in` already cover it.
+- **R5, needs retraining:** the rep plays on after the catch with three run and three tackle options of its own. In a play the matchup changes to carrier v tackler at the catch, so they are never used there. Ending at the catch also matches R3 and R4.
+- **R4 and R5, already ordered, not done on main or `r4-throw`:** both still send `tackle`, not `dive`.
+- **R3:** paid the chance of a catch, not the catch. It can go, at the price of slower learning. J's to decide once he has seen it.
+- **R1 and R2:** one rule for what a blocker knows behind him. R1's doesn't see the runner; R2's is told where the passer is.
+- **Oklahoma (RF):** sends a person's buttons, so `in_play.ts` has to translate them. It can send orders like the rest; then it trains again.
+- **RT:** three practice plans (long, phone, together) differ in who the opponent is. One plan later, not tonight.
+- **RD, mine:** who is matched with whom is hand-written, and for zones it leans on today's zone rules. A zone defender has no mind of his own for guarding an area.
