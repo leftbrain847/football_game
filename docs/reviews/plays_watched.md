@@ -4,7 +4,7 @@ Two questions, for the six passes, the inside run and the toss: does each man tr
 
 60 to 150 snaps a play, defense and stage, the same snaps for every stage. One seed of training, so small differences mean nothing. Not watched: the looks other than the core one, and the drawn picture (these are numbers from the plays, not someone looking at the screen).
 
-**Corrected at 07:00.** The first version, at 06:26, used the files of 05:57 and told RT and R4 to change whose line the passer throws for. On main's newer passer that change doesn't pay. See the passer, below.
+**Corrected at 06:49.** The first version, at 06:26, used the files of 05:57 and told RT and R4 to change whose line the passer throws for. On main's newer passer that change doesn't pay. See the passer, below.
 
 ## In short
 
