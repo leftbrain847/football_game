@@ -26,8 +26,8 @@ export const MATCHUP_WORDS: Record<MatchupId, Record<Side, string>> = {
 
 /** What a man is doing right now, as the screen tells it. */
 export type Now =
-  /** His mind priced his options and took one. `foe`: who he is looking at (a passer: who he would throw to). */
-  | { kind: 'mind'; matchup: string; foe: string | null; rows: readonly { label: string; worth: number }[]; picked: number; tried: boolean }
+  /** His mind priced his options and took one. `foe`: who he is up against; `to`: who a passer would throw to. */
+  | { kind: 'mind'; matchup: string; foe: string | null; to: string | null; rows: readonly { label: string; worth: number }[]; picked: number; tried: boolean }
   /** Nobody has trained him for what he is in the middle of: he stands. `why` in plain words. */
   | { kind: 'none'; why: string }
   /** Nothing for a mind to decide at this moment; `why` says what is going on. */
@@ -102,7 +102,7 @@ export class DialMinds {
     const d = this.team?.doing.get(id);
     if (!d) return null;
     if (d.kind === 'none') { const w = this.lacked.get(id); return w && d.why === UNTAUGHT ? { kind: 'none', why: w } : { kind: 'idle', why: d.why }; }
-    return { kind: 'mind', matchup: MATCHUP_WORDS[d.matchup][d.side], foe: d.target ?? d.foe, tried: d.tried, ...rowsOf(d) };
+    return { kind: 'mind', matchup: MATCHUP_WORDS[d.matchup][d.side], foe: d.foe, to: d.target ?? null, tried: d.tried, ...rowsOf(d) };
   }
 
   /** The whistle: whoever goes on learning takes his own snap to his own mind. */

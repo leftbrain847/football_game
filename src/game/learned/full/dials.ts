@@ -50,20 +50,21 @@ export interface Spot { place: CoreMan; id: string; side: 'offense' | 'defense';
 
 /** The men you can set at once. */
 export type GroupId = 'everyone' | 'offense' | 'defense' | 'qb' | 'back' | 'receivers' | 'line' | 'front' | 'backers' | 'secondary';
-const GROUPS: Record<GroupId, (s: Spot) => boolean> = {
-  everyone: () => true,
-  offense: (s) => s.side === 'offense',
-  defense: (s) => s.side === 'defense',
-  qb: (s) => s.role === 'QB',
-  back: (s) => s.role === 'RB' || s.role === 'FB',
-  receivers: (s) => s.role === 'WR' || s.role === 'TE',
-  line: (s) => s.role === 'OL',
-  front: (s) => s.role === 'DL',
-  backers: (s) => s.role === 'LB',
-  secondary: (s) => s.role === 'CB' || s.role === 'S',
+const GROUPS: Record<GroupId, readonly CoreMan[]> = {
+  everyone: CORE_MEN,
+  offense: ['QB', 'RB', 'X', 'H', 'Y', 'Z', 'LT', 'LG', 'C', 'RG', 'RT'],
+  defense: ['DE_L', 'DT_L', 'DT_R', 'DE_R', 'LB_L', 'LB_R', 'CB_L', 'NB', 'CB_R', 'S_L', 'S_R'],
+  qb: ['QB'],
+  back: ['RB'],
+  receivers: ['X', 'H', 'Y', 'Z'],
+  line: ['LT', 'LG', 'C', 'RG', 'RT'],
+  front: ['DE_L', 'DT_L', 'DT_R', 'DE_R'],
+  backers: ['LB_L', 'LB_R'],
+  secondary: ['CB_L', 'NB', 'CB_R', 'S_L', 'S_R'],
 };
 export const GROUP_IDS = Object.keys(GROUPS) as GroupId[];
-export const groupOf = (g: GroupId, spots: readonly Spot[]): string[] => spots.filter(GROUPS[g]).map((s) => s.place);
+/** A group's places, on the field or not: a man this part of the play leaves out is set too, and is ready when all 22 are on. */
+export const groupOf = (g: GroupId): readonly CoreMan[] => GROUPS[g];
 
 /** What the map calls him: LT, X, DE. */
 export const shortName = (place: string): string => (place === 'NB' ? 'N' : place.replace(/_[LR]$/, ''));

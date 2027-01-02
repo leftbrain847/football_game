@@ -1,4 +1,4 @@
-.fp-panel { max-height: 72vh; }
+.fp-panel { max-height: 82vh; }
 .fp-groups { flex-wrap: wrap; gap: 4px; }
 .fp-groups > .lo-chip { flex: 1 1 17%; min-height: 32px; padding: 2px 4px; font-size: 12px; }
 .fp-plays { flex-wrap: wrap; }
@@ -16,11 +16,12 @@
 .fp-who { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
 .fp-who b { font-size: 15px; }
 .fp-panel .lo-job .lo-chip { padding: 2px; font-size: 12px; }
-.fp-card { position: fixed; z-index: 900; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 8px; width: min(62vw, 240px); padding: 6px 8px; border-radius: 10px; background: rgb(12 16 20 / 0.76); color: #fff; font-size: 12px; pointer-events: none; }
+.fp-card { position: fixed; z-index: 900; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 8px; width: min(70vw, 270px); padding: 6px 8px; border-radius: 10px; background: rgb(12 16 20 / 0.76); color: #fff; font-size: 12px; pointer-events: none; }
 .fp-card-sub { margin-bottom: 2px; font-size: 11px; }
-.fp-card .lo-mind-row { grid-template-columns: 92px 1fr 34px; }
+.fp-card .lo-mind-row { grid-template-columns: 124px 1fr 34px; white-space: nowrap; }
 .fp-card.none { background: rgb(96 34 18 / 0.86); }
 .fp-card-foot { font-size: 11px; color: #ffb199; }
 .fp-card-acts { display: flex; gap: 6px; margin-top: 4px; pointer-events: auto; }
 .fp-card-acts button { flex: 1; min-height: 32px; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 9px; background: transparent; color: #fff; font: inherit; }
 .fp-card-acts button:nth-child(2) { flex: 2; }
+.fp-card[hidden] { display: none; }

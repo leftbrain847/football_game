@@ -5,6 +5,8 @@ import { DialMinds, type Library } from '../../../src/game/learned/full/minds';
 import { IN_PLAY } from '../../../src/game/learned/full/in_play';
 import { CORE_PLAYS, partsOf } from '../../../src/game/learned/core_plays';
 import { FullSession, readFull } from '../../../src/game/learned/full/session';
+import { inputsOf, type Side } from '../../../src/game/learned/drill';
+import { newNet } from '../../../src/game/learned/net';
 import { COACH, Coach } from '../../../src/game/learned/session';
 
 /** A snap run to the whistle as the screen runs it. */
@@ -30,12 +32,12 @@ const trained = ((): Library => {
 describe('the two dials', () => {
   const f = session(), ids: string[] = f.spots.map((s) => s.place);
   it('sets one man, a group or a side, and nobody else', () => {
-    const d = setDials({}, groupOf('line', f.spots), { learning: 1000, strength: 'q25' });
+    const d = setDials({}, groupOf('line'), { learning: 1000, strength: 'q25' });
     expect(Object.keys(d)).toHaveLength(5);
-    expect(shared(d, groupOf('line', f.spots), 'learning')).toBe(1000);
-    expect(shared(d, groupOf('offense', f.spots), 'learning')).toBeUndefined();
-    expect(shared(d, groupOf('defense', f.spots), 'learning')).toBe('ai');
-    expect(groupOf('everyone', f.spots)).toHaveLength(22);
+    expect(shared(d, groupOf('line'), 'learning')).toBe(1000);
+    expect(shared(d, groupOf('offense'), 'learning')).toBeUndefined();
+    expect(shared(d, groupOf('defense'), 'learning')).toBe('ai');
+    expect(groupOf('everyone')).toHaveLength(22);
   });
   it('reads back what was stored and drops what is broken', () => {
     const d: Dials = { RB: { learning: 5000, strength: 'epa', keeps: true }, DE_L: AI_MAN };
@@ -51,7 +53,32 @@ describe('the two dials', () => {
   });
 });
 
+/** Minds of the real size with made-up numbers in them: whatever they choose, the play must hold up. */
+const madeUp = ((): Library => {
+  let r = 7;
+  const draw = (): number => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 2 ** 32; };
+  return Object.fromEntries(Object.entries(IN_PLAY).flatMap(([id, p]) => {
+    if (!p) return [];
+    const of = (side: Side) => { const n = newNet(inputsOf(p.drill), COACH.hidden, p.drill.options[side].length, draw); for (let i = n.w.length - (COACH.hidden + 1) * n.outputs; i < n.w.length; i++) n.w[i] = (draw() - 0.5) * 0.2; return n; };
+    return [[id, new Map([[100, { back: of('back'), tackler: of('tackler') }]])]];
+  }));
+})();
+
 describe('a full play', () => {
+  it('runs every play, every part and both defenses with every man on a mind', () => {
+    const met = new Set<string>();
+    for (const p of CORE_PLAYS) for (const part of partsOf(p)) for (const defense of ['zone', 'man'] as const) {
+      const f = session(madeUp, p.id, part);
+      f.settings.defense = defense;
+      f.settings.dials = setDials({}, groupOf('everyone'), { learning: 100, keeps: true }); f.line();
+      const s = run(f, () => { for (const x of f.spots) { const n = f.minds.nowOf(x.id); if (n?.kind === 'mind') met.add(n.matchup); } });
+      expect(s.phase).toBe('resolved');
+      expect(Number.isFinite(f.end(s).epa)).toBe(true);
+      expect(f.minds.lacked.size).toBe(0);
+    }
+    // Every matchup that has a drill came up, from both sides.
+    expect(met.size).toBeGreaterThanOrEqual(2 * Object.values(IN_PLAY).filter(Boolean).length - 1);
+  });
   it("is today's play when everyone is today's AI", () => {
     for (const p of CORE_PLAYS) for (const part of partsOf(p)) {
       const f = session({}, p.id, part), mine = run(f);
