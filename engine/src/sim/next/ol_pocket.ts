@@ -4,7 +4,8 @@
  * replays. Pure.
  */
 import type { ResolvedConfig } from '../../config/game';
-import type { Vec } from '../../math/vec';
+import { MINDS } from '../../config/minds';
+import { length, type Vec } from '../../math/vec';
 import * as det from '../../math/det';
 import { contactYds } from '../collide';
 import type { Engagement, LineState, PlayState, Stone } from '../state';
@@ -109,7 +110,8 @@ export function kickSetPoint(b: Stone, target: Stone, state: PlayState, config: 
  */
 export function shieldPoint(b: Stone, target: Stone, passer: Vec, state: PlayState, config: ResolvedConfig): Vec | null {
   const P = config.next.ol.pocket;
-  if (target.id !== state.human?.id || !isSteering(state, config) || !pocketOn(state, config) || !isEdge(target, state)) return null;
+  const going = target.id === state.human?.id ? isSteering(state, config) : state.minds?.[target.id] !== undefined && length(state.minds[target.id]!.go) > MINDS.deadZone;
+  if (!going || !pocketOn(state, config) || !isEdge(target, state)) return null;
   const dx = target.pos.x + target.vel.x * P.set.leadS - passer.x, dy = target.pos.y + target.vel.y * P.set.leadS - passer.y, d = det.hypot(dx, dy) || 1;
   const room = det.hypot(target.pos.x - passer.x, target.pos.y - passer.y) - contactYds(b, target, config);
   const out = Math.max(0, Math.min(P.personYds, room));
