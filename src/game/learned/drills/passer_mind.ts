@@ -50,7 +50,7 @@ const DIVE = RUSHER_OPTIONS.findIndex((o) => o.dive), STEP_UP = 3, TOUCH = 6, HA
 
 /** How the mind panel groups them. */
 export const PASS_ROWS: Record<Side, readonly MindRow[]> = {
-  back: [{ label: 'Hold it', of: [0] }, { label: 'Slide', of: [1, 2] }, { label: 'Step up', of: [3] }, { label: 'Back up', of: [4] }, { label: 'Lob', of: [5] }, { label: 'Touch', of: [6] }, { label: 'Fire it', of: [7] }, { label: 'Throw it away', of: [8] }],
+  back: [{ label: 'Hold it', of: [0] }, { label: 'Slide', of: [1, 2] }, { label: 'Step up', of: [3] }, { label: 'Back up', of: [4] }, { label: 'Lob', of: [5] }, { label: 'Touch', of: [6] }, { label: 'Fire it', of: [7] }, { label: 'Throw away', of: [8] }],
   tackler: [{ label: 'Stand', of: [0] }, { label: 'Attack', of: [1] }, { label: 'Cut him off', of: [2] }, { label: 'Own side', of: [3] }, { label: 'Far side', of: [4] }, { label: 'Dive', of: [5] }],
 };
 
