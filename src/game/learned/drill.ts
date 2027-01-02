@@ -3,7 +3,7 @@
  * object says who lines up, what each man can do, what he sees, what pays him and the words; the coach, the stages, the
  * worker, the panel and the screen are the same for every one. Types and small sums only: nothing here knows a drill.
  */
-import type { Body, PlayerInput, PlaySetup, PlayState, Ratings, ResolvedConfig } from '../../../engine/src';
+import { applyPresnapInputs, createPlay, type Body, type GameConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type step } from '../../../engine/src';
 import type { Situation } from './situation';
 
 /**
@@ -29,6 +29,11 @@ export type Assignments = Record<Side, Assignment>;
 export const ASSIGNMENTS: readonly Assignment[] = ['none', 'epa', 'q25', 'q50', 'q75', 'line'];
 /** The job's share of his pay. */
 export const SHARE: Readonly<Record<Assignment, number>> = { none: 0, epa: 0, q25: 0.25, q50: 0.5, q75: 0.75, line: 1 };
+
+/** What the engine's `step` takes: a person's inputs and, for any man, a mind's orders (docs/decisions/minds.md). */
+export type Sent = Parameters<typeof step>[1][number];
+/** Only what a person could have pressed. */
+export const pressesOf = (sent: readonly Sent[]): PlayerInput[] => sent.filter((i) => !(i.type as string).startsWith('mind')) as PlayerInput[];
 
 /** What a rep is played under. `asks` is there when a man sees how strongly he is held to his job (`Drill.strength`). */
 export interface Scene { config: ResolvedConfig; sit: Situation; drill: Drill; asks?: Assignments }
@@ -80,9 +85,9 @@ export interface Drill {
   draw(seed: number, sit: Situation | null): RepSpec;
   /** The engine's settings for it. Make each config once and keep it: this is called every rep. The engine must end the rep by itself (`sim.maxPlayDurationMs`). */
   config(sit: Situation): ResolvedConfig;
+  /** The field the screen draws, where it isn't the 16-yard lane (`laneBase`): the same base `config` starts from. */
+  base?(): GameConfig;
   setup(config: ResolvedConfig, seed: number, spec: RepSpec): PlaySetup;
-  /** Lined up with the play called, ready to snap. */
-  lineUp(config: ResolvedConfig, setup: PlaySetup): PlayState;
   men(s: PlayState): Men;
 
   // The mind
@@ -95,23 +100,30 @@ export interface Drill {
   /** The options open to him now, one bit each; bit 0 always. */
   open(s: PlayState, scene: Scene, side: Side, men: Men): number;
   /** His choice as engine inputs, sent at each look (every 100 ms). */
-  inputs(s: PlayState, scene: Scene, side: Side, option: number, men: Men): PlayerInput[];
+  inputs(s: PlayState, scene: Scene, side: Side, option: number, men: Men): Sent[];
   /** Sent on the ticks between looks, for an input that has to be held. */
-  hold?(s: PlayState, scene: Scene, side: Side, option: number, men: Men): PlayerInput[];
+  hold?(s: PlayState, scene: Scene, side: Side, option: number, men: Men): Sent[];
   /** Is there something to decide now? (After the snap, before the whistle, and whatever else the drill needs.) */
   live(s: PlayState): boolean;
-  /** Sent once, before the first tick. */
-  start?(s: PlayState, men: Men): PlayerInput[];
+  /** Sent with the snap (taking men from the engine before it: `{ type: 'mind', id }`). */
+  snap?(s: PlayState, men: Men): Sent[];
+  /** Sent once, before the first tick after it. */
+  start?(s: PlayState, men: Men): Sent[];
   /** Sent every live tick for anyone on the field who isn't learning (the passer who must throw it, say). */
-  extra?(s: PlayState, scene: Scene, men: Men): PlayerInput[];
+  extra?(s: PlayState, scene: Scene, men: Men): Sent[];
 
   // A person in his place
   /** The option his thumbs come closest to. */
   read(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): number;
   /** Did he press something (not just steer)? Default: a carrier's move or a defender's action. */
   pressed?(yours: readonly PlayerInput[]): boolean;
-  /** His thumbs as what the engine needs for this man (a blocker has no `steer`). Default: as they are. */
-  mine?(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): PlayerInput[];
+  /**
+   * His thumbs as what the engine needs for this man (`steer` and `defSteer` as a mind's `go`, say). With it the screen's
+   * stick is his from snap to whistle. Without it the screen is as it is for a carrier and a defender.
+   */
+  mine?(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): Sent[];
+  /** The offense's man throws: the throw controls are his too. */
+  throws?: boolean;
 
   // The pay
   /** What the job has paid him so far, 0 to 1. Only the goal: nothing for how. */
@@ -126,6 +138,8 @@ export interface Drill {
 /** How many numbers a mind of this drill reads. */
 export const inputsOf = (d: Drill): number => d.seen + (d.strength ? 1 : 0);
 export const sceneFor = (drill: Drill, sit: Situation, asks?: Assignments): Scene => ({ config: drill.config(sit), sit, drill, ...(asks ? { asks } : {}) });
+/** Lined up with the play called, ready to snap, as the screen does it. */
+export const lineUp = (d: Drill, config: ResolvedConfig, setup: PlaySetup): PlayState => applyPresnapInputs(createPlay(config, setup), [{ type: 'callPlay', playId: d.playId }], config).state;
 /** The same drill with pay by share, which the man sees. */
 export const withStrength = (d: Drill): Drill => ({ ...d, strength: true });
 
