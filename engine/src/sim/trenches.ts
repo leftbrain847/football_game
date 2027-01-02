@@ -674,7 +674,8 @@ export function trenchTick(state: PlayState, config: ResolvedConfig): PlayState 
     if (mind) {
       u = mind.u;
       move = 0;
-      shaped = { step: mind.step, shedFactor: 1 };
+      // The same odds to get off it as anyone in this pocket has.
+      shaped = { step: mind.step, shedFactor: pocket ? pocketMove(e, r, ball, diff, 0, 0, state, config).shedFactor : 1 };
     } else if (e.drive) {
       // Run block: the blocker drives him along the drive (back toward the ball if the defender wins).
       const P = config.run.push;

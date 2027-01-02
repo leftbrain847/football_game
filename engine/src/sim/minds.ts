@@ -15,8 +15,12 @@ import type { ActivePath, HumanDefender } from './state';
 export type MindAct =
   /** A defender in a block: work free. He may name a rush move, and the side (absent: a plain shed). */
   | { do: 'shed'; move?: DuRushMove; dir?: -1 | 1 }
+  /** A blocker with a driven rusher on him: sit down against a bull rush (`next.du`; it costs him against the others). */
+  | { do: 'sit' }
   /** Defender near the man with the ball (a runner, or the passer still holding it): leave his feet for him. */
   | { do: 'tackle' }
+  /** …the plain dive, the one a person's action button makes (Learned Oklahoma's). The same as `tackle` with `next.du` off. */
+  | { do: 'dive' }
   /** Defender near where a pass comes down: go up for it, or knock it away. */
   | { do: 'pick' }
   | { do: 'swat' }
