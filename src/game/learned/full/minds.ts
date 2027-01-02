@@ -64,9 +64,10 @@ export class DialMinds {
   /** Matchups a man was in this snap with no mind for it, by id. */
   readonly lacked = new Map<string, string>();
   private empties = new Map<Drill, Record<Side, Net>>();
-  private own = new Map<string, Own>();
+  private own: Map<string, Own>;
   private due: { own: Own; steps: number; looks: number }[] = [];
-  constructor(private library: Library) {}
+  /** `from`: the men of another `DialMinds`, sharing what each has learned there. `still`: they play with it and learn nothing more. */
+  constructor(private library: Library, from: DialMinds | null = null, private still = false) { this.own = from?.own ?? new Map(); }
   private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
 
   /** A snap is lined up with these dials. */
@@ -78,8 +79,8 @@ export class DialMinds {
     for (const s of snap.spots) {
       const d = dialsOf(snap.dials, s.place);
       if (d.learning === 'ai') continue;
-      const learns = d.keeps && d.strength !== 'none';
-      men[s.id] = { ask: d.strength, learns, wander: learns ? COACH.least : 0, mind: (m, side) => this.netOf(s.id, m, side, d.strength === 'none' ? 0 : d.learning, learns) };
+      const keeps = d.keeps && d.strength !== 'none', learns = keeps && !this.still;
+      men[s.id] = { ask: d.strength, learns, wander: learns ? COACH.least : 0, mind: (m, side) => this.netOf(s.id, m, side, d.strength === 'none' ? 0 : d.learning, keeps) };
     }
     this.team = new Team(snap.config, snap.sit, men, snap.seed, this.draw);
   }

@@ -30,7 +30,7 @@ export const FULL_WORDS = {
   aiMan: 'Runs on today\u2019s AI, which always follows its assignment',
   mixed: 'They differ: a tap sets them all',
   same: 'Same snap', other: 'New snap', snap: 'Snap', call: (f: FullSession) => `${f.play.label} v ${f.settings.defense}`, men: 'Men and dials', play: 'Play', close: 'Play', score: (n: number, epa: number) => `${n} snap${n === 1 ? '' : 's'} · ${epa >= 0 ? '+' : ''}${epa.toFixed(2)} EPA each`,
-  tryMany: `Try ${TRIAL.snaps} snaps`, trying100: (n: number) => `${n} of ${TRIAL.snaps}…`,
+  tryMany: `Try ${TRIAL.snaps}`, practice: `Practice ${TRIAL.snaps}`, practiced: 'Practiced · ', own: ' · with what they learned here', trying100: (n: number) => `${n} of ${TRIAL.snaps}…`,
   tried: (t: Tried) => `${t.yards.toFixed(1)} yds · ${t.epa >= 0 ? '+' : ''}${t.epa.toFixed(2)} EPA · ${Math.round(100 * t.good)}% good`,
   side: (d: ManDials | null) => (!d ? 'Mixed' : d.learning === 'ai' ? "Today's AI" : `${FULL_WORDS.learned(d.learning)}${d.learning === 0 ? '' : ` ${FULL_WORDS.strong(d.strength)}`}`),
   zone: 'Nobody has learned to guard an area yet: in a zone, a learned defender goes with the nearest receiver.',
@@ -40,7 +40,7 @@ export const FULL_WORDS = {
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
   looksAt: (n: string) => ` · looking at ${n}`, trying: 'trying something', waiting: 'Waiting for the snap', ai: "Today's AI",
   onField: 'On the field', look: 'How they line up', defense: 'Defense', before: 'The man before', after: 'The next man', hold: 'Freeze', go: 'Go on',
-  forget: 'Forget what they learned here',
+  forget: 'Forget', forgetAll: 'Everyone forgets what he learned here',
 };
 
 /** A frame's share for going over the last snap, between snaps, ms. */
@@ -95,12 +95,15 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   // Many snaps with no screen, a few ms a frame while lined up: what a setting is worth. The last few stay for comparing.
   let trial: Trial | null = null, said = 0;
   const trials: { what: string; tried: Tried }[] = [];
-  const tryMany = (): void => { trial = new Trial(set, o.library, withMen); said = 0; acts?.redraw(); };
+  let practiced = 0;
+  const learnsNow = (): boolean => session.spots.some((x) => { const d = dialsOf(set.dials, x.place); return d.keeps && d.learning !== 'ai' && d.strength !== 'none'; });
+  const tryMany = (learn: boolean): void => { trial = new Trial(set, o.library, withMen, session.minds, learn ? (o.start ^ Math.imul(++practiced, 0x9e3779b1)) >>> 0 : null); said = 0; acts?.redraw(); };
+  const whatOf = (t: Trial): string => `${t.practice === null ? '' : W.practiced}${session.play.label}: ${sides()}${t.practice === null && learnsNow() && session.spots.some((x) => session.minds.learnedHere(x.id) > 0) ? W.own : ''}`;
   const sides = (): string => { const on = session.spots.map((x) => x.place); return `${W.side(sideDials(set.dials, 'offense', on))} v ${W.side(sideDials(set.dials, 'defense', on))}`; };
   const tryOn = (until: () => boolean): void => {
     if (!trial) return;
     trial.run(until);
-    if (trial.done) { trials.unshift({ what: `${session.play.label}: ${sides()}`, tried: trial.tried }); trials.length = Math.min(trials.length, 3); trial = null; if (up) acts?.redraw(); }
+    if (trial.done) { trials.unshift({ what: whatOf(trial), tried: trial.tried }); trials.length = Math.min(trials.length, 3); trial = null; if (up) acts?.redraw(); }
     else if (trial.n >= said + 10) { said = trial.n; if (up) acts?.redraw(); }
   };
   let frozen = false;
@@ -152,15 +155,16 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     const hereOf = (id: string): number => session.minds.learnedHere(id), here = picked.length === 1 ? hereOf(spotOf(picked[0]!).id) : 0, anyKept = session.spots.some((x) => hereOf(x.id) > 0);
     const keepsOn = el('button', { className: `lo-learn${keeps && learned !== 'ai' ? ' on' : ''}`, text: W.keeps(!!keeps && learned !== 'ai', here), onClick: () => { turn({ keeps: !keeps }); keep(); } });
     keepsOn.setAttribute('aria-pressed', String(!!keeps));
+    const forget = el('button', { className: 'lo-learn', text: W.forget, onClick: () => { session.minds.forget(); acts?.again(); } });
+    forget.setAttribute('aria-label', W.forgetAll);
     keepsOn.disabled = learned === 'ai';
     return [
       el('div', { className: 'fp-side' }, [row('Who', GROUP_IDS.map((g) => chip(W.groups[g], group === g, () => { picked = [...groupOf(g)]; drawCard(); acts?.redraw(); })), 'fp-groups'),
         map()]),
       el('div', { className: 'fp-side' }, [
       el('div', { className: 'fp-who' }, [el('b', { text: who }), ...(job ? [el('span', { text: job })] : [])]),
-      el('div', { className: 'lo-job' }, [el('div', { className: 'lo-job-head' }, [el('span', { text: W.learning }), keepsOn]), row(W.learning, LEARNINGS.map((l) => chip(W.learned(l), learned === l, () => turn({ learning: l }))), 'fp-six')]),
+      el('div', { className: 'lo-job' }, [el('div', { className: 'lo-job-head' }, [el('span', { text: W.learning }), ...(anyKept ? [forget] : []), keepsOn]), row(W.learning, LEARNINGS.map((l) => chip(W.learned(l), learned === l, () => turn({ learning: l }))), 'fp-six')]),
       el('div', { className: 'lo-job' }, [el('span', { text: `${W.strength}: ${learned === 'ai' ? W.aiMan : strength === undefined ? W.mixed : W.explain(strength)}` }), jobs]),
-      ...(anyKept ? [row(W.forget, [chip(W.forget, null, () => { session.minds.forget(); acts?.again(); })])] : []),
       ]),
     ];
   }
@@ -183,7 +187,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     ...(session.zoneUntaught ? [el('div', { className: 'lo-count', text: W.zone })] : []),
     ...(session.minds.lacked.size ? [el('div', { className: 'lo-count', text: W.lacked(session.minds.lacked.size) })] : []),
     ...trials.map((t) => el('div', { className: 'fp-tried' }, [el('span', { text: t.what }), el('b', { text: W.tried(t.tried) })])),
-    el('div', { className: 'lo-row lo-end' }, [chip(trial ? W.trying100(trial.n) : W.tryMany, trial ? true : null, () => { if (trial) { trial = null; acts?.redraw(); } else tryMany(); }), el('button', { className: 'next lo-snap', text: W.snap, onClick: () => acts?.snap() })]),
+    el('div', { className: 'lo-row lo-end' }, [...(trial ? [chip(W.trying100(trial.n), true, () => { trial = null; acts?.redraw(); })] : [chip(W.tryMany, null, () => tryMany(false)), ...(learnsNow() ? [chip(W.practice, null, () => tryMany(true))] : [])]), el('button', { className: 'next lo-snap', text: W.snap, onClick: () => acts?.snap() })]),
   ]);
 
   return {
