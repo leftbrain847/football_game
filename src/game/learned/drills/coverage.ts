@@ -76,4 +76,5 @@ export const COVERAGE: Drill | null = {
     const g = gradeAt(s, sit, men), open = g.caught >= COVERAGE_REP.openAt, far = g.off > 2;
     return { made: open, yards: sitOf(sit).spot.up, headline: open ? 'Open' : far ? 'Not at his spot' : 'Covered', detail: `${g.room.toFixed(1)} yards between them · caught ${Math.round(100 * g.caught)}% of the time` };
   },
+  trained: () => import('../trained/coverage.json'),
 };
