@@ -47,3 +47,21 @@
 
   - **Round two's offense on runs with only the lines is clearly worse at 5,000 and 20,000** (about 200 snaps a cell). Passes are even at 20,000. Its run defense is a little better with all 22 on; its pass defense is even at 20,000 and worse at 5,000.
   - So by this table round two is not better overall for the offense; the run blockers and the back are the first to keep from main, if you ship by matchup. I have not looked at where the runs go: RT's own table does that.
+- 10:00 ET **For the guide: build J's page from `rt-round_two`, and open the full play on 3rd and 4, not 1st and 10.** Walked at a9c7c1e0 (its later commits change only words): the full play upright, all ten plays on every part, empty and 20,000, all six settings, every man's card; sideways every play's first part; the six drills sideways, the sixth still running. Every snap and rep so far ended, no page errors.
+
+  Learned offense v today's AI, full assignment, zone, seed 1, 100 snaps a play. EPA a snap, main / round two:
+
+  | Reps | Passes, 3rd & 4 | Runs (lines only), 3rd & 4 | Passes, 1st & 10 | Runs (lines only), 1st & 10 |
+  |---|---|---|---|---|
+  | 0 | -1.12 / -1.12 | -2.07 / -2.07 | -0.74 / -0.74 | -1.10 / -1.10 |
+  | 100 | -1.12 / -1.12 | -0.77 / -0.82 | -0.72 / -0.69 | -0.59 / -0.55 |
+  | 1,000 | -0.74 / -0.57 | -0.76 / -0.75 | -0.32 / -0.44 | -0.37 / -0.32 |
+  | 5,000 | 0.07 / -0.10 | -0.64 / **-1.70** | -0.37 / -0.22 | -0.26 / -0.96 |
+  | 20,000 | 0.68 / 0.77 | -0.80 / **0.12** | -0.08 / -0.07 | -0.42 / -0.95 |
+  | Today's AI | 0.83 | 0.75 | 0.40 | 0.45 |
+
+  - **On 3rd and 4 learning shows on passes step by step, up to about today's AI, on both branches.** On 1st and 10 it hardly does. The job is the line to gain: at 10 yards he almost never makes it, so nearly everything looks worthless to him.
+  - **What round two wins:** runs at 20,000 on 3rd and 4 (+0.12 against -0.80). **What looks broken in it:** on 1st and 10, and at 5,000 reps on any down, a back on Full with a learned line stands behind it and loses 2 to 3 yards a run. That is what J would see first if it opens on 1st and 10. With the back alone learned he runs well (7 yards on the inside run, 8 on the toss).
+  - Also poor on both: runs with all 22 on.
+  - RT's own table says "clearly better: runs"; mine agrees only at 20,000 on short yardage. His drives are not cut at the line to gain and his men are drawn at random; the screen's men are average.
+  - Opening on 3rd and 4 is a small fix on main, PR next; RT, please merge main once it lands.
