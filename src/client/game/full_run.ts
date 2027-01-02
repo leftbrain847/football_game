@@ -9,9 +9,10 @@ import { averageLineup } from '../../game/rep';
 import { GROUP_IDS, LEARNINGS, dialsOf, groupOf, mapOf, setDials, shared, shortName, type GroupId, type Learning, type ManDials } from '../../game/learned/full/dials';
 import { ASSIGNMENTS, SHARE, ringAt, type Assignment } from '../../game/learned/drill';
 import { CORE, CORE_LOOKS, CORE_PLAYS, partsOf, placeName, type CorePart } from '../../game/learned/core_plays';
+import { TRIAL, Trial, sideDials, type Tried } from '../../game/learned/full/trial';
 import { DEFENSE_IDS, FullSession, SITUATIONS, SPEEDS, pickPlay, readFull } from '../../game/learned/full/session';
 import { DialMinds, type Library, type Now } from '../../game/learned/full/minds';
-import { describePlay } from '../../game/session';
+import { describePlay, type NextPlay } from '../../game/session';
 import { el } from '../ui';
 import type { LearnedRun, PanelActs } from './learned_run';
 import './learned_run.css';
@@ -29,6 +30,11 @@ export const FULL_WORDS = {
   aiMan: 'Runs on today\u2019s AI, which always follows its assignment',
   mixed: 'They differ: a tap sets them all',
   same: 'Same snap', other: 'New snap', snap: 'Snap', call: (f: FullSession) => `${f.play.label} v ${f.settings.defense}`, men: 'Men and dials', play: 'Play', close: 'Play', score: (n: number, epa: number) => `${n} snap${n === 1 ? '' : 's'} · ${epa >= 0 ? '+' : ''}${epa.toFixed(2)} EPA each`,
+  tryMany: `Try ${TRIAL.snaps} snaps`, trying100: (n: number) => `${n} of ${TRIAL.snaps}…`,
+  tried: (t: Tried) => `${t.yards.toFixed(1)} yds · ${t.epa >= 0 ? '+' : ''}${t.epa.toFixed(2)} EPA · ${Math.round(100 * t.good)}% good`,
+  side: (d: ManDials | null) => (!d ? 'Mixed' : d.learning === 'ai' ? "Today's AI" : `${FULL_WORDS.learned(d.learning)}${d.learning === 0 ? '' : ` ${FULL_WORDS.strong(d.strength)}`}`),
+  zone: 'Nobody has learned to guard an area yet: in a zone, a learned defender goes with the nearest receiver.',
+  even: 'Near even: he mixes, and tends to keep going',
   none: 'No trained mind', stands: (why: string) => `No trained mind for this: ${why}. He stands.`,
   engine: (why: string) => `The engine does this part for him: ${why}.`, idle: (why: string) => `Nothing to decide: ${why}.`,
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
@@ -68,7 +74,8 @@ class ThoughtCard {
       (e.children[1]!.firstElementChild as HTMLElement).style.width = shut || open.every((v) => v === 0) ? '0%' : `${Math.round((100 * (r.worth - lo)) / span)}%`;
       e.children[2]!.textContent = shut ? '' : r.worth === 0 ? '0' : r.worth.toFixed(2);
     });
-    this.foot.textContent = lacked ? W.lacked(lacked) : '';
+    const best = Math.max(...open), took = now?.kind === 'mind' ? rows[now.picked]?.worth ?? NaN : NaN, even = now?.kind === 'mind' && !now.tried && took < best && best !== took;
+    this.foot.textContent = [even ? W.even : '', lacked ? W.lacked(lacked) : ''].filter(Boolean).join(' · ');
   }
 }
 
@@ -76,7 +83,7 @@ export interface FullOptions { stored: unknown; keep: (v: unknown) => void; libr
 
 export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   const W = FULL_WORDS;
-  let onField: Record<string, LineupPlayer> = {};
+  let onField: Record<string, LineupPlayer> = {}, np: NextPlay | null = null;
   // Average men on both sides, each with his own ratings and body.
   const withMen = (setup: PlaySetup, fresh: PlayState): PlaySetup => {
     onField = { ...personnelFor(fresh, averageLineup(), averageLineup()) };
@@ -85,6 +92,17 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   };
   const session: FullSession = new FullSession(readFull(o.stored), o.start, new DialMinds(o.library), withMen), set = session.settings;
   let picked: string[] = ['RB'], over = true, tab: 'men' | 'play' = 'men', acts: PanelActs | null = null;
+  // Many snaps with no screen, a few ms a frame while lined up: what a setting is worth. The last few stay for comparing.
+  let trial: Trial | null = null, said = 0;
+  const trials: { what: string; tried: Tried }[] = [];
+  const tryMany = (): void => { trial = new Trial(set, o.library, withMen); said = 0; acts?.redraw(); };
+  const sides = (): string => { const on = session.spots.map((x) => x.place); return `${W.side(sideDials(set.dials, 'offense', on))} v ${W.side(sideDials(set.dials, 'defense', on))}`; };
+  const tryOn = (until: () => boolean): void => {
+    if (!trial) return;
+    trial.run(until);
+    if (trial.done) { trials.unshift({ what: `${session.play.label}: ${sides()}`, tried: trial.tried }); trials.length = Math.min(trials.length, 3); trial = null; if (up) acts?.redraw(); }
+    else if (trial.n >= said + 10) { said = trial.n; if (up) acts?.redraw(); }
+  };
   let frozen = false;
   /** Lined up, the panel over the field. */
   let up = true;
@@ -162,8 +180,10 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   const build = (): HTMLElement => el('div', { className: 'lo-panel fp-panel' }, [
     row('Settings', [chip(W.men, tab === 'men', () => { tab = 'men'; acts?.redraw(); }), chip(W.call(session), tab === 'play', () => { tab = 'play'; acts?.redraw(); })]),
     ...(tab === 'men' ? [el('div', { className: 'fp-sides' }, menTab())] : playTab()),
+    ...(session.zoneUntaught ? [el('div', { className: 'lo-count', text: W.zone })] : []),
     ...(session.minds.lacked.size ? [el('div', { className: 'lo-count', text: W.lacked(session.minds.lacked.size) })] : []),
-    el('div', { className: 'lo-row lo-end' }, [el('button', { className: 'next lo-snap', text: W.snap, onClick: () => acts?.snap() })]),
+    ...trials.map((t) => el('div', { className: 'fp-tried' }, [el('span', { text: t.what }), el('b', { text: W.tried(t.tried) })])),
+    el('div', { className: 'lo-row lo-end' }, [chip(trial ? W.trying100(trial.n) : W.tryMany, trial ? true : null, () => { if (trial) { trial = null; acts?.redraw(); } else tryMany(); }), el('button', { className: 'next lo-snap', text: W.snap, onClick: () => acts?.snap() })]),
   ]);
 
   return {
@@ -180,6 +200,8 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     // The picked man, and where his job is if it is a place (a receiver's spot, a zone, a gap).
     marks(s) { const me = s.disks.find((d) => d.id === spotOf(picked[0]!).id), at = me && session.jobs[me.id]?.spot; return [...(me ? [ringAt(me.pos, 0.9)] : []), ...(at ? [ringAt(at, 0.5)] : [])]; },
     snap() {
+      // Lined up again with something changed: a trial under way was of the old setting.
+      trial = null;
       if (over) session.begin(); else session.line();
       over = false;
       // A man this part of the play leaves out can't stay picked.
@@ -187,9 +209,9 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
       up = true;
       card.root.hidden = true;
       drawCard();
-      return { offense: 0, setup: session.setup, config: session.config, onField, layers: [] };
+      return (np = { offense: 0, setup: session.setup, config: session.config, onField, layers: [] });
     },
-    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...session.inputs(s), ...yours]; if (up && s.phase === 'live') { up = false; card.root.hidden = false; } drawCard(); return out; },
+    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...session.inputs(s), ...yours]; if (np) np.config = session.config; if (up && s.phase === 'live') { up = false; card.root.hidden = false; } drawCard(); return out; },
     whistle(s) {
       over = true;
       const r = session.end(s), told = describePlay(s.result!, r.outcome as Parameters<typeof describePlay>[1], r.yards, { onField, toGo: session.setup.distance ?? 10 });
@@ -201,7 +223,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     },
     hint: () => '',
     panel(a) { acts = a; return build(); },
-    idle() { const t0 = performance.now(); session.minds.study(() => performance.now() - t0 > STUDY_MS); },
+    idle() { const t0 = performance.now(); const late = (): boolean => performance.now() - t0 > STUDY_MS; if (!session.minds.study(late)) tryOn(late); },
     leaving(go) { keep(); card.root.remove(); go(); return true; },
   };
 }
