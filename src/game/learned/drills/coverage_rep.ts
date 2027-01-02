@@ -15,12 +15,12 @@ export interface RouteGoal extends Spot { label: string }
 
 /** The same few goals, over and over: the spots the six core passes ask a receiver to reach. Each is known by its yards past the line (`up`). */
 export const ROUTE_GOALS: readonly RouteGoal[] = [
-  { label: 'Shallow cross', across: 14, up: 3, ms: 2400 },
+  { label: 'Shallow', across: 14, up: 3, ms: 2400 },
   { label: 'Stick', across: -2, up: 4, ms: 2000 },
   { label: 'Out', across: -7, up: 5, ms: 1800 },
   { label: 'Slant', across: 5, up: 6, ms: 1500 },
   { label: 'Curl', across: 1, up: 10, ms: 2800 },
-  { label: 'Deep cross', across: 17, up: 16, ms: 3600 },
+  { label: 'Cross', across: 17, up: 16, ms: 3600 },
   { label: 'Go', across: 0, up: 18, ms: 2450 },
 ];
 
@@ -37,6 +37,8 @@ export interface CoverageConfig {
   any: { across: Range; up: Range; timeShare: Range; paceYdsPerS: number; startMs: number; /** The soonest a throw can be there. */ leastMs: number };
   /** The receiver is called open when a ball on the spot is caught at least this often. Words and the count only: his pay is the chance itself. */
   openAt: number;
+  /** The ring round his spot on the screen: from `hi` yards at the snap to `lo` when the ball is there. */
+  markYds: Range;
   rating: Range;
   receiverRatings: readonly (keyof Ratings)[];
   coverRatings: readonly (keyof Ratings)[];
@@ -51,6 +53,7 @@ export const COVERAGE_REP: CoverageConfig = {
   sidelineYds: 2,
   any: { across: { lo: -9, hi: 19 }, up: { lo: 1, hi: 30 }, timeShare: { lo: 0.6, hi: 1.8 }, paceYdsPerS: 8.5, startMs: 800, leastMs: 1500 },
   openAt: 0.75,
+  markYds: { lo: 0.8, hi: 3 },
   rating: { lo: 15, hi: 95 },
   receiverRatings: ['speed', 'acceleration', 'agility', 'routeRunning', 'hands', 'jumping'],
   coverRatings: ['speed', 'acceleration', 'agility', 'coverage', 'jumping'],
@@ -59,7 +62,7 @@ export const COVERAGE_REP: CoverageConfig = {
 };
 
 /** A rep's situation: down and distance, the spot, and where the two line up (`side` +1: right of the ball). */
-export interface CoverageSit extends Situation { spot: Spot; side: 1 | -1; splitYds: number; cushionYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn: boolean }
+export interface CoverageSit extends Situation { spot: Spot; side: 1 | -1; splitYds: number; cushionYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn?: boolean }
 
 const within = (u: number, r: Range): number => r.lo + u * (r.hi - r.lo);
 
