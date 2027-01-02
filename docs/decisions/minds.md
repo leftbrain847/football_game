@@ -34,7 +34,7 @@ openActs(s, 'd3', config); // ['shed'] – what would do something this tick: a 
 | Receiver v coverage | `go` | `go` |
 | Passer v pressure | `go` in the pocket, `throw`, `throwAway`, `tuck` | `go`, `shed`, `tackle` |
 | At the ball | `go`, `catch` | `go`, `pick`, `swat` |
-| Carrier v tackler | `go`, `move` | `go`, `tackle` |
+| Carrier v tackler | `go`, `move` | `go`, `dive` (the plain dive a person's button makes, what Learned Oklahoma teaches; `tackle` with `next.du` is the harder launch at him) |
 
 ## Blocks with a driven man in them (`minds_block.ts`, numbers in `config/minds.ts`)
 

@@ -19,6 +19,8 @@ export type MindAct =
   | { do: 'sit' }
   /** Defender near the man with the ball (a runner, or the passer still holding it): leave his feet for him. */
   | { do: 'tackle' }
+  /** …the plain dive, the one a person's action button makes (Learned Oklahoma's). The same as `tackle` with `next.du` off. */
+  | { do: 'dive' }
   /** Defender near where a pass comes down: go up for it, or knock it away. */
   | { do: 'pick' }
   | { do: 'swat' }
