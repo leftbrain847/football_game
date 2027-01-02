@@ -18,7 +18,7 @@ export const PASS_BLOCK: Drill = {
   id: 'pass_block',
   playId: HOLD.playId,
   words: {
-    title: 'Learned pass block',
+    title: 'Pass blocker v rusher',
     tile: 'Pass blocker v rusher',
     man: { back: 'Blocker', tackler: 'Rusher' },
     job: { back: 'Keep him off', tackler: 'Reach the passer' },

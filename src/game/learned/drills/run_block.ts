@@ -102,7 +102,7 @@ export const RUN_BLOCK: Drill | null = {
   id: 'learned_run_block',
   playId: C.playId,
   words: {
-    title: 'Learned run block',
+    title: 'Run blocker v defender',
     tile: 'Run blocker v defender',
     man: { back: 'Blocker', tackler: 'Defender' },
     job: { back: 'Open the gap', tackler: 'Get to the ball' },

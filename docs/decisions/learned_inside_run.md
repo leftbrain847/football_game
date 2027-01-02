@@ -39,4 +39,9 @@ Between seeds a cell moves by up to 10 points, 17 at 1,000 reps.
   - **More practice:** 20,000 snaps in the run, from empty: 47% and 52% (seeds 1 and 2, 450 snaps a cell). No better than 5,000.
   - **Finer running angles** (six more, and the gap and the three next defenders in view), 5,000 snaps: 52, 42 and 54% by seed.
   - Left to test: he mixes options that are within 0.03 of each other, and held to his job nearly all of them are (RT's `rt-finer`, waiting for J).
+- Not known: why today's AI is better. Four guesses were tested and none is it:
+  - **More practice:** 20,000 snaps in the run, from empty: 47% and 52% (seeds 1 and 2, 450 snaps a cell). No better than 5,000.
+  - **Finer running angles** (six more, and the gap and the three next defenders in view), 5,000 snaps: 52, 42 and 54% by seed.
+  - **Telling his options apart finer** (three times and fifteen times, full assignment, minds as trained, 1,800 snaps a cell): 45% either way at 20,000 reps, against 44%.
+  - **Seeing the gap his play gives him,** trained in the drill (round two): 44% at 20,000 reps, 42% at 5,000 (seeds 1 and 2, 600 snaps a cell). In the drill the gap is always straight ahead, so he can only learn to use it in the run.
 - Not measured: the back with the other 21 men learned too (lane RT trains them together), man coverage, toss, and his blockers learned.
