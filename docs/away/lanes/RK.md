@@ -153,3 +153,23 @@
     So its new drill files alone make long-trained runs worse, not better. One group at a time against today's AI at 20,000: back +0.15 (main +0.33), line -0.15 (-0.26), front +0.20 (+0.37: the front got better). With the finer choosing: runs -0.32 at 20,000 and -0.67 at 5,000. The run together has to make that up: **hold its table against these**
   - Drills, 300 reps a cell: the cover man now gains at 100 reps (91 to 68% open) but not by 20,000 (79%); the pass blocker and the run blocker as before
   - **Red tests there, for RT's list for J:** `run_block.test.ts` "the blocker not the back behind him" (R1's change, known) and `full_play.test.ts` "runs every play…" (10 matchups came up where it asks for 11). The second isn't a fault in play: with trained minds "Play the ball", the one missing in the test's made-up minds, comes up in 292 to 299 of 300 passes
+- 08:56 ET | **Round one judged on main (e49ed706).** All eight core plays at 20,000 on every part of the field, upright, and their first part sideways, plus every setting and every man's card: 71 snaps, all ended, 0 page errors. The still camera keeps the men in the picture in the frames I looked at; upright they are tiny, sideways is the way to watch
+  - Everyone on the same dial, zone, EPA a snap: runs at 5,000 went from -0.17 to **+0.03**, at 20,000 from -0.25 to **-0.07**; passes did not change (-0.17 at 20,000; today's AI +0.42). Against the man call passes read the same (-0.20)
+  - `rt-round_two` at ef864402 (finer choosing in, its own run together not yet): passes 1,000 **+0.17** and 20,000 -0.05, better than main; runs at 5,000 and 20,000 **-0.67 and -0.62, much worse than main**. Not ready to put in front of J until the run together repairs the runs
+
+## Lines for the brief (main as of 08:50; to be redone if he opens round two)
+**Try first, in this order** (200 snaps a step measured; "Try 100 snaps" shows him the same thing):
+1. **Full play, Four verticals v zone, turn up only the passer.** 100: he throws it away to nobody (0.6 yards, -0.69 EPA). 1,000: +0.06. 5,000: +0.28. 20,000: +0.36 (15.6 yards). Today's AI: +0.94. The clearest picture of learning there is
+2. **Y-cross v zone, only the passer, 5,000 then 20,000:** +0.05 to +1.05, completing far more; here he beats today's AI (+0.68)
+3. **Inside run, lines only, turn up only the back.** Empty he stands and loses 5. 100: +0.14. 1,000: +0.33. After that level with today's AI (+0.42), no better
+4. **A drill: Receiver v coverage,** receiver at 100, 1,000, 5,000, 20,000 against a 20,000-rep cover man: open 22, 39, 74, 89% (measured 06:51, before the last small change to the other drills)
+
+**What will look wrong, and is:**
+- **Everyone learned at once isn't football yet,** least on passes: the passer throws after about 1.5 s and gains yards on 3 in 10. Turn men on one group at a time
+- **More isn't always better.** On Mesh, All curls and Shallow cross some steps go down: All curls v zone, the passer is +0.44 at 5,000 and -0.56 at 20,000
+- **Learned cover men are worse than today's** (200 snaps a play: today's AI lets up +0.43 a pass, learned ones +0.82 at 20,000, though they improve from +2.07 at 100), and nobody has learned to guard an area; the screen says so
+- **The learned line blocks worse than today's.** With line and back learned, runs at 20,000 are -0.23 against +0.46
+- **The assignment dial shows little** between EPA only and Full, and for the cover man Full is worse. Off is plain to see: he stands
+- The percentages are what a man thinks, not what happens
+**His first decision:** the finer choosing (`rt-finer`, or inside round two). It fixes part of the last three; one old test must change, which needs his yes
+- Not checked: a real phone (speed, sound, touch), the other looks (trips, four wide, two tight ends), "Keeps learning" over many snaps
