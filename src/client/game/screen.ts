@@ -4490,6 +4490,8 @@ export function runGame(
     // A lesson on defense: their pass goes when it is due.
     const thrown = tut && defending() ? theirLessonThrow(lesson(), curr) : null;
     if (thrown && !pending.some((i) => i.type === 'throw')) pending.push(thrown);
+    // The learned drill: whoever you aren't presses his own, taken down with yours.
+    if (learned) pending = learned.inputs(curr, pending);
     const wasPre = curr.phase === 'presnap';
     // A state set outside a step (a call, a presnap input) is a drawn frame too.
     frames.push(curr);
@@ -4502,7 +4504,7 @@ export function runGame(
     if (yours() && !watching && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
-    curr = played ?? step(curr, learned ? learned.inputs(curr, pending) : pending, cfg());
+    curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
     if (yours() && !watching && !tut && !repRun && lookedOff(prev, curr, cfg())) hud.pop(TIPS.lookedOff, 'good', MV.calloutMs);
     if (!watching && !tut && !repRun && (yours() || defending())) tips.used(tipsUsed(pending, prev, curr, cfg(), yours() ? 'offense' : 'defense'));
