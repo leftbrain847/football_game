@@ -137,7 +137,7 @@ export const PASSER: Drill | null = {
   playId: C.playId,
   words: {
     title: 'Passer v pressure',
-    tile: 'When to throw, and how hard',
+    tile: 'Passer v pressure',
     man: { back: 'Passer', tackler: 'Rusher' },
     job: { back: 'Complete it past the line', tackler: 'Stop the completion' },
     chance: { back: 'Chance he completes it if he…', tackler: 'Chance he stops it if he…' },

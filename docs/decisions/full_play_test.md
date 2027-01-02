@@ -11,7 +11,7 @@ Tap a man on the map, or a group or side, and a tap on a dial sets them all. A m
 
 A run with only the lines ends at the line to gain: nobody is left past it.
 
-**While it runs,** a card shows what the picked man is thinking: his matchup, whom he is on, and what each option is worth to him. Freeze stops the snap; ‹ › go to the next man, frozen or not. "Same snap" plays the same one again: same seed, same dials, same result.
+**While it runs,** a card shows what the picked man is thinking: his matchup, whom he is on, and what each option is worth to him. The camera stands still behind the offense with everyone in the picture, clear of the card, and only moves back for a man about to leave it (`src/game/still_camera.ts`); the camera button goes on to Tight, Medium and Wide and round again. Freeze stops the snap; ‹ › go to the next man, frozen or not. "Same snap" plays the same one again: same seed, same dials, same result.
 
 **Try 100 snaps** plays the setting a hundred times with no screen and says what it came to: yards, EPA and how often the snap gained EPA. Every try uses the same hundred seeds, so two settings meet the same luck, and the last three stay up to compare. One try is one sample: on luck alone an average of 100 snaps swings by about 0.1 EPA on runs and mesh and 0.2 on four verticals, so a gap under about 0.3 may be nothing. It uses the minds as they ship, not what a man has picked up here.
 
