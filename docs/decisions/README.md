@@ -42,6 +42,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Franchise](franchise.md): `src/franchise/` is pure (players, rosters, depth charts, season clock, versioned save with `migrateFranchise` + `validateFranchise`);
 - [Player faces](player_faces.md): every player has his own face, the same everywhere.
 - [Bodies on the field](bodies_on_the_field.md): each figure his own body and skin (from his face); detail by his share of the screen under one triangle budget, not metres; the close zoom (faces) is the replay's Close-up button only (never live play).
+- [Receiver v coverage, learned](learned_coverage.md): the job, what each man is told, how it pays, and how each stage of practice does against each other; in the lab.
 - [Careers and following](careers_and_following.md): `src/franchise/career/` (pure).
 - [The writer's stories over years](the_writers_stories.md): J, 2026-12-29: one thread a man for as long as he's here; it opens only when the facts make a story, asks a question and answers it from the seasons that follow
 - [Milestone captions](milestone_captions.md): in a franchise game (Exhibition or a season game;
@@ -117,10 +118,13 @@ One file per topic. Read the file for the area you're changing before you change
 - [One adaptive chooser](one_adaptive_chooser.md): every adaptive staff decision goes through `src/league/adapt/choose.ts` (pure;
 - [Laterals, learned](laterals_learned.md): in an adaptive league each offense's staff decides how often its carriers lateral, every snap, through the one chooser (`callLateral` in `sr
 - [Learned matchups](learned_matchups.md): the learning rebuild (decided, open, proposed) and its first playable piece, the one-on-one Learned Oklahoma drill.
+- [Learned passer](learned_passer.md): the passer v distance and pressure drill: when to throw, how hard, move or hold, against a rusher who comes at a time nobody is told.
 - [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
+- [Learned pass block](learned_pass_block.md): pass blocker v rusher as a learned drill: the rep, what each can do, what a near rusher costs a throw, and what three seeds learned.
 - [Learned: receiver v defender at the ball](learned_at_the_ball.md): the fifth matchup as a drill (the ball is in the air; catch it / stop the catch), what each man can do and sees, and what three trained seeds do at every stage; lab only.
 - [Run blocker v defender, learned](learned_run_block.md): the jobs, what each man sees and can do, its trained stages on three seeds, and what they do in a real run; in the lab only.
 - [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
+- [The full-play test](full_play_test.md): a core play with each man on his own two dials (how much he has learned, how strongly he follows his assignment), what the picked man is thinking while it runs, and how it is built.
 - [A direct snap to a man lined up wide](far_snap.md): J, 2026-12-29: a designed direct snap to a split receiver put the ball in his hands at once, 23 yards away, for 19 yards a snap; `next.pb.farSnap` throws it there; on in the New plays layer.
 - [Fourth down by win probability](fourth_down_by_win_probability.md): `src/league/adapt/wp.ts` (pure, numbers in `DEFAULT_WP_CONFIG`) is the league's own WP model, fitted only from simulated snaps (never real d
 - [Your fourth down](your_fourth_down.md): J, 2026-12-30: in a league game you play, your staff's call, the league's win odds and Go / Field goal / Punt (`src/game/fourth_ask.ts`, `GameRun.fourthDown`).

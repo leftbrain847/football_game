@@ -1,4 +1,4 @@
-import { angleOf, length } from '../math/vec';
+import { angleOf, length, type Vec } from '../math/vec';
 import type { DiskParams } from '../config/disk';
 import type { ResolvedConfig } from '../config/game';
 import { applyLos, reflectFieldEdges } from './boundaries';
@@ -6,7 +6,7 @@ import { diskParams } from './diskParams';
 import { bodiesOn, bodyRadius } from './collide';
 import { ratingFactor } from './ratings';
 import { followPath } from './pathFollow';
-import { routeCut } from './next/mn_breaks';
+import { breaksOn, cutOf, routeCut } from './next/mn_breaks';
 import { isReceiver, type Stone, type Phase } from './state';
 import { integrate, type SteerCommand } from './steering';
 import { MINDS } from '../config/minds';
@@ -52,7 +52,8 @@ export function advanceDisk(
   const sharp = !command && path?.sellYds !== undefined;
   if (!command && disk.drive) cmd = wayAhead(disk, base.maxSpeed);
   else if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim, sharp ? config.next.mn.breaks.sell.lastYds : 0));
-  const cut = sharp && path && cmd.type === 'seek' ? routeCut(disk, path, config) : null;
+  // A driven receiver (sim/minds.ts) cuts as sharply as on a drawn route, while he is turning onto his new way.
+  const cut = sharp && path && cmd.type === 'seek' ? routeCut(disk, path, config) : disk.drive !== undefined && !carrier && cmd.type === 'seek' && isReceiver(disk) && breaksOn(config) && turning(disk.vel, disk.drive) ? cutOf(disk, config) : null;
   if (cut) params = { ...params, turnRate: params.turnRate * cut.turn, accel: params.accel * cut.accel };
   const dt = config.sim.tickMs / 1000;
   // His heading as last worked out (the angle of the same velocity, so the same number), else integrate works it out.
@@ -78,6 +79,9 @@ export function advanceDisk(
   }
   return { ...disk, pos, vel, path, crossedLos, facing };
 }
+
+/** Is he running well off the way he means to go? */
+const turning = (vel: Vec, go: Vec): boolean => vel.x * go.x + vel.y * go.y < MINDS.cutCos * length(vel) * length(go);
 
 /** A driven man's standing order (sim/minds.ts) as a command: on the way he is going, so a throw to him leads him along it. */
 export function wayAhead(d: Pick<Stone, 'pos' | 'drive'>, topSpeed: number, plant = true): SteerCommand {
