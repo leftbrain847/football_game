@@ -20,9 +20,10 @@ For the lanes that build a drill. How to add a drill: [decisions/learned_drills.
 - **They start from their drills.** The men with N reps of their drills then practice N snaps together, for N = 100, 1,000, 5,000 and 20,000. Everyone in the same matchup shares one mind, as in the drills.
 - **What is practiced:** the six passes, the inside run and the toss, zone and man in turn. Passes three times in four without the lines, once with all 22; runs with the lines, the lines and linebackers, and once in four all 22. Each man draws his own assignment setting, his own ratings and body.
 - **How** (`PRACTICE`): one man in four tries things on a snap and the rest play what they think best; one drill rep beside every snap, the six drills in turn; a fifth of the drills' learning step. With everyone trying things, as in a drill, nobody learned his part: passes at 5,000 reps fell to -0.65 EPA a snap against today's AI, with drills alone at 0.06 (seed 1, 150 snaps, measured with the finer choosing that waits for J).
-- **Who ships with it: the blockers and the back, from 1,000 reps on.** Everyone else in the play test has his drill's mind, because practicing together did not make him better.
+- **Who ships with it: the blockers, from 1,000 reps on.** Everyone else in the play test has his drill's mind: practicing together did not make him better, or (the back) not in a way worth having.
+- **Why not the back:** the points below are mostly his, and he got them by leaving the play. With only the lines on the field nobody is out wide, so he ran round everyone: at 20,000 reps he crossed the line 9.7 yards right of the ball on the inside run (drill mind 2.2, today's AI 1.4; lane RP, 150 snaps). The table counted points and couldn't show it. With the blockers alone the runs are about what the drills give. The cure being tried: his job counts only through the gap he was given, and more of the practice has a defense outside.
 
-EPA a snap for the offense on runs with only the lines, 500 fresh snaps a number. "Drills": blockers and back with their drills alone; "together": seeds 1 / 2. Seed 1 ships.
+EPA a snap for the offense on runs with only the lines, 500 fresh snaps a number. "Drills": blockers and back with their drills alone; "together": **both** after practicing together, seeds 1 / 2. Only the blockers ship (seed 1), so these are not the numbers of what ships.
 
 | Reps, setting | v today's AI: drills | together | v the 5,000-rep drill defenders: drills | together |
 |---|---|---|---|---|
