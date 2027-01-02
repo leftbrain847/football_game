@@ -33,6 +33,7 @@ export const LEARNED_WORDS = {
   /** What he says is what he believes, not the odds: after 1,000 reps both men can be far too sure. */
   thinks: 'He thinks it works if he…',
   mind: { none: 'No assignment', epa: 'EPA if he…', mixed: 'Mix of job and EPA if he…' },
+  lead: 'the play gets going first',
   trying: 'trying something', learned: 'Learned',
   send: {
     head: (n: number) => `Send your ${n} rep${n === 1 ? '' : 's'}?`,
@@ -96,10 +97,12 @@ class MindPanel {
     this.root.setAttribute('aria-hidden', 'true');
     if (session.drill.strength) for (const side of SIDES) if (session.drill.rows[side].length > MIND_LINES) this.cols[side].head.parentElement!.classList.add('long');
   }
-  draw(): void {
+  /** `lead`: the play is on, and it isn't theirs to decide yet (a route being run to the throw). */
+  draw(lead = false): void {
     const W = LEARNED_WORDS, D = this.session.drill;
     for (const side of SIDES) {
       const c = this.cols[side], m = this.session.mind[side], a = this.session.settings.asks[side], you = this.session.yours === side;
+      if (lead) { c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${W.lead}`; continue; }
       c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${a === 'none' ? W.mind.none : a === 'line' ? (D.strength ? W.thinks : D.words.chance[side]) : a === 'epa' ? W.mind.epa : W.mind.mixed}${m?.tried ? ` (${W.trying})` : ''}`;
       D.rows[side].forEach((r, i) => {
         const open = m ? r.of.filter((o) => !Number.isNaN(m.worth[o] ?? NaN)) : [], v = open.length ? Math.max(...open.map((o) => m!.worth[o]!)) : NaN;
@@ -230,7 +233,7 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
       mind.draw();
       return { offense: set.seat === 'tackle' ? 1 : 0, setup, config, onField, layers: [] };
     },
-    inputs(s, yours) { const out = session.inputs(s, yours); mind.draw(); return out; },
+    inputs(s, yours) { const out = session.inputs(s, yours); mind.draw(lab && s.phase === 'live' && !D.live(s) && !SIDES.some((x) => session.mind[x])); return out; },
     whistle(s) {
       over = true;
       open = false;
