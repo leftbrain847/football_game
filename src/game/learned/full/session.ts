@@ -94,7 +94,9 @@ export class FullSession {
   /** The snap lined up (again: a setting changed before it). */
   line(): void {
     const S = this.settings;
-    this.config = configOf(S);
+    const c = configOf(S);
+    // A snap's own copy: a run with men left out is whistled dead at the line to gain (`inputs`).
+    this.config = { ...c, yac: { ...c.yac } };
     this.setup = { down: S.down, distance: S.distance, yardsToGoal: YARDS_TO_GOAL, seed: this.seed };
     this.setup = this.extra(this.setup, this.fresh);
     const s = this.fresh, ids = coreMenOf(s);
@@ -107,9 +109,18 @@ export class FullSession {
   /** What to send the engine this tick for every man who isn't today's AI. */
   inputs(s: PlayState): Sent[] {
     this.running = s.phase === 'live';
+    if (this.atLine(s)) this.config.yac.maxMs = 0;
     const first = !this.taken;
     this.taken = true;
     return this.minds.inputs(s, first);
+  }
+
+  /** With only the lines nobody is left past the line to gain: a run that gets there has done all it can show. */
+  private atLine(s: PlayState): boolean {
+    const P = this.settings.part, id = s.yac?.carrierId;
+    if (!this.running || (P !== 'lines' && P !== 'lines_backers')) return false;
+    const who = s.disks.find((d) => d.id === id);
+    return !!who && who.pos.y - s.losY >= s.situation.distance;
   }
 
   end(s: PlayState): { epa: number; yards: number; outcome: string } {

@@ -33,7 +33,7 @@
   .fp-sides { flex-direction: row; gap: 12px; }
   .fp-side { flex: 1 1 0; min-width: 0; }
   .fp-map { height: 160px; }
-  .fp-man { height: 30px; min-height: 0; font-size: 11px; line-height: 1; }
+  .fp-map > .fp-man { height: 30px; min-height: 0; font-size: 11px; line-height: 1; }
   .fp-man > i { font-size: 9px; }
   .fp-panel .lo-snap { min-height: 38px; }
   .fp-groups > .lo-chip { min-height: 28px; }

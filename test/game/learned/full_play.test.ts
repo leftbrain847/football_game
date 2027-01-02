@@ -82,6 +82,9 @@ describe('a full play', () => {
   it("is today's play when everyone is today's AI", () => {
     for (const p of CORE_PLAYS) for (const part of partsOf(p)) {
       const f = session({}, p.id, part), mine = run(f);
+      // (With only the lines a run ends at the line to gain, so it is today's play up to there.)
+      if (mine.result!.reason === 'whistle') { expect(mine.result!.yards).toBeGreaterThanOrEqual(10); expect(mine.result!.yards).toBeLessThan(13); continue; }
+      f.line();
       let s = step(f.fresh, [{ type: 'snap' }], f.config);
       for (let i = 0; i < 400 && s.phase !== 'resolved'; i++) s = step(s, [], f.config);
       expect(mine.result).toEqual(s.result);
