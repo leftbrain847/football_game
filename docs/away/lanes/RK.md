@@ -126,3 +126,18 @@
   - **The receiver and the back:** more practice on Full makes them better on Full. After 4,000 reps on Full alone (as many as the shipped run gives it) they were no better than shipped (61, 43 and 23), so mixing the settings does no harm; there are just few reps of each. Giving Full two reps in five is a cheap thing to try
   - **The cover man:** five times the practice on Full did nothing for him, while paid in EPA only he is 20 points better with the same body and options. **So R3: it is his Full pay.** A guess at why: it pays 1 or 0 at the end, so a cover man who gets closer but not close enough learns nothing from it
   - Scope: coverage on two seeds, Oklahoma on one; the other four drills not tried
+- 07:41 ET | Main b9d24236: a learned back now stops at the line to gain (a 5,000-rep back alone 8.5 yards a run, was 21.8). "Try 100 snaps" works upright; sideways it ran but was at 70 of 100 after 26 s on this machine (no graphics chip; time it on a phone). 0 page errors
+- 07:41 ET | **Correction to my 07:14 and 07:19 lines: R3 found the better cause, and I was wrong to blame the Full pay.** A man mixes options that are within 0.03 of each other (`mix` in `brain.ts`), and on Full most of his options are that close. I played the **shipped minds, no new training**, with 0.003 instead (a scratch copy; nothing changed in `src/`):
+
+  | Everyone on the same dial, zone, 360 passes or 240 runs a cell | Passes EPA now → finer | Runs EPA now → finer |
+  |---|---|---|
+  | 100 | +0.03 → -0.19 | -0.57 → -0.74 |
+  | 1,000 | -0.53 → -0.36 | -0.46 → -0.66 |
+  | 5,000 | -0.48 → -0.50 | -0.17 → -0.10 |
+  | 20,000 | **-0.17 → +0.09** | **-0.25 → +0.33** |
+  | Today's AI | +0.42 | +0.46 |
+
+  - **So with it the learning dial shows in a whole play:** runs climb step by step from -0.74 to +0.33, and 20,000 is the best on passes too. It is the biggest gain I have seen tonight and costs no training
+  - In the drills the assignment dial stops pointing the wrong way for the back (31% on Full, was 23; 37 on EPA only), less so for the rusher (76 against 68) and not for the cover man (75 against 51): he also has to train with it, as R3 measured (61%)
+  - **Guide: this is J's first question of the morning.** It is held only because one test expects an untrained tackler to stir (`rt-finer`), and nobody changes an expectation tonight. That stays so. A line he can paste: "OK to merge the finer choosing (rt-finer)". If round two trains with it on a branch, its files are ready the moment he says yes
+  - Scope: one trained seed, zone only, smallest part of the field
