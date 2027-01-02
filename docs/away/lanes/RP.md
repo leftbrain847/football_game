@@ -15,16 +15,28 @@
 - 08:51 ET | main with the back's drill mind put back (`rt-back_keeps_his_drill`) and the still camera: played upright and sideways (mesh, stick, both runs), 0 page errors; every man stays in the picture. Measured for the brief, below. Round two again when RT's run is in (about 09:10)
 - 09:22 ET | #994 (merged 09:29): the tool and what it found on main. Round two at 491306588 measured the same way (150 snaps a play, defense and stage, seed 1): table first below. Phone walk and its brief lines next
 - 09:26 ET | round two at 491306588 walked at phone size, upright and sideways, all eight plays at 20,000: 0 page errors, every snap ended, everyone in the picture, and the line about zone not being learned is gone
+- 10:14 ET | measured #995 on 3rd & 4, since the page opens there now: passes climb step by step and the passer finds the right man. Brief lines below replaced
 ## For the guide
-- **Lines for the brief, if J gets round two (09:26, final for #995 at a9c7c1e01; the back trained together ships):**
-  - **Try first:** Full play, Four verticals, no lines, zone. Offense on Empty, then 100, 1,000, 20,000, Full; Defense on Today's AI. Phone sideways: upright the men are very small. "Try 100 snaps" gives the numbers. **Second, RT's pick and the best run:** Outside toss, only the lines, everyone learned, 3rd & 4: Empty, 1,000, 20,000. I get 0, 77 and 73% made (RT 73 and 72), and he runs it wide as drawn. **Third:** Offense on Today's AI and Defense from Empty to 20,000.
-  - **What he should see.** Offense, six passes together, yards a snap in zone: 0 empty, 2 at 100 reps (3 in 4 never thrown), 6 at 1,000, 5 or 6 at 5,000, 9 at 20,000 (today's AI 12). Four verticals: 0, 1, 9, 7, 10. Defense, yards given up in zone: 50 empty, 20 at 100 and 1,000, **28 at 5,000**, 19 at 20,000 (today's AI 12).
+- **Lines for the brief, round two (#995), final 10:14. Measured again on 3rd & 4, which is how the page now opens (#996); these replace my earlier ones.**
+  - **Try first:** Full play, Four verticals, no lines, zone, as it opens on 3rd & 4. Offense on Empty, then 100, 1,000, 5,000, 20,000, Full; Defense on Today's AI. Phone sideways: upright the men are very small. "Try 100" gives the numbers.
+  - **What he should see,** offense learned, six passes together, zone, 150 snaps each:
+
+    | | Empty | 100 | 1,000 | 5,000 | 20,000 | today's AI |
+    |---|---|---|---|---|---|---|
+    | Yards a snap | 0 | 1 | 5 | 5 | 9 | 12 |
+    | EPA a snap | -1.12 | -0.95 | -0.21 | -0.05 | 0.67 | 0.79 |
+    | Four verticals, yards | 0 | 1 | 6 | 5 | 12 | 12 |
+
+    Against man the same climb, to 0.40 EPA (today's AI 0.67).
+  - **Second:** Outside toss, only the lines, everyone learned: makes it 0, 27, 71, 33, 72% from empty to 20,000, and runs it wide as drawn.
+  - **On 3rd & 4 the passer throws the play:** at 20,000 his first man is the slot man on shallow cross and four verticals, and the tight end on Y-cross and all curls. On stick it is still the right wide man (103 of 149).
   - **What will look wrong:**
-    - 5,000 is the weak setting: no better than 1,000 on passes, and in zone the defense gets clearly worse there before it gets better.
-    - Zone looks like zone only at 20,000.
-    - With the back trained together, an inside run bounces outside at 1,000 and 20,000. With his drill's mind it stays inside, but both runs fall off at 20,000 (13 and 19%).
-    - With all 22 on, learned runs go about nowhere (-1 to 2 yards), at any setting.
-    - The passer throws to the wide men and hardly ever to the short ones (stick at 20,000: the tight end gets 4 of 147), so mesh and stick don't look like themselves. Receivers round off their corners: J's rule, a goal and never how.
+    - **5,000 reps is the weak setting for runs:** everyone learned, the inside run makes it 7% and the toss 33%. On 1st & 10 a learned back can stand behind his line there (RS saw it too).
+    - The inside run drifts wide at 1,000 and 20,000 reps (crosses 5 to 8 yards right, drawn at 2).
+    - On 1st & 10 the passer goes back to the wide men, and the passes climb less.
+    - Learned defenders don't get better step by step: 51 yards a snap given up empty, 21, 21, 25, then 17 at 20,000 (today's AI 12). Zone looks like zone only at 20,000.
+    - With all 22 on, learned runs go about nowhere.
+    - Receivers round off their corners: J's rule, a goal and never how.
   - One training seed.
 - **Round two (491306588) against main, 09:22, for RT's table and the guide:**
   - **Passes, offense learned, today's defense: a little better.** Yards a snap, zone / man: 1,000 reps 6.4 / 5.8 (main 5.9 / 4.4), 5,000 5.5 / 4.5 (5.4 / 3.8), 20,000 9.3 / 7.4 (8.4 / 7.4). Receivers are nearer their spots (5,000: nearly all under 2 yards).
