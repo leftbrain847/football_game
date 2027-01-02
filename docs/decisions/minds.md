@@ -46,6 +46,14 @@ openActs(s, 'd3', config); // ['shed'] – what would do something this tick: a 
 
 Measured (80 plays a row, four linemen v the AI's line, today's league rules off / on): time in each block on a mesh pass, AI rushers 3.2 s / 2.9 s; driven straight at the ball 3.3 s / 2.7 s; driven and using `shed` whenever open 0.8 s / 2.5 s; standing, never off. So a driven man who just goes at the ball is worth about what the AI's man is, before he has learned anything.
 
+## A receiver's route running
+
+It counts for a driven receiver as it does on a drawn route: how sharply he turns, how much speed he keeps in the cut and how fast he comes out of it (`next.mn.breaks`), while he is turning onto a new way. Measured on a dig, from the break to 8 yards across, ratings 20 / 50 / 90: drawn 1.15 / 1.05 / 0.85 s, driven 1.05 / 0.95 / 0.90 s.
+
+## What it costs
+
+All 22 men looking at once, each with his own mind, takes 0.5 to 0.95 ms on one core here, ten times a second; the engine's tick takes 0.2 to 0.4 ms, twenty times a second. That is about 2% of the time there is. Worst single look 5.5 ms. A phone was not measured.
+
 ## What stays the engine's
 
 - The body: speed, turning, contact, and every roll (shed, tackle, catch, sack). A defender who runs into the carrier still tries the tackle; a ball that comes down in a man's reach is still fought for.
