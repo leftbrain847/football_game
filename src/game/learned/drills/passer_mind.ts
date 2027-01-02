@@ -4,7 +4,7 @@
  * any passer, any man he might throw to and any rusher by id, so the same mind works in a full play: he looks at each man he
  * could throw to, one at a time (`lookAround`).
  */
-import { aimAt, armTopSpeed, diskParams, engagementOf, openActs, ratingDelta, type PlayState, type Ratings, type ResolvedConfig, type StepInput, type Stone } from '../../../../engine/src';
+import { aimAt, armTopSpeed, diskParams, engagementOf, openActs, ratingDelta, type PlayerInput, type PlayState, type Ratings, type ResolvedConfig, type StepInput, type Stone } from '../../../../engine/src';
 import type { MindRow, Side } from '../drill';
 import type { Range } from '../matchup';
 import { forward, scratchOf, type Net, type Scratch } from '../net';
@@ -23,7 +23,7 @@ export const PASS_BODIES: Record<'passer' | 'rusher', { heightIn: Range; weightL
 };
 
 /** Who is who in a look. In a full play: the passer, the man he is looking at, the rusher nearest to getting there (none at 7 on 7), the man nearest the receiver. */
-export interface Cast { passer: string; target: string; rusher: string | null; cover: string | null }
+export interface Cast { passer: string; target: string; rusher: string | null; cover: string | null; /** The rusher can't come yet (else worked out: in a block, or down after a dive that missed). */ stuck?: boolean }
 
 export interface PasserOption { id: string; words: string; /** Which way he moves: + toward the rusher's side, and upfield. */ go?: { x: number; y: number }; /** How hard he throws: a share of his arm's top. */ throw?: { speed: number; style: 'touch' | 'bullet' }; away?: boolean }
 export const PASSER_OPTIONS: readonly PasserOption[] = [
@@ -58,8 +58,7 @@ const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > 
 const man = (s: PlayState, id: string | null): Stone | undefined => (id === null ? undefined : s.disks.find((d) => d.id === id));
 const gap = (a: { x: number; y: number }, b: { x: number; y: number }): number => { const x = a.x - b.x, y = a.y - b.y; return Math.sqrt(x * x + y * y); };
 
-/** The rusher can't come yet: in a block, or on the ground after a dive that missed. */
-const stuck = (s: PlayState, r: Stone): boolean => !!engagementOf(s.line, r.id) || (r.stunUntilMs !== null && r.stunUntilMs > s.timeMs);
+const stuck = (s: PlayState, r: Stone, who: Cast): boolean => !!who.stuck || !!engagementOf(s.line, r.id) || (r.stunUntilMs !== null && r.stunUntilMs > s.timeMs);
 
 /** The defender nearest the receiver who isn't the rusher. */
 export function castOf(s: PlayState, passer: string, target: string, rusher: string | null): Cast {
@@ -85,7 +84,7 @@ export function seePass(s: PlayState, C: ResolvedConfig, sit: Situation, side: S
   // The rush: where he is, how he is moving, how long until he is there. No rusher looks like one who stays blocked.
   const dx = r ? (r.pos.x - q.pos.x) * m : 3, dy = r ? r.pos.y - q.pos.y : 6, d = Math.sqrt(dx * dx + dy * dy) || 1e-6, vx = r?.vel.x ?? 0, vy = r?.vel.y ?? 0;
   put(dx / 4); put(dy / 5); put(d / 4 - 1); put(-(dx * m * (vx - q.vel.x) + dy * (vy - q.vel.y)) / d / 6); put((vx * m) / 6); put(vy / 6);
-  put((Math.max(0, d - 1.8) / (r ? diskParams(C, r).maxSpeed : 7.5)) * 2 - 1); put(!r || stuck(s, r) ? 1 : -1);
+  put((Math.max(0, d - 1.8) / (r ? diskParams(C, r).maxSpeed : 7.5)) * 2 - 1); put(!r || stuck(s, r, who) ? 1 : -1);
   put((q.vel.x * m) / 5); put(q.vel.y / 5); put((s.losY - q.pos.y) / 4 - 1); put(((q.pos.x - s.spotX) * m) / 5);
   put(since / 2000 - 1);
   if (passing) {
@@ -128,7 +127,14 @@ export function openPass(s: PlayState, C: ResolvedConfig, side: Side, who: Cast)
   // He stays behind the line: across it he is a runner, which is another matchup.
   if (side === 'back') return man(s, who.passer)!.pos.y > s.losY - 1.5 ? ALL & ~(1 << STEP_UP) : ALL;
   const r = man(s, who.rusher);
-  return !r || stuck(s, r) ? 1 : 0b011111 | (openActs(s, r.id, C).includes('tackle') ? 1 << DIVE : 0);
+  return !r || stuck(s, r, who) ? 1 : 0b011111 | (openActs(s, r.id, C).includes('tackle') ? 1 << DIVE : 0);
+}
+
+/** The way a rusher's option sends him (length 1). */
+function runTo(s: PlayState, o: RusherOption, who: Cast, m: 1 | -1): { x: number; y: number } {
+  const q = man(s, who.passer)!, r = man(s, who.rusher)!, lead = o.leadS ?? 0, shade = (o.shadeYds ?? 0) * m * Math.min(1, gap(q.pos, r.pos) / 3);
+  const x = q.pos.x + q.vel.x * lead + shade - r.pos.x, y = q.pos.y + q.vel.y * lead - r.pos.y, l = Math.sqrt(x * x + y * y);
+  return l > 1e-6 ? { x: x / l, y: y / l } : { x: 0, y: -1 };
 }
 
 /** The option as orders for his man. */
@@ -143,9 +149,48 @@ export function passOrders(s: PlayState, C: ResolvedConfig, side: Side, option: 
   const r = man(s, who.rusher), o = RUSHER_OPTIONS[option]!;
   if (!r) return [];
   if (o.leadS === undefined) return [{ type: 'mind', id: r.id, go: { x: 0, y: 0 } }];
-  const shade = (o.shadeYds ?? 0) * m * Math.min(1, gap(q.pos, r.pos) / 3);
-  const x = q.pos.x + q.vel.x * o.leadS + shade - r.pos.x, y = q.pos.y + q.vel.y * o.leadS - r.pos.y, l = Math.sqrt(x * x + y * y);
-  return [{ type: 'mind', id: r.id, go: l > 1e-6 ? { x: x / l, y: y / l } : { x: 0, y: -1 }, ...(o.dive ? { act: { do: 'tackle' as const } } : {}) }];
+  return [{ type: 'mind', id: r.id, go: runTo(s, o, who, m), ...(o.dive ? { act: { do: 'tackle' as const } } : {}) }];
+}
+
+const last = <K extends PlayerInput['type']>(yours: readonly PlayerInput[], type: K): Extract<PlayerInput, { type: K }> | undefined => [...yours].reverse().find((i) => i.type === type) as Extract<PlayerInput, { type: K }> | undefined;
+/** The way his thumb points, if it is on the stick (or has just let go: 0, 0). */
+const stickOf = (yours: readonly PlayerInput[]): { x: number; y: number } | undefined => last(yours, 'qbMove') ?? last(yours, 'defSteer') ?? last(yours, 'steer');
+
+/** A person's thumbs as orders for his man. */
+export function passThumbs(s: PlayState, C: ResolvedConfig, side: Side, yours: readonly PlayerInput[], who: Cast): StepInput[] {
+  const id = side === 'back' ? who.passer : who.rusher, out: StepInput[] = yours.filter((i) => i.type === 'snap');
+  if (!id) return out;
+  const st = stickOf(yours), held = side === 'tackler' && openPass(s, C, side, who) === 1;
+  if (held) return out;
+  if (st) out.push({ type: 'mind', id, go: { x: st.x, y: st.y } });
+  for (const i of yours) {
+    if (side === 'tackler') { if (i.type === 'defAction') out.push({ type: 'mind', id, act: { do: 'tackle' } }); continue; }
+    const more = (i.type === 'throw' || i.type === 'throwAt') ? { ...(i.style ? { style: i.style } : {}), ...(i.speedYdsPerS ? { speedYdsPerS: i.speedYdsPerS } : {}) } : {};
+    if (i.type === 'throw') out.push({ type: 'mind', id, act: { do: 'throw', to: i.receiverId, ...more } });
+    else if (i.type === 'throwAt') out.push({ type: 'mind', id, act: { do: 'throw', to: { x: i.x, y: i.y }, ...more } });
+    else if (i.type === 'throwAway') out.push({ type: 'mind', id, act: { do: 'throwAway' } });
+  }
+  return out;
+}
+/** The option a person's thumbs come closest to. */
+export function passRead(s: PlayState, C: ResolvedConfig, side: Side, yours: readonly PlayerInput[], who: Cast): number {
+  const open = openPass(s, C, side, who), m = passMirror(s, who), q = man(s, who.passer)!;
+  if (open === 1) return 0;
+  const t = last(yours, 'throw') ?? last(yours, 'throwAt');
+  if (side === 'back' && t) {
+    const hard = t.speedYdsPerS ? t.speedYdsPerS / armTopSpeed(q, C) : t.style === 'bullet' ? 1 : 0.75;
+    return hard > 0.88 ? HARD : hard > 0.65 ? TOUCH : TOUCH - 1;
+  }
+  if (side === 'back' && last(yours, 'throwAway')) return PASSER_OPTIONS.length - 1;
+  if (side === 'tackler' && last(yours, 'defAction')) return DIVE;
+  const r = man(s, who.rusher), me = side === 'back' ? q : r!, st = stickOf(yours) ?? me.vel, len = Math.sqrt(st.x * st.x + st.y * st.y);
+  if (len < 0.3) return 0;
+  let best = 0, top = -Infinity;
+  for (let o = 1; o < (side === 'back' ? TOUCH - 1 : DIVE); o++) {
+    const go = side === 'back' ? { x: PASSER_OPTIONS[o]!.go!.x * m, y: PASSER_OPTIONS[o]!.go!.y } : runTo(s, RUSHER_OPTIONS[o]!, who, m), v = (go.x * st.x + go.y * st.y) / len;
+    if (v > top) { top = v; best = o; }
+  }
+  return best;
 }
 
 const spaces = new Map<string, Scratch>();
