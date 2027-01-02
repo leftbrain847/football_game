@@ -18,67 +18,68 @@ How often the receiver was open, averaged over seeds 1, 2 and 3, 150 fresh reps 
 
 | | v 0 | v 100 | v 1000 | v 5000 | v 20000 |
 |---|---|---|---|---|---|
-| 0 | 0% (-1.18) | 0% (-1.16) | 0% (-1.17) | 0% (-1.22) | 0% (-1.19) |
-| 100 | 46% (0.15) | 40% (0.03) | 30% (-0.13) | 30% (-0.14) | 28% (-0.14) |
-| 1000 | 81% (1.25) | 60% (0.95) | 63% (0.94) | 55% (0.76) | 51% (0.68) |
-| 5000 | 92% (1.47) | 83% (1.31) | 79% (1.28) | 72% (1.15) | 71% (1.13) |
-| 20000 | 97% (1.57) | 89% (1.42) | 90% (1.45) | 82% (1.34) | 85% (1.39) |
+| 0 | 0% (-1.18) | 0% (-1.18) | 0% (-1.17) | 0% (-1.20) | 0% (-1.23) |
+| 100 | 53% (0.34) | 42% (0.09) | 34% (-0.00) | 31% (-0.13) | 29% (-0.15) |
+| 1000 | 81% (1.15) | 66% (0.98) | 66% (0.95) | 56% (0.76) | 55% (0.80) |
+| 5000 | 95% (1.54) | 80% (1.32) | 79% (1.29) | 70% (1.18) | 74% (1.19) |
+| 20000 | 95% (1.54) | 82% (1.32) | 85% (1.36) | 78% (1.27) | 78% (1.26) |
 
 **Both on EPA only**
 
 | | v 0 | v 100 | v 1000 | v 5000 | v 20000 |
 |---|---|---|---|---|---|
-| 0 | 0% (-1.18) | 0% (-1.18) | 0% (-1.20) | 0% (-1.25) | 0% (-1.27) |
-| 100 | 33% (-0.18) | 30% (-0.21) | 20% (-0.40) | 17% (-0.47) | 11% (-0.61) |
-| 1000 | 86% (1.41) | 63% (1.04) | 63% (0.98) | 51% (0.76) | 35% (0.44) |
-| 5000 | 92% (1.53) | 76% (1.25) | 73% (1.20) | 63% (1.03) | 52% (0.81) |
-| 20000 | 97% (1.61) | 86% (1.42) | 84% (1.36) | 79% (1.31) | 63% (1.03) |
+| 0 | 0% (-1.18) | 0% (-1.18) | 0% (-1.17) | 0% (-1.24) | 0% (-1.23) |
+| 100 | 45% (0.11) | 38% (0.01) | 27% (-0.23) | 21% (-0.35) | 22% (-0.38) |
+| 1000 | 84% (1.35) | 62% (0.99) | 58% (0.92) | 39% (0.55) | 35% (0.49) |
+| 5000 | 92% (1.53) | 80% (1.29) | 75% (1.21) | 57% (0.92) | 49% (0.83) |
+| 20000 | 95% (1.57) | 89% (1.42) | 83% (1.37) | 71% (1.17) | 70% (1.14) |
 
 In brackets: EPA a rep.
 
-- The receiver gets better at every stage against every cover man, on both settings.
-- The cover man gets better at every stage on "EPA only", most of it against receivers with 1,000 reps or more. On "full" he stops improving after 5,000.
-- Three seeds agree on both; single cells differ by up to 29 points at 100 reps and up to 22 later.
+- The receiver gets better at every stage against every cover man on "EPA only". On "full" too, except that from 5,000 to 20,000 he gains only 2 to 8 points against practiced cover men and nothing against an empty one.
+- The cover man gets better to 5,000 reps on both settings. After that he about holds.
+- Three seeds agree on both; single cells differ by up to 27 points at 100 reps and up to 28 later.
 
 **What ratings are worth** (20,000 reps, both on EPA only, the same 210 reps with one rating at 20, then at 90; chance of the catch, seeds 1 / 2 / 3):
 
 | | At 20 | At 90 |
 |---|---|---|
-| Receiver's hands | 76 / 77 / 65% | 87 / 88 / 81% |
-| Cover man's coverage | 86 / 84 / 79% | 76 / 80 / 66% |
-| Cover man's acceleration | 83 / 82 / 77% | 78 / 82 / 68% |
-| Receiver's speed | 79 / 82 / 71% | 82 / 83 / 75% |
+| Receiver's hands | 71 / 74 / 81% | 85 / 88 / 88% |
+| Cover man's coverage | 83 / 85 / 89% | 73 / 77 / 79% |
+| Cover man's acceleration | 83 / 83 / 87% | 78 / 78 / 81% |
+| Cover man's speed | 79 / 83 / 86% | 79 / 79 / 81% |
+| Receiver's speed | 79 / 76 / 84% | 77 / 84 / 84% |
+| Receiver's route running | 79 / 82 / 86% | 78 / 79 / 82% |
 
-The cover man's speed, and both men's agility, moved it by 3 points or less; the receiver's acceleration by up to 5, not always his way. Hands and coverage count through the engine's catch odds.
+Route running doesn't help him here: the engine sharpens a learned receiver's cuts by it, but it shows nothing in the result. My guess, not checked: these routes leave time to spare, so a sharper cut wins little. Both men's agility moved it by 1 point or less. Hands and coverage count through the engine's catch odds.
 
 **The receivers in a play** (the six core passes at 7 on 7, man call, 12 snaps each, the passer holding the ball, each receiver judged at his route's own time; RT's `team.ts`, full assignment). Chance of the catch against cover men with 20,000 reps, seeds 1 / 2 / 3:
 
 | The receivers | Chance of the catch |
 |---|---|
 | Empty | 0% |
-| 100 reps | 27 / 60 / 57% |
-| 1,000 reps | 82 / 82 / 81% |
-| 5,000 reps | 91 / 89 / 89% |
-| 20,000 reps | 90 / 87 / 68% |
-| Today's AI, on drawn routes | 81 / 82 / 82% |
+| 100 reps | 33 / 37 / 31% |
+| 1,000 reps | 78 / 83 / 64% |
+| 5,000 reps | 91 / 93 / 88% |
+| 20,000 reps | 84 / 88 / 74% |
+| Today's AI, on drawn routes | 82 / 81 / 82% |
 
-What the receiver learned in the drill carries over, past today's level by 5,000 reps here. (Seed 3's 20,000-rep receivers stray further from the spot, 3.5 yards on average.)
+What the receiver learned in the drill carries over, past today's level by 5,000 reps here. (Seed 3's 20,000-rep receivers stray further from the spot, 3.1 yards on average.)
 
 **The cover men with real throws:** today's passer and receivers, the drill's minds on every cover man until the throw, today's AI for everyone after it (120 snaps a cell, first and 10, man call, seeds 1 / 2). EPA a snap to the offense, so lower is better for them:
 
 | The cover men | EPA a snap | Caught |
 |---|---|---|
 | Empty | 1.87 | 73% |
-| 100 reps | 0.80 / 0.64 | 57 / 62% |
-| 1,000 reps | 0.73 / 0.48 | 60 / 53% |
-| 5,000 reps | 1.05 / 0.87 | 58 / 61% |
-| 20,000 reps | 0.65 / 0.62 | 56 / 59% |
+| 100 reps | 0.86 / 0.82 | 65 / 65% |
+| 1,000 reps | 0.78 / 0.44 | 53 / 56% |
+| 5,000 reps | 1.13 / 0.45 | 61 / 53% |
+| 20,000 reps | 0.61 / 0.91 | 58 / 59% |
 | Today's AI | -0.03 | 57% |
 
-The drill is worth more than a point a snap against empty men, but most of that is there by 100 reps, and they stay well short of today's AI. They learned alone against one man; the rest has to come from learning in the play, with their teammates.
+The drill is worth about a point a snap against empty men, but most of that is there by 100 reps, and they stay well short of today's AI. They learned alone against one man; the rest has to come from learning in the play, with their teammates.
 
 ## Not in it
 - **No jam.** A receiver on his way has the right of way over the man covering him (today's rule), so the cover man can't stand in his path at the line. That favors the receiver.
-- **Route running does nothing here.** The engine reads that rating only on a drawn route, not for a man a mind is driving. He sees it; it changes nothing.
 - Help from a second defender, zone jobs, and a passer who reads the coverage: those come in the play test.
 - How close these odds are to the live game's coverage has not been checked.
