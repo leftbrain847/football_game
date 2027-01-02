@@ -1,33 +1,18 @@
 /**
- * The trained minds at work in a full play (docs/decisions/learned_matchups.md): at each look, which matchup each man is
- * in (`matchesAt`) and with whom, the drill's mind for it as it was after the reps his dial says, what he sees with his
- * assignment's share, and the option he takes: the drill's own code, handed two of the 22. A man in no matchup, or in one
- * nobody has trained, stands and says so. Two things are today's AI's still and are said out loud: the passer and the
- * back until the ball is handed over.
+ * The full-play screen's side of a learned team (docs/decisions/learned_matchups.md): which trained mind each man has by
+ * his dial, his own copy once he goes on learning here, and in plain words what he is doing. How they decide and what
+ * they are paid is `team.ts`, the same class the long training runs.
  */
-import { nextFloat, type PlayerInput, type PlayState, type ResolvedConfig, type Stone } from '../../../../engine/src';
-import { CHOICE, LOOK_TICKS, decide } from '../brain';
-import { inputsOf, paid, seeAll, withStrength, type Drill, type Men, type Scene, type Sent, type Side } from '../drill';
-import type { CoreJob } from '../core_plays';
-import { AT_THE_BALL } from '../drills/at_the_ball';
-import { COVERAGE } from '../drills/coverage';
-import { OKLAHOMA } from '../drills/oklahoma';
-import { PASSER } from '../drills/passer';
-import { PASS_BLOCK } from '../drills/pass_block';
-import { RUN_BLOCK } from '../drills/run_block';
+import { nextFloat, type PlayState, type ResolvedConfig } from '../../../../engine/src';
+import { inputsOf, type Drill, type Sent, type Side } from '../drill';
 import { LEARN, Learner } from '../learn';
-import { MATCHUP } from '../matchup';
-import { copyNet, newNet, unpackNet, type Net } from '../net';
-import { matchesAt, type ManMatch, type MatchupId, type Matches, type Why } from '../record';
-import type { Trace } from '../rep';
-import { COACH, readStages } from '../session';
+import { copyNet, newNet, type Net } from '../net';
+import type { MatchupId } from '../record';
+import { COACH, mindOf, readStages } from '../session';
 import type { Situation } from '../situation';
-import type { Learning, ManDials } from './dials';
-import type { FullMinds, Now } from './session';
-
-const on = (d: Drill | null): Drill | null => (d ? withStrength(d) : null);
-/** The drill that trains each of the six (null: not built yet). */
-export const FULL_DRILLS: Readonly<Record<MatchupId, Drill | null>> = { run_block: on(RUN_BLOCK), pass_block: on(PASS_BLOCK), coverage: on(COVERAGE), passer: on(PASSER), at_ball: on(AT_THE_BALL), tackle: on(OKLAHOMA) };
+import { dialsOf, type Dials, type Learning, type Spot } from './dials';
+import { IN_PLAY } from './in_play';
+import { Team, rowsOf, type Learned } from './team';
 
 /** Plain words for the six, for the offense's man and the defense's. */
 export const MATCHUP_WORDS: Record<MatchupId, Record<Side, string>> = {
@@ -38,205 +23,110 @@ export const MATCHUP_WORDS: Record<MatchupId, Record<Side, string>> = {
   at_ball: { back: 'Catch it', tackler: 'Play the ball' },
   tackle: { back: 'Carry', tackler: 'Tackle' },
 };
-/** Why a man is in none of the six, as the screen says it. */
-const IDLE: Partial<Record<Why, string>> = {
-  handed_off: 'he has handed it off', threw: 'he has thrown it', ball_gone: 'the ball is gone', loose: 'the ball is loose', over: 'the play is over',
-};
 
-/** The play as a drill knows it: its two men under the roles and on the field it was trained with. */
-export type ViewOf = (s: PlayState, config: ResolvedConfig, men: Men) => PlayState;
-/** The play moved `dx` yards across. Positions only, so what it costs is a copy of each man. */
-const across = (s: PlayState, dx: number): PlayState => (dx === 0 ? s : { ...s, disks: s.disks.map((d): Stone => ({ ...d, pos: { x: d.pos.x + dx, y: d.pos.y } })) });
-/** How far to move the field across so a spot sits in a lane `laneYds` wide: in its middle, or as near a sideline as he really is. */
-export const laneShift = (x: number, fieldYds: number, laneYds: number): number => (x < laneYds / 2 ? 0 : fieldYds - x < laneYds / 2 ? laneYds - fieldYds : laneYds / 2 - x);
-/** Oklahoma is played in a narrow lane: in a full play the lane goes with the carrier. The tackler he is matched with is the one he reads. */
-const VIEWS: Partial<Record<MatchupId, ViewOf>> = {
-  tackle(s, config, men) {
-    const b = s.disks.find((d) => d.id === men.back);
-    const near = { ...s, disks: s.disks.filter((d) => d.id === men.back || d.id === men.tackler) };
-    return b ? across(near, laneShift(b.pos.x, config.sport.field.widthYds, MATCHUP.lane.widthYds)) : near;
-  },
-};
-
-/** A person's inputs as orders for any man (a drill may still press the carrier's and the defender's buttons). Minds' orders pass as they are. */
-export function ordersOf(id: string, sent: readonly Sent[]): Sent[] {
-  const out: Sent[] = [];
-  let pace = 1;
-  for (const i of sent as readonly (PlayerInput | Sent)[]) {
-    if (i.type === 'pace') { pace = i.share; if (pace === 0) out.push({ type: 'mind', id, go: { x: 0, y: 0 } }); }
-    else if (i.type === 'steer' || i.type === 'defSteer') out.push({ type: 'mind', id, go: { x: i.x * pace, y: i.y * pace } });
-    else if (i.type === 'move') out.push({ type: 'mind', id, act: { do: 'move', move: i.move, ...(i.dir ? { dir: i.dir } : {}) } });
-    else if (i.type === 'defAction') out.push({ type: 'mind', id, act: { do: 'tackle' } });
-    else if (i.type === 'mind' || i.type === 'mindOff') out.push(i);
-  }
-  return out;
-}
-
-/** What the drill's goal is in this play, for the man and his matchup (`Situation.ask`: seconds, yards of air, the gap). */
-export type AskOf = (s: PlayState, config: ResolvedConfig, men: Men, job: CoreJob | null) => number | undefined;
+/** What a man is doing right now, as the screen tells it. */
+export type Now =
+  /** His mind priced his options and took one. `foe`: who he is looking at (a passer: who he would throw to). */
+  | { kind: 'mind'; matchup: string; foe: string | null; rows: readonly { label: string; worth: number }[]; picked: number; tried: boolean }
+  /** Nobody has trained him for what he is in the middle of: he stands. `why` in plain words. */
+  | { kind: 'none'; why: string }
+  /** Nothing for a mind to decide at this moment; `why` says what is going on. */
+  | { kind: 'idle'; why: string };
 
 /** Both men's nets by matchup and stage. */
 export type Library = Partial<Record<MatchupId, Map<number, Record<Side, Net | null>>>>;
 /** Load what has been trained. A file that is missing or no longer fits its drill leaves the matchup untrained. */
-export async function loadLibrary(drills = FULL_DRILLS): Promise<Library> {
+export async function loadLibrary(): Promise<Library> {
   const out: Library = {};
-  await Promise.all((Object.keys(drills) as MatchupId[]).map(async (id) => {
-    const d = drills[id];
+  await Promise.all((Object.keys(IN_PLAY) as MatchupId[]).map(async (id) => {
+    const d = IN_PLAY[id]?.drill;
     if (!d?.trained) return;
     const file = await d.trained().catch(() => null), stages = readStages((file as { default?: unknown } | null)?.default ?? file, d);
-    if (stages.length) out[id] = new Map(stages.map((x) => [x.reps, { back: unpackNet(x.back), tackler: unpackNet(x.tackler) }]));
+    if (stages.length) out[id] = new Map(stages.map((x) => [x.reps, { back: mindOf(x.back, 'back', d), tackler: mindOf(x.tackler, 'tackler', d) }]));
   }));
   return out;
 }
 
-const MAX_LOOKS = 84;
-/** What a man who keeps learning is writing down in one stretch of one matchup. */
-interface Note { matchup: MatchupId; side: Side; men: Men; trace: Trace; at: number; d: ManDials; moved?: boolean }
-interface Busy { matchup: MatchupId; drill: Drill; side: Side; men: Men; option: number; hold: number }
-/** A man's own copy of a mind, once he has learned on his own. */
+export interface Snap { seed: number; config: ResolvedConfig; sit: Situation; spots: readonly Spot[]; dials: Dials }
+/** A man's own copy of a mind, once he has learned here on his own. */
 interface Own { net: Net; learner: Learner; from: Learning; snaps: number }
+/** Looks a man keeps of his own snaps here. */
+const KEEP_LOOKS = 4000;
 
-export class SeatMinds implements FullMinds {
-  private seed = 0;
+export class DialMinds {
+  private team: Team | null = null;
+  private snap: Snap | null = null;
   private rng = 1;
-  private matches: Matches | null = null;
-  private jobs: Readonly<Record<string, CoreJob>> = {};
-  private busy = new Map<string, Busy>();
-  private taken = new Set<string>();
+  /** Matchups a man was in this snap with no mind for it, by id. */
+  readonly lacked = new Map<string, string>();
   private empties = new Map<Drill, Record<Side, Net>>();
-  private notes = new Map<string, Note>();
-  private left: { id: string; n: Note }[] = [];
   private own = new Map<string, Own>();
   private due: { own: Own; steps: number; looks: number }[] = [];
-  constructor(private library: Library, private sit: () => Situation, private drills = FULL_DRILLS, private asks: Partial<Record<MatchupId, AskOf>> = {}) {}
-
-  begin(seed: number, jobs: Readonly<Record<string, CoreJob>>): void {
-    this.seed = seed; this.rng = (seed ^ 0x6d2b79f5) >>> 0;
-    this.matches = null; this.jobs = jobs;
-    this.busy.clear(); this.taken.clear(); this.notes.clear(); this.left = [];
-  }
+  constructor(private library: Library) {}
   private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
 
-  private at(s: PlayState, config: ResolvedConfig): Matches {
-    if (!this.matches || this.matches.tick !== s.tick) this.matches = matchesAt(s, config, this.matches);
-    return this.matches;
+  /** A snap is lined up with these dials. */
+  begin(snap: Snap): void {
+    this.snap = snap;
+    this.rng = (snap.seed ^ 0x6d2b79f5) >>> 0;
+    this.lacked.clear();
+    const men: Record<string, Learned> = {};
+    for (const s of snap.spots) {
+      const d = dialsOf(snap.dials, s.place);
+      if (d.learning === 'ai') continue;
+      const learns = d.keeps && d.strength !== 'none';
+      men[s.id] = { ask: d.strength, wander: learns ? COACH.least : 0, mind: (m, side) => this.netOf(s.id, m, side, d.strength === 'none' ? 0 : d.learning, learns) };
+    }
+    this.team = new Team(snap.config, snap.sit, men, snap.seed, this.draw, Object.values(men).some((m) => m.wander > 0));
   }
   private empty(d: Drill, side: Side): Net {
     let n = this.empties.get(d);
     if (!n) { const e = (x: Side): Net => newNet(inputsOf(d), 2, d.options[x].length, () => 0.5); this.empties.set(d, (n = { back: e('back'), tackler: e('tackler') })); }
     return n[side];
   }
-  /** His mind for this: empty, his own once he has learned here, or the trained one of his dial; null: nobody has trained it. */
-  private netOf(id: string, matchup: MatchupId, drill: Drill, side: Side, d: ManDials): Net | null {
-    if (d.strength === 'none') return this.empty(drill, side);
-    const mine = this.own.get(`${id}/${matchup}/${side}`);
-    if (d.keeps && mine && mine.from === d.learning) return mine.net;
-    if (d.learning === 0 || d.learning === 'ai') return this.empty(drill, side);
-    const n = this.library[matchup]?.get(d.learning)?.[side] ?? null;
-    return n && n.inputs === inputsOf(drill) && n.outputs === drill.options[side].length ? n : null;
-  }
-  /** Snaps a man has learned from here, over every matchup he was in. */
-  learnedHere(id: string): number { let n = 0; for (const [k, o] of this.own) if (k.startsWith(`${id}/`)) n = Math.max(n, o.snaps); return n; }
-
-  private sceneOf(s: PlayState, config: ResolvedConfig, drill: Drill, matchup: MatchupId, side: Side, men: Men, me: string, d: ManDials): Scene {
-    const ask = this.asks[matchup]?.(s, config, men, this.jobs[me] ?? null), sit = this.sit();
-    return { config, sit: ask === undefined ? sit : ({ ...sit, ask } as Situation), drill, asks: { back: 'line', tackler: 'line', [side]: d.strength } };
+  /** His mind for a matchup: his own once he has learned here, empty, or the trained one of his dial; null (and noted): nobody has trained it. */
+  private netOf(id: string, matchup: MatchupId, side: Side, learning: Learning, own: boolean): Net | null {
+    const drill = IN_PLAY[matchup]?.drill, mine = own ? this.own.get(`${id}/${matchup}/${side}`) : undefined;
+    const net = !drill ? null : mine && mine.from === learning ? mine.net : learning === 0 ? this.empty(drill, side) : this.library[matchup]?.get(learning as number)?.[side] ?? null;
+    if (!net) this.lacked.set(id, MATCHUP_WORDS[matchup][side].toLowerCase());
+    return net;
   }
 
-  drive(s: PlayState, config: ResolvedConfig, id: string, d: ManDials, look: boolean): { now: Now | null; inputs: readonly Sent[] } {
-    // Before the snap he is only taken: from then on nobody decides for him but his mind.
-    if (s.phase === 'presnap') { if (this.taken.has(id)) return { now: null, inputs: [] }; this.taken.add(id); return { now: null, inputs: [{ type: 'mind', id }] }; }
-    if (!look) {
-      const b = this.busy.get(id);
-      if (!b?.drill.hold || !this.taken.has(id)) return { now: null, inputs: [] };
-      return { now: null, inputs: ordersOf(id, b.drill.hold(this.view(s, config, b), this.sceneOf(s, config, b.drill, b.matchup, b.side, b.men, id, d), b.side, b.option, b.men)) };
-    }
-    const M = this.at(s, config), m: ManMatch | undefined = M.by[id], man = s.disks.find((x) => x.id === id)!;
-    if (M.stage === 'mesh' && man.side === 'offense' && (man.role === 'QB' || m?.matchup === 'tackle')) {
-      this.close(id);
-      return { now: { kind: 'ai', why: man.role === 'QB' ? 'handing it off' : 'taking the handoff' }, inputs: this.taken.delete(id) ? [{ type: 'mindOff', id }] : [] };
-    }
-    const take: Sent[] = this.taken.has(id) ? [] : [{ type: 'mind', id }];
-    this.taken.add(id);
-    const stand = (now: Now): { now: Now; inputs: Sent[] } => { this.close(id); return { now, inputs: [{ type: 'mind', id, go: { x: 0, y: 0 }, ...(man.side === 'offense' ? { block: false } : {}) }] }; };
-    if (!m?.matchup) return stand({ kind: 'idle', why: IDLE[m?.why ?? 'nobody'] ?? 'nobody is matched with him' });
-    const side: Side = m.seat === 'first' ? 'back' : 'tackler', words = MATCHUP_WORDS[m.matchup][side], drill = this.drills[m.matchup];
-    if (!drill) return stand({ kind: 'none', why: words.toLowerCase() });
-    // A passer nobody is near still has the clock: the nearest man of the rush, or anyone, stands in for the one he watches.
-    const vs = m.vs ?? m.also[0] ?? s.disks.find((x) => x.side !== man.side)!.id, men: Men = side === 'back' ? { back: id, tackler: vs } : { back: vs, tackler: id };
-    const net = this.netOf(id, m.matchup, drill, side, d);
-    if (!net) return stand({ kind: 'none', why: words.toLowerCase() });
-    const was = this.busy.get(id), same = was && was.drill === drill && was.side === side ? was : null;
-    const b: Busy = { matchup: m.matchup, drill, side, men, option: 0, hold: 0 }, v = this.view(s, config, b), scene = this.sceneOf(s, config, drill, m.matchup, side, men, id, d);
-    const l = decide(net, v, scene, side, rollOf(this.seed, s.tick, id), same?.option ?? null, CHOICE, men);
-    b.option = l.option;
-    // A man who keeps learning tries something at random now and then, as in practice, and writes down what it paid.
-    let tried = false;
-    if (d.keeps && d.strength !== 'none') {
-      const open = l.worth.flatMap((x, i) => (Number.isNaN(x) ? [] : [i]));
-      if (same && same.hold > 0 && open.includes(same.option)) { b.option = same.option; b.hold = same.hold - 1; tried = true; }
-      else if (this.draw() < COACH.least) { b.option = open[Math.min(open.length - 1, Math.floor(this.draw() * open.length))]!; b.hold = Math.floor(this.draw() * 5); tried = true; }
-      this.note(id, s, v, scene, b, d, l.worth);
-    }
-    this.busy.set(id, b);
-    const rows = drill.rows[side].map((r) => ({ label: r.label, worth: r.of.reduce((x, o) => (Number.isNaN(l.worth[o] ?? NaN) ? x : Number.isNaN(x) ? l.worth[o]! : Math.max(x, l.worth[o]!)), NaN) }));
-    return {
-      now: { kind: 'mind', matchup: words, foe: m.vs, picked: drill.rows[side].findIndex((r) => r.of.includes(b.option)), tried, rows },
-      inputs: [...take, ...ordersOf(id, drill.inputs(v, scene, side, b.option, men))],
-    };
+  /** What to send the engine this tick: the men taken as they line up, then their orders. */
+  inputs(s: PlayState, first: boolean): Sent[] {
+    if (!this.team) return [];
+    if (s.phase === 'presnap') return first ? this.team.take(s) : [];
+    return this.team.orders(s);
   }
-  private view(s: PlayState, config: ResolvedConfig, b: Pick<Busy, 'matchup' | 'men'>): PlayState { return VIEWS[b.matchup]?.(s, config, b.men) ?? s; }
+  nowOf(id: string): Now | null {
+    const d = this.team?.doing.get(id);
+    if (!d) return null;
+    if (d.kind === 'none') { const w = this.lacked.get(id); return w && d.why === UNTAUGHT ? { kind: 'none', why: w } : { kind: 'idle', why: d.why }; }
+    return { kind: 'mind', matchup: MATCHUP_WORDS[d.matchup][d.side], foe: d.target ?? d.foe, tried: d.tried, ...rowsOf(d) };
+  }
 
-  // --- who keeps learning -------------------------------------------------------------------------------------------
-  private pay(n: Note, s: PlayState): number { const d = this.drills[n.matchup]!; return paid(d, s, this.sit(), n.side, n.d.strength, n.men); }
-  private note(id: string, s: PlayState, v: PlayState, scene: Scene, b: Busy, d: ManDials, worth: readonly number[]): void {
-    let n = this.notes.get(id);
-    if (n && (n.matchup !== b.matchup || n.side !== b.side)) { this.close(id); n = undefined; }
-    // Another man to beat, the same job: one stretch, and nothing is paid for the change itself.
-    if (n && (n.men.back !== b.men.back || n.men.tackler !== b.men.tackler)) { const t = n.trace; if (t.n > 0 && t.n < MAX_LOOKS) t.got[t.n - 1] = this.pay(n, s) - n.at; n.men = b.men; n.at = this.pay(n, s); n.moved = true; }
-    const size = inputsOf(b.drill);
-    if (!n) this.notes.set(id, (n = { matchup: b.matchup, side: b.side, men: b.men, at: 0, d, trace: { n: 0, seen: new Float32Array(MAX_LOOKS * size), open: new Uint32Array(MAX_LOOKS), did: new Uint8Array(MAX_LOOKS), got: new Float32Array(MAX_LOOKS) } }));
-    const t = n.trace, now = this.pay(n, s);
-    if (t.n >= MAX_LOOKS) return;
-    if (t.n > 0 && !n.moved) t.got[t.n - 1] = now - n.at;
-    n.moved = false;
-    seeAll(v, scene, b.side, b.men, t.seen, t.n * size);
-    t.open[t.n] = worth.reduce((m, x, i) => (Number.isNaN(x) ? m : m | (1 << i)), 0);
-    t.did[t.n] = b.option;
-    t.got[t.n] = 0;
-    t.n++;
-    n.at = now;
-  }
-  /** He has left a matchup: what he wrote down waits for the whistle, since what he did there is worth what the play comes to. */
-  private close(id: string): void {
-    this.busy.delete(id);
-    const n = this.notes.get(id);
-    if (!n) return;
-    this.notes.delete(id);
-    if (n.trace.n) this.left.push({ id, n });
-  }
-  private learn(id: string, n: Note, s: PlayState, counted: Set<Own>): void {
-    const t = n.trace, drill = this.drills[n.matchup]!, key = `${id}/${n.matchup}/${n.side}`;
-    t.got[t.n - 1] = this.pay(n, s) - n.at;
-    let o = this.own.get(key);
-    if (!o || o.from !== n.d.learning) {
-      const from = this.netOf(id, n.matchup, drill, n.side, { ...n.d, keeps: false });
-      if (!from) return;
-      // An empty man needs room to learn in: the drill's own size, every option still worth 0.
-      const net = n.d.learning === 0 ? newNet(inputsOf(drill), COACH.hidden, drill.options[n.side].length, this.draw) : copyNet(from);
-      this.own.set(key, (o = { net, learner: new Learner(net, n.side, { ...LEARN, keep: KEEP_LOOKS, rate: COACH.rate, refresh: 200 }), from: n.d.learning, snaps: 0 }));
-    }
-    o.learner.add(t);
-    if (!counted.has(o)) { counted.add(o); o.snaps++; }
-    this.due.push({ own: o, steps: COACH.repSteps, looks: t.n });
-  }
+  /** The whistle: whoever goes on learning takes his own snap to his own mind. */
   end(s: PlayState): void {
-    for (const id of [...this.notes.keys()]) this.close(id);
-    const counted = new Set<Own>();
-    for (const { id, n } of this.left) this.learn(id, n, s, counted);
-    this.left = [];
+    const snap = this.snap;
+    if (!this.team || !snap) return;
+    const counted = new Set<Own>(), by = new Map(snap.spots.map((x) => [x.id, dialsOf(snap.dials, x.place)]));
+    for (const { id, matchup, side, trace } of this.team.end(s)) {
+      const d = by.get(id)!, drill = IN_PLAY[matchup]!.drill, key = `${id}/${matchup}/${side}`;
+      if (!d.keeps || d.strength === 'none' || !trace.n) continue;
+      let o = this.own.get(key);
+      if (!o || o.from !== d.learning) {
+        const from = this.netOf(id, matchup, side, d.learning, false);
+        if (!from) continue;
+        // An empty man needs room to learn in: the drill's own size, every option still worth 0.
+        const net = d.learning === 0 ? newNet(inputsOf(drill), COACH.hidden, drill.options[side].length, this.draw) : copyNet(from);
+        this.own.set(key, (o = { net, learner: new Learner(net, side, { ...LEARN, keep: KEEP_LOOKS, rate: COACH.rate, refresh: 200 }), from: d.learning, snaps: 0 }));
+      }
+      o.learner.add(trace);
+      if (!counted.has(o)) { counted.add(o); o.snaps++; }
+      this.due.push({ own: o, steps: COACH.repSteps, looks: trace.n });
+    }
   }
-  /** Go over what was written down until `until()` says stop (between snaps: a few ms a frame). */
+  /** Go over what was written down until `until()` says stop (between snaps: a few ms a frame); true while there is more. */
   study(until: () => boolean): boolean {
     while (this.due.length && !until()) {
       const d = this.due[0]!;
@@ -245,12 +135,10 @@ export class SeatMinds implements FullMinds {
     }
     return this.due.length > 0;
   }
+  /** Snaps a man has learned from here. */
+  learnedHere(id: string): number { let n = 0; for (const [k, o] of this.own) if (k.startsWith(`${id}/`)) n = Math.max(n, o.snaps); return n; }
   /** Everyone back to his dial: what was learned here is dropped. */
   forget(): void { this.own.clear(); this.due = []; }
 }
-/** Looks a man keeps of his own snaps here. */
-const KEEP_LOOKS = 4000;
-
-/** A roll for a look from the snap's seed, the tick and the man: the same snap again is the same. */
-export const rollOf = (seed: number, tick: number, id: string): number => nextFloat((Math.imul(seed ^ 0x51ed27, 0x9e3779b1) + Math.imul(tick + 1, 0x85ebca6b) + Math.imul(Number(id.slice(1)) * 2 + (id[0] === 'd' ? 1 : 0) + 1, 0x1b873593)) >>> 0).value;
-export { LOOK_TICKS };
+/** `Team`'s words for a man with no mind for his matchup. */
+const UNTAUGHT = 'nobody has taught him this';
