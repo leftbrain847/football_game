@@ -17,6 +17,8 @@ Where it comes down and when (both know at once: no misreading the throw yet), w
 Job: the receiver caught it, or it came down and he didn't. EPA: 0 yards for a miss, the ball going over where it was picked, and where the catcher was brought down.
 
 ## Results
+The trained file follows with lane RT's file format; the drill plays and learns from empty without it.
+
 Seeds 1 / 2 / 3, 300 fresh reps a cell a seed, goals 1, 4, 10, 15 and 20 in turn. How often it was caught, and the average EPA. Rows: the receiver's practice reps. Columns: the defender's.
 
 **Both on full assignment**
