@@ -58,7 +58,10 @@ export type PlayerInput =
   /** Before the snap, with `next.ps` on: a protection, the Mike or a defensive shift (sim/next/ps_line.ts). */
   | LineCallInput
   /** Defense, `next.du` only (else ignored): a chosen move by the controlled defender; `dir` −1 / +1 = to the field's left / right (absent: he picks). See `sim/next/du_rush.ts`. */
-  | { type: 'defMove'; move: DefMove; dir?: -1 | 1 }
-  /** Any man, either side, driven from outside (sim/minds.ts): many at once, any time. */
-  | MindInput
-  | MindOffInput;
+  | { type: 'defMove'; move: DefMove; dir?: -1 | 1 };
+
+/**
+ * What `step` takes: a person's inputs, and orders for men driven from outside (sim/minds.ts: any man, either side, many
+ * at once, any time). Kept apart from `PlayerInput` so the play log's format and everything that reads it stay as they are.
+ */
+export type StepInput = PlayerInput | MindInput | MindOffInput;
