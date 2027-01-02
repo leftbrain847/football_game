@@ -10,8 +10,7 @@ import { GOALS, drawSituation, goalSituation, situationWords } from '../situatio
 
 let made: ResolvedConfig | null = null;
 const config = (): ResolvedConfig => (made ??= resolveConfig(laneBase(), ...engineLayers(), catchLayer()));
-/** One line an option while the ball is up; the runs after a catch share one. */
-const rows = (o: readonly CatchOption[], after: string): MindRow[] => [...o.flatMap((x, i) => (x.when === 'carry' ? [] : [{ label: x.label, of: [i] }])), { label: after, of: o.flatMap((x, i) => (x.when === 'carry' ? [i] : [])) }];
+const rows = (o: readonly CatchOption[]): MindRow[] => o.map((x, i) => ({ label: x.label, of: [i] }));
 
 export const AT_THE_BALL: Drill | null = {
   id: 'at_the_ball',
@@ -31,7 +30,7 @@ export const AT_THE_BALL: Drill | null = {
     sit: situationWords,
   },
   options: { back: RECEIVER_OPTIONS, tackler: DEFENDER_OPTIONS },
-  rows: { back: rows(RECEIVER_OPTIONS, 'Run with it'), tackler: rows(DEFENDER_OPTIONS, 'Tackle him') },
+  rows: { back: rows(RECEIVER_OPTIONS), tackler: rows(DEFENDER_OPTIONS) },
   goals: GOALS,
   goal: goalSituation,
   draw: (seed, sit) => ({ pair: drawCatchPair(seed), sit: sit ?? drawSituation(seed) }),
@@ -52,11 +51,10 @@ export const AT_THE_BALL: Drill | null = {
   mine: (s, _scene, side, yours, men) => catchMine(s, side, yours, men),
   job: (s, _sit, side, men) => catchJob(s, side, men),
   epa: catchEpa,
-  trained: () => import('../trained/at_the_ball.json'),
   tell(s, _sit, men) {
     const e = catchEnd(s, men), n = Math.round(e.yards), yards = `${n} yard${Math.abs(n) === 1 ? '' : 's'}`;
     return e.by === 'back'
-      ? { made: true, yards: e.yards, headline: e.lost ? 'Caught, then fumbled!' : 'Caught it', detail: yards }
+      ? { made: true, yards: e.yards, headline: 'Caught it', detail: yards }
       : { made: false, yards: e.yards, headline: e.by ? 'Intercepted!' : 'Incomplete', detail: e.by ? `Picked ${yards} downfield` : 'Nobody came down with it' };
   },
 };
