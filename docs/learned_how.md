@@ -21,7 +21,7 @@ One page, for J. Six drills and the play test all run the same four steps. Check
 
 ## Where one does it its own way
 
-**"Round two"** below means the change is being built and trained this morning. It goes in only if it makes the men better overall, decided by 09:30. If it doesn't, the line stays true as written.
+**"Round two"** below means the change is being built and trained this morning. It goes in only if it makes the men better overall, decided by 09:30. If it doesn't, the line stays true as written. **Result (09:55): better on runs with only the lines, not overall, so it waits for J in #995.** The rows marked round two are true only once that merges.
 
 | Where | What is different | Can it go? |
 |---|---|---|

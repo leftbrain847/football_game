@@ -95,7 +95,7 @@ One option, "stay in front", picks the side for the blocker, which is part of th
 | 5,000 reps | 40/32/40% | 59/54/59% | 38/42/40% | 45/60/52% |
 | 20,000 reps | 18/22/22% | 29/27/36% | 31/28/26% | 34/35/32% |
 
-So he can learn it from slide in and slide out, but hasn't by 20,000 reps. The trained rusher in the last two columns learned against blockers who had the option. 
+So he can learn it from slide in and slide out, but hasn't by 20,000 reps. The trained rusher in the last two columns learned against blockers who had the option. Recommended: keep it. Taking it out means training this drill and the men together again. (Taken out in round two by the guide's order; still J's to say, in #995.)
 
 ## Round two: the option is gone
 
