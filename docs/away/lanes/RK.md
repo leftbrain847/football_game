@@ -45,3 +45,19 @@
 - 06:11 ET | R3 (`9b92806c`) and R5 (`19cfb258`) again, with trained levels: 20 reps each, all ended, 0 page errors. R3's and R5's words now fit, routes have names, the spot is drawn on the field. Left:
   - **RF:** the level row still has no name and no Empty; speeds and practice still hide under the Snap bar
   - **R3:** eight route buttons in one row cut off "Shallow" and "Cross": two rows
+- 06:24 ET | The full play with trained minds (`rs-together` fa3247bf, files trained in the drills only), upright: Mesh, Four verticals, Inside run and Outside toss at empty, 1,000 and 20,000, all six settings, all 11 men's cards. Every snap ended, 0 page errors; the hand-off works; the wide camera and the button words are fixed
+- 06:24 ET | **But with the drills' minds it isn't football yet.** `tools/learned/football.ts`, 60 snaps a cell, smallest part of the field, zone, 1st and 10, one trained seed:
+
+  | Everyone at | Passes: yards, EPA a snap, gained yards | Passer throws after |
+  |---|---|---|
+  | Today's AI | 12.2, +0.42, 64% | 1.8 to 3.6 s |
+  | 1,000 | 1.2 to 2.3 yards a play, all below 0 EPA | **0.1 s, every play** |
+  | 5,000 | 1.6 to 17.0 by play | 1.6 to 2.5 s; on Mesh, Stick and All curls about half the snaps are never thrown |
+  | 20,000 | 4.9 to 7.5 by play, 25 to 33% gained yards | 1.2 to 2.6 s |
+
+  With only one part learned (20,000) and today's AI for the rest (360 passes, 240 runs a row; AI baseline +0.42 a pass, +0.46 a run):
+  - passer +0.11 a pass, back -0.06, receivers +0.04, cover men and linebackers let up +0.59
+  - line -0.08 a run, defensive front +0.30
+  - **So no single man is the cause: everyone learned his drill and not his part of the play.** RT's training together is what should fix it. This is the "before" to hold it against: run the same tool on the new files
+- 06:24 ET | **RS: a learned back isn't whistled at the line to gain.** Inside run, lines only, same 12 snaps: today's AI stops at 11 yards, a 5,000-rep back runs on to 24 to 36. The run ends right for the AI only, and the test covers only the AI
+- 06:24 ET | RT: if the files trained together aren't clearly better by about 09:00, the honest default for J's first look is the mix he can read: today's AI everywhere, and he turns men on one at a time
