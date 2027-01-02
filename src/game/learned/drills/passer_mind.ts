@@ -37,21 +37,19 @@ export const PASSER_OPTIONS: readonly PasserOption[] = [
   { id: 'hard', words: 'fired it', throw: { speed: 1, style: 'bullet' } },
   { id: 'away', words: 'threw it away', away: true },
 ];
-export interface RusherOption { id: string; words: string; /** Runs at the passer, `leadS` ahead of him, `shadeYds` to a side (+ the side he came from). */ leadS?: number; shadeYds?: number; dive?: boolean }
+export interface RusherOption { id: string; words: string; /** Runs at the passer, `leadS` ahead of him. */ leadS?: number; dive?: boolean }
 export const RUSHER_OPTIONS: readonly RusherOption[] = [
   { id: 'stand', words: 'stood there' },
-  { id: 'attack', words: 'went straight at him', leadS: 0, shadeYds: 0 },
-  { id: 'lead', words: 'cut him off', leadS: 0.4, shadeYds: 0 },
-  { id: 'near_side', words: 'kept to his own side', leadS: 0.15, shadeYds: 1.8 },
-  { id: 'far_side', words: 'came round the far side', leadS: 0.15, shadeYds: -1.8 },
-  { id: 'dive', words: 'dived', leadS: 0, shadeYds: 0, dive: true },
+  { id: 'attack', words: 'went straight at him', leadS: 0 },
+  { id: 'lead', words: 'cut him off', leadS: 0.4 },
+  { id: 'dive', words: 'dived', leadS: 0, dive: true },
 ];
 const DIVE = RUSHER_OPTIONS.findIndex((o) => o.dive), STEP_UP = 3, TOUCH = 6, HARD = 7, ALL = (1 << PASSER_OPTIONS.length) - 1;
 
 /** How the mind panel groups them. */
 export const PASS_ROWS: Record<Side, readonly MindRow[]> = {
   back: [{ label: 'Hold it', of: [0] }, { label: 'Slide', of: [1, 2] }, { label: 'Step up', of: [3] }, { label: 'Back up', of: [4] }, { label: 'Lob', of: [5] }, { label: 'Touch', of: [6] }, { label: 'Fire it', of: [7] }, { label: 'Throw away', of: [8] }],
-  tackler: [{ label: 'Stand', of: [0] }, { label: 'Attack', of: [1] }, { label: 'Cut him off', of: [2] }, { label: 'Own side', of: [3] }, { label: 'Far side', of: [4] }, { label: 'Dive', of: [5] }],
+  tackler: [{ label: 'Stand', of: [0] }, { label: 'Attack', of: [1] }, { label: 'Cut him off', of: [2] }, { label: 'Dive', of: [3] }],
 };
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
@@ -127,13 +125,13 @@ export function openPass(s: PlayState, C: ResolvedConfig, side: Side, who: Cast)
   // He stays behind the line: across it he is a runner, which is another matchup.
   if (side === 'back') return man(s, who.passer)!.pos.y > s.losY - 1.5 ? ALL & ~(1 << STEP_UP) : ALL;
   const r = man(s, who.rusher);
-  return !r || stuck(s, r, who) ? 1 : 0b011111 | (openActs(s, r.id, C).includes('dive') ? 1 << DIVE : 0);
+  return !r || stuck(s, r, who) ? 1 : ((1 << DIVE) - 1) | (openActs(s, r.id, C).includes('dive') ? 1 << DIVE : 0);
 }
 
 /** The way a rusher's option sends him (length 1). */
-function runTo(s: PlayState, o: RusherOption, who: Cast, m: 1 | -1): { x: number; y: number } {
-  const q = man(s, who.passer)!, r = man(s, who.rusher)!, lead = o.leadS ?? 0, shade = (o.shadeYds ?? 0) * m * Math.min(1, gap(q.pos, r.pos) / 3);
-  const x = q.pos.x + q.vel.x * lead + shade - r.pos.x, y = q.pos.y + q.vel.y * lead - r.pos.y, l = Math.sqrt(x * x + y * y);
+function runTo(s: PlayState, o: RusherOption, who: Cast): { x: number; y: number } {
+  const q = man(s, who.passer)!, r = man(s, who.rusher)!, lead = o.leadS ?? 0;
+  const x = q.pos.x + q.vel.x * lead - r.pos.x, y = q.pos.y + q.vel.y * lead - r.pos.y, l = Math.sqrt(x * x + y * y);
   return l > 1e-6 ? { x: x / l, y: y / l } : { x: 0, y: -1 };
 }
 
@@ -149,7 +147,7 @@ export function passOrders(s: PlayState, C: ResolvedConfig, side: Side, option: 
   const r = man(s, who.rusher), o = RUSHER_OPTIONS[option]!;
   if (!r) return [];
   if (o.leadS === undefined) return [{ type: 'mind', id: r.id, go: { x: 0, y: 0 } }];
-  return [{ type: 'mind', id: r.id, go: runTo(s, o, who, m), ...(o.dive ? { act: { do: 'dive' as const } } : {}) }];
+  return [{ type: 'mind', id: r.id, go: runTo(s, o, who), ...(o.dive ? { act: { do: 'dive' as const } } : {}) }];
 }
 
 const last = <K extends PlayerInput['type']>(yours: readonly PlayerInput[], type: K): Extract<PlayerInput, { type: K }> | undefined => [...yours].reverse().find((i) => i.type === type) as Extract<PlayerInput, { type: K }> | undefined;
@@ -198,7 +196,7 @@ export function passRead(s: PlayState, C: ResolvedConfig, side: Side, yours: rea
   if (len < 0.3) return 0;
   let best = 0, top = -Infinity;
   for (let o = 1; o < (side === 'back' ? TOUCH - 1 : DIVE); o++) {
-    const go = side === 'back' ? { x: PASSER_OPTIONS[o]!.go!.x * m, y: PASSER_OPTIONS[o]!.go!.y } : runTo(s, RUSHER_OPTIONS[o]!, who, m), v = (go.x * st.x + go.y * st.y) / len;
+    const go = side === 'back' ? { x: PASSER_OPTIONS[o]!.go!.x * m, y: PASSER_OPTIONS[o]!.go!.y } : runTo(s, RUSHER_OPTIONS[o]!, who), v = (go.x * st.x + go.y * st.y) / len;
     if (v > top) { top = v; best = o; }
   }
   return best;
