@@ -30,12 +30,12 @@ export const COVERAGE: Drill | null = {
     who: { back: 'receiver', tackler: 'cover man' },
     sit: (s) => {
       const at = (s as Partial<CoverageSit>).spot, g = ROUTE_GOALS.find((x) => x.up === s.ask);
-      return `${g ? g.label : 'Any route'}${at ? `, ${Math.round(at.up)} deep by ${(at.ms / 1000).toFixed(1)} s` : ''} · ${situationWords(s)}`;
+      return `${g ? g.label : at ? `${Math.round(at.up)} deep` : 'Any route'}${at ? ` by ${(at.ms / 1000).toFixed(1)} s` : ''} · ${situationWords(s)}`;
     },
   },
   options: { back: RECEIVER_OPTIONS, tackler: COVER_OPTIONS },
   rows: {
-    back: [{ label: 'Stand', of: [0] }, { label: 'To the spot', of: [1, 2] }, { label: 'Bend off him', of: [3] }, { label: 'Lean on him', of: [4] }, { label: 'Break away', of: [5] }, { label: 'Cut across', of: [6] }, { label: 'Turn back', of: [7] }],
+    back: [{ label: 'Stand', of: [0] }, { label: 'To the spot', of: [1, 2] }, { label: 'Bend away', of: [3] }, { label: 'Lean on him', of: [4] }, { label: 'Break away', of: [5] }, { label: 'Cut across', of: [6] }, { label: 'Turn back', of: [7] }],
     tackler: [{ label: 'Stand', of: [0] }, { label: 'Run at him', of: [1, 2] }, { label: 'Stay deep', of: [3] }, { label: 'Play under', of: [4] }, { label: 'Take a side', of: [5, 6] }, { label: 'Back up', of: [7] }, { label: 'Go to ball', of: [8] }],
   },
   goals,

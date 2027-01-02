@@ -15,12 +15,12 @@ export interface RouteGoal extends Spot { label: string }
 
 /** The same few goals, over and over: the spots the six core passes ask a receiver to reach. Each is known by its yards past the line (`up`). */
 export const ROUTE_GOALS: readonly RouteGoal[] = [
-  { label: 'Shallow cross', across: 14, up: 3, ms: 2400 },
+  { label: 'Shallow', across: 14, up: 3, ms: 2400 },
   { label: 'Stick', across: -2, up: 4, ms: 2000 },
   { label: 'Out', across: -7, up: 5, ms: 1800 },
   { label: 'Slant', across: 5, up: 6, ms: 1500 },
   { label: 'Curl', across: 1, up: 10, ms: 2800 },
-  { label: 'Deep cross', across: 17, up: 16, ms: 3600 },
+  { label: 'Cross', across: 17, up: 16, ms: 3600 },
   { label: 'Go', across: 0, up: 18, ms: 2450 },
 ];
 
