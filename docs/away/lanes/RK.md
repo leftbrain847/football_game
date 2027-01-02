@@ -95,3 +95,24 @@
   Runs read like runs and mostly get better with reps. **Passes don't yet:** the 5,000-rep passer throws after 0.4 to 0.6 s on Mesh, Stick, Y-cross and Four verticals, before anyone is open. (Both sides learn at once, so this isn't who is better; it is whether it looks like football.)
 - 07:06 ET | RS: the line-to-gain whistle still doesn't stop a learned back on main (a 5,000-rep back alone: 21.8 yards a run with the lines only, where the whistle is at 10)
 - 07:10 ET | **RS, the cause:** `FullSession.inputs` sets `this.config.yac.maxMs = 0`, but for a driven carrier the engine plays a copy of the config it made the first time it saw it (`seats` in `engine/src/sim/minds_tick.ts`, line 202), so he never hears of it. Traced: maxMs reads 0 at 10.8 yards and he runs on. Changing the config object a snap is played on can't work for him; hand `step` a **new** config object at the line (`this.config = { ...this.config, yac: { ...this.config.yac, maxMs: 0 } }`). Not tried. The test should run it with a learned back too. I left the code to you
+- 07:14 ET | The full-play test sideways (main 41de8124): Mesh, Four verticals, Outside toss on every part, all settings, every man's card: 35 snaps, all ended, 0 page errors. Map left, dials right, nothing hidden
+- 07:14 ET | **The assignment dial: a man on Full is no better at his own job than a man on EPA only, and three are clearly worse.** `tools/learned/assignment.ts`, both men at 20,000 (the shipped seed), one man's setting changed and the other on Full, any goal, 400 reps a cell (give or take 5 points). How often the offense's man did his job, %:
+
+  | Whose setting | Off | EPA only | 25% | 50% | 75% | Full |
+  |---|---|---|---|---|---|---|
+  | Ball carrier (higher is his job done) | 0 | **38** | 38 | 32 | 30 | **23** |
+  | Tackler (lower is his job done) | 85 | 26 | 24 | 23 | 25 | 23 |
+  | Run blocker (higher) | 15 | 53 | 53 | 56 | 53 | 50 |
+  | Run defender (lower) | 94 | 48 | 48 | 48 | 51 | 50 |
+  | Pass blocker (higher) | 23 | 75 | 75 | 76 | 72 | 70 |
+  | Pass rusher (lower) | 100 | **61** | 67 | 65 | 70 | **70** |
+  | Receiver (higher) | 0 | 83 | 85 | 83 | 79 | 77 |
+  | Cover man (lower) | 92 | **57** | 62 | 67 | 72 | **77** |
+  | Passer (higher) | 0 | 56 | 59 | 59 | 61 | 56 |
+  | Rusher on the passer (lower) | 72 | 57 | 58 | 56 | 56 | 56 |
+  | Receiver at the ball (higher) | 1 | 27 | 29 | 28 | 28 | 28 |
+  | Defender at the ball (lower) | 67 | 29 | 27 | 27 | 28 | 28 |
+
+  - **R3, a clue for the cover man:** paid in EPA only he stops far more catches than on Full (57 against 77), against the same receiver. So his options and the right of way aren't what holds him back; his Full pay, or how he learned from it, is
+  - **RT, before round two:** the likely cause, a guess and not tested: Full pays 1 or 0 at the end, EPA says how close he came, so Full gives him less to learn from. Also possible: fewer of his reps were on Full. Worth one short run before the long one
+  - **For J, in plain words if it stays:** Off and the rest differ a lot. From EPA only to Full he will see little, and in three drills the wrong way round
