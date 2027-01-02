@@ -7,7 +7,7 @@ import type { PlayerInput, PlayState, Vec } from '../../../engine/src';
 import { personnelFor, type LineupPlayer } from '../../franchise';
 import type { NextPlay } from '../../game/session';
 import { averageLineup } from '../../game/rep';
-import { ASSIGNMENTS, lineUp, pressesOf, SIDES, type Assignment, type Sent, type Side } from '../../game/learned/drill';
+import { ASSIGNMENTS, lineUp, SIDES, type Assignment, type Sent, type Side } from '../../game/learned/drill';
 import type { LearnedSeat } from '../../game/learned/matchup';
 import { SPEEDS, type LearnedSession, type RepStory, type Stage } from '../../game/learned/session';
 import { el } from '../ui';
@@ -55,8 +55,6 @@ export interface LearnedRun {
   seat(): LearnedSeat;
   snap(): NextPlay;
   inputs(s: PlayState, yours: readonly PlayerInput[]): Sent[];
-  /** Of what was sent, what a person could have pressed (the screen's own books take nothing else). */
-  presses(sent: readonly Sent[]): PlayerInput[];
   /** The defender you play, and whether the stick is your man's from snap to whistle (a man without the ball) and he throws. */
   defender(s: PlayState): string;
   /** Lines on the field the man you are is told. */
@@ -204,7 +202,6 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
     throws: !!D.throws,
     marks: (s) => D.marks?.(s, session.scene, sideOf(set.seat), D.men(s)) ?? [],
     defender: (s) => D.men(s).tackler,
-    presses: pressesOf,
     resultMs: 1900,
     watchBeatMs: null,
     seat: () => set.seat,
