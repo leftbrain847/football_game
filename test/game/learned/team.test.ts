@@ -6,7 +6,9 @@ import { IN_PLAY } from '../../../src/game/learned/full/in_play';
 import { lineUpSnap, playSnap, PRACTICED, snapAt, snapConfig, TeamCoach, type Library, type Snap } from '../../../src/game/learned/full/practice';
 import { rowsOf, Team, type Learned } from '../../../src/game/learned/full/team';
 import type { MatchupId } from '../../../src/game/learned/record';
-import { COACH, freshNets } from '../../../src/game/learned/session';
+import { TOGETHER } from '../../../src/game/learned/full/trained';
+import { isCurrent, type TrainedFile } from '../../../src/game/learned/training';
+import { COACH, freshNets, readStages } from '../../../src/game/learned/session';
 
 const empty: Library = Object.fromEntries((Object.keys(IN_PLAY) as MatchupId[]).flatMap((m) => { const d = IN_PLAY[m]?.drill; return d ? [[m, freshNets(1, COACH.hidden, d)]] : []; }));
 /** Minds that like something: the last layer filled with a seeded pattern, so they choose. */
@@ -72,5 +74,15 @@ describe('the men practicing together', () => {
     for (let i = 0; i < 6; i++) c.snap();
     expect(c.minds.coverage!.back.w).not.toEqual(before);
     expect(empty.coverage!.back.w).toEqual(before);
+  });
+});
+
+describe('the minds the plays taught', () => {
+  it('fit their drills as they are now, at every stage', async () => {
+    for (const [m, load] of Object.entries(TOGETHER)) {
+      const d = IN_PLAY[m as MatchupId]!.drill, f = (await load()) as { default?: unknown }, file = (f.default ?? f) as TrainedFile;
+      expect([m, isCurrent(file, d)]).toEqual([m, true]);
+      expect([m, ...readStages(file, d).map((s) => s.reps)]).toEqual([m, 100, 1000, 5000, 20_000]);
+    }
   });
 });

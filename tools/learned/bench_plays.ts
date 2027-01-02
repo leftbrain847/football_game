@@ -19,5 +19,5 @@ const mixed = (f: string): Library => { const [file, only, r] = f.split('@'); if
 const yard = drills(5000);
 for (const a of process.argv.slice(2)) {
   const [name, file] = a.includes('=') ? a.split('=') as [string, string] : [a, a], L = mixed(file);
-  for (const ask of ['line', 'epa'] as Assignment[]) console.log(`${name.padEnd(12)} ${ask.padEnd(5)}` + ['no_lines', 'lines', 'full'].map((p) => `  ${p}: off ${meet(L, null, ask, p).toFixed(2)} ${meet(L, yard, ask, p).toFixed(2)} def ${meet(null, L, ask, p).toFixed(2)} ${meet(yard, L, ask, p).toFixed(2)}`).join(' |'));
+  for (const ask of ['line', 'epa'] as Assignment[]) console.log(`${name.padEnd(12)} ${ask.padEnd(5)}` + (process.env.PARTS ?? 'no_lines,lines,full').split(',').map((p) => `  ${p}: off ${meet(L, null, ask, p).toFixed(2)} ${meet(L, yard, ask, p).toFixed(2)} def ${meet(null, L, ask, p).toFixed(2)} ${meet(yard, L, ask, p).toFixed(2)}`).join(' |'));
 }
