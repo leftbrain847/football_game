@@ -5,8 +5,8 @@
 import type { MatchupId } from '../record';
 
 export const TOGETHER: Partial<Record<MatchupId, () => Promise<unknown>>> = {
-  // The blockers on runs, from 1,000 reps on. Run defenders got worse, and the back learned to run round everyone instead of his gap: both keep their drills' minds (docs/learned_stages.md).
-  run_block: () => import('../trained/plays/learned_run_block.json'),
+  // The back, from 1,000 reps on, paid for taking the ball through the gap the play gives him. Everyone else plays as well or better with his drill's mind (docs/learned_stages.md).
+  tackle: () => import('../trained/plays/learned_oklahoma.json'),
 };
 
 /** Has anyone been taught to guard an area? Until then a learned defender in a zone covers the receiver he is matched with, and the screen says so. */
