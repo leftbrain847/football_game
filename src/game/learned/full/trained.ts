@@ -5,3 +5,6 @@
 import type { MatchupId } from '../record';
 
 export const TOGETHER: Partial<Record<MatchupId, () => Promise<unknown>>> = {};
+
+/** Has anyone been taught to guard an area? Until then a learned defender in a zone covers the receiver he is matched with, and the screen says so. */
+export const ZONE_TAUGHT: boolean = false;

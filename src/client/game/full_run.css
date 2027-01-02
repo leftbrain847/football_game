@@ -42,3 +42,7 @@
   .fp-card { top: 52px; }
 }
 .fp-tried { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: 12px; }
+/* You are watching: the game's shouts are for someone playing. The result sits clear of the card. */
+body:has(.fp-card) .hud-pop { display: none; }
+body:has(.fp-card) .hud-banner { top: 48%; }
+@media (orientation: landscape) and (max-height: 520px) { body:has(.fp-card) .hud-banner { top: 40%; left: 290px; } }
