@@ -39,7 +39,7 @@ export interface Lesson { option: number; from: number; to: number }
 /** What the phone keeps between visits. */
 export interface Kept { version: number; seed: number; reps: number; asks: Assignments; stages: Stage[]; now: Stage; curve: number[];
   /** The trained level each man was last set to (`Coach.load`), his reps before the count began, and his own mind put by meanwhile. */
-  level?: Partial<Record<Side, number>>; base?: Partial<Record<Side, number>>; own?: Partial<Record<Side, { mind: PackedNet; base: number }>> }
+  level?: Partial<Record<Side, number>>; base?: Partial<Record<Side, number>>; own?: Partial<Record<Side, { mind: PackedNet; had: number }>> }
 export const KEPT_VERSION = 3;
 
 const fits = (n: Net | null, side: Side, d: Drill): n is Net => !!n && n.inputs === inputsOf(d) && n.outputs === d.options[side].length;
@@ -101,9 +101,9 @@ export class Coach {
     const own = this.own[side], to = level ? mindOf(level.mind, side, this.drill) : own ? mindOf(own.mind, side, this.drill) : null;
     if (!to) return;
     if (level) {
-      if (!own) this.own[side] = { mind: packNet(this.nets[side]), base: this.base[side] ?? 0 };
+      if (!own) this.own[side] = { mind: packNet(this.nets[side]), had: this.had(side) };
       this.level[side] = level.reps; this.base[side] = level.reps - this.reps;
-    } else { this.base[side] = own!.base; delete this.own[side]; delete this.level[side]; }
+    } else { this.base[side] = own!.had - this.reps; delete this.own[side]; delete this.level[side]; }
     this.nets = { ...this.nets, [side]: to };
     this.learners[side] = this.learner(side);
   }
