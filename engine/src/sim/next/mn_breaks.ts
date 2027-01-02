@@ -28,7 +28,11 @@ const cuts = new WeakMap<ResolvedConfig, WeakMap<object, RouteCut>>();
 
 /** His cut, once he has reached his first break and is running to the next point of his route; else `null`. */
 export function routeCut(p: Rated & { ratings: object }, path: ActivePath, config: ResolvedConfig): RouteCut | null {
-  if (path.sellYds === undefined || path.index === 0 || path.index >= path.waypoints.length) return null;
+  return path.sellYds === undefined || path.index === 0 || path.index >= path.waypoints.length ? null : cutOf(p, config);
+}
+
+/** The cut his route running gives him, whenever he makes one. */
+export function cutOf(p: Rated & { ratings: object }, config: ResolvedConfig): RouteCut {
   let byRatings = cuts.get(config);
   if (!byRatings) cuts.set(config, (byRatings = new WeakMap()));
   let cut = byRatings.get(p.ratings);

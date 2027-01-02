@@ -109,6 +109,18 @@ describe('the pay', () => {
   });
 });
 
+describe('in a play with more men', () => {
+  it('a ball another receiver caught is no catch for this one, and a stop for the man on him', () => {
+    for (let i = 0, seen = 0; seen < 5; i++) {
+      const x = rep(i, always('timed', 'up'), always()), men = D.men(x.state);
+      if (!x.made) continue;
+      seen++;
+      const other = { ...x.state, disks: [...x.state.disks, { ...x.state.disks.find((d) => d.id === men.back)!, id: 'o9' }] }, his = { back: 'o9', tackler: men.tackler };
+      expect([catchJob(other, 'back', men), catchJob(other, 'back', his), catchJob(other, 'tackler', his)]).toEqual([1, 0, 1]);
+    }
+  });
+});
+
 describe('a person in his place', () => {
   it('his stick and buttons are that man’s orders, and read as the nearest option', () => {
     const s = up(6), men = D.men(s), to = catchInputs(s, scene.config, 'back', 1, men)[0] as { go: { x: number; y: number } };
