@@ -159,7 +159,7 @@
 
 ## Lines for the brief (main as of 08:50; to be redone if he opens round two)
 **Try first, in this order** (200 snaps a step measured; "Try 100 snaps" shows him the same thing):
-1. **Full play, Four verticals v zone, turn up only the passer.** 100: he throws it away to nobody (0.6 yards, -0.69 EPA). 1,000: +0.06. 5,000: +0.28. 20,000: +0.36 (15.6 yards). Today's AI: +0.94. The clearest picture of learning there is
+1. **Full play, Four verticals v zone, turn up only the passer.** 100: almost nothing works (0.6 yards, 4% gain yards, -0.69 EPA). 1,000: +0.06. 5,000: +0.28. 20,000: +0.36 (15.6 yards). Today's AI: +0.94. The clearest picture of learning there is
 2. **Y-cross v zone, only the passer, 5,000 then 20,000:** +0.05 to +1.05, completing far more; here he beats today's AI (+0.68)
 3. **Inside run, lines only, turn up only the back.** Empty he stands and loses 5. 100: +0.14. 1,000: +0.33. After that level with today's AI (+0.42), no better
 4. **A drill: Receiver v coverage,** receiver at 100, 1,000, 5,000, 20,000 against a 20,000-rep cover man: open 22, 39, 74, 89% (measured 06:51, before the last small change to the other drills)
@@ -171,5 +171,5 @@
 - **The learned line blocks worse than today's.** With line and back learned, runs at 20,000 are -0.23 against +0.46
 - **The assignment dial shows little** between EPA only and Full, and for the cover man Full is worse. Off is plain to see: he stands
 - The percentages are what a man thinks, not what happens
-**His first decision:** the finer choosing (`rt-finer`, or inside round two). It fixes part of the last three; one old test must change, which needs his yes
+**His first decision:** the finer choosing (`rt-finer`, or inside round two). Played with the minds of 07:40 it took 20,000-rep runs from -0.25 to +0.33 and passes from -0.17 to +0.09 (one seed); not measured with the files on main now. One old test must change, which needs his yes
 - Not checked: a real phone (speed, sound, touch), the other looks (trips, four wide, two tight ends), "Keeps learning" over many snaps
