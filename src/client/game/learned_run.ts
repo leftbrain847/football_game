@@ -3,7 +3,7 @@
  * practice, what each man thinks his options are worth, and the question when you leave. The rules and the learning are
  * in src/game/learned/; the screen calls this and nothing else of it.
  */
-import type { PlayerInput, PlayState } from '../../../engine/src';
+import type { PlayerInput, PlayState, Vec } from '../../../engine/src';
 import { personnelFor, type LineupPlayer } from '../../franchise';
 import type { NextPlay } from '../../game/session';
 import { averageLineup } from '../../game/rep';
@@ -61,6 +61,8 @@ export interface LearnedRun {
   presses(sent: readonly Sent[]): PlayerInput[];
   /** The defender you play, and whether the stick is your man's from snap to whistle (a man without the ball) and he throws. */
   defender(s: PlayState): string;
+  /** Lines on the field the man you are is told. */
+  marks(s: PlayState): Vec[][];
   stick: boolean;
   throws: boolean;
   whistle(s: PlayState): RepStory;
@@ -182,7 +184,7 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
       who,
       row('Who you are', SEATS.map((id) => chip(sideOf(id) ? V.seat[sideOf(id)!] : W.watch, set.seat === id, () => { set.seat = id; acts?.again(); }))),
       job('back'), job('tackler'),
-      el('div', { className: 'lo-job' }, [el('span', { text: V.goal }), row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : String(g), set.goal === g, () => { set.goal = g; changed(); })))]),
+      el('div', { className: 'lo-job' }, [el('span', { text: V.goal }), row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : D.goalWords?.(g) ?? String(g), set.goal === g, () => { set.goal = g; changed(); })))]),
       row('Reps', [chip(W.sameMen, set.same, () => { set.same = !set.same; acts?.redraw(); }), ...SPEEDS.map((x) => chip(`${x}×`, set.speed === x, () => { set.speed = x; acts?.redraw(); }))]),
       ...(lab ? [...progress(), practiceRow()] : [practiceRow(), ...progress()]),
       el('div', { className: 'lo-foot' }, [empty('same', W.seed(practice.seed)), empty('new', W.seedNew)]),
@@ -202,6 +204,7 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
     title: V.title,
     stick: !!D.mine,
     throws: !!D.throws,
+    marks: (s) => D.marks?.(s, session.scene, sideOf(set.seat), D.men(s)) ?? [],
     defender: (s) => D.men(s).tackler,
     presses: pressesOf,
     resultMs: 1900,
