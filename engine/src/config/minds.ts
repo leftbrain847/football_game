@@ -8,6 +8,8 @@ export interface MindsConfig {
   passBlockPastLosYds: number;
   /** A driven receiver has the right of way over a man covering him only past this far beyond the line, yards: nearer, a defender may stand in his way. */
   pressYds: number;
+  /** A driven receiver is cutting (`next.mn.breaks`) while his run and the way he means to go differ by more than this angle, a cosine. */
+  cutCos: number;
   block: {
     /**
      * What each man's own push is worth, yards a second, when he works straight into the other: two even men both pushing
@@ -32,6 +34,8 @@ export const MINDS: MindsConfig = {
   deadZone: 0.05,
   passBlockPastLosYds: 1,
   pressYds: 5,
+  // About 8 degrees: less is holding a line, not a cut.
+  cutCos: 0.99,
   // pushYdsPerS 1: with the engine's own base push on top, a man who stands is moved at 1.35 (pass) to 1.6 (run) yd/s.
   // acrossYdsPerS 2: round an arm's length of blocker in about 1.3 s if he doesn't move with you.
   block: { pushYdsPerS: 1, minPushYdsPerS: 0.2, acrossYdsPerS: 2, acrossPerAgility: 0.5, mirror: 3, clearShedPerS: 4 },

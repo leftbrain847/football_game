@@ -54,7 +54,7 @@ export const DEFENDER_OPTIONS: readonly CatchOption[] = [
   { id: 'swat', label: 'Swat it', words: 'knocked at it', when: 'air', along: 0, act: { do: 'swat' } },
   { id: 'attack', label: 'Attack him', words: 'attacked', when: 'carry', leadS: 0 },
   { id: 'lead', label: 'Cut him off', words: 'cut him off', when: 'carry', leadS: 0.45 },
-  { id: 'dive', label: 'Dive', words: 'dived', when: 'carry', leadS: 0, act: { do: 'tackle' } },
+  { id: 'dive', label: 'Dive', words: 'dived', when: 'carry', leadS: 0, act: { do: 'dive' } },
 ];
 export const catchOptions = (side: Side): readonly CatchOption[] => (side === 'back' ? RECEIVER_OPTIONS : DEFENDER_OPTIONS);
 
@@ -189,7 +189,7 @@ export function catchMine(s: PlayState, side: Side, yours: readonly PlayerInput[
   return yours.flatMap((i): Sent[] => {
     if (i.type === (side === 'back' ? 'steer' : 'defSteer')) return [{ type: 'mind', id, go: { x: i.x, y: i.y } }];
     if (side === 'back') return i.type === 'catchCall' ? [{ type: 'mind', id, act: { do: 'catch', call: i.call } }] : i.type === 'move' ? [i] : [];
-    if (i.type === 'defAction') return [{ type: 'mind', id, act: { do: inAir(s) ? 'swat' : 'tackle' } }];
+    if (i.type === 'defAction') return [{ type: 'mind', id, act: { do: inAir(s) ? 'swat' : 'dive' } }];
     return i.type === 'defMove' && (i.move === 'pick' || i.move === 'swat') ? [{ type: 'mind', id, act: { do: i.move } }] : [];
   });
 }
@@ -198,7 +198,7 @@ export function catchMine(s: PlayState, side: Side, yours: readonly PlayerInput[
 export function catchRead(s: PlayState, config: ResolvedConfig, side: Side, yours: readonly PlayerInput[], men: Men): number {
   const O = catchOptions(side), last = <T extends PlayerInput['type']>(t: T): Extract<PlayerInput, { type: T }> | undefined => [...yours].reverse().find((i): i is Extract<PlayerInput, { type: T }> => i.type === t);
   const called = last('catchCall'), pressed = yours.some((i) => i.type === 'defAction'), moved = last('defMove');
-  const act = side === 'back' ? (called ? O.findIndex((o) => o.act?.do === 'catch' && o.act.call === called.call) : -1) : O.findIndex((o) => (pressed && o.act?.do === (inAir(s) ? 'swat' : 'tackle')) || (!!moved && o.act?.do === moved.move));
+  const act = side === 'back' ? (called ? O.findIndex((o) => o.act?.do === 'catch' && o.act.call === called.call) : -1) : O.findIndex((o) => (pressed && o.act?.do === (inAir(s) ? 'swat' : 'dive')) || (!!moved && o.act?.do === moved.move));
   if (act >= 0) return act;
   const st = last(side === 'back' ? 'steer' : 'defSteer') ?? s.minds?.[men[side]]?.go ?? { x: 0, y: 0 };
   if (st.x === 0 && st.y === 0) return 0;

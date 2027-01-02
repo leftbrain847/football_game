@@ -14,6 +14,8 @@ For lanes building a matchup. What a drill is for: [learned_matchups.md](learned
 10. **On the screen:** `marks` draws lines on the field for the man in a seat (`ringAt` for a spot); `goalWords` names a goal's button; `mine` turns a person's stick into orders for a man without the ball.
 11. **Trained stages:** `trained: () => import('./yours_stages.json')`, a list of `Stage` (`session.ts`: `{ reps, back, tackler }`, packed minds). Lane RT writes the files.
 
+**Off means off:** in the lab a man with no assignment prices everything at 0, so he stands even with a trained mind (`decide`).
+
 Train with no screen: `new Coach(seed, null, COACH, drill)`, then `coach.ask(...)`, `coach.goal = ...` (or `coach.plan` to draw a goal and both men's assignments each rep), `coach.left = 5000`, `coach.run(() => false)`. `coach.save()` is everything to resume from but the kept looks. Play one rep: `playRep(seed, drill.draw(seed, sit), drivers, asks, drill)`. Use the drill from `DRILLS` or `withStrength(yours)`, or the minds won't fit the lab's.
 
 In a full play: `decide(net, state, { config, sit, drill, asks }, side, roll, last, CHOICE, men)` gives the option, `drill.inputs(state, scene, side, option, men)` what to send.
