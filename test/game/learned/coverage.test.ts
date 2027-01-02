@@ -31,8 +31,8 @@ const sees = (s: PlayState, scene: Scene, side: Side): number[] => { const out =
 
 describe('the coverage rep', () => {
   it('gets the ball to the spot exactly on time, whatever the men do, and ends there', () => {
-    for (let seed = 1; seed <= 60; seed++) {
-      const x = rep(seed, seed % 2 ? ROUTE_GOALS[seed % 6]!.up : null, always(seed % RECEIVER_OPTIONS.length), always(seed % COVER_OPTIONS.length));
+    for (let seed = 1; seed <= 200; seed++) {
+      const x = rep(seed, seed % 2 ? ROUTE_GOALS[seed % ROUTE_GOALS.length]!.up : null, always(seed % RECEIVER_OPTIONS.length), always(seed % COVER_OPTIONS.length));
       expect(x.state.result?.reason, `seed ${seed}`).toBe('arrival');
       expect(x.state.timeMs - x.state.snapTimeMs!, `seed ${seed}`).toBe(x.sit.spot.ms);
     }
@@ -45,21 +45,23 @@ describe('the coverage rep', () => {
     }
   });
   it('plays the same rep again from the same seed', () => {
-    const a = rep(7, 12, always(SPOT), shadow), b = rep(7, 12, always(SPOT), shadow);
+    const a = rep(7, 10, always(SPOT), shadow), b = rep(7, 10, always(SPOT), shadow);
     expect(a.state).toEqual(b.state);
   });
   it('draws every spot, side and depth, and a goal fixes only the spot', () => {
-    const any = Array.from({ length: 200 }, (_, i) => D.draw(i, null).sit as CoverageSit), curl = Array.from({ length: 50 }, (_, i) => D.draw(i, D.goal(12)).sit as CoverageSit);
+    const any = Array.from({ length: 200 }, (_, i) => D.draw(i, null).sit as CoverageSit), curl = Array.from({ length: 50 }, (_, i) => D.draw(i, D.goal(10)).sit as CoverageSit);
     expect(new Set(any.map((x) => x.down)).size).toBe(4);
     expect(new Set(any.map((x) => x.cushionYds)).size).toBe(8);
     expect(Math.max(...any.map((x) => x.spot.up)) - Math.min(...any.map((x) => x.spot.up))).toBeGreaterThan(20);
     expect(new Set(curl.map((x) => `${x.spot.across}|${x.spot.up}|${x.spot.ms}`)).size).toBe(1);
     expect(new Set(curl.map((x) => x.side)).size).toBe(2);
+    // Never out of bounds.
+    for (const x of [...any, ...curl]) expect(x.splitYds - x.spot.across).toBeLessThan(25);
   });
 });
 
 describe('what each man sees', () => {
-  const sit = D.draw(3, D.goal(12)).sit as CoverageSit, other: CoverageSit = { ...sit, spot: { across: -4, up: 9, ms: 3000 } };
+  const sit = D.draw(3, D.goal(10)).sit as CoverageSit, other: CoverageSit = { ...sit, spot: { across: -4, up: 9, ms: 3000 } };
   it('never tells the cover man the spot or the time', () => {
     // The same moment with another spot and time in mind: the ball is still in the passer's hand.
     const { s, scene } = until(3, sit, 900);
@@ -89,13 +91,13 @@ describe('what it pays', () => {
     expect(a).toBeLessThan(1);
   });
   it('is worth less the closer the cover man is, and nothing if the receiver never goes', () => {
-    const mean = (b: Chooser, t: Chooser): number => { let v = 0; for (let i = 0; i < 40; i++) { const x = rep(i, 12, b, t); v += D.job(x.state, x.sit, 'back', COVERAGE_MEN) / 40; } return v; };
+    const mean = (b: Chooser, t: Chooser): number => { let v = 0; for (let i = 0; i < 40; i++) { const x = rep(i, 10, b, t); v += D.job(x.state, x.sit, 'back', COVERAGE_MEN) / 40; } return v; };
     const free = mean(always(SPOT), always(0)), covered = mean(always(SPOT), shadow);
     expect(free).toBeGreaterThan(covered + 0.15);
     expect(mean(always(0), always(0))).toBe(0);
   });
   it('leaves both empty minds standing', () => {
-    const nets = freshNets(1, undefined, D), x = playRep(2, D.draw(2, D.goal(12)), (c) => ({ back: brainDriver(nets.back, c, 2), tackler: brainDriver(nets.tackler, c, 2) }), FULL, D);
+    const nets = freshNets(1, undefined, D), x = playRep(2, D.draw(2, D.goal(10)), (c) => ({ back: brainDriver(nets.back, c, 2), tackler: brainDriver(nets.tackler, c, 2) }), FULL, D);
     for (const side of ['back', 'tackler'] as const) { const t = x.driver.traces[side]; expect([...t.did.slice(0, t.n)].every((o) => o === 0)).toBe(true); }
     for (const id of Object.values(COVERAGE_MEN)) { const d = x.state.disks.find((m) => m.id === id)!; expect(Math.hypot(d.pos.x - d.home.x, d.pos.y - d.home.y)).toBeLessThan(0.05); }
   });
@@ -103,7 +105,7 @@ describe('what it pays', () => {
 
 describe('a person in his place', () => {
   it('runs the way the stick points, and is read as the option closest to it', () => {
-    const sit = D.draw(3, D.goal(28)).sit as CoverageSit, { s, scene } = until(3, sit, 300, always(0), always(0));
+    const sit = D.draw(3, D.goal(18)).sit as CoverageSit, { s, scene } = until(3, sit, 300, always(0), always(0));
     expect(D.read(s, scene, 'back', [{ type: 'steer', x: 0, y: 1 }], COVERAGE_MEN)).toBe(SPOT);
     expect(D.mine!(s, scene, 'back', [{ type: 'steer', x: 0, y: 1 }], COVERAGE_MEN)).toEqual([{ type: 'mind', id: COVERAGE_MEN.back, go: { x: 0, y: 1 } }]);
     expect(D.read(s, scene, 'tackler', [], COVERAGE_MEN)).toBe(0);

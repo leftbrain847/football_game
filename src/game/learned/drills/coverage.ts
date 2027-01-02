@@ -30,13 +30,13 @@ export const COVERAGE: Drill | null = {
     who: { back: 'receiver', tackler: 'cover man' },
     sit: (s) => {
       const at = (s as Partial<CoverageSit>).spot, g = ROUTE_GOALS.find((x) => x.up === s.ask);
-      return `${situationWords(s)}${g ? ` · ${g.label.toLowerCase()}` : ''}${at ? ` · ${Math.round(at.up)} deep in ${(at.ms / 1000).toFixed(1)} s` : ''}`;
+      return `${g ? g.label : 'Any route'}${at ? `, ${Math.round(at.up)} deep by ${(at.ms / 1000).toFixed(1)} s` : ''} · ${situationWords(s)}`;
     },
   },
   options: { back: RECEIVER_OPTIONS, tackler: COVER_OPTIONS },
   rows: {
-    back: [{ label: 'Stand', of: [0] }, { label: 'To the spot', of: [1, 2] }, { label: 'Bend off him', of: [3] }, { label: 'Lean into him', of: [4] }, { label: 'Break away', of: [5] }, { label: 'Cross his face', of: [6] }, { label: 'Turn back', of: [7] }],
-    tackler: [{ label: 'Stand', of: [0] }, { label: 'Run at him', of: [1, 2] }, { label: 'Stay deep', of: [3] }, { label: 'Play under', of: [4] }, { label: 'Take a side', of: [5, 6] }, { label: 'Back up', of: [7] }, { label: 'Go to the ball', of: [8] }],
+    back: [{ label: 'Stand', of: [0] }, { label: 'To the spot', of: [1, 2] }, { label: 'Bend off him', of: [3] }, { label: 'Lean on him', of: [4] }, { label: 'Break away', of: [5] }, { label: 'Cut across', of: [6] }, { label: 'Turn back', of: [7] }],
+    tackler: [{ label: 'Stand', of: [0] }, { label: 'Run at him', of: [1, 2] }, { label: 'Stay deep', of: [3] }, { label: 'Play under', of: [4] }, { label: 'Take a side', of: [5, 6] }, { label: 'Back up', of: [7] }, { label: 'Go to ball', of: [8] }],
   },
   goals,
   goal: coverageGoal,
@@ -52,8 +52,8 @@ export const COVERAGE: Drill | null = {
   open: (s, _scene, side) => coverageOpen(s, side),
   inputs: (s, { config, sit }, side, option, men) => coverageOrder(s, config, route(s, sit, men), side, option, men),
   live: (s) => s.phase === 'live',
-  // Both are taken from the engine at the snap: it decides nothing for either.
-  snap: (_s, men) => [{ type: 'mind', id: men.back }, { type: 'mind', id: men.tackler }],
+  // All three are taken from the engine at the snap: it decides nothing for the two, and the passer stands still, so his throw is timed to the tick.
+  snap: (s, men) => [men.back, men.tackler, s.disks.find((d) => d.role === 'QB')!.id].map((id) => ({ type: 'mind', id })),
   // The passer puts it on the spot at its time, whoever is there.
   extra: (s, { config, sit }, men) => { const r = route(s, sit, men); return throwsNow(s, r, config) ? [{ type: 'throwAt', x: r.at.x, y: r.at.y }] : []; },
   read: (s, { config, sit }, side: Side, yours, men) => nearestOption(s, config, route(s, sit, men), side, thumb(yours) ?? { x: 0, y: 0 }, men),
@@ -66,7 +66,7 @@ export const COVERAGE: Drill | null = {
   },
   epa: (s, sit, men) => (s.result ? epaOfGrade(gradeAt(s, sit, men), sitOf(sit)) : 0),
   tell(s, sit, men) {
-    const g = gradeAt(s, sit, men), open = g.caught >= COVERAGE_REP.openAt, far = g.off > 3;
+    const g = gradeAt(s, sit, men), open = g.caught >= COVERAGE_REP.openAt, far = g.off > 2;
     return { made: open, yards: sitOf(sit).spot.up, headline: open ? 'Open' : far ? 'Not at his spot' : 'Covered', detail: `${g.room.toFixed(1)} yards between them · caught ${Math.round(100 * g.caught)}% of the time` };
   },
 };

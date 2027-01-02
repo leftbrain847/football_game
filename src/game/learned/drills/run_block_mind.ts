@@ -10,7 +10,7 @@ import { LANE_YDS, epaOf } from '../situation';
 
 /** `x` in a way is toward the man's own + side (see `sideOf`), `y` is the way he is going: upfield for the blocker, at the backfield for the defender. */
 export interface BlockOption {
-  id: string; words: string; label: string;
+  id: string; words: string;
   /** Only in a block, or only out of one; absent: either. */
   when?: 'held' | 'free';
   /** Runs at the other man: this far ahead of him (seconds), this far to a side of him (yards, + side). */
@@ -27,32 +27,32 @@ export interface BlockOption {
 }
 
 export const BLOCKER_OPTIONS: readonly BlockOption[] = [
-  { id: 'stand', words: 'stood there', label: 'Stand', stand: true },
-  { id: 'at_him', words: 'went straight at him', label: 'Straight at him', when: 'free', atHim: { leadS: 0, sideYds: 0 }, block: true },
-  { id: 'lead', words: 'met him where he was going', label: 'Cut him off', when: 'free', atHim: { leadS: 0.35, sideYds: 0 }, block: true },
-  { id: 'gap_side', words: 'got between him and the gap', label: 'Gap side of him', when: 'free', atHim: { leadS: 0.15, sideYds: 0.9 }, block: true },
-  { id: 'far_side', words: 'went to his far side', label: 'Far side of him', when: 'free', atHim: { leadS: 0.15, sideYds: -0.9 }, block: true },
-  { id: 'climb', words: 'ran past him upfield', label: 'Run upfield', when: 'free', way: { x: 0, y: 1 }, block: false },
-  { id: 'drive', words: 'drove him back', label: 'Drive him back', when: 'held', way: { x: 0, y: 1 }, block: true },
-  { id: 'drive_away', words: 'drove him away from the gap', label: 'Drive him away from the gap', when: 'held', way: { x: -0.9, y: 0.44 }, block: true },
-  { id: 'drive_across', words: 'drove him across the gap', label: 'Drive him across the gap', when: 'held', way: { x: 0.9, y: 0.44 }, block: true },
-  { id: 'let_go', words: 'let him go', label: 'Let him go', when: 'held', way: { x: 0, y: 1 }, block: false },
+  { id: 'stand', words: 'stood there', stand: true },
+  { id: 'at_him', words: 'went straight at him', when: 'free', atHim: { leadS: 0, sideYds: 0 }, block: true },
+  { id: 'lead', words: 'met him where he was going', when: 'free', atHim: { leadS: 0.35, sideYds: 0 }, block: true },
+  { id: 'gap_side', words: 'got between him and the gap', when: 'free', atHim: { leadS: 0.15, sideYds: 0.9 }, block: true },
+  { id: 'far_side', words: 'went to his far side', when: 'free', atHim: { leadS: 0.15, sideYds: -0.9 }, block: true },
+  { id: 'climb', words: 'ran past him upfield', when: 'free', way: { x: 0, y: 1 }, block: false },
+  { id: 'drive', words: 'drove him back', when: 'held', way: { x: 0, y: 1 }, block: true },
+  { id: 'drive_away', words: 'drove him away from the gap', when: 'held', way: { x: -0.9, y: 0.44 }, block: true },
+  { id: 'drive_across', words: 'drove him across the gap', when: 'held', way: { x: 0.9, y: 0.44 }, block: true },
+  { id: 'let_go', words: 'let him go', when: 'held', way: { x: 0, y: 1 }, block: false },
 ];
 
 export const DEFENDER_OPTIONS: readonly BlockOption[] = [
-  { id: 'stand', words: 'stood there', label: 'Stand', stand: true },
-  { id: 'ball', words: 'went for the ball', label: 'Go for the ball', when: 'free', atBall: { leadS: 0 } },
-  { id: 'cut_off', words: 'went where the ball was going', label: 'Cut the ball off', when: 'free', atBall: { leadS: 0.45 } },
-  { id: 'round_ball', words: 'went round the blocker, ball side', label: 'Round him, ball side', when: 'free', atHim: { leadS: 0.1, sideYds: 1.6 } },
-  { id: 'round_far', words: 'went round the blocker, far side', label: 'Round him, far side', when: 'free', atHim: { leadS: 0.1, sideYds: -1.6 } },
-  { id: 'give', words: 'backed off', label: 'Back off', when: 'free', way: { x: 0, y: -1 } },
-  { id: 'slide_ball', words: 'slid toward the ball', label: 'Slide toward the ball', when: 'free', way: { x: 1, y: 0 } },
-  { id: 'dive', words: 'dived at the ball', label: 'Dive', when: 'free', atBall: { leadS: 0 }, dive: true },
-  { id: 'push_in', words: 'pushed the blocker back', label: 'Push him back', when: 'held', way: { x: 0, y: 1 } },
-  { id: 'work_ball', words: 'worked the block toward the ball', label: 'Work toward the ball', when: 'held', way: { x: 0.9, y: 0.44 } },
-  { id: 'work_far', words: 'worked the block the other way', label: 'Work the other way', when: 'held', way: { x: -0.9, y: 0.44 } },
-  { id: 'shed_ball', words: 'threw him off, ball side', label: 'Throw him off, ball side', when: 'held', shed: 1 },
-  { id: 'shed_far', words: 'threw him off, far side', label: 'Throw him off, far side', when: 'held', shed: -1 },
+  { id: 'stand', words: 'stood there', stand: true },
+  { id: 'ball', words: 'went for the ball', when: 'free', atBall: { leadS: 0 } },
+  { id: 'cut_off', words: 'went where the ball was going', when: 'free', atBall: { leadS: 0.45 } },
+  { id: 'round_ball', words: 'went round the blocker, ball side', when: 'free', atHim: { leadS: 0.1, sideYds: 1.6 } },
+  { id: 'round_far', words: 'went round the blocker, far side', when: 'free', atHim: { leadS: 0.1, sideYds: -1.6 } },
+  { id: 'give', words: 'backed off', when: 'free', way: { x: 0, y: -1 } },
+  { id: 'slide_ball', words: 'slid toward the ball', when: 'free', way: { x: 1, y: 0 } },
+  { id: 'dive', words: 'dived at the ball', when: 'free', atBall: { leadS: 0 }, dive: true },
+  { id: 'push_in', words: 'pushed the blocker back', when: 'held', way: { x: 0, y: 1 } },
+  { id: 'work_ball', words: 'worked the block toward the ball', when: 'held', way: { x: 0.9, y: 0.44 } },
+  { id: 'work_far', words: 'worked the block the other way', when: 'held', way: { x: -0.9, y: 0.44 } },
+  { id: 'shed_ball', words: 'threw him off, ball side', when: 'held', shed: 1 },
+  { id: 'shed_far', words: 'threw him off, far side', when: 'held', shed: -1 },
 ];
 const optionsFor = (side: Side): readonly BlockOption[] => (side === 'back' ? BLOCKER_OPTIONS : DEFENDER_OPTIONS);
 

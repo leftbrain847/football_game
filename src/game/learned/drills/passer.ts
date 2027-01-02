@@ -21,8 +21,8 @@ export const PASSER_SETUP = {
   clock: { from: 1.75, fromPerYd: 0.07, to: 3.25, toPerYd: 0.12, stepS: 0.25 },
   /** The rusher is free after a drawn share of the clock, up to this much; this often he is held up all rep, which is how 7 on 7 looks. */
   freeUpTo: 0.6, heldAll: 0.25,
-  /** His man's split from the ball, and how far off and to the side the defender on him starts. */
-  split: { lo: 6, hi: 20 } as Range, cushion: { lo: 1, hi: 8 } as Range, shade: { lo: -1.5, hi: 1.5 } as Range,
+  /** His man's split from the ball (no wider than a phone shows), and how far off and to the side the defender on him starts. */
+  split: { lo: 4, hi: 14 } as Range, cushion: { lo: 1, hi: 8 } as Range, shade: { lo: -1.5, hi: 1.5 } as Range,
   /** A route breaks this far past the line to gain, and never shorter than this. */
   breakPast: 2, leastBreak: 4,
   /** The straight and deep routes only come up when the line is this far off. */
@@ -137,17 +137,17 @@ export const PASSER: Drill | null = {
   playId: C.playId,
   words: {
     title: 'Passer v pressure',
-    tile: 'Passer v pressure',
+    tile: 'When to throw, and how hard',
     man: { back: 'Passer', tackler: 'Rusher' },
     job: { back: 'Complete it past the line', tackler: 'Get to him first' },
     chance: { back: 'Chance he completes it if he…', tackler: 'Chance he gets there if he…' },
     seat: { back: 'Pass', tackler: 'Rush' },
     hint: { back: 'Steer · tap your man to throw', tackler: 'Steer · the button dives' },
     goal: 'Yards to the line',
-    tally: (m, of) => `completed ${m} of ${of}`,
+    tally: (m, of) => `${m} of ${of}`,
     curve: 'Completed it',
     who: { back: 'passer', tackler: 'rusher' },
-    sit: (s) => `${situationWords(s)}${s.ask ? ` · ${s.ask} s to throw` : ''}`,
+    sit: (s) => `${situationWords(s)}${s.ask ? ` · ${s.ask} s` : ''}`,
   },
   options: { back: PASSER_OPTIONS, tackler: RUSHER_OPTIONS },
   rows: PASS_ROWS,
@@ -190,4 +190,5 @@ export const PASSER: Drill | null = {
     const e = passEnd(s, men.back), ok = e.how === 'caught' && madeIt(sit, e.yards), n = Math.round(e.yards);
     return { made: ok, yards: e.yards, headline: e.how === 'caught' && !ok ? 'Caught short of the line' : HEAD[e.how], detail: `${n} yard${Math.abs(n) === 1 ? '' : 's'}` };
   },
+  trained: () => import('../trained/learned_passer.json'),
 };

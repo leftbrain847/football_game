@@ -18,7 +18,7 @@ import { Team, type Learned } from './team';
 export type Library = Partial<Record<MatchupId, Nets>>;
 /** One snap: the play, who is on the field, the call, the situation, and the seed that draws the men. */
 export interface Snap { play: string; part: CorePart; defense: CoreDefenseId; sit: Situation; seed: number }
-/** What is practiced: the six passes without the lines, the inside run and the toss with only the lines (J, 05:10). */
+/** What is practiced: the six passes without the lines, the inside run and the toss with the lines (J, 05:10), and every other time with the linebackers too: with only the lines there is nobody left to beat past them. */
 export const PRACTICED: readonly { play: string; part: CorePart }[] = CORE_PLAYS.slice(0, 8).map((p) => ({ play: p.id, part: p.type === 'pass' ? 'no_lines' : 'lines' }));
 
 /** Typical bodies by position, inches and pounds; ratings are drawn on their own, as in the drills. */
@@ -45,11 +45,11 @@ export function lineUpSnap(x: Snap): PlayState {
   return lineUpCore(config, { ...at, ratings, bodies }, x.play);
 }
 /** Play it with the minds given: `of(id, side)` says who each man is (null: today's AI). */
-export function playSnap(x: Snap, of: (id: string, side: Side) => Learned | null, draw?: () => number, keep = false): { team: Team; state: PlayState; epa: number; yards: number; how: string } {
+export function playSnap(x: Snap, of: (id: string, side: Side) => Learned | null, draw?: () => number): { team: Team; state: PlayState; epa: number; yards: number; how: string } {
   const config = snapConfig(x);
   let s = lineUpSnap(x);
   const men = Object.fromEntries(s.disks.flatMap((d) => { const m = of(d.id, d.side === 'offense' ? 'back' : 'tackler'); return m ? [[d.id, m]] : []; }));
-  const team = new Team(config, x.sit, men, x.seed, draw, keep);
+  const team = new Team(config, x.sit, men, x.seed, draw);
   s = step(s, [...team.take(s), { type: 'snap' }], config);
   for (let i = 0; i < 600 && s.phase !== 'resolved'; i++) s = step(s, team.orders(s), config);
   team.end(s);
@@ -60,7 +60,7 @@ export function playSnap(x: Snap, of: (id: string, side: Side) => Learned | null
 /** Snap number `n` of the practice: every play against both calls, over and over; the drills' goals in turn, then any situation every other time round. */
 export function snapAt(n: number, seed: number): Snap {
   const P = PRACTICED[n % PRACTICED.length]!, k = Math.floor(n / PRACTICED.length), round = Math.floor(k / 2);
-  return { ...P, defense: k % 2 ? 'man' : 'zone', sit: round % 2 ? drawSituation(seed) : goalSituation(GOALS[(round >> 1) % GOALS.length]!), seed };
+  return { ...P, part: P.part === 'lines' && round % 2 ? 'lines_backers' : P.part, defense: k % 2 ? 'man' : 'zone', sit: (round >> 1) % 2 ? drawSituation(seed) : goalSituation(GOALS[(round >> 2) % GOALS.length]!), seed };
 }
 
 export class TeamCoach {
@@ -82,12 +82,11 @@ export class TeamCoach {
   /** One snap, everyone learning but the side that plays as it came. */
   snap(): void {
     const c = this.c, at = this.had + this.reps, x = snapAt(this.reps, Math.floor(this.draw() * 0xffffffff)), old: Side | null = this.draw() < c.old ? SIDES[this.draw() < 0.5 ? 0 : 1]! : null;
-    const of = (_id: string, side: Side): Learned => ({ ask: PAID[Math.min(PAID.length - 1, Math.floor(this.draw() * PAID.length))] as Assignment, wander: side === old ? 0 : wanderAt(at, c), mind: (m, d) => (side === old ? this.was : this.minds)[m]?.[d] ?? null });
-    const r = playSnap(x, of, this.draw, true);
+    const of = (_id: string, side: Side): Learned => ({ ask: PAID[Math.min(PAID.length - 1, Math.floor(this.draw() * PAID.length))] as Assignment, wander: side === old ? 0 : wanderAt(at, c), learns: side !== old, mind: (m, d) => (side === old ? this.was : this.minds)[m]?.[d] ?? null });
+    const r = playSnap(x, of, this.draw);
     this.epa += r.epa;
     const busy = new Set<Learner>();
     for (const t of r.team.stretches) {
-      if (t.side === old) continue;
       const l = this.learners.get(this.minds[t.matchup]![t.side])!;
       l.add(t.trace);
       busy.add(l);
