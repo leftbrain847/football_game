@@ -19,6 +19,8 @@ J, 2027-01-01 and 2027-01-02, in chat. **The rebuild is a plan. Only the one-on-
 - **Stages are the same for everyone:** saved at 0, 100, 1,000, 5,000 and 20,000 reps, and played on the same men and situation.
 - **Learning on the phone is a requirement:** it is how J sees what is happening and probes it.
 - **Passing starts from six Air Raid plays** (mesh, stick, shallow cross, Y-cross, four verticals, all curls), J's pick. Blocking comes before it.
+- **Simple and consistent wins** (2027-01-02, 05:12). Every decision can be explained, and every decision goes through the same few paths: see, put a worth on each option, take the best; paid for the job or for EPA. No position gets its own way of deciding.
+- **Play tests start small** (05:10): passes without the lines, runs with only the lines and the ball carrier. Full plays take over later, so the small ones are the full play with men left out.
 - **The running moves stay as they are for now.** Known: with last night's training the back juked in 87% of reps, and a spin takes him nowhere (it only changes the odds).
 
 ## Open

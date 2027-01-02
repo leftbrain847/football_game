@@ -3,7 +3,7 @@ import type { ResolvedConfig } from '../../config/game';
 import { distance, length } from '../../math/vec';
 import { diskParams } from '../diskParams';
 import { ratingDelta } from '../ratings';
-import { diskOf, type Assignment, type BallState, type PlayState, type Stone } from '../state';
+import { driven, diskOf, type Assignment, type BallState, type PlayState, type Stone } from '../state';
 
 export const recoverOn = (config: ResolvedConfig): boolean => config.next.mn.enabled && config.next.mn.recover.enabled;
 
@@ -18,7 +18,7 @@ export function recoverFactor(state: PlayState, d: Stone, config: ResolvedConfig
   const r = diskOf(state.disks, a.targetId);
   if (!r || distance(r.pos, d.pos) < C.lostYds || length(r.vel) < C.runShare * diskParams(config, r).maxSpeed) return 1;
   // A person steers his own man at his own speed, and a ball in the air to someone else ends the chase.
-  if (d.id === state.human?.id || (state.ball.status === 'inFlight' && state.ball.targetId !== r.id)) return 1;
+  if (driven(state, d.id) || (state.ball.status === 'inFlight' && state.ball.targetId !== r.id)) return 1;
   // Only while he is really chasing him: running his way, from behind.
   if (r.vel.x * d.vel.x + r.vel.y * d.vel.y <= 0 || ahead(d, r) > 0) return 1;
   return Math.max(C.min, Math.min(C.max, C.factor + C.perSpeed * (ratingDelta(d, 'speed', config.ratings) - ratingDelta(r, 'speed', config.ratings))));
@@ -30,7 +30,7 @@ export function recoverFactor(state: PlayState, d: Stone, config: ResolvedConfig
  * than he is goes and plays it.
  */
 export function ridesHisMan(d: Stone, a: Assignment, ball: BallState, state: PlayState, config: ResolvedConfig): boolean {
-  if (!recoverOn(config) || a.type !== 'man' || ball.status !== 'inFlight' || ball.lateral || ball.targetId !== a.targetId || d.id === state.human?.id) return false;
+  if (!recoverOn(config) || a.type !== 'man' || ball.status !== 'inFlight' || ball.lateral || ball.targetId !== a.targetId || driven(state, d.id)) return false;
   const C = config.next.mn.recover, r = diskOf(state.disks, a.targetId);
   if (!r || distance(r.pos, d.pos) > C.rideYds) return false;
   const v = length(r.vel), to = distance(r.pos, ball.to);
