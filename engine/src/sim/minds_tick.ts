@@ -113,6 +113,7 @@ function canDo(s: PlayState, d: Stone, what: MindDoes, config: ResolvedConfig): 
   if (what === 'shed') return (!!d.block || (lineActive(s) && engagementOf(s.line, d.id)?.rusherId === d.id)) && s.timeMs >= hand.moveReadyMs;
   if (isHolding(s.yac, d.id) || isGrasping(s, d.id) || (d.stunUntilMs !== null && d.stunUntilMs > s.timeMs)) return false;
   const seat = seatOf(s, d.id);
+  if (what === 'dive') return !hand.du?.hit && !d.block && defenderAction(seat, config) === 'tackle';
   if (config.next.du.enabled) return duBallMoves(seat, config).includes(what === 'tackle' ? 'hit' : (what as 'pick' | 'swat'));
   const now = defenderAction(seat, config);
   return what === 'tackle' ? now === 'tackle' && !d.block : now === 'playBall' && !(s.ball.status === 'inFlight' && s.ball.lateral);
@@ -125,6 +126,7 @@ function defend(s: PlayState, d: Stone, act: MindAct, config: ResolvedConfig): P
     case 'shed':
       if (d.block) return shedDownfield(s, d, s.minds![d.id]!, config);
       return asHis(s, d.id, (x) => (du ? duRushMove(x, act.move ?? 'rip', act.dir, config, act.move === undefined) : defenderAct(x, config)));
+    case 'dive': return asHis(s, d.id, (x) => defenderAct(x, config));
     case 'tackle': return asHis(s, d.id, (x) => (du ? duBallMove(x, 'hit', config) : defenderAct(x, config)));
     case 'pick': case 'swat': return asHis(s, d.id, (x) => (du ? duBallMove(x, act.do, config) : defenderAct(x, config)));
     default: return s;
@@ -149,7 +151,7 @@ function sit(s: PlayState, id: string, config: ResolvedConfig): PlayState {
 export function openActs(s: PlayState, id: string, config: ResolvedConfig): MindDoes[] {
   const d = diskOf(s.disks, id);
   if (!d || !s.minds?.[id] || s.phase !== 'live') return [];
-  if (d.side === 'defense') return (['shed', 'tackle', 'pick', 'swat'] as const).filter((a) => canDo(s, d, a, config) && !(a === 'swat' && !config.next.du.enabled));
+  if (d.side === 'defense') return (['shed', 'tackle', 'dive', 'pick', 'swat'] as const).filter((a) => canDo(s, d, a, config) && !(a === 'swat' && !config.next.du.enabled));
   if (s.yac?.carrierId === id) return canMove(s, config) ? ['move'] : [];
   if (passing(s, id)) return ['throw', 'throwAway', ...(config.qb.scramble.enabled && !s.grasp ? (['tuck'] as const) : [])];
   if (sitsOn(s, id, config)) return ['sit'];
@@ -225,7 +227,7 @@ export function mindCommand(s: PlayState, d: Stone, config: ResolvedConfig): Ste
   // Launched at a man, or gone up for the ball: his body has him, as it has a person's man.
   if (m.hand && (m.hand.du?.hit || (m.hand.jump && s.ball.status === 'inFlight' && m.hand.jump.launchMs === s.ball.launchMs))) return humanCommand(seatOf(s, d.id), config) ?? { type: 'stop' };
   const pocket = s.qb.move && passing(s, d.id) ? pocketCommand(s, config) : null;
-  return pocket?.cmd ?? wayAhead(d, diskParams(config, d).maxSpeed * (d.side === 'defense' ? config.defense.speedMultiplier : 1), s.yac?.carrierId !== d.id);
+  return pocket?.cmd ?? wayAhead(d, diskParams(config, d).maxSpeed * (d.side === 'defense' ? config.defense.speedMultiplier : 1), s.yac?.carrierId !== d.id && !(d.side === 'defense' && s.yac));
 }
 
 /** The defender a driven blocker takes on this tick: the nearest one his body has met, of those he means to block. */
