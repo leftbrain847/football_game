@@ -4,16 +4,14 @@
  * is in at that moment (`FullMinds`); where there is none, he is marked as having none, never quietly handed back to
  * today's AI. Same seed, same dials, same minds: the same snap. No DOM, no storage.
  */
-import { applyPlay, applyPresnapInputs, createPlay, defenseLayer, newDrive, resolveConfig, DEFAULT_GAME_CONFIG, type DefenseCall,  type PlaySetup, type PlayState, type ResolvedConfig } from '../../../../engine/src';
+import { applyPlay, newDrive, resolveConfig, DEFAULT_GAME_CONFIG, type DefenseCall, type PlaySetup, type PlayState, type ResolvedConfig } from '../../../../engine/src';
+import { CORE, CORE_MEN, CORE_PLAYS, coreJobs, coreLayer, coreMenOf, corePlay, lineUpCore, partsOf, type CoreDefenseId, type CoreJob, type CorePart, type CorePlay } from '../core_plays';
 import type { Sent } from '../drill';
 import { engineLayers } from '../layers';
 import { LOOK_TICKS } from '../brain';
 import { pointsAt, type Situation } from '../situation';
 import table from '../ep_table.json';
-import { AI_MAN, dialsOf, readDials, type Dials, type ManDials, type Spot } from './dials';
-
-export interface FullPlay { id: string; words: string; kind: 'run' | 'pass' }
-export interface FullDefense { id: string; words: string; call: DefenseCall }
+import { dialsOf, readDials, type Dials, type ManDials, type Spot } from './dials';
 
 /** What a man is doing right now, as the screen tells it. */
 export type Now =
@@ -29,7 +27,7 @@ export type Now =
 /** Whoever holds the trained minds. One call a man a tick: what to send the engine for him, and (on a look) what he thinks. */
 export interface FullMinds {
   /** A new snap lines up: forget what everyone was doing. */
-  begin(seed: number, config: ResolvedConfig): void;
+  begin(seed: number, jobs: Readonly<Record<string, CoreJob>>): void;
   drive(s: PlayState, config: ResolvedConfig, id: string, dials: ManDials, look: boolean): { now: Now | null; inputs: readonly Sent[] };
   /** The whistle: whoever goes on learning goes over it. */
   end?(s: PlayState): void;
@@ -40,7 +38,8 @@ export interface FullMinds {
   forget?(): void;
 }
 
-export interface FullSettings { play: string; defense: string; down: number; distance: number; same: boolean; speed: number; dials: Dials }
+/** `part`: who is on the field. Every part is the full play with men left out (`core_plays.ts`). */
+export interface FullSettings { play: string; defense: CoreDefenseId; part: CorePart; down: number; distance: number; same: boolean; speed: number; dials: Dials }
 export const SPEEDS = [0.5, 1, 2] as const;
 /** The situations you can pick: down, distance. */
 export const SITUATIONS: readonly { down: number; distance: number; words: string }[] = [
@@ -48,27 +47,39 @@ export const SITUATIONS: readonly { down: number; distance: number; words: strin
 ];
 const YARDS_TO_GOAL = 65;
 
-export const FULL_DEFENSES: readonly FullDefense[] = [
-  { id: 'zone', words: 'Zone', call: { packageId: 'nickel', coverage: 'zone', blitzers: 0 } },
-  { id: 'man', words: 'Man', call: { packageId: 'nickel', coverage: 'man', blitzers: 0 } },
-];
+export const DEFENSE_IDS = Object.keys(CORE.defenses) as CoreDefenseId[];
+/** Who is on the field on a play you open: the smallest test first (J, 2027-01-02, 05:10). */
+const firstPart = (play: string): CorePart => partsOf(corePlay(play))[0]!;
 
 /** Settings someone stored: anything unknown falls back to the start (today's AI for everyone). */
-export function readFull(v: unknown, plays: readonly FullPlay[]): FullSettings {
+export function readFull(v: unknown): FullSettings {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<FullSettings>;
   const sit = SITUATIONS.find((x) => x.down === o.down && x.distance === o.distance) ?? SITUATIONS[0]!;
+  const play = CORE_PLAYS.some((p) => p.id === o.play) ? o.play! : CORE_PLAYS[0]!.id;
   return {
-    play: plays.some((p) => p.id === o.play) ? o.play! : plays[0]!.id,
-    defense: FULL_DEFENSES.some((d) => d.id === o.defense) ? o.defense! : FULL_DEFENSES[0]!.id,
+    play,
+    defense: DEFENSE_IDS.includes(o.defense!) ? o.defense! : 'zone',
+    part: partsOf(corePlay(play)).includes(o.part!) ? o.part! : firstPart(play),
     down: sit.down, distance: sit.distance,
     same: typeof o.same === 'boolean' ? o.same : true,
     speed: (SPEEDS as readonly number[]).includes(o.speed as number) ? o.speed! : 1,
     dials: readDials(o.dials),
   };
 }
+/** Another play: the same men stay on the field if it has them, else its smallest part. All 22 stay all 22. */
+export function pickPlay(s: FullSettings, play: string): void {
+  s.play = play;
+  if (!partsOf(corePlay(play)).includes(s.part)) s.part = firstPart(play);
+}
 
-/** The snap's settings for the engine: the games' own, and the defense's call. */
-export const fullConfig = (call: DefenseCall): ResolvedConfig => resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), defenseLayer(call));
+const configs = new Map<string, ResolvedConfig>();
+/** The snap's settings for the engine: the games' own, and the core look against this defense. Made once each. */
+export function fullConfig(defense: CoreDefenseId, part: CorePart): ResolvedConfig {
+  const key = `${defense}/${part}`;
+  let c = configs.get(key);
+  if (!c) configs.set(key, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(defense, part))));
+  return c;
+}
 
 /** What a finished snap was worth to the offense, EPA, by the same table the drills pay from. */
 export function epaOfPlay(s: PlayState, setup: PlaySetup, config: ResolvedConfig): { epa: number; yards: number; outcome: string } {
@@ -92,15 +103,14 @@ export class FullSession {
   /** Men who stood at some point this snap because nobody has trained them for what they were in, and what that was. */
   readonly lacked = new Map<string, string>();
   tally: { epa: number; yards: number }[] = [];
-  private configs = new Map<string, ResolvedConfig>();
-  constructor(readonly settings: FullSettings, readonly plays: readonly FullPlay[], start: number, public minds: FullMinds | null = null, private extra: (s: PlaySetup, fresh: PlayState) => PlaySetup = (s) => s) {
+  jobs: Record<string, CoreJob> = {};
+  constructor(readonly settings: FullSettings, start: number, public minds: FullMinds | null = null, private extra: (s: PlaySetup, fresh: PlayState) => PlaySetup = (s) => s) {
     this.seed = start >>> 0;
     this.line();
   }
-  get play(): FullPlay { return this.plays.find((p) => p.id === this.settings.play) ?? this.plays[0]!; }
-  get defense(): FullDefense { return FULL_DEFENSES.find((d) => d.id === this.settings.defense) ?? FULL_DEFENSES[0]!; }
+  get play(): CorePlay { return corePlay(this.settings.play); }
   get situation(): Situation { return { down: this.settings.down, distance: this.settings.distance, yardsToGoal: YARDS_TO_GOAL }; }
-  get fresh(): PlayState { return applyPresnapInputs(createPlay(this.config, this.setup), [{ type: 'callPlay', playId: this.play.id }], this.config).state; }
+  get fresh(): PlayState { return lineUpCore(this.config, this.setup, this.play.id); }
 
   /** The next snap: the same one again, or a new one. */
   begin(): void {
@@ -112,18 +122,17 @@ export class FullSession {
   reroll(): void { this.seed = (this.seed + 0x9e3779b9) >>> 0; this.line(); }
   /** The snap lined up (again: a setting changed before it). */
   line(): void {
-    const S = this.settings, d = this.defense;
-    let config = this.configs.get(d.id);
-    if (!config) this.configs.set(d.id, (config = fullConfig(d.call)));
-    this.config = config;
+    const S = this.settings;
+    this.config = fullConfig(S.defense, S.part);
     this.setup = { down: S.down, distance: S.distance, yardsToGoal: YARDS_TO_GOAL, seed: this.seed };
     this.setup = this.extra(this.setup, this.fresh);
-    this.spots = this.fresh.disks.map((m) => ({ id: m.id, side: m.side, role: m.role, x: m.pos.x, y: m.pos.y }));
+    const s = this.fresh, ids = coreMenOf(s);
+    this.spots = CORE_MEN.flatMap((place) => { const m = s.disks.find((d) => d.id === ids[place]); return m ? [{ place, id: m.id, side: m.side, role: m.role, x: m.pos.x, y: m.pos.y }] : []; });
+    this.jobs = coreJobs(s, this.config);
     this.now.clear();
     this.lacked.clear();
-    this.minds?.begin(this.seed, config);
+    this.minds?.begin(this.seed, this.jobs);
   }
-  driven(id: string): boolean { return dialsOf(this.settings.dials, id).learning !== AI_MAN.learning; }
 
   /** What to send the engine this tick for every man who isn't today's AI. */
   inputs(s: PlayState): Sent[] {
@@ -132,7 +141,7 @@ export class FullSession {
     if (s.phase !== 'live' && s.phase !== 'presnap') return out;
     const look = s.phase === 'live' && s.tick % LOOK_TICKS === 0;
     for (const m of this.spots) {
-      const d = dialsOf(this.settings.dials, m.id);
+      const d = dialsOf(this.settings.dials, m.place);
       if (d.learning === 'ai') continue;
       if (!this.minds) { this.lack(m.id, 'no minds loaded'); continue; }
       const r = this.minds.drive(s, this.config, m.id, d, look);

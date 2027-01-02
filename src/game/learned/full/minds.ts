@@ -8,6 +8,7 @@
 import { nextFloat, type PlayerInput, type PlayState, type ResolvedConfig, type Stone } from '../../../../engine/src';
 import { CHOICE, LOOK_TICKS, decide } from '../brain';
 import { inputsOf, paid, seeAll, withStrength, type Drill, type Men, type Scene, type Sent, type Side } from '../drill';
+import type { CoreJob } from '../core_plays';
 import { AT_THE_BALL } from '../drills/at_the_ball';
 import { COVERAGE } from '../drills/coverage';
 import { OKLAHOMA } from '../drills/oklahoma';
@@ -17,7 +18,7 @@ import { RUN_BLOCK } from '../drills/run_block';
 import { LEARN, Learner } from '../learn';
 import { MATCHUP } from '../matchup';
 import { copyNet, newNet, unpackNet, type Net } from '../net';
-import { assignmentsOf, matchesAt, type AssignmentFact, type ManMatch, type MatchupId, type Matches, type Why } from '../record';
+import { matchesAt, type ManMatch, type MatchupId, type Matches, type Why } from '../record';
 import type { Trace } from '../rep';
 import { COACH, readStages } from '../session';
 import type { Situation } from '../situation';
@@ -72,7 +73,7 @@ export function ordersOf(id: string, sent: readonly Sent[]): Sent[] {
 }
 
 /** What the drill's goal is in this play, for the man and his matchup (`Situation.ask`: seconds, yards of air, the gap). */
-export type AskOf = (s: PlayState, config: ResolvedConfig, men: Men, job: AssignmentFact | null) => number | undefined;
+export type AskOf = (s: PlayState, config: ResolvedConfig, men: Men, job: CoreJob | null) => number | undefined;
 
 /** Both men's nets by matchup and stage. */
 export type Library = Partial<Record<MatchupId, Map<number, Record<Side, Net | null>>>>;
@@ -99,7 +100,7 @@ export class SeatMinds implements FullMinds {
   private seed = 0;
   private rng = 1;
   private matches: Matches | null = null;
-  private jobs: Record<string, AssignmentFact> = {};
+  private jobs: Readonly<Record<string, CoreJob>> = {};
   private busy = new Map<string, Busy>();
   private taken = new Set<string>();
   private empties = new Map<Drill, Record<Side, Net>>();
@@ -109,18 +110,15 @@ export class SeatMinds implements FullMinds {
   private due: { own: Own; steps: number; looks: number }[] = [];
   constructor(private library: Library, private sit: () => Situation, private drills = FULL_DRILLS, private asks: Partial<Record<MatchupId, AskOf>> = {}) {}
 
-  begin(seed: number): void {
+  begin(seed: number, jobs: Readonly<Record<string, CoreJob>>): void {
     this.seed = seed; this.rng = (seed ^ 0x6d2b79f5) >>> 0;
-    this.matches = null; this.jobs = {};
+    this.matches = null; this.jobs = jobs;
     this.busy.clear(); this.taken.clear(); this.notes.clear(); this.left = [];
   }
   private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
 
   private at(s: PlayState, config: ResolvedConfig): Matches {
-    if (!this.matches || this.matches.tick !== s.tick) {
-      this.matches = matchesAt(s, config, this.matches);
-      if (s.phase === 'live') this.jobs = assignmentsOf(s, config);
-    }
+    if (!this.matches || this.matches.tick !== s.tick) this.matches = matchesAt(s, config, this.matches);
     return this.matches;
   }
   private empty(d: Drill, side: Side): Net {
