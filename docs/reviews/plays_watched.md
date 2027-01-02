@@ -45,7 +45,7 @@ With 1,000 reps he throws 0.2 seconds after the snap, to a wide man nobody has h
 
 ### R3, RT: zone
 
-2 seconds in, a defender with a zone is 8 to 10 yards from the middle of it at every stage; today's AI is 3 to 5. He is about 2 to 4 yards from the nearest receiver instead. His mind learned to cover one man, and nothing it sees says where his zone is, so the zone and man calls come out nearly the same, and the deep middle is empty.
+2 seconds in, a defender with a zone is 8 to 11 yards from the middle of it at every stage; today's AI is 3 to 5. He is about 2 to 4 yards from the nearest receiver instead. His mind learned to cover one man, and nothing it sees says where his zone is, so the zone and man calls come out nearly the same, and the deep middle is empty.
 
 Learned defense, today's offense, zone, 100 snaps: touchdowns on stick 23%, shallow cross 23%, all curls 20%, mesh 17% at 20,000 reps.
 
@@ -68,7 +68,7 @@ Only the back learned, 20,000 reps: he makes the line 73% on the inside run and 
 
 ### R3: the routes
 
-They run straight at the spot, so a dig becomes a slant. Most strayed from the drawn route with 5,000 reps: slot man's dig on shallow cross 5.5 yards, tight end's cross on mesh 5.1. Today's AI strays 1 to 3 at most there. That follows J's rule (the job is a goal, never how), so I would leave it, and say so when he asks.
+They run straight at the spot, so a dig becomes a slant. Most strayed from the drawn route with 5,000 reps: slot man's dig on shallow cross 5.5 yards, tight end's cross on mesh 5.1. Today's AI strays about 1 yard on those two. That follows J's rule (the job is a goal, never how), so I would leave it, and say so when he asks.
 
 ### RS
 
