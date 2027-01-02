@@ -44,6 +44,8 @@ function takerOf(d: Stone, passer: Stone, line: LineState, state: PlayState, con
   // The second man of a double team comes off it; a man alone on his block stays.
   for (const e of line.engagements) if (e.blockerIds[0]) busy.add(e.blockerIds[0]);
   for (const c of Object.values(line.coming ?? {})) if (c.by) busy.add(c.by);
+  // A man a mind drives blocks whom he decides to.
+  if (state.minds) for (const id of Object.keys(state.minds)) busy.add(id);
   const best = (men: Stone[]): Stone | null => men.reduce<Stone | null>((b, m) => {
     const x = offWay(m.pos, d.pos, passer.pos);
     const y = b ? offWay(b.pos, d.pos, passer.pos) : Number.POSITIVE_INFINITY;
@@ -101,7 +103,7 @@ export function pickupTick(state: PlayState, passer: Stone, config: ResolvedConf
       continue;
     }
     const taker = takerOf(d, passer, { ...line, ...(coming ? { coming } : {}) }, state, config);
-    if (taker && state.timeMs - now.sinceMs >= (now.counted ? 0 : C.seeMs) - C.perAwarenessMs * ratingDelta(taker, 'awareness', config.ratings)) {
+    if (taker && !state.minds?.[taker.id] && state.timeMs - now.sinceMs >= (now.counted ? 0 : C.seeMs) - C.perAwarenessMs * ratingDelta(taker, 'awareness', config.ratings)) {
       set(d.id, { ...now, lastMs: state.timeMs, by: taker.id, byMs: state.timeMs });
       engagements = engagements.map((e) => {
         if (!e.blockerIds.includes(taker.id)) return e;

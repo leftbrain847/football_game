@@ -1,2 +1,3 @@
 - 05:08 ET | ARMED RC: skill loaded, repo leftbrain847/football_game confirmed, orders.md read, next wake-up 05:38
 - 05:11 ET | joins: types and the how-to are on branch rc-controller (engine/src/sim/minds.ts, docs/decisions/minds.md). Build against them; the engine behind them follows on the same branch.
+- 05:23 ET | the engine behind the orders works on branch rc-controller: 22 men at once, replays exactly, all drills' acts. Every play without orders is identical to main (600 plays plain, 600 with every feature on).

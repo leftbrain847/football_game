@@ -66,3 +66,5 @@ export * from './next/st_stars';
 export * from './next/ps_jobs';
 export * from './next/bl_loose';
 export * from './minds';
+export * from './minds_tick';
+export { mindBlock } from './minds_block';
