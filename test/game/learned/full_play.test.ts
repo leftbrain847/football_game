@@ -19,7 +19,7 @@ function run(f: FullSession, each: (s: PlayState) => void = () => {}): PlayState
   return s;
 }
 const session = (library: Library = {}, play = 'core_mesh', part = 'full', seed = 7): FullSession => {
-  const f: FullSession = new FullSession(readFull({ play, part }), seed, new DialMinds(library));
+  const f: FullSession = new FullSession(readFull({ play, part, down: 1, distance: 10 }), seed, new DialMinds(library));
   return f;
 };
 const idOf = (f: FullSession, place: string): string => f.spots.find((x) => x.place === place)!.id;
@@ -40,6 +40,11 @@ describe('the two dials', () => {
     expect(shared(d, groupOf('offense'), 'learning')).toBeUndefined();
     expect(shared(d, groupOf('defense'), 'learning')).toBe('ai');
     expect(ids.filter((x) => (groupOf('everyone') as readonly string[]).includes(x))).toHaveLength(22);
+  });
+  it('opens on 3rd and 4, and keeps the situation you picked', () => {
+    expect(readFull(null)).toMatchObject({ down: 3, distance: 4 });
+    expect(readFull({ down: 1, distance: 10 })).toMatchObject({ down: 1, distance: 10 });
+    expect(readFull({ down: 2, distance: 7 })).toMatchObject({ down: 3, distance: 4 });
   });
   it('reads back what was stored and drops what is broken', () => {
     const d: Dials = { RB: { learning: 5000, strength: 'epa', keeps: true }, DE_L: AI_MAN };
