@@ -52,6 +52,19 @@ In brackets: EPA a rep.
 
 The receiver's acceleration, and both men's agility, moved it by 4 points or less, in either direction. Hands and coverage count through the engine's catch odds.
 
+**In a play** (the six core passes at 7 on 7, 12 snaps each, the passer holding the ball, each receiver judged at his route's own time; RT's `team.ts`, both on full assignment). Chance of the catch against cover men with 20,000 reps, man call, seeds 1 / 2 / 3:
+
+| The receivers | Chance of the catch |
+|---|---|
+| Empty | 0% |
+| 100 reps | 35 / 79 / 62% |
+| 1,000 reps | 49 / 86 / 74% |
+| 5,000 reps | 86 / 88 / 83% |
+| 20,000 reps | 81 / 85 / 88% |
+| Today's AI, on drawn routes | 81 / 79 / 82% |
+
+So what the receiver learned in the drill carries over, to about today's level by 5,000 reps. **The cover man's does not show here:** against 20,000-rep receivers, cover men with 20,000 reps allow 81 / 85 / 88%, empty ones 84 / 82 / 85%. Today's AI allows 76 / 85 / 88%, so much of it is the test: with the ball held, nobody gets to close on a throw. It needs the play test with real throws.
+
 ## Not in it
 - **No jam.** A receiver on his way has the right of way over the man covering him (today's rule), so the cover man can't stand in his path at the line. That favors the receiver.
 - **Route running does nothing here.** The engine reads that rating only on a drawn route, not for a man a mind is driving. He sees it; it changes nothing.
