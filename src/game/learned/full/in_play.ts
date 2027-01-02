@@ -39,7 +39,7 @@ function asOrders(id: string, sent: readonly Sent[]): StepInput[] {
     if (i.type === 'pace' && i.share === 0) go = { x: 0, y: 0 };
     else if (i.type === 'steer' || i.type === 'defSteer') go = { x: i.x, y: i.y };
     else if (i.type === 'move') act = { do: 'move', move: i.move, ...(i.dir ? { dir: i.dir } : {}) };
-    else if (i.type === 'defAction') act = { do: 'tackle' };
+    else if (i.type === 'defAction') act = { do: 'dive' };
   }
   return [{ type: 'mind', id, ...(go ? { go } : {}), ...(act ? { act } : {}) }];
 }
@@ -58,7 +58,7 @@ const tackle: Drill = {
   see: (s, scene, side, men, out, at) => OKLAHOMA.see(inLane(s, scene.config, men), scene, side, men, out, at),
   open(s, scene, side, men) {
     const can = openActs(s, men[side], scene.config), mask = OKLAHOMA.open(inLane(s, scene.config, men), scene, side, men);
-    if (side === 'tackler') return (mask & ~DIVE) | (can.includes('tackle') ? DIVE : 0);
+    if (side === 'tackler') return (mask & ~DIVE) | (can.includes('dive') ? DIVE : 0);
     return can.includes('move') ? mask : mask & ~MOVES;
   },
   inputs: (s, scene, side, option, men) => asOrders(men[side], OKLAHOMA.inputs(inLane(s, scene.config, men), scene, side, option, men)),
