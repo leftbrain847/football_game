@@ -4494,9 +4494,8 @@ export function runGame(
     const thrown = tut && defending() ? theirLessonThrow(lesson(), curr) : null;
     if (thrown && !pending.some((i) => i.type === 'throw')) pending.push(thrown);
     // The learned drill: whoever you aren't presses his own, taken down with yours.
-    // (A mind's orders for a man without the ball go to the engine only: the books below keep what a person could press.)
-    const sent = learned ? learned.inputs(curr, pending) : pending;
-    if (learned) pending = learned.presses(sent);
+    // (A mind's orders for a man without the ball are the engine's to read, not a person's presses: no book below is kept of a learned rep.)
+    if (learned) pending = learned.inputs(curr, pending) as PlayerInput[];
     const wasPre = curr.phase === 'presnap';
     // A state set outside a step (a call, a presnap input) is a drawn frame too.
     frames.push(curr);
@@ -4506,10 +4505,10 @@ export function runGame(
     const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
     // Their film of you: the same inputs, on every snap of yours in any game.
-    if (yours() && !watching && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
+    if (yours() && !watching && !learned && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
-    curr = played ?? step(curr, sent, cfg());
+    curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
     if (yours() && !watching && !tut && !repRun && lookedOff(prev, curr, cfg())) hud.pop(TIPS.lookedOff, 'good', MV.calloutMs);
     if (!watching && !tut && !repRun && (yours() || defending())) tips.used(tipsUsed(pending, prev, curr, cfg(), yours() ? 'offense' : 'defense'));
