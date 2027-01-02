@@ -179,7 +179,7 @@
 - Not checked: a real phone (speed, sound, touch), the other looks (trips, four wide, two tight ends), "Keeps learning" over many snaps
 
 ## The walk of round two (#995, `rt-round_two` a9c7c1e0), 10:04 ET
-**Does it hold up? Yes.** Six drills and eight plays, upright and sideways: 324 reps and snaps, all ended, 0 page errors, every button reachable, nothing cut off. Scope: sideways I played 5 to 8 reps of five drills before my own time limit, and not every setting; plays sideways at 1,000 on their first part, upright at 1,000 and 20,000 on every part. A real phone not tried
+**Does it hold up? Yes.** Six drills and eight plays, upright and sideways: 272 reps and snaps, all ended, 0 page errors, every button reachable, nothing cut off. Scope: sideways I played only the first 6 to 10 or so reps of each drill (my own time limit), not every setting; plays sideways at 1,000 on their first part, upright at 1,000 and 20,000 on every part. A real phone not tried
 
 **Which one should J's page be built from? Round two, in my view.** It isn't better everywhere (everyone on the same dial, zone, EPA a snap; 360 passes, 240 runs a cell, so 0.1 to 0.2 either way is luck; one trained seed):
 
