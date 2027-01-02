@@ -4,16 +4,13 @@
  * goal: keep him off the passer that long; reach the passer.
  */
 import {
-  applyPresnapInputs, createPlay, nextFloat, resolveConfig, DEFAULT_GAME_CONFIG,
-  type DeepPartial, type GameConfig, type LayeredConfig, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Stone,
+  createPlay, nextFloat, resolveConfig, DEFAULT_GAME_CONFIG,
+  type DeepPartial, type GameConfig, type LayeredConfig, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig,
 } from '../../../../engine/src';
 import type { Man, Men, RepSpec } from '../drill';
 import { engineLayers } from '../layers';
 import type { Range } from '../matchup';
 import { drawSituation, type Situation } from '../situation';
-
-/** Where they stand, yards across from the ball: the blocker's spot on the line, the rusher to one side of him or over him. */
-export interface HoldSpots { blockerX: number; rusherX: number }
 
 export const HOLD = {
   playId: 'learned_pass_block',
@@ -25,7 +22,7 @@ export const HOLD = {
   /** Where a lineman stands, yards from the ball: guard and tackle of the core look. */
   spots: [1.6, 3.2] as readonly number[],
   /** The rusher lines up this far inside (less than 0) to outside of him. */
-  shade: { lo: -0.7, hi: 1.4 } as Range,
+  shades: [-0.7, 0, 0.7, 1.4] as readonly number[],
 };
 
 /** The times you can set, seconds: a quick throw to a slow one. Each is third and ten at the offense's own 40. */
@@ -37,7 +34,16 @@ export const holdS = (sit: Situation): number => sit.ask ?? 2.5;
 const drawer = (seed: number): (() => number) => { let rng = seed >>> 0; const u = (): number => { const r = nextFloat(rng); rng = r.state; return r.value; }; u(); return u; };
 const within = (u: () => number, r: Range): number => r.lo + u() * (r.hi - r.lo);
 
-/** Two men and what the rep is for, each thing drawn on its own: any time from 1.5 to 4 s (to the tenth), any down, distance and spot. */
+/** One of the line-ups: right or left of the ball, guard or tackle, the rusher inside him to outside him. */
+export interface HoldSit extends Situation { look?: number }
+export const HOLD_LOOKS = 2 * HOLD.spots.length * HOLD.shades.length;
+/** Where the two of them stand, yards across from the ball. */
+export function spotsOf(look: number): { blockerX: number; rusherX: number } {
+  const side = look % 2 ? -1 : 1, k = look >> 1, x = HOLD.spots[k % HOLD.spots.length]!;
+  return { blockerX: side * x, rusherX: side * (x + HOLD.shades[Math.floor(k / HOLD.spots.length)]!) };
+}
+
+/** Two men, where they stand and what the rep is for, each thing drawn on its own: any time from 1.5 to 4 s (to the quarter), any down, distance and spot. */
 export function drawHold(seed: number, sit: Situation | null): RepSpec {
   const u = drawer(seed ^ 0x3c6ef372), whole = (r: Range): number => Math.round(within(u, r));
   const man = (keys: readonly (keyof Ratings)[], b: { heightIn: Range; weightLb: Range }): Man => {
@@ -46,31 +52,27 @@ export function drawHold(seed: number, sit: Situation | null): RepSpec {
     return { ratings, body: { heightIn: whole(b.heightIn), weightLb: whole(b.weightLb) } };
   };
   const pair = { back: man(HOLD.blockerRatings, HOLD.blockerBody), tackler: man(HOLD.rusherRatings, HOLD.rusherBody) };
-  return { pair, sit: sit ?? { ...drawSituation(seed), ask: Math.round(10 * within(u, { lo: HOLD_GOALS[0], hi: HOLD_GOALS[HOLD_GOALS.length - 1]! })) / 10 } };
+  const look = Math.min(HOLD_LOOKS - 1, Math.floor(u() * HOLD_LOOKS)), any = Math.round(4 * within(u, { lo: HOLD_GOALS[0], hi: HOLD_GOALS[HOLD_GOALS.length - 1]! })) / 4;
+  return { pair, sit: { ...(sit ?? { ...drawSituation(seed), ask: any }), look } as HoldSit };
 }
-/** Where they line up for a seed: guard or tackle, left or right, the rusher shaded inside to outside. */
-export function spotsFor(seed: number): HoldSpots {
-  const u = drawer(seed ^ 0x510e527f), side = u() < 0.5 ? -1 : 1, spot = HOLD.spots[Math.min(HOLD.spots.length - 1, Math.floor(u() * HOLD.spots.length))]!;
-  return { blockerX: side * spot, rusherX: side * (spot + within(u, HOLD.shade)) };
-}
-
 /** The layer that makes the rep: a passer, one lineman, one rusher. The snap is the play's own; it ends when the time is up. */
-function layerOf(seconds: number, base: GameConfig = DEFAULT_GAME_CONFIG): DeepPartial<LayeredConfig> {
+function layerOf(seconds: number, look: number, base: GameConfig = DEFAULT_GAME_CONFIG): DeepPartial<LayeredConfig> {
+  const at = spotsOf(look);
   return {
     plays: { entries: [...base.plays.entries.filter((p) => p.id !== HOLD.playId), { id: HOLD.playId, label: 'Pass block', type: 'pass', routes: {}, qbSlideId: 'drop', fake: null }] },
-    formation: { offenseCount: 2, defenseCount: 1, lineCount: 1, receiverRoles: ['RB'], defensePackageId: 'one_rusher', defensePackages: [{ id: 'one_rusher', label: 'Rusher', counts: { DL: 1, LB: 0, CB: 0, S: 0 } }] },
+    formation: { offenseCount: 2, defenseCount: 1, lineCount: 1, lineSpots: [{ x: at.blockerX, y: 0 }], defenseSpots: [{ x: at.rusherX, y: 0 }], receiverRoles: ['RB'], defensePackageId: 'one_rusher', defensePackages: [{ id: 'one_rusher', label: 'Rusher', counts: { DL: 1, LB: 0, CB: 0, S: 0 } }] },
     // Nobody throws: the passer stands at the end of his drop.
     qb: { policy: 'player' },
     defense: { policy: 'stand' },
     sim: { maxPlayDurationMs: Math.round(seconds * 20) * 50 },
   };
 }
-const made = new Map<number, ResolvedConfig>();
-/** The engine as games play it, one config for each time. */
-export function holdConfig(sit: Situation): ResolvedConfig {
-  const t = holdS(sit);
-  let c = made.get(t);
-  if (!c) made.set(t, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), layerOf(t))));
+const made = new Map<string, ResolvedConfig>();
+/** The engine as games play it, one config for each time and line-up. */
+export function holdConfig(sit: HoldSit): ResolvedConfig {
+  const t = holdS(sit), look = sit.look ?? 0, key = `${t}|${look}`;
+  let c = made.get(key);
+  if (!c) made.set(key, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), layerOf(t, look))));
   return c;
 }
 
@@ -85,15 +87,4 @@ export function holdSetup(config: ResolvedConfig, seed: number, { pair, sit }: R
   const at: PlaySetup = { down: sit.down, distance: sit.distance, yardsToGoal: Math.min(sit.yardsToGoal, 90), seed: seed >>> 0 };
   who ??= holdMen(createPlay(config, at));
   return { ...at, ratings: { [who.back]: pair.back.ratings, [who.tackler]: pair.tackler.ratings }, bodies: { [who.back]: pair.back.body, [who.tackler]: pair.tackler.body } };
-}
-/** Lined up with the play called, ready to snap. */
-export function lineUpHold(config: ResolvedConfig, setup: PlaySetup): PlayState {
-  const s = applyPresnapInputs(createPlay(config, setup), [{ type: 'callPlay', playId: HOLD.playId }], config).state, men = holdMen(s), at = spotsFor(setup.seed);
-  const put = (d: Stone): Stone => {
-    const x = d.id === men.back ? at.blockerX : d.id === men.tackler ? at.rusherX : null;
-    if (x === null) return d;
-    const pos = { x: s.spotX + x, y: d.pos.y };
-    return { ...d, pos, home: pos };
-  };
-  return { ...s, disks: s.disks.map(put) };
 }
