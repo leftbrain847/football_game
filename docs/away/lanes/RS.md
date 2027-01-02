@@ -35,3 +35,15 @@
   - On EPA only, neither climbs step by step (main's passes: -0.51, -0.74, -0.69, then +0.29 at 20,000).
   - With all 22 on, learned runs stay poor at every stage (-0.59 on main, -0.78 round two, at 20,000).
 - 09:25 ET "Keeps learning" checked over 600 snaps (600 a case, four cases): no errors, memory flat; an empty back on the inside run (lines only, full assignment) goes from -0.44 EPA in his first 150 to about +0.2 after. Since nobody watches 150 snaps, "Practice 100" goes in beside "Try 100": PR next.
+- 09:16 ET #993 merged: "Practice 100", so J can see a man learn in the full play.
+- 09:25 ET **For RT and the guide, the same table on `rt-round_two` at 49130658 (the back after the plays, zone taught) and on main at 01afad1e.** Full assignment, zone, seed 1, one side learned and the other today's AI, 100 seeds a play. EPA a snap for the offense:
+
+  | Reps | Learned passes: main / round two | Learned runs, lines only | Learned runs, all 22 | Learned pass defense (lower is better) | Learned run defense, all 22 (lower is better) |
+  |---|---|---|---|---|---|
+  | 100 | -0.72 / -0.69 | -0.59 / -0.55 | -0.71 / -0.64 | 2.17 / 0.24 | -0.35 / -0.16 |
+  | 1,000 | -0.32 / -0.44 | -0.37 / -0.32 | -0.58 / -0.41 | 0.98 / 1.30 | -0.35 / -0.52 |
+  | 5,000 | -0.37 / -0.22 | -0.26 / -0.96 | -0.57 / -0.94 | 1.23 / 2.13 | -0.28 / -0.36 |
+  | 20,000 | -0.08 / -0.07 | -0.42 / -0.95 | -0.71 / -0.76 | 0.76 / 0.69 | -0.30 / -0.50 |
+
+  - **Round two's offense on runs with only the lines is clearly worse at 5,000 and 20,000** (about 200 snaps a cell). Passes are even at 20,000. Its run defense is a little better with all 22 on; its pass defense is even at 20,000 and worse at 5,000.
+  - So by this table round two is not better overall for the offense; the run blockers and the back are the first to keep from main, if you ship by matchup. I have not looked at where the runs go: RT's own table does that.
