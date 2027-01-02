@@ -141,3 +141,15 @@
   - In the drills the assignment dial stops pointing the wrong way for the back (31% on Full, was 23; 37 on EPA only), less so for the rusher (76 against 68) and not for the cover man (75 against 51): he also has to train with it, as R3 measured (61%)
   - **Guide: this is J's first question of the morning.** It is held only because one test expects an untrained tackler to stir (`rt-finer`), and nobody changes an expectation tonight. That stays so. A line he can paste: "OK to merge the finer choosing (rt-finer)". If round two trains with it on a branch, its files are ready the moment he says yes
   - Scope: one trained seed, zone only, smallest part of the field
+- 08:21 ET | `rt-round_two` **as it stood at 07:50** (1b06841c: new eyes, new drill files, no finer choosing yet, nothing trained together), an early look so there is time. All six drills upright: 122 reps, all ended, 0 page errors, nothing cut off
+  - **Football there, everyone on the same dial, zone, EPA a snap** (`football.ts`, 360 passes, 240 runs a cell; main's drill minds beside it):
+
+    | Level | Passes: main, round two | Runs: main, round two |
+    |---|---|---|
+    | 1,000 | -0.53, -0.53 | -0.46, **-0.04** |
+    | 5,000 | -0.48, -0.38 | -0.17, **-0.64** |
+    | 20,000 | -0.17, -0.23 | -0.25, **-0.66** |
+
+    So its new drill files alone make long-trained runs worse, not better. One group at a time against today's AI at 20,000: back +0.15 (main +0.33), line -0.15 (-0.26), front +0.20 (+0.37: the front got better). With the finer choosing: runs -0.32 at 20,000 and -0.67 at 5,000. The run together has to make that up: **hold its table against these**
+  - Drills, 300 reps a cell: the cover man now gains at 100 reps (91 to 68% open) but not by 20,000 (79%); the pass blocker and the run blocker as before
+  - **Red tests there, for RT's list for J:** `run_block.test.ts` "the blocker not the back behind him" (R1's change, known) and `full_play.test.ts` "runs every play…" (10 matchups came up where it asks for 11). The second isn't a fault in play: with trained minds "Play the ball", the one missing in the test's made-up minds, comes up in 292 to 299 of 300 passes
