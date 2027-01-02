@@ -177,3 +177,21 @@
 
 **His first decision:** the finer choosing (`rt-finer`, or inside round two). With the minds of 07:40 it took 20,000-rep runs from -0.25 to +0.33 and passes from -0.17 to +0.09 (one seed; where the back went was not looked at); not measured with main's files now. One old test must change, which needs his yes
 - Not checked: a real phone (speed, sound, touch), the other looks (trips, four wide, two tight ends), "Keeps learning" over many snaps
+
+## The walk of round two (#995, `rt-round_two` a9c7c1e0), 10:04 ET
+**Does it hold up? Yes.** Six drills and eight plays, upright and sideways: 324 reps and snaps, all ended, 0 page errors, every button reachable, nothing cut off. Scope: sideways I played 5 to 8 reps of five drills before my own time limit, and not every setting; plays sideways at 1,000 on their first part, upright at 1,000 and 20,000 on every part. A real phone not tried
+
+**Which one should J's page be built from? Round two, in my view.** It isn't better everywhere (everyone on the same dial, zone, EPA a snap; 360 passes, 240 runs a cell, so 0.1 to 0.2 either way is luck; one trained seed):
+
+| Level | Passes: main, round two | Runs, lines only: main, round two |
+|---|---|---|
+| 100 | +0.03, **-0.69** | -0.57, -0.50 |
+| 1,000 | -0.53, **+0.03** | -0.44, **+0.55** |
+| 5,000 | -0.48, **0.00** | -0.15, **-0.70** |
+| 20,000 | -0.17, -0.27 | -0.32, **-0.06** |
+| Today's AI | +0.42 | +0.46 |
+
+- **For it:** the step from 100 to 1,000 is plain to see on passes and runs; on main the passer at 100 reps looks better than at 20,000. The drills climb more evenly (pass blocker 8, 24, 38, 48, 64%; the rest as before or better). The cover man gains at last (receiver open 96% against an empty one, 82% against a 20,000-rep one; was 93 and 89). The assignment dial no longer points the wrong way for him
+- **Against it:** a deep dip on runs at 5,000 (inside run 10% gain yards). **All 22 is worse at 20,000:** passes -0.80 (main -0.36), runs -1.01 (main -0.69). Nobody should show all 22 as learned on either
+- **The back's file (RT and RP differ):** with it, points are much better at 1,000 and 20,000, and **the inside run often goes wide**: alone at 1,000 he crosses in the middle on average, but 8 in 10 runs fall anywhere from 11 yards left to 13 right (drill mind: 1 left to 6 right; today's AI 0 to 2). At 20,000 his toss goes wide, 7 to 18 (today's AI 5 to 6). With the drill mind everyone-learned runs are -0.02, -0.67, -0.62. I would keep RT's file and tell J plainly; it is his eye that decides
+- **If the page is round two, the brief's first look changes:** Mesh to All curls with **everyone** at 100 then 1,000; Outside toss, lines only, everyone at 100, 1,000, 20,000; then only the passer, whose climb holds here too (-0.63, -0.28, -0.21, +0.19). Skip 5,000 on runs. Warn him that an inside run may bounce outside
