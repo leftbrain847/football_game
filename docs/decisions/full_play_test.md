@@ -20,4 +20,4 @@ Tap a man on the map, or a group or side, and a tap on a dial sets them all. A m
 - `src/client/game/full_run.ts` is the panel and the card. The game screen runs it as a learned drill you watch (`LearnedRun`).
 - The men are average for their positions. Dials are kept by place (LT, X, NB), since a man's id changes with who is on the field.
 
-**Cost:** all 22 on minds, 0.1 to 1 ms a tick against 0.15 to 0.8 ms for the engine's own step (one desktop core, 6 snaps each of ten plays, untrained minds of the full size). A tick is 50 ms. Not measured on a phone.
+**Cost:** all 22 on minds, in a browser slowed to a sixth of a desktop core (a stand-in for a phone; no real phone was measured): 0.6 to 3 ms a tick for the minds, 1 to 3.7 ms for the engine's own step, the worst single tick 35 ms. A tick is 50 ms. Six snaps a play, minds of the real size with made-up numbers.
