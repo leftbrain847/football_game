@@ -9,10 +9,11 @@ import type { CatchCall } from '../config/next/ct';
 import type { DuRushMove } from '../config/next/du';
 import type { ThrowStyle } from '../config/qb';
 import type { Vec } from '../math/vec';
+import type { ActivePath, HumanDefender } from './state';
 
 /** Something he does once, now. One that isn't possible this tick does nothing (`openActs` lists the ones that are). */
 export type MindAct =
-  /** Any man not carrying the ball, in a block: work free. A defender names a rush move (absent: a plain shed). */
+  /** A defender in a block: work free. He may name a rush move, and the side (absent: a plain shed). */
   | { do: 'shed'; move?: DuRushMove; dir?: -1 | 1 }
   /** Defender near the man with the ball (a runner, or the passer still holding it): leave his feet for him. */
   | { do: 'tackle' }
@@ -43,3 +44,11 @@ export interface MindOrder {
 export interface MindInput { type: 'mind'; id: string; go?: Vec; block?: boolean | string; act?: MindAct }
 /** The `mindOff` input: gives the man back to the engine. */
 export interface MindOffInput { type: 'mindOff'; id: string }
+
+/** What the play keeps for a driven man. Plain JSON. */
+export interface MindState extends MindOrder {
+  /** A defender's own hands: the same record a person's defender has (his jump, his launch, his rush moves and their wait). */
+  hand?: HumanDefender;
+  /** The path the play drew for him (route, drop or run), which he is free to ignore; given back with him. Absent: none. */
+  path?: ActivePath;
+}

@@ -7,7 +7,7 @@ import { distance } from '../math/vec';
 import { diskParams } from './diskParams';
 import { endPlay } from './endPlay';
 import { goalLineY } from './field';
-import { isFieldBlocker, isReceiver, type CarryState, type PlayState, type Stone, diskOf } from './state';
+import { driven, isFieldBlocker, isReceiver, type CarryState, type PlayState, type Stone, diskOf } from './state';
 import { ratingDelta } from './ratings';
 import { engagementDiff, engagementOf, lineActive } from './trenches';
 import type { Engagement } from './state';
@@ -310,7 +310,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const dist = distance(d.pos, carrier.pos), geom = tackleGeometry(config, carrier, d), reach = geom.reach;
     // A free defender the engine plays calls his tackle style once the carrier is in his reach, a dive's included (a side draw: no roll).
     let style: TackleStyle = 'wrap';
-    if (!held && TS.enabled && d.id !== state.human?.id) {
+    if (!held && TS.enabled && !driven(state, d.id)) {
       let o = TK.enabled ? (tkStyles?.[d.id] ?? -1) : decisionOf({ decisions }, d.id, 'tackle');
       if (o < 0) {
         if (dist > reach + TS.dive.reachYds) continue;
@@ -327,7 +327,7 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
     const his = !held && !d.block && heldManHas(state, carrier.id, d.id, config);
     if (his && style === 'dive') style = 'wrap';
     // Broken away from him and nobody in front: he leaves his feet for the ankles (`next.tk.trip`).
-    const heels = TK.enabled && style === 'wrap' && !held && !d.block && d.id !== state.human?.id && divesAtHeels(state, d, carrier, dist - reach, TS.dive.reachYds, config);
+    const heels = TK.enabled && style === 'wrap' && !held && !d.block && !driven(state, d.id) && divesAtHeels(state, d, carrier, dist - reach, TS.dive.reachYds, config);
     if (heels) style = 'dive';
     if (dist > reach + (style === 'dive' ? TS.dive.reachYds : 0)) continue;
     // Arms do not go through a body (`moves.contact`): a teammate of the carrier standing between the two stops the try.
@@ -375,13 +375,14 @@ export function yacTick(state: PlayState, config: ResolvedConfig): PlayState {
   const legalOnly = config.next.ki.enabled && config.next.ki.returns.play !== null && config.next.ki.returns.block.noneInTheBack;
   for (let bi = 0; bi < disks.length; bi++) {
     const b = disks[bi];
-    if (!b || !isFieldBlocker(b) || b.id === carrier.id || b.block || afterCatchOf(b) !== 'block' || inLine(b.id)) continue;
+    const mind = b && state.minds?.[b.id];
+    if (!b || b.id === carrier.id || b.block || inLine(b.id) || (mind ? !mind.block || b.side !== 'offense' : !isFieldBlocker(b) || afterCatchOf(b) !== 'block')) continue;
     const bodies = bodiesOn(config);
     const br = bodies ? bodyRadius(b, config) + config.body.collision.contactMarginYds : diskParams(config, b).radiusYds + y.block.engageMarginYds;
     let ti = -1;
     let best = Number.POSITIVE_INFINITY;
     disks.forEach((d, i) => {
-      if (d.side !== 'defense' || d.block || active(d.shedUntilMs, now) || inLine(d.id)) return;
+      if (d.side !== 'defense' || d.block || active(d.shedUntilMs, now) || inLine(d.id) || (typeof mind?.block === 'string' && mind.block !== d.id)) return;
       if (legalOnly && leverageOn(b, d, carrier) < config.next.ru.stalk.minLeverage) return;
       const dist = distance(b.pos, d.pos);
       if (dist <= br + (bodies ? bodyRadius(d, config) : diskParams(config, d).radiusYds) && dist < best) {
