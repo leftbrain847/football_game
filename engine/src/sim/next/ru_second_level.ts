@@ -6,7 +6,7 @@ import { fightOf, type Fight } from './ru_lanes';
 import { aroundBodies } from '../collide';
 import { diskParams } from '../diskParams';
 import { ratingDelta } from '../ratings';
-import { compareIds, diskOf, isFieldBlocker, type Engagement, type LineState, type PlayState, type Stone } from '../state';
+import { driven, compareIds, diskOf, isFieldBlocker, type Engagement, type LineState, type PlayState, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 
 /**
@@ -157,7 +157,7 @@ export function ruStart(state: PlayState, base: LineState, play: Pick<RunPlayDef
   if (N.lanes.enabled) for (const id of line.rushers) {
     const d = at(id);
     // A person's own lineman is his to play.
-    if (d?.role === 'DL' && id !== state.human?.id) fights[id] = fightOf(d, state.rng, play.scheme, config, wide);
+    if (d?.role === 'DL' && !driven(state, id)) fights[id] = fightOf(d, state.rng, play.scheme, config, wide);
   }
   return { ...line, ru: { combos, stalks, fights, ...(wide ? { wide: Math.max(1, Math.min(config.sport.field.widthYds - 1, state.spotX + play.hole.x * dir)) } : {}) } };
 }
@@ -227,7 +227,7 @@ export function pullStep(state: PlayState, holeX: number, config: ResolvedConfig
   const round = line?.ru?.wide !== undefined;
   const out = round ? wide.outYdsPerS : lead.stepYdsPerS, back = round ? wide.backYdsPerS : 0;
   if (!lead.enabled || !line?.pullers || out <= 0 || state.timeMs - (state.snapTimeMs ?? state.timeMs) !== config.sim.tickMs) return state;
-  return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * out, y: 0 - back } } : d)) };
+  return { ...state, disks: state.disks.map((d) => (line.pullers!.includes(d.id) && !state.minds?.[d.id] ? { ...d, vel: { x: Math.sign(holeX - d.pos.x) * out, y: 0 - back } } : d)) };
 }
 
 /** One tick of the combinations: the helper's cue, his reaction to it, and the man who leaves the double for the linebacker. */
@@ -244,7 +244,7 @@ export function comboTick(state: PlayState, config: ResolvedConfig): PlayState {
     const joinedMs = c.joinedMs ?? (on && e!.blockerIds.length > 1 ? now : null);
     const b = diskOf(state.disks, c.climberId);
     const backer = diskOf(state.disks, assignments[c.climberId] ?? '');
-    if (!b) return { ...c, climbed: true };
+    if (!b || state.minds?.[c.climberId] || state.minds?.[c.postId]) return { ...c, climbed: true };
     // The down lineman beat the block: nothing left to help on.
     const beaten = (line.freeUntil[c.downId] ?? -Infinity) > now;
     const cue = beaten || now - (state.snapTimeMs ?? now) >= C.latestMs || (joinedMs !== null && now - joinedMs >= C.holdMs) || (!!backer && distance(b.pos, backer.pos) <= C.cueYds);

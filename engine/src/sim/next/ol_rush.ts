@@ -14,7 +14,7 @@ import { diskParams } from '../diskParams';
 import { decisionOf, pickOption, shrunkEpaEdges, sideDraw, softmax } from '../learning';
 import { ratingDelta } from '../ratings';
 import { engagementDiff } from '../trenches';
-import { compareIds, diskOf, holder, type Engagement, type LineState, type PlayState, type RushPlan, type Stone } from '../state';
+import { driven, compareIds, diskOf, holder, type Engagement, type LineState, type PlayState, type RushPlan, type Stone } from '../state';
 import type { SteerCommand } from '../steering';
 import { handsAreUp, handsOn, handsTick } from './ol_hands';
 import { edgesOf, slideProtection } from './ol_pocket';
@@ -59,8 +59,7 @@ function seenLater(r: Stone, protectors: readonly Stone[], state: PlayState, con
 /** The plan for this snap: every engine rusher's first move, a stunt, a late blitzer. */
 function callPlan(state: PlayState, line: LineState, config: ResolvedConfig): { plan: RushPlan; line: LineState; events: PlayState['events'] } {
   const C = config.next.ol.rush;
-  const mine = state.human?.id;
-  const men = line.rushers.map((id) => diskOf(state.disks, id)).filter((d): d is Stone => !!d && d.id !== mine).sort((a, b) => compareIds(a.id, b.id));
+  const men = line.rushers.map((id) => diskOf(state.disks, id)).filter((d): d is Stone => !!d && !driven(state, d.id)).sort((a, b) => compareIds(a.id, b.id));
   const wide = (d: Stone): number => Math.abs(d.home.x - state.spotX);
   const blockerOf = (id: string): Stone | undefined => {
     const b = Object.keys(assignments).find((k) => assignments[k] === id);
@@ -192,8 +191,8 @@ export function rushTick(state: PlayState, config: ResolvedConfig): PlayState {
   for (const [id, l] of Object.entries(plan.late)) {
     const r = diskOf(state.disks, id);
     // Taken over by the person, or blocked: the plan for him is done.
-    if (!r || id === state.human?.id || engagements.some((e) => e.rusherId === id)) {
-      if (r && id === state.human?.id && (freeUntil[id] ?? 0) > now) freeUntil = { ...freeUntil, [id]: now };
+    if (!r || driven(state, id) || engagements.some((e) => e.rusherId === id)) {
+      if (r && driven(state, id) && (freeUntil[id] ?? 0) > now) freeUntil = { ...freeUntil, [id]: now };
       setLate(id, null);
       continue;
     }
@@ -203,7 +202,7 @@ export function rushTick(state: PlayState, config: ResolvedConfig): PlayState {
     }
     if (now < l.seenMs) continue;
     // Who could leave a double team for him: the nearest to his way in.
-    const twos = engagements.filter((e) => e.blockerIds.length > 1).flatMap((e) => e.blockerIds.map((b) => ({ e, b: diskOf(state.disks, b) }))).filter((x): x is { e: Engagement; b: Stone } => !!x.b)
+    const twos = engagements.filter((e) => e.blockerIds.length > 1).flatMap((e) => e.blockerIds.map((b) => ({ e, b: diskOf(state.disks, b) }))).filter((x): x is { e: Engagement; b: Stone } => !!x.b && !state.minds?.[x.b.id])
       .map((x) => ({ ...x, off: offWay(x.b.pos, r.pos, passer.pos) })).sort((a, b) => a.off - b.off || compareIds(a.b.id, b.b.id));
     const pick = twos[0];
     if (!pick || pick.off > C.seen.reachYds) continue;
@@ -226,7 +225,7 @@ export function rushTick(state: PlayState, config: ResolvedConfig): PlayState {
   engagements = engagements.map((e) => {
     if (e.drive) return e;
     const r = diskOf(state.disks, e.rusherId), b = diskOf(state.disks, e.blockerIds[0] ?? '');
-    if (!r || !b || r.id === state.human?.id) return e;
+    if (!r || !b || driven(state, r.id)) return e;
     const looper = leads.get(r.id);
     let v = 0;
     if (looper) v = now - e.sinceMs < C.stunts.dragMs ? Math.sign(looper.home.x - r.home.x) * C.stunts.dragYdsPerS : 0;
@@ -240,7 +239,7 @@ export function rushTick(state: PlayState, config: ResolvedConfig): PlayState {
 /** The blocked rushers whose move and counter have both run out, and those who see the passer's arm go back. */
 const stalledMen = (state: PlayState, config: ResolvedConfig): string[] =>
   state.line!.engagements.filter((e) => {
-    const r = e.drive || e.rusherId === state.human?.id ? undefined : diskOf(state.disks, e.rusherId);
+    const r = e.drive || driven(state, e.rusherId) ? undefined : diskOf(state.disks, e.rusherId);
     if (!r) return false;
     const R = config.next.ol.hands.react;
     if (handsAreUp(state, r.id) || (state.qb.windup && draw({ rng: state.qb.windup.releaseAtMs }, `${r.id}|${state.line!.plan!.counterMs[r.id] ?? 0}|react`) < R.chance + R.perAwareness * ratingDelta(r, 'awareness', config.ratings))) return true;
@@ -262,7 +261,7 @@ function phaseOf(r: Stone, e: Engagement, now: number, plan: RushPlan, config: R
 /** What his plan does to his block now, in the shape of the engine's own rush move; `null` = no plan (off, or a person's man). */
 export function rushPhase(e: Engagement, r: Stone, b: Stone, state: PlayState, config: ResolvedConfig): OlRushPhase | null {
   const plan = state.line?.plan;
-  if (!plan || r.id === state.human?.id || !rushOn(config)) return null;
+  if (!plan || driven(state, r.id) || !rushOn(config)) return null;
   const { phase, counter } = phaseOf(r, e, state.timeMs, plan, config, state);
   const H = config.next.ol.hands;
   if (handsAreUp(state, r.id)) return { ...phase, shedFactor: phase.shedFactor * H.shedFactor, pushFactor: phase.pushFactor * H.pushFactor };
@@ -291,7 +290,7 @@ export function rushHelp(b: Stone, line: LineState, engagements: readonly Engage
 /** Where a man with a late job runs this tick; `null` = at the ball, as every rusher does. */
 export function rushCommand(r: Stone, passer: Stone, state: PlayState, config: ResolvedConfig): SteerCommand | null {
   const plan = state.line?.plan;
-  if (!plan || r.id === state.human?.id) return null;
+  if (!plan || driven(state, r.id)) return null;
   const C = config.next.ol.rush;
   const speed = diskParams(config, r).maxSpeed * config.defense.speedMultiplier;
   // The passer has left the pocket: chase him.
