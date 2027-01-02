@@ -3,7 +3,7 @@
 One of the six learned matchups ([learned_matchups.md](learned_matchups.md)), 2027-01-02. In the lab only. Code: `src/game/learned/drills/pass_block.ts` and `src/game/learned/pass_block/`. It decides and learns as every drill does ([learned_drills.md](learned_drills.md)); this file is only what is its own.
 
 - **The rep.** A guard or a tackle, on either side, against one rusher lined up inside him to outside him. Behind them the passer takes his drop, stands there and never throws. The goal is a time: 4, 3.5, 3, 2.5 or 2 seconds, or any.
-- **The jobs.** Blocker: keep him off the passer that long. Rusher: reach the passer (a sack, or he has hold of him when the time is up).
+- **The jobs.** Blocker: keep him off the passer that long. Rusher: reach the passer (a sack, or he has hold of him when the time is up). In a play with other rushers it must be this one who got him: another man's sack pays him nothing and isn't his blocker's failure.
 - **EPA.** A sack is the yards and the down it costs. If the time runs out, the rep is worth what throws with a rusher that near were worth: −0.38 at 1.1 yards, −0.04 at 2.6, +0.25 at 4.1, +0.60 from 4.9 on (`THROW_EPA`). Measured on 24,000 full snaps of seven pass plays with today's AI. Not controlled for: a better line also buys more time, so some of that gap isn't the rusher's nearness.
 - **What each can do.** Blocker, free: drop back, kick out, step in, get in his way, hit him. In the block: drive him, stay in front, slide to a side, sit down against a bull. Rusher, free: straight, round either side, into him, dive. In the block: push, work to a side, swim, rip, spin to a side, bull. A move can be tried only when the engine would let him.
 - **Hands are the engine's.** Nothing here adds odds: a move's chance is today's (`du_rush.ts`), a block goes where the two men work it ([minds.md](minds.md)).
@@ -85,3 +85,14 @@ The one thing that shows: a rusher on EPA only gets there a little more than one
 | 20,000 | 81/77/78% | 72/73/70% | 43/42/44% | 28/27/30% |
 
 Too low at 100, far too sure at 1,000, and still 4 to 15 points too high at 20,000.
+
+## "Stay in front": J's call
+
+One option, "stay in front", picks the side for the blocker, which is part of the choice; every other option only goes one way. Without it (three seeds, trained again from zero, 600 reps a seed, 3 s), how often the rusher got there:
+
+| | With it, v today's rusher | Without | With it, v the 20,000-rep rusher | Without |
+|---|---|---|---|---|
+| 5,000 reps | 40/32/40% | 59/54/59% | 38/42/40% | 45/60/52% |
+| 20,000 reps | 18/22/22% | 29/27/36% | 31/28/26% | 34/35/32% |
+
+So he can learn it from slide in and slide out, but hasn't by 20,000 reps. The trained rusher in the last two columns learned against blockers who had the option. Recommended: keep it. Taking it out means training this drill and the men together again.
