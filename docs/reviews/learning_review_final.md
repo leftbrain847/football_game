@@ -645,6 +645,14 @@ Flip. Side lean. Scheme. Fourth-down film. Extra points. Polish. Copying. A man'
 
 **The on/off number, looked at more closely (RUN).** 489 pairs of back-to-back seasons for the same man, three Classic leagues, at least 150 snaps on and off. Year to year it correlates 0.24 ± 0.05. In the 32-team league alone it is 0.20 ± 0.06. It correlates 0.29 with the true rating. So it holds some signal and a lot of noise.
 
+**That number decides who starts, and the bar is lower than the noise.** (Added January 1, 2027, after J asked what "clearly better" means.)
+
+- **The bar:** a new starter, or a man moved to a new position, must score 4 rating points better in season or 2 in summer. (READ, `usage/config.ts:368-376`, `usage/depth.ts:83-84`, `usage/inseason.ts:180-190`)
+- **The noise:** with the least film the rule accepts, 200 snaps, luck alone moves a man's on/off score by about 2 to 10 points, depending on his position. This is arithmetic, not a test: about 1.25 EPA of swing a snap, shrunk by 400 snaps, priced at 60 to 300 points per EPA. (GUESS, from `usage/config.ts:355`)
+- **How often it happens:** 90 position moves and 86 promotions on merit in 13 test seasons, plus 29 tryouts. 91 of the 176 merit changes were won by less than 8 points. Linebacker to safety: 7 on merit, 11 tryouts. Linebacker to corner: none, though it is allowed. Summer moves were not in my saved output. (RUN)
+- **Who can't get in:** he needs 200 snaps at the spot, or 12 men of about his size must have played that position. A truly unusual body gets in only through a tryout: a 35% chance a team each summer, 2% a week in season. (READ, `usage/depth.ts:64`, `usage/model.ts:326`, `usage/config.ts:375-376`)
+- **Not tested:** whether the moved men were really better.
+
 ---
 
 ## 11. Where the two reports disagreed or were wrong
