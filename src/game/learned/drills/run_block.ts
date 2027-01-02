@@ -15,8 +15,8 @@ export const RUN_BLOCK_SETUP = {
   playId: 'learned_run_block',
   runId: 'directPower',
   rating: { lo: 15, hi: 95 } as Range,
-  /** The gap: this far to either side of the blocker (half a line split is the nearest). */
-  gap: { lo: 0.8, hi: 3.5 } as Range,
+  /** The gap: this far to either side of the blocker (half a line split is the nearest; the far ones are an outside run). */
+  gap: { lo: 0.8, hi: 6 } as Range,
   /** The looks a rep is drawn from, every mix of them: the defender over the blocker or shaded to either side, on the line (half the reps) or off it; the back behind the ball or to a side of it. */
   shadesYds: [-1.6, -0.8, 0, 0.8, 1.6],
   depthsYds: [0, 0, 2, 4],

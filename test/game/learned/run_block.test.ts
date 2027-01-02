@@ -46,7 +46,7 @@ describe('run blocker v defender', () => {
     }
     const many = Array.from({ length: 600 }, (_, i) => drawSpots(i)), gaps = many.map((m) => m.ask);
     expect(Math.min(...gaps.map(Math.abs))).toBeGreaterThanOrEqual(0.8);
-    expect(Math.max(...gaps.map(Math.abs))).toBeLessThanOrEqual(3.5);
+    expect(Math.max(...gaps.map(Math.abs))).toBeLessThanOrEqual(6);
     expect(gaps.filter((g) => g > 0).length).toBeGreaterThan(230);
     expect(gaps.filter((g) => g < 0).length).toBeGreaterThan(230);
     const w = Array.from({ length: 300 }, (_, i) => drawBlockers(i).back);
