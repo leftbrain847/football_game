@@ -20,6 +20,8 @@ describe.each(DRILLS.map((d) => [d.id, d] as const))('%s', (_id, d) => {
       expect(d.options[side].length).toBeLessThanOrEqual(30);
     }
     expect(d.strength).toBe(true);
+    // The lab names them all one way: one man v the other.
+    expect(d.words.tile).toMatch(/^[A-Z][a-z]+( [a-z]+)* v [a-z]+/);
   });
 
   it('with empty minds both only ever do nothing, whatever the reps', () => {
@@ -62,6 +64,11 @@ describe('how strongly he follows his assignment', () => {
     const a = eye({ back: 'q25', tackler: 'line' }, 'back'), b = eye({ back: 'line', tackler: 'line' }, 'back');
     expect([a.at(-1), b.at(-1), eye({ back: 'q25', tackler: 'line' }, 'tackler').at(-1)]).toEqual([-0.5, 1, 1]);
     expect(a.subarray(0, -1)).toEqual(b.subarray(0, -1));
+  });
+  it('off, a man stands however much he has learned', () => {
+    const c = taught(lab, 40), asks: Assignments = { back: 'none', tackler: 'line' }, r = playRep(5, lab.draw(5, sit), minds(c.nets, 5), asks, lab), t = r.driver.traces;
+    expect([...t.back.did.subarray(0, t.back.n)].every((o) => o === 0)).toBe(true);
+    expect([...t.tackler.did.subarray(0, t.tackler.n)].some((o) => o !== 0)).toBe(true);
   });
   it('can be drawn fresh every practice rep, so one mind covers every setting', () => {
     const c = new Coach(1, null, COACH, lab), seen = new Set<string>();

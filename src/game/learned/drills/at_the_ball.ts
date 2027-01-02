@@ -17,8 +17,8 @@ export const AT_THE_BALL: Drill | null = {
   id: 'at_the_ball',
   playId: CATCH.playId,
   words: {
-    title: 'At the ball',
-    tile: 'Receiver v defender, ball in the air',
+    title: 'Receiver v defender at the ball',
+    tile: 'Receiver v defender at the ball',
     man: { back: 'Receiver', tackler: 'Defender' },
     job: { back: 'Catch it', tackler: 'Stop the catch' },
     chance: { back: 'Chance he catches it if he…', tackler: 'Chance he stops it if he…' },
@@ -52,6 +52,7 @@ export const AT_THE_BALL: Drill | null = {
   mine: (s, _scene, side, yours, men) => catchMine(s, side, yours, men),
   job: (s, _sit, side, men) => catchJob(s, side, men),
   epa: catchEpa,
+  trained: () => import('../trained/at_the_ball.json'),
   tell(s, _sit, men) {
     const e = catchEnd(s, men), n = Math.round(e.yards), yards = `${n} yard${Math.abs(n) === 1 ? '' : 's'}`;
     return e.by === 'back'

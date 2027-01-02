@@ -10,6 +10,7 @@ import { averageLineup } from '../../game/rep';
 import { ASSIGNMENTS, lineUp, SIDES, type Assignment, type Sent, type Side } from '../../game/learned/drill';
 import type { LearnedSeat } from '../../game/learned/matchup';
 import { SPEEDS, type LearnedSession, type RepStory, type Stage } from '../../game/learned/session';
+import type { Inset } from '../../game/still_camera';
 import { el } from '../ui';
 import type { PracticeRunner } from './learned_practice';
 import './learned_run.css';
@@ -22,15 +23,18 @@ export const LEARNED_WORDS = {
   strong: { none: 'Off', epa: 'EPA only', q25: '25%', q50: '50%', q75: '75%', line: 'Full' } as Record<Assignment, string>,
   any: 'Any',
   /** The trained levels, and the mind he has on this phone. */
-  learnedTo: 'learned', level: (reps: number) => (reps ? reps.toLocaleString() : 'Empty'), yours: 'Yours',
+  learnedTo: 'How much he has learned (reps)', level: (reps: number) => (reps ? reps.toLocaleString() : 'Empty'), yours: 'Yours',
   learns: (on: boolean) => `Learning ${on ? 'on' : 'off'}`,
   practice: 'Practice', stop: (left: number) => `Stop (${left.toLocaleString()} to go)`, noJob: 'Give someone an assignment to practice',
-  count: (reps: number) => (reps ? `${reps.toLocaleString()} reps learned from` : 'Knows nothing yet'),
+  count: (reps: number) => (reps ? `${reps.toLocaleString()} rep${reps === 1 ? '' : 's'} learned from` : 'Knows nothing yet'),
   curve: (what: string, now: number) => `${what}, per 50 practice reps · now ${now}%`,
   seed: (n: number) => `Empty minds (seed ${n})`, seedNew: 'Empty, new seed', sure: 'Tap again to empty',
   stage: (reps: number) => (reps ? `As of ${reps.toLocaleString()} reps` : 'As of zero'), now: 'Now', earlier: 'Earlier', later: 'Later',
   sameMen: 'Same men', snap: 'Snap', settings: 'Settings', close: 'Done',
-  mind: { none: 'No assignment', epa: 'EPA if he…', mixed: 'Worth if he…' },
+  /** What he says is what he believes, not the odds: after 1,000 reps both men can be far too sure. */
+  thinks: 'He thinks it works if he…',
+  mind: { none: 'No assignment', epa: 'EPA if he…', mixed: 'Mix of job and EPA if he…' },
+  lead: 'the play gets going first',
   trying: 'trying something', learned: 'Learned',
   send: {
     head: (n: number) => `Send your ${n} rep${n === 1 ? '' : 's'}?`,
@@ -39,6 +43,8 @@ export const LEARNED_WORDS = {
   },
 };
 
+/** More lines than this on a man's panel in the lab, and only what is open to him now is shown. */
+const MIND_LINES = 8;
 /** The practice buttons, reps each. */
 const PRACTICE_REPS = [100, 1000, 5000];
 /** EPA bars run from here to here. */
@@ -58,7 +64,11 @@ export interface LearnedRun {
   /** The defender you play, and whether the stick is your man's from snap to whistle (a man without the ball) and he throws. */
   defender(s: PlayState): string;
   /** Lines on the field the man you are is told. */
-  marks(s: PlayState): Vec[][];
+  marks?(s: PlayState): Vec[][];
+  /** Open on the wide camera. */
+  wide?: boolean;
+  /** Watched from a camera that stands still (src/game/still_camera.ts): who must be in the picture, and the part of the screen something lies over. */
+  still?: { men(s: PlayState): { pos: Vec; vel?: Vec }[]; inset(w: number, h: number): Inset };
   stick: boolean;
   throws: boolean;
   whistle(s: PlayState): RepStory;
@@ -88,12 +98,15 @@ class MindPanel {
       this.root.appendChild(el('div', { className: `lo-mind-col ${side}` }, [head, ...rows.map((r) => r.row)]));
     }
     this.root.setAttribute('aria-hidden', 'true');
+    if (session.drill.strength) for (const side of SIDES) if (session.drill.rows[side].length > MIND_LINES) this.cols[side].head.parentElement!.classList.add('long');
   }
-  draw(): void {
+  /** `lead`: the play is on, and it isn't theirs to decide yet (a route being run to the throw). */
+  draw(lead = false): void {
     const W = LEARNED_WORDS, D = this.session.drill;
     for (const side of SIDES) {
       const c = this.cols[side], m = this.session.mind[side], a = this.session.settings.asks[side], you = this.session.yours === side;
-      c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${a === 'none' ? W.mind.none : a === 'line' ? D.words.chance[side] : a === 'epa' ? W.mind.epa : W.mind.mixed}${m?.tried ? ` (${W.trying})` : ''}`;
+      if (lead) { c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${W.lead}`; continue; }
+      c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${a === 'none' ? W.mind.none : a === 'line' ? (D.strength ? W.thinks : D.words.chance[side]) : a === 'epa' ? W.mind.epa : W.mind.mixed}${m?.tried ? ` (${W.trying})` : ''}`;
       D.rows[side].forEach((r, i) => {
         const open = m ? r.of.filter((o) => !Number.isNaN(m.worth[o] ?? NaN)) : [], v = open.length ? Math.max(...open.map((o) => m!.worth[o]!)) : NaN;
         const R = c.rows[i]!, on = !!m && r.of.includes(m.option);
@@ -135,6 +148,8 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
   };
   const row = (name: string, kids: HTMLElement[]): HTMLElement => { const r = el('div', { className: 'lo-row' }, kids); r.setAttribute('role', 'group'); r.setAttribute('aria-label', name); return r; };
   const changed = (): void => { practice.set(); acts?.again(); };
+  /** A trained mind is shown as he is, trying nothing out, until you turn his learning on. */
+  const learning = (s: Side, on: boolean): void => { set.learn[s] = on; practice.set(); };
   const anyJob = (): boolean => SIDES.some((s) => set.asks[s] !== 'none' && set.learn[s]);
 
   /** What the last rep taught each man, in words. */
@@ -173,16 +188,17 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
       el('div', { className: 'lo-job-head' }, [el('span', { text: lab ? `${V.man[s]}: ${V.job[s].toLowerCase()}` : `${V.man[s]}: ${W.job}` }), (() => { const b = el('button', { className: `lo-learn${set.learn[s] ? ' on' : ''}`, text: W.learns(set.learn[s]), onClick: () => { set.learn[s] = !set.learn[s]; practice.set(); keep(); acts?.redraw(); } }); b.setAttribute('aria-pressed', String(set.learn[s])); return b; })()]),
       row(`${V.man[s]} ${W.job}`, (lab ? ASSIGNMENTS : (['none', 'line', 'epa'] as const)).map((a) => chip(lab ? W.strong[a] : a === 'line' ? V.job[s] : W.asks[a as 'none' | 'epa'], set.asks[s] === a, () => { set.asks[s] = a; changed(); }))),
       // How much he has learned: a trained mind of so many reps, or the one this phone taught.
-      ...(trained.length ? [row(`${V.man[s]} ${W.learnedTo}`, [...trained.map((t) => chip(W.level(t.reps), session.level[s] === t.reps, () => { practice.load(s, { reps: t.reps, mind: t[s] }); set.stage = null; acts?.again(); })),
-        chip(W.yours, session.level[s] === undefined, () => { if (session.level[s] !== undefined) practice.load(s, null); acts?.again(); })])] : []),
+      ...(trained.length ? [el('span', { text: W.learnedTo }), row(`${V.man[s]}: ${W.learnedTo}`, [...trained.map((t) => chip(W.level(t.reps), session.level[s] === t.reps, () => { practice.load(s, { reps: t.reps, mind: t[s] }); learning(s, false); set.stage = null; acts?.again(); })),
+        chip(W.yours, session.level[s] === undefined, () => { if (session.level[s] !== undefined) { practice.load(s, null); learning(s, true); } acts?.again(); })])] : []),
     ]);
-    return el('div', { className: 'lo-panel' }, [
+    const goals = (): HTMLElement => { const r = row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : D.goalWords?.(g) ?? String(g), set.goal === g, () => { set.goal = g; changed(); }))); r.classList.add('goals'); if (D.goals.length > 6) r.classList.add('many'); return r; };
+    return el('div', { className: `lo-panel set${lab ? ' lab' : ''}` }, [
       who,
       row('Who you are', SEATS.map((id) => chip(sideOf(id) ? V.seat[sideOf(id)!] : W.watch, set.seat === id, () => { set.seat = id; acts?.again(); }))),
       job('back'), job('tackler'),
-      el('div', { className: 'lo-job' }, [el('span', { text: V.goal }), row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : D.goalWords?.(g) ?? String(g), set.goal === g, () => { set.goal = g; changed(); })))]),
+      el('div', { className: 'lo-job' }, [el('span', { text: V.goal }), goals()]),
       row('Reps', [chip(W.sameMen, set.same, () => { set.same = !set.same; acts?.redraw(); }), ...SPEEDS.map((x) => chip(`${x}×`, set.speed === x, () => { set.speed = x; acts?.redraw(); }))]),
-      practiceRow(), ...progress(),
+      ...(lab ? [...progress(), practiceRow()] : [practiceRow(), ...progress()]),
       el('div', { className: 'lo-foot' }, [empty('same', W.seed(practice.seed)), empty('new', W.seedNew)]),
       el('div', { className: 'lo-row lo-end' }, [chip(W.close, null, () => { open = false; acts?.redraw(); }), snapBtn()]),
     ]);
@@ -197,9 +213,10 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
 
   return {
     playId: D.playId,
-    title: V.title,
+    title: lab ? V.tile : V.title,
     stick: !!D.mine,
     throws: !!D.throws,
+    wide: lab && lineUp(D, session.scene.config, D.setup(session.scene.config, session.seed, session.spec)).call.type === 'pass',
     marks: (s) => D.marks?.(s, session.scene, sideOf(set.seat), D.men(s)) ?? [],
     defender: (s) => D.men(s).tackler,
     resultMs: 1900,
@@ -219,7 +236,7 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
       mind.draw();
       return { offense: set.seat === 'tackle' ? 1 : 0, setup, config, onField, layers: [] };
     },
-    inputs(s, yours) { const out = session.inputs(s, yours); mind.draw(); return out; },
+    inputs(s, yours) { const out = session.inputs(s, yours); mind.draw(lab && s.phase === 'live' && !D.live(s) && !SIDES.some((x) => session.mind[x])); return out; },
     whistle(s) {
       over = true;
       open = false;

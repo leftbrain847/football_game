@@ -356,6 +356,7 @@ import type { LineChange } from '../../league/adapt/legality/line_change';
 import { carrierChoices, carrierLayers, carrierRowShown, defaultCarrierId, motionChoices, routeChoices, whyRefused, CARRIER_CHOICES, type LineChoice, type LineContext } from '../../game/line_choices';
 import { staffCaller, type LiveStaff } from '../../game/staff_calls';
 import { coachSuggestions, pickerIdOf } from '../../game/coach_suggest';
+import { STILL_LABEL, StillCamera } from '../../game/still_camera';
 import { learnedNote, pickerTag } from '../../league/adapt/know';
 import { bookPrograms, staffBookPlays } from '../../game/staff_book';
 import { DEFAULT_PRESNAP, audibleCalls, audibleOfKey } from '../../game/presnap';
@@ -1544,8 +1545,16 @@ export function runGame(
     camPreset = CAMERA_PRESETS.drill;
     camMode = presetFraming(camPreset, CAM.style).mode;
   }
+  // A learned drill with a throw opens wide, so the men out wide are in the picture (not stored; the camera button still changes it).
+  if (opts.learned?.wide) {
+    camPreset = 'wide';
+    camMode = presetFraming(camPreset, CAM.style).mode;
+  }
   camYaw = openingCam.yawDeg;
-  const camLabel = () => (onPlayer() ? DEFENSE_CAMERA.player.label : customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
+  // The full play is watched from a camera that stands still with everyone in the picture; the camera button goes on to the others and back.
+  const stillCamera = learned?.still ? new StillCamera() : null;
+  let stillOn = !!stillCamera;
+  const camLabel = () => (stillOn ? STILL_LABEL : onPlayer() ? DEFENSE_CAMERA.player.label : customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
   /** The zoom, height and line position in force: the picked Custom view's, else the preset's (never one on top of the other). */
   const camValues = (): CamAdjust => {
     if (onPlayer()) return DEFENSE_CAMERA.player;
@@ -1617,6 +1626,15 @@ export function runGame(
   }
   /** The HUD button and C: Tight → Medium → Wide → (on your defense, My player) → each used Custom slot → Tight. */
   function stepView(): void {
+    if (stillCamera) {
+      // Everyone, then Tight, Medium and Wide, and round again.
+      const all = CAMERA_CHOICE.options, i = all.indexOf(camPreset);
+      if (!stillOn && i === all.length - 1) stillOn = true;
+      else { const next = all[stillOn ? 0 : i + 1]!; stillOn = false; setCamMode(next); }
+      watchCam.reset();
+      hud.setCamera(camLabel());
+      return;
+    }
     // On your defense, what was picked before the first press: reaching My player puts it back (it only passed through the rest).
     const was = onDefense() ? (stepFrom ?? { preset: camPreset, pick: customViews.pick }) : null;
     const n = onDefense() ? nextDefenseView(camPreset, customViews, onPlayer()) : nextView(camPreset, customViews);
@@ -3714,7 +3732,8 @@ export function runGame(
   function repEnter(): void {
     const r = repRun!;
     hud.hideBanner();
-    playId = repPlayId(r.play);
+    // (A learned mode may be on another play than the one it opened with.)
+    playId = learned ? learned.playId : repPlayId(r.play);
     if (learned) return learnedEnter();
     if (repSide === 'offense') {
       stage = { kind: 'call' };
@@ -3752,6 +3771,7 @@ export function runGame(
     learnedSnapAt = seat === 'watch' && learned!.watchBeatMs !== null ? performance.now() + learned!.watchBeatMs : null;
     learnedControls();
     rig.snap();
+    stillCamera?.reset();
     ballTrim = NO_OFFSET;
   }
   function learnedControls(): void {
@@ -4501,7 +4521,8 @@ export function runGame(
     prev = curr;
     prevV = currV;
     lead = null;
-    const pressed = pending.length > 0;
+    // (Minds' orders come every look and press nothing: counting them would work the coming throw out again each tick.)
+    const pressed = pending.length > 0 && !learned;
     liveLog?.inputs(curr.tick, pending);
     // Their film of you: the same inputs, on every snap of yours in any game.
     if (yours() && !watching && !learned && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
@@ -4756,7 +4777,7 @@ export function runGame(
     venue.resize(w, h);
     if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
-    const learnedMarks = learned ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
+    const learnedMarks = learned?.marks ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
     if (curr.phase === 'presnap') { const line = drillRun || learned ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
@@ -4883,15 +4904,17 @@ export function runGame(
     const at = fixed ? fixed.pos : overrideCamera(scaled, shot.look, adj);
     // Watching, the shot is the player's to turn and zoom (the free camera, over whatever the game's camera gives).
     if (!watching && watchCam.moved) watchCam.reset();
-    const freeShot = watching && watchCam.moved ? watchCam.shot({ pos: at, look: shot.look, fov: fixed ? fixed.fovDeg : rigShot.fov }) : null;
+    const still = stillOn && stillCamera && learned?.still ? stillCamera.update(learned.still.men(curr), (p, hYds) => toWorld(p, hYds, np.offense, size, yardM), { w, h }, learned.still.inset(w, h), dtS) : null;
+    const rest = still ? { pos: still.pos, look: still.look, fov: still.fovDeg } : { pos: at, look: shot.look, fov: fixed ? fixed.fovDeg : rigShot.fov };
+    const freeShot = watching && watchCam.moved ? watchCam.shot(rest) : null;
     camRestM = at.y - adj.heightM;
-    const eye = freeShot ? freeShot.pos : at, lookAt = freeShot ? freeShot.look : shot.look;
+    const eye = freeShot ? freeShot.pos : rest.pos, lookAt = freeShot ? freeShot.look : rest.look;
     venue.camera.position.set(eye.x, eye.y, eye.z);
-    venue.camera.fov = fixed ? fixed.fovDeg : rigShot.fov;
+    venue.camera.fov = rest.fov;
     venue.camera.updateProjectionMatrix();
     // The line of scrimmage slider (J, 2026-12-13): draw the look point `losPct` % up the screen, not at the middle
     // (a vertical shift of the projection; the inverse follows, so taps and screen points agree).
-    applyLosShift(venue.camera, adj.losPct, freeShot ? 0 : 1);
+    applyLosShift(venue.camera, adj.losPct, freeShot || still ? 0 : 1);
     venue.camera.lookAt(lookAt.x, lookAt.y, lookAt.z);
     ballTrim = shotVariantFor(CAM, w / Math.max(1, h)) === 'behind' ? ballTrimStep(ballTrim, framing, rigShot, dtS, CAM) : NO_OFFSET;
     // Play-testing (dev only): a close look at one player from a set angle.
@@ -6302,7 +6325,8 @@ export function runGame(
       } else if (stage.kind === 'theirs' && stage.step === 'presnap' && K.back.includes(key)) recall();
       return;
     }
-    const moment = momentOf(curr);
+    // (A learned drill's man without the ball is steered from the snap, as a carrier is.)
+    const moment = learnedStick() && !learned?.throws ? 'carry' : momentOf(curr);
     const mk = moment === 'carry' || (looseLive(curr) && yours()) ? MV.keys[key] : undefined;
     if (mk) {
       e.preventDefault();
