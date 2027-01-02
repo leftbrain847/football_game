@@ -18,3 +18,4 @@
 | 20,000 | +0.17 | -0.01 | -0.02 |
 
 The new tackler holds the old back to 0.11 to 0.22 EPA less at 5,000 and is even at 20,000 (-0.02, +0.05, +0.06). Seeds differ by as much as these gaps.
+08:30 ET | The lab's list names all six one way, one man v the other, both assignments under each (order 08:12)
