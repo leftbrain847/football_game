@@ -17,3 +17,4 @@
 - 07:12 ET for RT and R3: when a mind that guards an area ships, set `ZONE_TAUGHT` to true in `src/game/learned/full/trained.ts` and the line goes away.
 - 07:40 ET the tester's and RP's points are on `rs-zone_words`, PR next: a learned back is whistled at the line to gain too (a test now covers him), no shouts while you watch, the result clear of the card, a word when he takes a near-even option.
 - 08:45 ET the order of 08:12: the full play is watched from a camera that stands still, everyone in the picture from snap to whistle, clear of the card. Half speed was already there (0.5x on the play tab). PR next.
+- 09:25 ET "Keeps learning" checked over 600 snaps (600 a case, four cases): no errors, memory flat; an empty back on the inside run (lines only, full assignment) goes from -0.44 EPA in his first 150 to about +0.2 after. Since nobody watches 150 snaps, "Practice 100" goes in beside "Try 100": PR next.
