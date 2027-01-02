@@ -105,8 +105,8 @@ export class Adam {
   }
 }
 
-/** Weights as text (16-bit, each layer's own scale would be finer than needed: one scale for all), and back. */
-export interface PackedNet { inputs: number; hidden: number; outputs: number; scale: number; data: string }
+/** Weights as text, and back: 16 bits a weight on one scale, or (`rows`, for files that ship) one byte a weight with a scale of its own for each row. */
+export interface PackedNet { inputs: number; hidden: number; outputs: number; scale: number; data: string; /** Each row's scale, 32-bit floats as text. */ rows?: string }
 
 export function packNet(n: Net): PackedNet {
   let top = 1e-6;
@@ -117,14 +117,47 @@ export function packNet(n: Net): PackedNet {
   return { inputs: n.inputs, hidden: n.hidden, outputs: n.outputs, scale, data: btoa(s) };
 }
 
+/** Each row of a network: where it starts and how long it is. */
+function rowsOf({ inputs, hidden, outputs }: Pick<Net, 'inputs' | 'hidden' | 'outputs'>): [number, number][] {
+  const rows: [number, number][] = [];
+  let at = 0;
+  for (const [count, len] of [[hidden, inputs + 1], [hidden, hidden + 1], [outputs, hidden + 1]] as const) for (let i = 0; i < count; i++, at += len) rows.push([at, len]);
+  return rows;
+}
+/** Half the size of `packNet`, for the trained minds that ship. */
+export function packSmall(n: Net): PackedNet {
+  const rows = rowsOf(n), scales = new DataView(new ArrayBuffer(4));
+  let s = '', r = '';
+  for (const [at, len] of rows) {
+    let top = 0;
+    for (let i = at; i < at + len; i++) top = Math.max(top, Math.abs(n.w[i]!));
+    scales.setFloat32(0, top / 127, true);
+    const scale = scales.getFloat32(0, true);
+    for (let b = 0; b < 4; b++) r += String.fromCharCode(scales.getUint8(b));
+    for (let i = at; i < at + len; i++) s += String.fromCharCode((scale > 0 ? Math.max(-127, Math.min(127, Math.round(n.w[i]! / scale))) : 0) & 255);
+  }
+  return { inputs: n.inputs, hidden: n.hidden, outputs: n.outputs, scale: 1, data: btoa(s), rows: btoa(r) };
+}
+
 /** Null when the text isn't a net of its stated shape (a broken or old save). */
 export function unpackNet(p: PackedNet): Net | null {
   try {
-    const s = atob(p.data), size = netSize(p.inputs, p.hidden, p.outputs);
-    if (s.length !== size * 2 || !Number.isFinite(p.scale)) return null;
+    const s = atob(p.data), size = netSize(p.inputs, p.hidden, p.outputs), shape = { inputs: p.inputs, hidden: p.hidden, outputs: p.outputs };
     const w = new Float32Array(size);
+    if (p.rows !== undefined) {
+      const r = atob(p.rows), rows = rowsOf(shape), b = new DataView(new ArrayBuffer(4));
+      if (s.length !== size || r.length !== rows.length * 4) return null;
+      for (const [k, [at, len]] of rows.entries()) {
+        for (let j = 0; j < 4; j++) b.setUint8(j, r.charCodeAt(k * 4 + j));
+        const scale = b.getFloat32(0, true);
+        if (!Number.isFinite(scale)) return null;
+        for (let i = at; i < at + len; i++) { const q = s.charCodeAt(i); w[i] = (q > 127 ? q - 256 : q) * scale; }
+      }
+      return { ...shape, w };
+    }
+    if (s.length !== size * 2 || !Number.isFinite(p.scale)) return null;
     for (let i = 0; i < size; i++) { const q = s.charCodeAt(2 * i) | (s.charCodeAt(2 * i + 1) << 8); w[i] = (q > 32767 ? q - 65536 : q) * p.scale; }
-    return { inputs: p.inputs, hidden: p.hidden, outputs: p.outputs, w };
+    return { ...shape, w };
   } catch {
     return null;
   }
