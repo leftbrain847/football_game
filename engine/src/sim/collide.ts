@@ -6,7 +6,7 @@ import { diskParams } from './diskParams';
 import { fieldLength, goalLineY } from './field';
 import { skinnyBody } from './next/bc_reach';
 import { wallsOff } from './next/mn_press';
-import type { Engagement, PlayState, Stone } from './state';
+import { isReceiver, type Engagement, type PlayState, type Stone } from './state';
 import { sizedRadius, sizesOn, type SizeConfig } from './next/bz_size';
 
 /**
@@ -87,7 +87,7 @@ export function separate(state: PlayState, config: ResolvedConfig): PlayState {
   const bodies: Body[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const d = disks[i]!;
-    bodies[i] = { x: d.pos.x, y: d.pos.y, r: skinnies ? bodyRadius(d, config) * skinnyBody(state, d.id, config) : bodyRadius(d, config), w: -1, route: coverage && d.side === 'offense' && d.path?.kind === 'route' };
+    bodies[i] = { x: d.pos.x, y: d.pos.y, r: skinnies ? bodyRadius(d, config) * skinnyBody(state, d.id, config) : bodyRadius(d, config), w: -1, route: coverage && d.side === 'offense' && (d.path?.kind === 'route' || (d.drive !== undefined && isReceiver(d))) };
   }
   // Inertia, worked out only for men in an overlap.
   const inertia = (i: number): number => {

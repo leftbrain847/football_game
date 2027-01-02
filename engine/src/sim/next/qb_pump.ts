@@ -5,7 +5,7 @@ import type { PumpState } from './qb_pump_bite';
 import { deepLanes, throwBreak } from '../../policies/coverageDefense';
 import { fieldLength } from '../field';
 import { ratingFactor } from '../ratings';
-import { compareIds, holder, type PlayState, type Stone } from '../state';
+import { driven, compareIds, holder, type PlayState, type Stone } from '../state';
 
 /**
  * The pump fake (`next.qb.pump`, off by default; the `pumpFake` input, a person's only): the passer shows a throw at a
@@ -46,7 +46,7 @@ export function startPump(state: PlayState, x: number, y: number, config: Resolv
   const watching = state.disks
     .flatMap((d) => {
       const a = jobs[d.id];
-      if (d.side !== 'defense' || d.id === state.human?.id || a?.type !== 'zone') return [];
+      if (d.side !== 'defense' || driven(state, d.id) || a?.type !== 'zone') return [];
       const br = throwBreak(d, a, lanes.get(d.id), state, config);
       return distance(d.pos, aim) <= br.rangeYds || br.inLane(aim) ? [{ d, reactMs: br.reactMs }] : [];
     })
