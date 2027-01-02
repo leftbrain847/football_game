@@ -25,7 +25,7 @@ export const LEARNED_WORDS = {
   learnedTo: 'learned', level: (reps: number) => (reps ? reps.toLocaleString() : 'Empty'), yours: 'Yours',
   learns: (on: boolean) => `Learning ${on ? 'on' : 'off'}`,
   practice: 'Practice', stop: (left: number) => `Stop (${left.toLocaleString()} to go)`, noJob: 'Give someone an assignment to practice',
-  count: (reps: number) => (reps ? `${reps.toLocaleString()} reps learned from` : 'Knows nothing yet'),
+  count: (reps: number) => (reps ? `${reps.toLocaleString()} rep${reps === 1 ? '' : 's'} learned from` : 'Knows nothing yet'),
   curve: (what: string, now: number) => `${what}, per 50 practice reps · now ${now}%`,
   seed: (n: number) => `Empty minds (seed ${n})`, seedNew: 'Empty, new seed', sure: 'Tap again to empty',
   stage: (reps: number) => (reps ? `As of ${reps.toLocaleString()} reps` : 'As of zero'), now: 'Now', earlier: 'Earlier', later: 'Later',
@@ -178,11 +178,12 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
       ...(trained.length ? [row(`${V.man[s]} ${W.learnedTo}`, [...trained.map((t) => chip(W.level(t.reps), session.level[s] === t.reps, () => { practice.load(s, { reps: t.reps, mind: t[s] }); set.stage = null; acts?.again(); })),
         chip(W.yours, session.level[s] === undefined, () => { if (session.level[s] !== undefined) practice.load(s, null); acts?.again(); })])] : []),
     ]);
+    const goals = (): HTMLElement => { const r = row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : D.goalWords?.(g) ?? String(g), set.goal === g, () => { set.goal = g; changed(); }))); r.classList.add('goals'); return r; };
     return el('div', { className: `lo-panel set${lab ? ' lab' : ''}` }, [
       who,
       row('Who you are', SEATS.map((id) => chip(sideOf(id) ? V.seat[sideOf(id)!] : W.watch, set.seat === id, () => { set.seat = id; acts?.again(); }))),
       job('back'), job('tackler'),
-      el('div', { className: 'lo-job' }, [el('span', { text: V.goal }), row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : D.goalWords?.(g) ?? String(g), set.goal === g, () => { set.goal = g; changed(); })))]),
+      el('div', { className: 'lo-job' }, [el('span', { text: V.goal }), goals()]),
       row('Reps', [chip(W.sameMen, set.same, () => { set.same = !set.same; acts?.redraw(); }), ...SPEEDS.map((x) => chip(`${x}×`, set.speed === x, () => { set.speed = x; acts?.redraw(); }))]),
       ...(lab ? [...progress(), practiceRow()] : [practiceRow(), ...progress()]),
       el('div', { className: 'lo-foot' }, [empty('same', W.seed(practice.seed)), empty('new', W.seedNew)]),

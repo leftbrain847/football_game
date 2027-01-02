@@ -10,6 +10,8 @@
 .lo-chip { flex: 1; min-height: 36px; padding: 3px 6px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 13px; }
 .lo-chip.on { background: #fff; border-color: #fff; color: #10151a; font-weight: 600; }
 .lo-chip:disabled { opacity: 0.35; }
+.lo-row.goals { flex-wrap: wrap; }
+.lo-row.goals > .lo-chip { flex: 1 0 44px; }
 .lo-stages { align-items: center; }
 .lo-stages > span { flex: 1.4; font-size: 13px; text-align: center; }
 .lo-count, .lo-lesson { font-size: 12px; text-align: center; }
