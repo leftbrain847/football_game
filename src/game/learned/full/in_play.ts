@@ -82,7 +82,7 @@ const jobOf = (p: Play, id: string, kind: CoreJob['kind']): CoreJob | null => { 
 function routeSit(p: Play, men: Men): Situation {
   const j = jobOf(p, men.back, 'route'), r = diskOf(p.s.disks, men.back)!, side: 1 | -1 = r.home.x >= p.s.spotX ? 1 : -1;
   const at = j?.spot ?? { x: r.home.x, y: p.s.losY + 8 };
-  const sit: CoverageSit = { ...p.sit, spot: { across: (r.home.x - at.x) * side, up: at.y - p.s.losY, ms: j?.byMs ?? 2500 }, side, splitYds: Math.round(Math.abs(r.home.x - p.s.spotX)), cushionYds: 6 };
+  const sit: CoverageSit = { ...p.sit, spot: { across: (r.home.x - at.x) * side, up: at.y - p.s.losY, ms: j?.byMs ?? 2500 }, side, splitYds: Math.round(Math.abs(r.home.x - p.s.spotX)), cushionYds: 6, drawn: true };
   return sit;
 }
 
