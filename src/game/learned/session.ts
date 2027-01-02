@@ -7,7 +7,7 @@
  */
 import { nextFloat, step, type PlayerInput, type PlayState } from '../../../engine/src';
 import { decide, rollFor, type Look } from './brain';
-import { ASSIGNMENTS, SIDES, inputsOf, sceneFor, type Assignment, type Assignments, type Drill, type Pair, type RepSpec, type Scene, type Side } from './drill';
+import { ASSIGNMENTS, SIDES, inputsOf, lineUp, sceneFor, type Assignment, type Assignments, type Drill, type Pair, type RepSpec, type Scene, type Sent, type Side } from './drill';
 import { OKLAHOMA } from './drills/oklahoma';
 import { Learner, LEARN } from './learn';
 import type { LearnedSeat } from './matchup';
@@ -204,7 +204,8 @@ export function replayRep(r: RepRecord, drill: Drill = OKLAHOMA): { state: PlayS
   const y = yourSide(r.seat), at = { back: 0, tackler: 0 }, scene = sceneFor(drill, r.sit, r.asks), { config } = scene;
   const said = (side: Side): Chooser | null => (side === y ? null : () => Math.max(0, r.picks[side].charCodeAt(at[side]++) - 97));
   const d = new RepDriver(scene, { back: said('back'), tackler: said('tackler') }, r.asks);
-  let s = step(drill.lineUp(config, drill.setup(config, r.seed, drill.draw(r.seed, r.sit))), [{ type: 'snap' }], config);
+  let s = lineUp(drill, config, drill.setup(config, r.seed, drill.draw(r.seed, r.sit)));
+  s = step(s, d.snap(s), config);
   for (let i = 0; i < 400 && s.phase !== 'resolved'; i++) s = step(s, d.inputs(s, r.yours.filter(([t]) => t === s.tick).map(([, x]) => x)), config);
   d.end(s);
   return { state: s, traces: d.traces };
@@ -269,7 +270,7 @@ export class LearnedSession {
     this.driver = new RepDriver(scene, { back: d('back'), tackler: d('tackler') }, S.asks);
     this.log = [];
   }
-  inputs(s: PlayState, yours: readonly PlayerInput[]): PlayerInput[] {
+  inputs(s: PlayState, yours: readonly PlayerInput[]): Sent[] {
     // Lined up before the last practice ended: he plays with what he knows at the snap.
     if (yours.some((i) => i.type === 'snap')) this.line();
     if (s.phase !== 'presnap') for (const i of yours) this.log.push([s.tick, i]);
