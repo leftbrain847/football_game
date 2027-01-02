@@ -22,9 +22,11 @@ export function eligibleOf(s: Pick<PlayState, 'disks' | 'spotX'>, c: RecordConfi
     men: men.map((d): LinedUp => ({ key: d.role === 'QB' ? 'qb' : d.id, label: d.id, role: d.role as LegalRole, number: NUMBER[d.role as LegalRole], reported: d.eligible === true, at: { x: d.home.x - s.spotX, y: on(d) ? 0 : d.home.y - front }, catches: isReceiver(d) })),
   };
   // The engine draws both wide men on the line. As the league's own rule check does, the outside one is read a step off it when that frees the man inside him.
+  // A small play leaves the five linemen out; the rule is read as if they were there.
+  const missing = Math.max(0, 5 - line.length);
   for (const left of [true, false]) {
     const row = view.men.filter((m) => m.at.y === 0).sort((a, b) => a.at.x - b.at.x), outer = left ? row[0] : row[row.length - 1];
-    if (row.length > 7 && outer?.role === 'WR' && row.slice(1, -1).some((m) => m.catches && m.at.x < 0 === left)) outer.at = { x: outer.at.x, y: -1 };
+    if (row.length + missing > 7 && outer?.role === 'WR' && row.slice(1, -1).some((m) => m.catches && m.at.x < 0 === left)) outer.at = { x: outer.at.x, y: -1 };
   }
   const rule = eligibilityOf(view), out: Record<string, Eligible> = {};
   for (const d of men) {

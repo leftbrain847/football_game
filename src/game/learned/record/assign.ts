@@ -33,7 +33,7 @@ export function assignmentsOf(s: PlayState, config: ResolvedConfig, c: RecordCon
         out[d.id] = { kind, words: r ? (kind === 'run_block' ? `move the ${role(r)} out of the run's way` : `keep the ${role(r)} off the passer`) : 'help where someone is getting beaten', ...(r ? { targetId: r } : {}) };
       } else if (isReceiver(d) && !running && (d.path?.kind === 'route' || d.routeId)) {
         const goal = routeGoal(d, s, config, c), label = findPath(config.routes.entries, d.routeId)?.label ?? 'route';
-        out[d.id] = { kind: 'route', words: goal ? `${label}: be open ${yards(goal.spot.y - s.losY)} ${goal.spot.y < s.losY ? 'behind the line' : 'deep'}, ${across(goal.spot.x - s.spotX)}, by ${(goal.byMs / 1000).toFixed(1)} s` : label, ...(goal ?? {}), ...(d.routeId ? { routeId: d.routeId } : {}) };
+        out[d.id] = { kind: 'route', words: goal ? `${label}: be open ${Math.abs(goal.spot.y - s.losY) < 1 ? 'at the line' : `${yards(goal.spot.y - s.losY)} ${goal.spot.y < s.losY ? 'behind the line' : 'deep'}`}, ${across(goal.spot.x - s.spotX)}, by ${(goal.byMs / 1000).toFixed(1)} s` : label, ...(goal ?? {}), ...(d.routeId ? { routeId: d.routeId } : {}) };
       } else out[d.id] = running ? { kind: 'run_block', words: 'keep the nearest defender out of the run' } : { kind: 'pass_block', words: 'keep whoever comes free off the passer' };
       continue;
     }
