@@ -46,7 +46,7 @@ export const COVERAGE_REP: CoverageConfig = {
   openAt: 0.75,
   rating: { lo: 15, hi: 95 },
   receiverRatings: ['speed', 'acceleration', 'agility', 'routeRunning', 'hands', 'jumping'],
-  coverRatings: ['speed', 'acceleration', 'agility', 'coverage', 'jumping'],
+  coverRatings: ['speed', 'acceleration', 'agility', 'coverage', 'awareness', 'jumping'],
   receiverBody: { heightIn: { lo: 68, hi: 78 }, weightLb: { lo: 165, hi: 265 } },
   coverBody: { heightIn: { lo: 68, hi: 78 }, weightLb: { lo: 170, hi: 250 } },
 };
