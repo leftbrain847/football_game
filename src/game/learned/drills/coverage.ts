@@ -26,11 +26,11 @@ export const COVERAGE: Drill | null = {
     hint: { back: 'Steer · be in the ring as it closes', tackler: 'Steer · you aren’t told where he’s going' },
     goal: 'Route',
     tally: (m, of) => `open ${m} of ${of}`,
-    curve: 'Open at the spot',
+    curve: 'Open (a catch 3 times in 4)',
     who: { back: 'receiver', tackler: 'cover man' },
     sit: (s) => {
       const at = (s as Partial<CoverageSit>).spot, g = ROUTE_GOALS.find((x) => x.up === s.ask);
-      return `${g ? g.label : at ? `${Math.round(at.up)} deep` : 'Any route'}${at ? ` by ${(at.ms / 1000).toFixed(1)} s` : ''} · ${situationWords(s)}`;
+      return `${g ? g.label : at ? `${Math.round(at.up)} deep` : 'Any route'}${at ? ` by ${(at.ms / 1000).toFixed(1)} s` : ''} · ${situationWords(s).split(' · ')[0]}`;
     },
   },
   options: { back: RECEIVER_OPTIONS, tackler: COVER_OPTIONS },
@@ -76,5 +76,4 @@ export const COVERAGE: Drill | null = {
     const g = gradeAt(s, sit, men), open = g.caught >= COVERAGE_REP.openAt, far = g.off > 2;
     return { made: open, yards: sitOf(sit).spot.up, headline: open ? 'Open' : far ? 'Not at his spot' : 'Covered', detail: `${g.room.toFixed(1)} yards between them · caught ${Math.round(100 * g.caught)}% of the time` };
   },
-  trained: () => import('../trained/coverage.json'),
 };
