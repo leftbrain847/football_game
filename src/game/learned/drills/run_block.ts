@@ -51,7 +51,9 @@ export function drawBlockers(seed: number): Pair {
 /** The gap and the look for a seed, each on its own. */
 export function drawSpots(seed: number): { ask: number; look: number } {
   const u = stream(seed ^ 0x5be0cd19);
-  return { look: Math.floor(u() * LOOKS.length), ask: (u() < 0.5 ? -1 : 1) * (C.gap.lo + u() * (C.gap.hi - C.gap.lo)) };
+  const look = Math.floor(u() * LOOKS.length), side = u() < 0.5 ? -1 : 1, far = u();
+  // Near gaps more often than far ones, as they are called.
+  return { look, ask: side * (C.gap.lo + far * far * (C.gap.hi - C.gap.lo)) };
 }
 
 const layer = (base: GameConfig, l: BlockLook): DeepPartial<LayeredConfig> => ({
