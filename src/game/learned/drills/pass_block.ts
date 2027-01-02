@@ -24,7 +24,7 @@ export const PASS_BLOCK: Drill = {
     job: { back: 'Keep him off', tackler: 'Reach the passer' },
     chance: { back: 'Chance he holds if he…', tackler: 'Chance he gets there if he…' },
     seat: { back: 'Block', tackler: 'Rush' },
-    hint: { back: 'Steer · the button sits you down', tackler: 'Steer · flick for moves' },
+    hint: { back: 'Steer: you block whoever you meet', tackler: 'Steer · flick for moves' },
     goal: 'Seconds to hold',
     tally: (m, of) => `held ${m} of ${of}`,
     curve: 'Held him off',
