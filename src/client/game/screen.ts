@@ -4757,7 +4757,7 @@ export function runGame(
     venue.resize(w, h);
     if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
-    const learnedMarks = learned ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
+    const learnedMarks = learned?.marks ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
     if (curr.phase === 'presnap') { const line = drillRun || learned ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();

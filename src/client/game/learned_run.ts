@@ -62,7 +62,7 @@ export interface LearnedRun {
   /** The defender you play, and whether the stick is your man's from snap to whistle (a man without the ball) and he throws. */
   defender(s: PlayState): string;
   /** Lines on the field the man you are is told. */
-  marks(s: PlayState): Vec[][];
+  marks?(s: PlayState): Vec[][];
   stick: boolean;
   throws: boolean;
   whistle(s: PlayState): RepStory;
