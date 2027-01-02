@@ -1544,6 +1544,11 @@ export function runGame(
     camPreset = CAMERA_PRESETS.drill;
     camMode = presetFraming(camPreset, CAM.style).mode;
   }
+  // A learned drill with a throw opens wide, so the men out wide are in the picture (not stored; the camera button still changes it).
+  if (opts.learned?.wide) {
+    camPreset = 'wide';
+    camMode = presetFraming(camPreset, CAM.style).mode;
+  }
   camYaw = openingCam.yawDeg;
   const camLabel = () => (onPlayer() ? DEFENSE_CAMERA.player.label : customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
   /** The zoom, height and line position in force: the picked Custom view's, else the preset's (never one on top of the other). */

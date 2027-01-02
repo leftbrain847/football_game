@@ -29,6 +29,9 @@
 .lo-mind-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lo-mind-row b { text-align: right; font-weight: 500; }
 .lo-mind-row.shut { opacity: 0.3; }
+/* (A long list keeps its place, so nothing jumps: eight lines' height, the closed ones out.) */
+.lo-mind-col.long { min-height: 160px; }
+.lo-mind-col.long .lo-mind-row.shut { display: none; }
 .lo-mind-row.on { opacity: 1; font-weight: 700; }
 .lo-mind-bar { height: 7px; border-radius: 4px; background: rgb(255 255 255 / 0.14); overflow: hidden; }
 .lo-mind-bar i { display: block; height: 100%; width: 0; background: #7fa8d9; }
@@ -43,6 +46,8 @@
 /* The result sits under the minds, not behind them. */
 body:has(.lo-mind) .hud-banner { top: 42%; }
 body:has(.lo-mind) .hud-hint { display: none; }
+/* A long situation takes a second line, never cut. */
+body:has(.lo-mind) .game.rep .sit-text { white-space: normal; text-align: center; }
 /* The lab's settings are longer (two more rows a man): they take the screen, and the minds wait for the snap. */
 .lo-panel.set.lab { max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); }
 body:has(.lo-panel.set.lab) .lo-mind { display: none; }

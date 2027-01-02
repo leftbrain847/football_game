@@ -31,8 +31,8 @@ export const LEARNED_WORDS = {
   stage: (reps: number) => (reps ? `As of ${reps.toLocaleString()} reps` : 'As of zero'), now: 'Now', earlier: 'Earlier', later: 'Later',
   sameMen: 'Same men', snap: 'Snap', settings: 'Settings', close: 'Done',
   /** What he says is what he believes, not the odds: after 1,000 reps both men can be far too sure. */
-  sure100: 'How sure he is it works if he…',
-  mind: { none: 'No assignment', epa: 'EPA if he…', mixed: 'Worth if he…' },
+  thinks: 'He thinks it works if he…',
+  mind: { none: 'No assignment', epa: 'EPA if he…', mixed: 'Mix of job and EPA if he…' },
   trying: 'trying something', learned: 'Learned',
   send: {
     head: (n: number) => `Send your ${n} rep${n === 1 ? '' : 's'}?`,
@@ -41,6 +41,8 @@ export const LEARNED_WORDS = {
   },
 };
 
+/** More lines than this on a man's panel in the lab, and only what is open to him now is shown. */
+const MIND_LINES = 8;
 /** The practice buttons, reps each. */
 const PRACTICE_REPS = [100, 1000, 5000];
 /** EPA bars run from here to here. */
@@ -61,6 +63,8 @@ export interface LearnedRun {
   defender(s: PlayState): string;
   /** Lines on the field the man you are is told. */
   marks?(s: PlayState): Vec[][];
+  /** Open on the wide camera. */
+  wide?: boolean;
   stick: boolean;
   throws: boolean;
   whistle(s: PlayState): RepStory;
@@ -90,12 +94,13 @@ class MindPanel {
       this.root.appendChild(el('div', { className: `lo-mind-col ${side}` }, [head, ...rows.map((r) => r.row)]));
     }
     this.root.setAttribute('aria-hidden', 'true');
+    if (session.drill.strength) for (const side of SIDES) if (session.drill.rows[side].length > MIND_LINES) this.cols[side].head.parentElement!.classList.add('long');
   }
   draw(): void {
     const W = LEARNED_WORDS, D = this.session.drill;
     for (const side of SIDES) {
       const c = this.cols[side], m = this.session.mind[side], a = this.session.settings.asks[side], you = this.session.yours === side;
-      c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${a === 'none' ? W.mind.none : a === 'line' ? (D.strength ? W.sure100 : D.words.chance[side]) : a === 'epa' ? W.mind.epa : W.mind.mixed}${m?.tried ? ` (${W.trying})` : ''}`;
+      c.head.textContent = `${you ? 'You' : D.words.man[side]}: ${a === 'none' ? W.mind.none : a === 'line' ? (D.strength ? W.thinks : D.words.chance[side]) : a === 'epa' ? W.mind.epa : W.mind.mixed}${m?.tried ? ` (${W.trying})` : ''}`;
       D.rows[side].forEach((r, i) => {
         const open = m ? r.of.filter((o) => !Number.isNaN(m.worth[o] ?? NaN)) : [], v = open.length ? Math.max(...open.map((o) => m!.worth[o]!)) : NaN;
         const R = c.rows[i]!, on = !!m && r.of.includes(m.option);
@@ -203,6 +208,7 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
     title: V.title,
     stick: !!D.mine,
     throws: !!D.throws,
+    wide: lab && lineUp(D, session.scene.config, D.setup(session.scene.config, session.seed, session.spec)).call.type === 'pass',
     marks: (s) => D.marks?.(s, session.scene, sideOf(set.seat), D.men(s)) ?? [],
     defender: (s) => D.men(s).tackler,
     resultMs: 1900,
