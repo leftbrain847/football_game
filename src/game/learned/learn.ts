@@ -3,7 +3,7 @@
  * yards until the next look); he goes over them again and again, moving what he thinks each option is worth toward what it
  * led to. The same learner runs the long training and the practice on your phone. What a look is worth is what his assignment pays (`rep.ts` `payOf`).
  */
-import { SEEN, optionsOf, type Side } from './brain';
+import type { Side } from './drill';
 import { Adam, backward, copyNet, forward, scratchOf, type Net, type Scratch } from './net';
 import type { Trace } from './rep';
 
@@ -24,14 +24,15 @@ export const LEARN: LearnConfig = { keep: 200_000, batch: 64, rate: 5e-4, ahead:
 export class Learner {
   steady: Net;
   steps = 0;
-  private seen: Float32Array; private then: Float32Array; private did: Uint8Array; private got: Float32Array; private open: Uint16Array; private over: Uint8Array;
+  private seen: Float32Array; private then: Float32Array; private did: Uint8Array; private got: Float32Array; private open: Uint32Array; private over: Uint8Array;
   private n = 0; private at = 0;
   private g: Float32Array; private err: Float32Array; private s: Scratch; private s2: Scratch;
   readonly adam: Adam;
   constructor(public net: Net, readonly side: Side, readonly c: LearnConfig = LEARN) {
     this.steady = copyNet(net);
+    const SEEN = net.inputs;
     this.seen = new Float32Array(c.keep * SEEN); this.then = new Float32Array(c.keep * SEEN);
-    this.did = new Uint8Array(c.keep); this.got = new Float32Array(c.keep); this.open = new Uint16Array(c.keep); this.over = new Uint8Array(c.keep);
+    this.did = new Uint8Array(c.keep); this.got = new Float32Array(c.keep); this.open = new Uint32Array(c.keep); this.over = new Uint8Array(c.keep);
     this.g = new Float32Array(net.w.length); this.err = new Float32Array(net.outputs); this.s = scratchOf(net); this.s2 = scratchOf(net);
     this.adam = new Adam(net.w.length, c.rate);
   }
@@ -41,7 +42,7 @@ export class Learner {
 
   /** Keep a rep. */
   add(t: Trace): void {
-    const K = this.c.ahead;
+    const K = this.c.ahead, SEEN = this.net.inputs;
     for (let i = 0; i < t.n; i++) {
       const k = this.at, to = Math.min(t.n, i + K);
       let r = 0;
@@ -59,7 +60,7 @@ export class Learner {
   /** One pass over a handful of kept looks (only the last `recent`, if given); returns the average miss (squared, before the step). */
   step(draw: () => number, recent = this.n): number {
     if (this.n === 0) return 0;
-    const B = this.c.batch, O = optionsOf(this.side);
+    const B = this.c.batch, O = this.net.outputs, SEEN = this.net.inputs;
     let miss = 0;
     for (let b = 0; b < B; b++) {
       const back = Math.min(recent - 1, Math.floor(draw() * recent)), k = (this.at - 1 - back + this.c.keep) % this.c.keep;
