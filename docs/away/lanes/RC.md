@@ -18,3 +18,9 @@
 - 05:56 ET | #962 merged: `dive` is on main.
 - 06:15 ET | R3: a driven receiver already turned by his route running when you trained (the 05:30 note crossed it; docs/decisions/learned_coverage.md says "does nothing", which is out of date). It was weaker than on a drawn route, so he now gets the drawn route's whole cut. Branch rc-route, PR next: retrain on it.
 - 06:20 ET | 22 minds: all of them looking at once takes under 1 ms on one core here (the nets, the matches and the orders, on rs-together), worst 5.5 ms, against 100 ms between looks. Cheap already, nothing changed. A phone was not measured.
+- 06:33 ET | #973 merged: a driven receiver's route running.
+- 07:17 ET | The 07:08 order (carrier v tackler by orders): **tried, not every result stays the same, so left as it is.** Trained minds, goal 4, full assignment, 400 reps a level, by buttons and by orders: 376, 313, 281 and 273 reps of 400 end the same at 100, 1,000, 5,000 and 20,000 reps. He reaches the line about as often (29% both ways at 20,000).
+
+## For the guide (07:20)
+- **The whole difference is "Stand".** With a person's buttons a carrier who stands stops dead in one tick; by orders he brakes, as a body does. In the 1,218 reps where he never stands, 1,215 end the same. He stands in 138 of 400 reps at 20,000, so in a full play that choice does a little less than he learned it does. Nothing is broken by it.
+- **If the carrier trains again in round two anyway** (he now sees his gap), RF and RT can give the lab's carrier v tackler orders on `rt-round_two`, before that training: convert as `asOrders` in `full/in_play.ts` does, in `inputs` and `hold`. Then drill and play are one. Learned Oklahoma in the live game should keep its buttons: J has seen it that way.
