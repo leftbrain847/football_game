@@ -117,6 +117,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [One adaptive chooser](one_adaptive_chooser.md): every adaptive staff decision goes through `src/league/adapt/choose.ts` (pure;
 - [Laterals, learned](laterals_learned.md): in an adaptive league each offense's staff decides how often its carriers lateral, every snap, through the one chooser (`callLateral` in `sr
 - [Learned matchups](learned_matchups.md): the learning rebuild (decided, open, proposed) and its first playable piece, the one-on-one Learned Oklahoma drill.
+- [Learned passer](learned_passer.md): the passer v distance and pressure drill: when to throw, how hard, move or hold, against a rusher who comes at a time nobody is told.
 - [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
 - [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
 - [A direct snap to a man lined up wide](far_snap.md): J, 2026-12-29: a designed direct snap to a split receiver put the ball in his hands at once, 23 yards away, for 19 yards a snap; `next.pb.farSnap` throws it there; on in the New plays layer.
