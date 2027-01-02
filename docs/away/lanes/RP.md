@@ -13,7 +13,20 @@
 - 08:19 ET | round one (#987) judged on its branch, runs, 150 snaps a cell: see the first line for the guide
 - 08:33 ET | `rt-round_two` at 7a3dbbd38 played (its retrained drill minds; the men together aren't in yet): all eight plays, upright and sideways, 0 page errors, every snap ended; and measured, 120 to 150 snaps a cell, seed 1. Findings first below
 - 08:51 ET | main with the back's drill mind put back (`rt-back_keeps_his_drill`) and the still camera: played upright and sideways (mesh, stick, both runs), 0 page errors; every man stays in the picture. Measured for the brief, below. Round two again when RT's run is in (about 09:10)
+- 09:22 ET | #994 merged: the tool and what it found on main. Round two at 491306588 measured the same way (150 snaps a play, defense and stage, seed 1): table first below. Phone walk and its brief lines next
 ## For the guide
+- **Round two (491306588) against main, 09:22, for RT's table and the guide:**
+  - **Passes, offense learned, today's defense: a little better.** Yards a snap, zone / man: 1,000 reps 6.4 / 5.8 (main 5.9 / 4.4), 5,000 5.5 / 4.5 (5.4 / 3.8), 20,000 9.3 / 7.4 (8.4 / 7.4). Receivers are nearer their spots (5,000: nearly all under 2 yards).
+  - **Zone: learned, at 20,000 only.** There they are 4 to 5 yards from the middle of their area at 2 seconds (main 7 to 8, today's AI 3 to 5) and give up 18.7 yards a snap (main 19.7); in man 16.6 (main 21.1). At 1,000 and 5,000 they are still 7 to 9 yards off, and **at 5,000 zone is worse than main: 28.4 yards a snap (19.9), a touchdown on 34% of snaps (16%).** So the screen's word that zone is learned is only true at the top of the dial.
+  - **The back still leaves the inside run at 1,000 and 20,000,** even paid for his gap. Offense learned, lines only, 4 yards to gain:
+
+    | | Inside run made it | Crosses, yards right (drawn 2) | Toss made it | Crosses (drawn 11, today's AI 5.4) |
+    |---|---|---|---|---|
+    | 1,000: trained together / drill's mind | 44 / 44% | **6.2** / 3.5 | 49 / 41% | 9.3 / 4.1 |
+    | 5,000 | 25 / 39% | 2.5 / 1.5 | 55 / 45% | 9.4 / 5.5 |
+    | 20,000 | 31 / 13% | **7.1** / 2.4 | 57 / 19% | 12.9 / 4.4 |
+
+    All 22, same story: trained together he crosses at 9.0 and 6.0 on the inside run. His toss, though, is now the toss as drawn. **By the 09:08 standard (is it the play that was called) the drill's mind should stay,** and the price is that both runs fall off at 20,000. If RT can pick by stage, the 5,000 back trained together is the one that runs both plays right.
 - **Lines for the brief, if J gets main (08:51; round two's version follows):**
   - **Try first:** Full play, Four verticals, no lines, zone. Set Offense to Empty, then 100, 1,000, 20,000 on Full, and leave Defense on Today's AI. Hold the phone sideways: upright the men are very small with everyone in the picture. "Try 100 snaps" shows it in numbers.
   - **What he should see,** six passes together, 100 snaps each: 0 yards a snap empty (nobody moves), 1 at 100 reps (5 in 6 never thrown), 6 at 1,000, 5 at 5,000, 8 at 20,000. Four verticals: 0, 0, 7, 6, 11.
