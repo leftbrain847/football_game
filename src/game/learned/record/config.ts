@@ -14,6 +14,13 @@ export interface RecordConfig {
   assignedYds: number;
   /** A pass in the air: a defender who gets there up to this late still has a play on it, s. */
   lateS: number;
+  /** A route's goal: where he is at its end, or this long after the snap if that comes first, ms. */
+  routeMs: number;
+  /** An end or receiver within this of the line's own depth is on the line, yards. */
+  onLineYds: number;
+  /** Measured EPA: throws played out to each man, and the longest one may run, ticks. */
+  throws: number;
+  maxTicks: number;
 }
 export const RECORD: RecordConfig = {
   leadS: 0.2,
@@ -23,4 +30,8 @@ export const RECORD: RecordConfig = {
   inWay: { acrossYds: 1.1, aheadYds: 3, keep: 1.4 },
   assignedYds: 6,
   lateS: 0.25,
+  routeMs: 3000,
+  onLineYds: 0.6,
+  throws: 8,
+  maxTicks: 400,
 };

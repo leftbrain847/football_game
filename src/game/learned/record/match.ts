@@ -155,7 +155,7 @@ export function matchesAt(s: PlayState, config: ResolvedConfig, before?: Matches
     const left = Math.max(0, ball.arriveMs - s.timeMs) / 1000;
     const late = (d: Stone): number => { const p = diskParams(config, d); return Math.max(0, distance({ x: d.pos.x + d.vel.x * c.leadS, y: d.pos.y + d.vel.y * c.leadS }, ball.to) - p.catchRadiusYds) / p.maxSpeed - left; };
     if (target) {
-      const there = defense.filter((d) => late(d) <= c.lateS), first = pick(target, there.length ? there : defense, late);
+      const there = defense.filter((d) => late(d) <= c.lateS), first = pick(target, there.length ? there : defense, (d) => Math.max(0, late(d)) + 0.5 * reachS(d, target.pos, config, c));
       for (const d of there) put(d, 'at_ball', target, 'free');
       put(target, 'at_ball', first, there.length ? 'free' : 'nearest', there.filter((d) => d !== first).map((d) => d.id));
       for (const d of defense) if (!by[d.id] && !line?.rushers.includes(d.id)) put(d, 'tackle', target, 'rally');
@@ -163,7 +163,7 @@ export function matchesAt(s: PlayState, config: ResolvedConfig, before?: Matches
     if (qb) put(qb, null, null, 'threw');
     cover(offense.filter((d) => isReceiver(d) && !by[d.id] && (d.routeId || d.path)), []);
     for (const r of offense) if (isReceiver(r) && r !== target && by[r.id]?.why === 'nobody') {
-      const vs = pick(r, defense, (d) => reachS(d, r.pos, config, c));
+      const vs = pick(r, defense.filter((d) => !line?.rushers.includes(d.id)), (d) => reachS(d, r.pos, config, c));
       if (vs) put(r, 'coverage', vs, 'nearest');
     }
     rest('ball_gone');
@@ -188,7 +188,7 @@ export function matchesAt(s: PlayState, config: ResolvedConfig, before?: Matches
     for (const d of defense) attack(d, 'run_block', 'tackle', carrier, blockers);
     const first = threatTo(carrier, defense, true);
     put(carrier, 'tackle', first, !first ? 'nobody' : heldBy(first) ? 'nearest' : 'free', defense.filter((d) => d !== first && by[d.id]?.matchup === 'tackle').map((d) => d.id));
-    if (qb && qb !== carrier) put(qb, null, null, stage === 'carry' ? 'handed_off' : 'nobody');
+    if (qb && qb !== carrier) put(qb, null, null, stage === 'carry' ? 'handed_off' : 'handing_off');
     rest('nobody');
   }
   return { tick: s.tick, stage, by };
