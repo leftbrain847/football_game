@@ -10,7 +10,8 @@ import { engineLayers } from '../layers';
 import type { DialMinds } from './minds';
 import type { Situation } from '../situation';
 import { outcomeOf } from '../record';
-import { readDials, type Dials, type Spot } from './dials';
+import { ZONE_TAUGHT } from './trained';
+import { dialsOf, readDials, type Dials, type Spot } from './dials';
 
 /** `part`: who is on the field. Every part is the full play with men left out. `look`: how they line up (`core_plays.ts`). */
 export interface FullSettings { play: string; defense: CoreDefenseId; part: CorePart; look: CoreLook; down: number; distance: number; same: boolean; speed: number; dials: Dials }
@@ -70,6 +71,7 @@ export class FullSession {
   running = false;
   private taken = false;
   seed: number;
+  /** What the next engine step runs under: read it again after `inputs`, which can change it. */
   config!: ResolvedConfig;
   setup!: PlaySetup;
   spots: Spot[] = [];
@@ -80,6 +82,10 @@ export class FullSession {
     this.line();
   }
   get play(): CorePlay { return corePlay(this.settings.play, this.settings.look); }
+  /** A learned man on the field has an area to guard, which nobody has been taught. */
+  get zoneUntaught(): boolean {
+    return !ZONE_TAUGHT && this.spots.some((x) => { const d = dialsOf(this.settings.dials, x.place); return this.jobs[x.id]?.kind === 'zone' && d.learning !== 'ai' && d.learning !== 0 && d.strength !== 'none'; });
+  }
   get situation(): Situation { return { down: this.settings.down, distance: this.settings.distance, yardsToGoal: YARDS_TO_GOAL }; }
   get fresh(): PlayState { return lineUpCore(this.config, this.setup, this.settings.play, this.settings.look); }
 
@@ -94,9 +100,7 @@ export class FullSession {
   /** The snap lined up (again: a setting changed before it). */
   line(): void {
     const S = this.settings;
-    const c = configOf(S);
-    // A snap's own copy: a run with men left out is whistled dead at the line to gain (`inputs`).
-    this.config = { ...c, yac: { ...c.yac } };
+    this.config = configOf(S);
     this.setup = { down: S.down, distance: S.distance, yardsToGoal: YARDS_TO_GOAL, seed: this.seed };
     this.setup = this.extra(this.setup, this.fresh);
     const s = this.fresh, ids = coreMenOf(s);
@@ -109,7 +113,8 @@ export class FullSession {
   /** What to send the engine this tick for every man who isn't today's AI. */
   inputs(s: PlayState): Sent[] {
     this.running = s.phase === 'live';
-    if (this.atLine(s)) this.config.yac.maxMs = 0;
+    // Whistled dead there. A new config, not a changed one: the engine keeps its own reading of each for a man on orders.
+    if (this.atLine(s) && this.config.yac.maxMs > 0) this.config = { ...this.config, yac: { ...this.config.yac, maxMs: 0 } };
     const first = !this.taken;
     this.taken = true;
     return this.minds.inputs(s, first);
