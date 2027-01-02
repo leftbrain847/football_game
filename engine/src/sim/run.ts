@@ -140,7 +140,7 @@ export function readLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, config
 
 /** The state with the carrier's `runLane` decision for the lane at `x` (an engine-run carrier only; the last read stands). */
 function noteLane(state: PlayState, play: RunPlayDef, dir: 1 | -1, carrierId: string, lane: Pick<NonNullable<CarryState['lane']>, 'x' | 'read'>, config: ResolvedConfig): PlayState {
-  if (config.yac.carrier.control !== 'auto') return state;
+  if (config.yac.carrier.control !== 'auto' || state.minds?.[carrierId]) return state;
   return setDecision(state, [carrierId, 'runLane', laneKindOf(lane.read ?? readAt(state, play, dir, lane.x, config))]);
 }
 

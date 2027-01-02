@@ -10,7 +10,7 @@ import { endPlay } from '../endPlay';
 import { inchesOver } from '../height';
 import { sideDraw } from '../learning';
 import { ratingDelta } from '../ratings';
-import { diskOf, type PlayState, type Stone } from '../state';
+import { driven, diskOf, type PlayState, type Stone } from '../state';
 
 export const handsOn = (config: ResolvedConfig): boolean => config.next.ol.enabled && config.next.ol.rush.enabled && config.next.ol.hands.enabled;
 
@@ -65,7 +65,7 @@ export function handsBat(thrown: PlayState, qb: Stone, to: Vec, targetId: string
   let rng = thrown.rng;
   for (const id of thrown.line.rushers) {
     // Still in his block, and his hands have got there.
-    if (id === thrown.human?.id || !handsAreUp(thrown, id) || thrown.line.hands[id]!.fromMs > thrown.timeMs || !thrown.line.engagements.some((e) => e.rusherId === id)) continue;
+    if (driven(thrown, id) || !handsAreUp(thrown, id) || thrown.line.hands[id]!.fromMs > thrown.timeMs || !thrown.line.engagements.some((e) => e.rusherId === id)) continue;
     const d = diskOf(thrown.disks, id);
     const chance = d ? batChance(d, qb, to, speedShare, config) : 0;
     if (!d || !(chance > 0)) continue;
