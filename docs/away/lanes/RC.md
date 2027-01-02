@@ -1,1 +1,2 @@
 - 05:08 ET | ARMED RC: skill loaded, repo leftbrain847/football_game confirmed, orders.md read, next wake-up 05:38
+- 05:11 ET | joins: types and the how-to are on branch rc-controller (engine/src/sim/minds.ts, docs/decisions/minds.md). Build against them; the engine behind them follows on the same branch.

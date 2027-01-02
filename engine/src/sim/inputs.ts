@@ -2,6 +2,7 @@ import type { MoveKind } from '../config/moves';
 import type { CatchCall } from '../config/next/ct';
 import type { DefMove } from '../config/next/du';
 import type { ThrowStyle } from '../config/qb';
+import type { MindInput, MindOffInput } from './minds';
 import type { LineCallInput } from './next/ps_line';
 
 /**
@@ -57,4 +58,7 @@ export type PlayerInput =
   /** Before the snap, with `next.ps` on: a protection, the Mike or a defensive shift (sim/next/ps_line.ts). */
   | LineCallInput
   /** Defense, `next.du` only (else ignored): a chosen move by the controlled defender; `dir` −1 / +1 = to the field's left / right (absent: he picks). See `sim/next/du_rush.ts`. */
-  | { type: 'defMove'; move: DefMove; dir?: -1 | 1 };
+  | { type: 'defMove'; move: DefMove; dir?: -1 | 1 }
+  /** Any man, either side, driven from outside (sim/minds.ts): many at once, any time. */
+  | MindInput
+  | MindOffInput;
