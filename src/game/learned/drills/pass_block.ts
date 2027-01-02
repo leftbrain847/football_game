@@ -1,8 +1,8 @@
 /** Lane R2: pass blocker v rusher. The line-up is `pass_block/lineup.ts`, what each man can do and sees `pass_block/options.ts`, the pay `pass_block/pay.ts`. */
-import type { PlayerInput, StepInput, PlayState } from '../../../../engine/src';
+import { DEFAULT_GAME_CONFIG, type PlayState } from '../../../../engine/src';
 import type { Drill, MindRow, Side } from '../drill';
 import { situationWords } from '../situation';
-import { HOLD, HOLD_GOALS, drawHold, holdConfig, holdGoal, holdMen, holdS, holdSetup, lineUpHold } from '../pass_block/lineup';
+import { HOLD, HOLD_GOALS, drawHold, holdConfig, holdGoal, holdMen, holdS, holdSetup } from '../pass_block/lineup';
 import { BLOCKER_OPTIONS, HOLD_SEEN, RUSHER_OPTIONS, holdInputs, holdOpen, holdOptions, holdRead, holdSee, holdThumbs } from '../pass_block/options';
 import { holdEpa, holdJob, nearYds, reached } from '../pass_block/pay';
 
@@ -24,7 +24,7 @@ export const PASS_BLOCK: Drill = {
     job: { back: 'Keep him off', tackler: 'Reach the passer' },
     chance: { back: 'Chance he holds if he…', tackler: 'Chance he gets there if he…' },
     seat: { back: 'Block', tackler: 'Rush' },
-    hint: { back: 'Steer · the button sits down', tackler: 'Steer · flick for moves' },
+    hint: { back: 'Steer: you block whoever you meet', tackler: 'Steer · flick for moves' },
     goal: 'Seconds to hold',
     tally: (m, of) => `held ${m} of ${of}`,
     curve: 'Held him off',
@@ -38,16 +38,17 @@ export const PASS_BLOCK: Drill = {
   draw: drawHold,
   config: holdConfig,
   setup: holdSetup,
-  lineUp: lineUpHold,
+  base: () => DEFAULT_GAME_CONFIG,
   men: holdMen,
   seen: HOLD_SEEN,
   strength: false,
   see: (s, { config, sit }, side, men, out, at) => holdSee(s, config, sit, side, men, out, at),
   open: (s, { config }, side, men) => holdOpen(s, config, side, men),
   inputs: (s, _scene, side, option, men) => holdInputs(s, side, option, men),
+  snap: (_s, men) => [{ type: 'mind', id: men.back }, { type: 'mind', id: men.tackler }],
   live: (s) => s.phase === 'live' && !s.yac && !s.grasp && s.ball.status === 'held',
   read: (s, _scene, side, yours, men) => holdRead(s, side, yours, men),
-  pressed: (yours) => yours.some((i) => i.type === 'move' || i.type === 'defAction' || i.type === 'defMove'),
+  pressed: (yours) => yours.some((i) => i.type === 'defAction' || i.type === 'defMove'),
   mine: (s, _scene, side, yours, men) => holdThumbs(s, side, yours, men),
   job: (s, _sit, side) => holdJob(s, side),
   epa: holdEpa,
@@ -56,4 +57,3 @@ export const PASS_BLOCK: Drill = {
     return { made: !got, yards: s.result?.yards ?? 0, headline: got ? 'He got there' : 'Held him off', detail: got ? `after ${t} s` : `${t} s · ${nearYds(s, men).toFixed(1)} yards away` };
   },
 };
-export type { PlayerInput, StepInput };
