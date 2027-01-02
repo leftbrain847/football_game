@@ -49,6 +49,10 @@ Measured (80 plays a row, four linemen v the AI's line, today's league rules off
 ## What stays the engine's
 
 - The body: speed, turning, contact, and every roll (shed, tackle, catch, sack). A defender who runs into the carrier still tries the tackle; a ball that comes down in a man's reach is still fought for.
+<<<<<<< HEAD
 - The exchange: on a run call the ball changes hands when the back is at the mesh at the right time. If the back isn't there, the passer keeps it. So leave the back and the passer without orders until he has the ball: standing where they line up, he got it 20 of 20 on inside zone, toss, outside zone and power; sent right at the snap he missed it every time on inside zone and power.
+=======
+- The exchange: on a run call the ball changes hands when the back is at the mesh at the right time. If the back isn't there, the passer keeps it.
+>>>>>>> origin/main
 - How a receiver goes for a ball when his mind says nothing (`catch` overrides it), and a tackler's style.
 - The play clock on the passer (`sim.pocketTimerMs`).
