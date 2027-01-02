@@ -3,7 +3,7 @@ import { resolveConfig, type PlayState, type ResolvedConfig } from '../../../../
 import { BACK_OPTIONS, DIVE, SEEN, TACKLER_OPTIONS, inputsFor, openOptions, readPerson, see } from '../brain';
 import type { Drill, MindRow, Side } from '../drill';
 import { engineLayers } from '../layers';
-import { MATCHUP, depthFor, drawPair, idsOf, laneBase, lineUpRep, matchupLayer, matchupSetup } from '../matchup';
+import { MATCHUP, depthFor, drawPair, idsOf, laneBase, matchupLayer, matchupSetup } from '../matchup';
 import { GOALS, beyondOf, drawSituation, epaOf, goalSituation, madeIt, situationWords, type Situation } from '../situation';
 
 /** Yards past the line so far (the whistle's spot once it is over), and whether the back lost the ball. */
@@ -54,7 +54,6 @@ export const OKLAHOMA: Drill = {
   draw: (seed, sit) => ({ pair: drawPair(seed), sit: sit ?? drawSituation(seed) }),
   config: configOf,
   setup: (config, seed, { pair, sit }) => matchupSetup(config, seed, pair, sit),
-  lineUp: (config, setup) => lineUpRep(config, setup),
   men: idsOf,
   seen: SEEN,
   strength: false,

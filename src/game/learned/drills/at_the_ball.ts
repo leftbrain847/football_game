@@ -1,7 +1,7 @@
 /** Lane R5: receiver v defender at the ball. Its scene is `at_ball/matchup.ts`, its options and eyes `at_ball/mind.ts`, its pay `at_ball/pay.ts`. */
-import { applyPresnapInputs, createPlay, resolveConfig, type ResolvedConfig } from '../../../../engine/src';
+import { resolveConfig, type ResolvedConfig } from '../../../../engine/src';
 import { CATCH, ballIsUp, catchLayer, catchMen, catchSetup, drawCatchPair, leadInputs } from '../at_ball/matchup';
-import { CATCH_SEEN, DEFENDER_OPTIONS, RECEIVER_OPTIONS, catchInputs, catchOpen, catchRead, catchSee } from '../at_ball/mind';
+import { CATCH_SEEN, DEFENDER_OPTIONS, RECEIVER_OPTIONS, catchInputs, catchMine, catchOpen, catchRead, catchSee } from '../at_ball/mind';
 import { catchEnd, catchEpa, catchJob } from '../at_ball/pay';
 import type { Drill, MindRow } from '../drill';
 import { engineLayers } from '../layers';
@@ -36,7 +36,6 @@ export const AT_THE_BALL: Drill | null = {
   draw: (seed, sit) => ({ pair: drawCatchPair(seed), sit: sit ?? drawSituation(seed) }),
   config,
   setup: (c, seed, { pair, sit }) => catchSetup(c, seed, pair, sit),
-  lineUp: (c, setup) => applyPresnapInputs(createPlay(c, setup), [{ type: 'callPlay', playId: CATCH.playId }], c).state,
   men: catchMen,
   seen: CATCH_SEEN,
   strength: false,
@@ -44,8 +43,12 @@ export const AT_THE_BALL: Drill | null = {
   open: (s, scene, side, men) => catchOpen(s, scene.config, side, men),
   inputs: (s, scene, side, option, men) => catchInputs(s, scene.config, side, option, men),
   live: ballIsUp,
+  // Both men are taken from the engine before the snap: it never decides for either.
+  snap: (_s, men) => [{ type: 'mind', id: men.back }, { type: 'mind', id: men.tackler }],
   extra: (s, { config: c, sit }, men) => leadInputs(s, sit, c.sport.field.widthYds, men),
   read: (s, scene, side, yours, men) => catchRead(s, scene.config, side, yours, men),
+  pressed: (yours) => yours.some((i) => i.type === 'defAction' || i.type === 'defMove' || i.type === 'catchCall'),
+  mine: (s, _scene, side, yours, men) => catchMine(s, side, yours, men),
   job: (s, _sit, side, men) => catchJob(s, side, men),
   epa: catchEpa,
   tell(s, _sit, men) {
