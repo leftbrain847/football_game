@@ -78,11 +78,12 @@ const canCatch = (s: PlayState): string[] => s.disks.filter((d) => d.side === 'o
 const as = (drill: Drill | null, rest: Omit<InPlay, 'drill'>): InPlay | null => (drill ? { drill: withStrength(drill), ...rest } : null);
 const jobOf = (p: Play, id: string, kind: CoreJob['kind']): CoreJob | null => { const j = p.jobs[id]; return j?.kind === kind ? j : null; };
 
-/** The receiver's spot and time, as the coverage drill has them. The man covering him isn't told (the drill's own rule). */
+/** The receiver's spot and time, as the coverage drill has them, and the area his cover man guards if the call gives him one. The man covering him isn't told the spot (the drill's own rule). */
 function routeSit(p: Play, men: Men): Situation {
   const j = jobOf(p, men.back, 'route'), r = diskOf(p.s.disks, men.back)!, side: 1 | -1 = r.home.x >= p.s.spotX ? 1 : -1;
+  const zone = jobOf(p, men.tackler, 'zone')?.spot;
   const at = j?.spot ?? { x: r.home.x, y: p.s.losY + 8 };
-  const sit: CoverageSit = { ...p.sit, spot: { across: (r.home.x - at.x) * side, up: at.y - p.s.losY, ms: j?.byMs ?? 2500 }, side, splitYds: Math.round(Math.abs(r.home.x - p.s.spotX)), cushionYds: 6, shadeYds: 0, backYds: 0, drawn: true };
+  const sit: CoverageSit = { ...p.sit, spot: { across: (r.home.x - at.x) * side, up: at.y - p.s.losY, ms: j?.byMs ?? 2500 }, side, splitYds: Math.round(Math.abs(r.home.x - p.s.spotX)), cushionYds: 6, shadeYds: 0, backYds: 0, drawn: true, ...(zone ? { guard: { across: (r.home.x - zone.x) * side, up: zone.y - p.s.losY } } : {}) };
   return sit;
 }
 

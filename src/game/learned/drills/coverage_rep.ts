@@ -4,6 +4,7 @@
  * the cover man is never told. What each man sees and can do is `coverage_mind.ts`; the drill is `coverage.ts`.
  */
 import { DEFAULT_GAME_CONFIG, contestOdds, contestantsAt, nextFloat, resolveConfig, throwToSpot, type DeepPartial, type LayeredConfig, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Vec } from '../../../../engine/src';
+import * as det from '../../../../engine/src/math/det';
 import type { Man, Men, RepSpec } from '../drill';
 import { engineLayers } from '../layers';
 import type { Range } from '../matchup';
@@ -33,6 +34,8 @@ export interface CoverageConfig {
   shadeYds: Range;
   /** How often the receiver is a back: this near the ball and this far behind the line. */
   backfield: { share: number; splitYds: Range; backYds: number; /** Only for spots this near the line. */ upYds: number };
+  /** How often the cover man guards an area instead of his man, how wide it is round its middle, and how often the receiver's spot is in it (else it is `outYds` off). */
+  guard: { share: number; radiusYds: number; inShare: number; outYds: Range; leastUpYds: number };
   /** The passer stands this far inside the receiver, never past the ball: near enough that a phone shows both. */
   passerInsideYds: number;
   /** A spot is never nearer the sideline than this. */
@@ -55,6 +58,7 @@ export const COVERAGE_REP: CoverageConfig = {
   cushionYds: { lo: 1, hi: 13 },
   shadeYds: { lo: -4, hi: 4 },
   backfield: { share: 0.2, splitYds: { lo: 2, hi: 4 }, backYds: 5, upYds: 6 },
+  guard: { share: 0.35, radiusYds: 8, inShare: 0.7, outYds: { lo: 10, hi: 18 }, leastUpYds: 2 },
   passerInsideYds: 5,
   sidelineYds: 2,
   any: { across: { lo: -9, hi: 19 }, up: { lo: 1, hi: 30 }, timeShare: { lo: 0.6, hi: 1.8 }, paceYdsPerS: 8.5, startMs: 800, leastMs: 1500 },
@@ -68,7 +72,7 @@ export const COVERAGE_REP: CoverageConfig = {
 };
 
 /** A rep's situation: down and distance, the spot, and where the two line up (`side` +1: right of the ball). */
-export interface CoverageSit extends Situation { spot: Spot; side: 1 | -1; splitYds: number; cushionYds: number; shadeYds: number; backYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn?: boolean }
+export interface CoverageSit extends Situation { spot: Spot; /** The cover man's job is an area, not his man: its middle, measured as the spot is. */ guard?: Omit<Spot, 'ms'>; side: 1 | -1; splitYds: number; cushionYds: number; shadeYds: number; backYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn?: boolean }
 
 const within = (u: number, r: Range): number => r.lo + u * (r.hi - r.lo);
 
@@ -95,11 +99,19 @@ export function drawCoverage(seed: number, sit: Situation | null, c: CoverageCon
   const inside = at.splitYds - DEFAULT_GAME_CONFIG.sport.field.widthYds / 2 + c.sidelineYds;
   const a = u(), b = u(), t = u(), d = u(), f = u(), g = u();
   if (was?.drawn) return { pair, sit: was };
-  if (was) return { pair, sit: { ...was, spot: { ...was.spot, across: Math.max(inside, was.spot.across) }, ...at } };
+  const guards = u() < c.guard.share, holds = u() < c.guard.inShare, far = u(), turn = 2 * Math.PI * u();
+  /** An area for the cover man on some reps: the spot is inside it, or well away from it. */
+  const guard = (spot: Spot): Pick<CoverageSit, 'guard'> => {
+    if (!guards) return {};
+    const r = holds ? c.guard.radiusYds * Math.sqrt(far) : within(far, c.guard.outYds);
+    return { guard: { across: Math.min(at.splitYds + DEFAULT_GAME_CONFIG.sport.field.widthYds / 2 - c.sidelineYds, Math.max(inside, spot.across + r * det.cos(turn))), up: Math.max(c.guard.leastUpYds, spot.up + r * det.sin(turn)) } };
+  };
+  if (was) { const spot = { ...was.spot, across: Math.max(inside, was.spot.across) }; return { pair, sit: { ...was, spot, ...guard(spot), ...at } }; }
   const yardsToGoal = 5 + Math.floor(g * 90), across = Math.max(inside, within(a, c.any.across)), up = Math.min(within(b, c.any.up), back ? c.backfield.upYds : yardsToGoal + 8);
   // Times are whole engine ticks (50 ms).
   const ms = Math.round(Math.max(c.any.leastMs, c.any.startMs + (1000 * Math.sqrt(across * across + (up + at.backYds) ** 2) * within(t, c.any.timeShare)) / c.any.paceYdsPerS) / 50) * 50;
-  return { pair, sit: { down: 1 + Math.floor(d * 4), distance: Math.min(yardsToGoal, 1 + Math.floor(f * 15)), yardsToGoal, spot: { across, up, ms }, ...at } };
+  const spot = { across, up, ms };
+  return { pair, sit: { down: 1 + Math.floor(d * 4), distance: Math.min(yardsToGoal, 1 + Math.floor(f * 15)), yardsToGoal, spot, ...guard(spot), ...at } };
 }
 
 type LineUp = Pick<CoverageSit, 'side' | 'splitYds' | 'cushionYds' | 'shadeYds' | 'backYds'>;
@@ -136,10 +148,11 @@ export const COVERAGE_MEN: Men = { back: 'o1', tackler: 'd0' };
 export const coverageSetup = (seed: number, { pair, sit }: RepSpec): PlaySetup => ({ down: sit.down, distance: sit.distance, yardsToGoal: sit.yardsToGoal, seed: seed >>> 0, ratings: { [COVERAGE_MEN.back]: pair.back.ratings, [COVERAGE_MEN.tackler]: pair.tackler.ratings }, bodies: { [COVERAGE_MEN.back]: pair.back.body, [COVERAGE_MEN.tackler]: pair.tackler.body } });
 
 /** What the receiver's job comes to on the field: in the drill from the situation, in a full play from the call. */
-export interface Route { at: Vec; /** Play clock when the ball should get there. */ dueMs: number; /** +1: he lined up right of the ball. */ side: 1 | -1 }
+export interface Route { at: Vec; /** Play clock when the ball should get there. */ dueMs: number; /** +1: he lined up right of the ball. */ side: 1 | -1; /** The middle of the area the cover man guards; null: his job is his man. */ area: Vec | null }
 export const manOf = (s: Pick<PlayState, 'disks'>, id: string): Stone => s.disks.find((d) => d.id === id)!;
 export function routeOf(s: PlayState, sit: CoverageSit, men: Men): Route {
-  return { at: { x: manOf(s, men.back).home.x - sit.side * sit.spot.across, y: s.losY + sit.spot.up }, dueMs: (s.snapTimeMs ?? s.timeMs) + sit.spot.ms, side: sit.side };
+  const on = (p: Omit<Spot, 'ms'>): Vec => ({ x: manOf(s, men.back).home.x - sit.side * p.across, y: s.losY + p.up });
+  return { at: on(sit.spot), area: sit.guard ? on(sit.guard) : null, dueMs: (s.snapTimeMs ?? s.timeMs) + sit.spot.ms, side: sit.side };
 }
 
 /** Whether the passer lets it go now: a throw to the spot from here gets there no sooner than it is due. */
@@ -160,3 +173,5 @@ export function gradeOf(s: PlayState, r: Route, config: ResolvedConfig, men: Men
 }
 /** The EPA those odds come to, a catch counting where it is made (what he does with it after is another matchup). */
 export const epaOfGrade = (g: Grade, sit: CoverageSit): number => g.caught * epaOf(sit, sit.spot.up) + g.picked * epaOf(sit, sit.spot.up, true) + (1 - g.caught - g.picked) * epaOf(sit, 0);
+/** Is the throw the cover man's business? Always with a man to cover; with an area to guard, only when it comes down in it. */
+export const isHis = (r: Route, c: CoverageConfig = COVERAGE_REP): boolean => !r.area || (r.at.x - r.area.x) ** 2 + (r.at.y - r.area.y) ** 2 <= c.guard.radiusYds ** 2;
