@@ -2,7 +2,7 @@
 
 J, 2027-01-02: "a full play test available for UAT where I can switch learning & assignments from off to full and various spots in between for any player." Off in the live game (`learned.lab`); in the test page it sits with the drills.
 
-**What it does:** one of the core plays ([core_plays.md](core_plays.md)) against zone or man, with the small part first (passes without the lines, runs with only the lines and the carrier) or all 22, from any of the four looks (one tight end, three to the right, four wide, two tight ends). Each man has two dials:
+**What it does:** one of the core plays ([core_plays.md](core_plays.md)) against zone or man, with the small part first (passes without the lines, runs with only the lines and the carrier) or all 22, from any of the four looks (one tight end, three to the right, four wide, two tight ends). It opens on 3rd and 4: on 1st and 10 a man paid for his job almost never makes the line, so more practice hardly shows (learned passing offense v today's AI, full assignment, 20,000 reps: +0.68 EPA a snap on 3rd and 4, -0.08 on 1st and 10; today's AI +0.83 and +0.40; one training seed). Each man has two dials:
 
 - **Learned:** today's AI, empty, 100, 1,000, 5,000 or 20,000 reps. "Keeps learning" makes him go over his own snaps here, on his own copy: nobody else changes, and Forget puts everyone back.
 - **Assignment:** off, EPA only, 25, 50, 75%, full. Today's AI has no such dial, so it is greyed out for him.
