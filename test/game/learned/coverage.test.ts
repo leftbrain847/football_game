@@ -51,7 +51,7 @@ describe('the coverage rep', () => {
   it('draws every spot, side and depth, and a goal fixes only the spot', () => {
     const any = Array.from({ length: 200 }, (_, i) => D.draw(i, null).sit as CoverageSit), curl = Array.from({ length: 50 }, (_, i) => D.draw(i, D.goal(10)).sit as CoverageSit);
     expect(new Set(any.map((x) => x.down)).size).toBe(4);
-    expect(new Set(any.map((x) => x.cushionYds)).size).toBe(8);
+    expect(new Set(any.map((x) => x.cushionYds)).size).toBe(13);
     expect(Math.max(...any.map((x) => x.spot.up)) - Math.min(...any.map((x) => x.spot.up))).toBeGreaterThan(20);
     expect(new Set(curl.map((x) => `${x.spot.across}|${x.spot.up}|${x.spot.ms}`)).size).toBe(1);
     expect(new Set(curl.map((x) => x.side)).size).toBe(2);

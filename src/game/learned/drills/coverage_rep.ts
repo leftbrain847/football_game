@@ -29,6 +29,10 @@ export interface CoverageConfig {
   /** Receiver's yards from the ball, and how deep the cover man lines up over him: both drawn, whole yards. */
   splitYds: Range;
   cushionYds: Range;
+  /** And how far to a side of him (+ toward the ball). */
+  shadeYds: Range;
+  /** How often the receiver is a back: this near the ball and this far behind the line. */
+  backfield: { share: number; splitYds: Range; backYds: number; /** Only for spots this near the line. */ upYds: number };
   /** The passer stands this far inside the receiver, never past the ball: near enough that a phone shows both. */
   passerInsideYds: number;
   /** A spot is never nearer the sideline than this. */
@@ -48,7 +52,9 @@ export interface CoverageConfig {
 export const COVERAGE_REP: CoverageConfig = {
   playId: 'learned_coverage',
   splitYds: { lo: 4, hi: 20 },
-  cushionYds: { lo: 1, hi: 8 },
+  cushionYds: { lo: 1, hi: 13 },
+  shadeYds: { lo: -4, hi: 4 },
+  backfield: { share: 0.2, splitYds: { lo: 2, hi: 4 }, backYds: 5, upYds: 6 },
   passerInsideYds: 5,
   sidelineYds: 2,
   any: { across: { lo: -9, hi: 19 }, up: { lo: 1, hi: 30 }, timeShare: { lo: 0.6, hi: 1.8 }, paceYdsPerS: 8.5, startMs: 800, leastMs: 1500 },
@@ -62,14 +68,14 @@ export const COVERAGE_REP: CoverageConfig = {
 };
 
 /** A rep's situation: down and distance, the spot, and where the two line up (`side` +1: right of the ball). */
-export interface CoverageSit extends Situation { spot: Spot; side: 1 | -1; splitYds: number; cushionYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn?: boolean }
+export interface CoverageSit extends Situation { spot: Spot; side: 1 | -1; splitYds: number; cushionYds: number; shadeYds: number; backYds: number; /** A rep's own (`drawCoverage`), not yet only a goal. */ drawn?: boolean }
 
 const within = (u: number, r: Range): number => r.lo + u * (r.hi - r.lo);
 
 /** One of the goals: third down with the spot at the sticks, lined up as `drawCoverage` will say. */
 export function coverageGoal(up: number): CoverageSit {
   const { across, ms } = ROUTE_GOALS.find((x) => x.up === up) ?? ROUTE_GOALS[0]!;
-  return { down: 3, distance: up, yardsToGoal: 60, ask: up, spot: { across, up, ms }, side: 1, splitYds: 12, cushionYds: 5, drawn: false };
+  return { down: 3, distance: up, yardsToGoal: 60, ask: up, spot: { across, up, ms }, side: 1, splitYds: 12, cushionYds: 5, shadeYds: 0, backYds: 0, drawn: false };
 }
 
 /** A rep for a seed, every number drawn on its own. With a goal the spot is its own; without one it is any spot, down and distance. */
@@ -83,25 +89,25 @@ export function drawCoverage(seed: number, sit: Situation | null, c: CoverageCon
     return { ratings, body: { heightIn: Math.round(within(u(), b.heightIn)), weightLb: Math.round(within(u(), b.weightLb)) } };
   };
   const pair = { back: man(c.receiverRatings, c.receiverBody), tackler: man(c.coverRatings, c.coverBody) };
-  const side: 1 | -1 = u() < 0.5 ? -1 : 1, splitYds = Math.round(within(u(), c.splitYds)), cushionYds = Math.round(within(u(), c.cushionYds));
+  const side: 1 | -1 = u() < 0.5 ? -1 : 1, was = sit as CoverageSit | null, back = u() < c.backfield.share && (!was || was.spot.up <= c.backfield.upYds);
+  const at = { side, splitYds: Math.round(within(u(), back ? c.backfield.splitYds : c.splitYds)), cushionYds: Math.round(within(u(), c.cushionYds)), shadeYds: Math.round(within(u(), c.shadeYds)), backYds: back ? c.backfield.backYds : 0, drawn: true };
   // The spot stays on the field (the ball is on the middle of it).
-  const inside = splitYds - DEFAULT_GAME_CONFIG.sport.field.widthYds / 2 + c.sidelineYds;
+  const inside = at.splitYds - DEFAULT_GAME_CONFIG.sport.field.widthYds / 2 + c.sidelineYds;
   const a = u(), b = u(), t = u(), d = u(), f = u(), g = u();
-  const was = sit as CoverageSit | null;
   if (was?.drawn) return { pair, sit: was };
-  if (was) return { pair, sit: { ...was, spot: { ...was.spot, across: Math.max(inside, was.spot.across) }, side, splitYds, cushionYds, drawn: true } };
-  const yardsToGoal = 5 + Math.floor(g * 90), across = Math.max(inside, within(a, c.any.across)), up = Math.min(within(b, c.any.up), yardsToGoal + 8);
+  if (was) return { pair, sit: { ...was, spot: { ...was.spot, across: Math.max(inside, was.spot.across) }, ...at } };
+  const yardsToGoal = 5 + Math.floor(g * 90), across = Math.max(inside, within(a, c.any.across)), up = Math.min(within(b, c.any.up), back ? c.backfield.upYds : yardsToGoal + 8);
   // Times are whole engine ticks (50 ms).
-  const ms = Math.round(Math.max(c.any.leastMs, c.any.startMs + (1000 * Math.sqrt(across * across + up * up) * within(t, c.any.timeShare)) / c.any.paceYdsPerS) / 50) * 50;
-  return { pair, sit: { down: 1 + Math.floor(d * 4), distance: Math.min(yardsToGoal, 1 + Math.floor(f * 15)), yardsToGoal, spot: { across, up, ms }, side, splitYds, cushionYds, drawn: true } };
+  const ms = Math.round(Math.max(c.any.leastMs, c.any.startMs + (1000 * Math.sqrt(across * across + (up + at.backYds) ** 2) * within(t, c.any.timeShare)) / c.any.paceYdsPerS) / 50) * 50;
+  return { pair, sit: { down: 1 + Math.floor(d * 4), distance: Math.min(yardsToGoal, 1 + Math.floor(f * 15)), yardsToGoal, spot: { across, up, ms }, ...at } };
 }
 
-type LineUp = Pick<CoverageSit, 'side' | 'splitYds' | 'cushionYds'>;
+type LineUp = Pick<CoverageSit, 'side' | 'splitYds' | 'cushionYds' | 'shadeYds' | 'backYds'>;
 /** The layer that makes the rep: a passer, one receiver, one defender, and a ball that goes where it is meant to. */
-export function coverageLayer({ side, splitYds, cushionYds }: LineUp): DeepPartial<LayeredConfig> {
+export function coverageLayer({ side, splitYds, cushionYds, shadeYds, backYds }: LineUp): DeepPartial<LayeredConfig> {
   const x = side * splitYds;
   return {
-    formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, receiverRoles: ['WR'], qbSpot: { x: side * Math.max(0, splitYds - COVERAGE_REP.passerInsideYds), y: DEFAULT_GAME_CONFIG.formation.qbDepthYds }, receiverSpots: [{ x, y: 0 }], defenseSpots: [{ x, y: cushionYds }] },
+    formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, receiverRoles: ['WR'], qbSpot: { x: side * Math.max(0, splitYds - COVERAGE_REP.passerInsideYds), y: DEFAULT_GAME_CONFIG.formation.qbDepthYds }, receiverSpots: [{ x, y: backYds }], defenseSpots: [{ x: x - side * shadeYds, y: cushionYds }] },
     plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: COVERAGE_REP.playId, label: 'Route', type: 'pass', routes: {}, qbSlideId: null, fake: null }] },
     qb: { policy: 'player', accuracy: { baseErrorYds: 0, errorPerYd: 0 } },
     defense: { policy: 'stand' },
@@ -113,11 +119,15 @@ export function coverageLayer({ side, splitYds, cushionYds }: LineUp): DeepParti
 }
 
 const made = new Map<string, ResolvedConfig>();
-/** The engine as games play it, set up for this rep (one config a line-up, kept). */
+const KEEP = 400;
+/** The engine as games play it, set up for this rep (one config a line-up; the last few hundred are kept). */
 export function coverageConfig(sit: LineUp): ResolvedConfig {
-  const key = `${sit.side * sit.splitYds}|${sit.cushionYds}`;
+  const key = `${sit.side * sit.splitYds}|${sit.cushionYds}|${sit.shadeYds}|${sit.backYds}`;
   let config = made.get(key);
-  if (!config) made.set(key, (config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coverageLayer(sit))));
+  if (!config) {
+    if (made.size >= KEEP) made.clear();
+    made.set(key, (config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coverageLayer(sit))));
+  }
   return config;
 }
 
