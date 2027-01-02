@@ -2,6 +2,7 @@ import type { MoveKind } from '../config/moves';
 import type { CatchCall } from '../config/next/ct';
 import type { DefMove } from '../config/next/du';
 import type { ThrowStyle } from '../config/qb';
+import type { MindInput, MindOffInput } from './minds';
 import type { LineCallInput } from './next/ps_line';
 
 /**
@@ -58,3 +59,9 @@ export type PlayerInput =
   | LineCallInput
   /** Defense, `next.du` only (else ignored): a chosen move by the controlled defender; `dir` −1 / +1 = to the field's left / right (absent: he picks). See `sim/next/du_rush.ts`. */
   | { type: 'defMove'; move: DefMove; dir?: -1 | 1 };
+
+/**
+ * What `step` takes: a person's inputs, and orders for men driven from outside (sim/minds.ts: any man, either side, many
+ * at once, any time). Kept apart from `PlayerInput` so the play log's format and everything that reads it stay as they are.
+ */
+export type StepInput = PlayerInput | MindInput | MindOffInput;
