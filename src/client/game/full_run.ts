@@ -195,6 +195,11 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     seat: () => 'watch',
     speed: () => (frozen ? 0 : set.speed),
     wide: true,
+    // Everyone on the field, and the spots his team mates are sent to, clear of the card (at the top upright, on the left sideways).
+    still: {
+      men: (s) => [...s.disks.map((d) => (s.phase === 'live' ? { pos: d.pos, vel: d.vel } : { pos: d.pos })), ...Object.values(session.jobs).flatMap((j) => (j.kind === 'route' && j.spot ? [{ pos: j.spot }] : []))],
+      inset: (w, h) => (w < h ? { top: 300, right: 6, bottom: 90, left: 6 } : { top: 44, right: 20, bottom: 24, left: 290 }),
+    },
     defender: (s) => s.disks.find((d) => d.side === 'defense')!.id,
     stick: false, throws: false,
     // The picked man, and where his job is if it is a place (a receiver's spot, a zone, a gap).

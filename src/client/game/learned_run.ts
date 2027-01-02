@@ -10,6 +10,7 @@ import { averageLineup } from '../../game/rep';
 import { ASSIGNMENTS, lineUp, SIDES, type Assignment, type Sent, type Side } from '../../game/learned/drill';
 import type { LearnedSeat } from '../../game/learned/matchup';
 import { SPEEDS, type LearnedSession, type RepStory, type Stage } from '../../game/learned/session';
+import type { Inset } from '../../game/still_camera';
 import { el } from '../ui';
 import type { PracticeRunner } from './learned_practice';
 import './learned_run.css';
@@ -66,6 +67,8 @@ export interface LearnedRun {
   marks?(s: PlayState): Vec[][];
   /** Open on the wide camera. */
   wide?: boolean;
+  /** Watched from a camera that stands still (src/game/still_camera.ts): who must be in the picture, and the part of the screen something lies over. */
+  still?: { men(s: PlayState): { pos: Vec; vel?: Vec }[]; inset(w: number, h: number): Inset };
   stick: boolean;
   throws: boolean;
   whistle(s: PlayState): RepStory;
@@ -210,7 +213,7 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
 
   return {
     playId: D.playId,
-    title: V.title,
+    title: lab ? V.tile : V.title,
     stick: !!D.mine,
     throws: !!D.throws,
     wide: lab && lineUp(D, session.scene.config, D.setup(session.scene.config, session.seed, session.spec)).call.type === 'pass',

@@ -31,7 +31,7 @@ async function showLab(onExit: () => void): Promise<void> {
   const tile = (title: string, sub: string, go: () => void): HTMLElement => el('button', { className: 'title-tile', onClick: go }, [el('b', { text: title }), el('span', { text: sub })]);
   render(el('main', { className: 'menu title' }, [
     el('header', { className: 'title-head' }, [el('h1', { className: 'title-name', text: LAB_WORDS.title }), el('p', { className: 'title-tag', text: LAB_WORDS.sub })]),
-    el('nav', { className: 'menu-actions' }, [el('div', { className: 'title-tiles' }, [...DRILLS.map((d) => tile(d.words.title, d.words.tile, () => void startDrill(d, again))), tile(LAB_WORDS.full, LAB_WORDS.fullSub, () => void import('./full_play').then((m) => m.startFullPlay(again)))])]),
+    el('nav', { className: 'menu-actions' }, [el('div', { className: 'title-tiles' }, [...DRILLS.map((d) => tile(d.words.tile, `${d.words.job.back} · ${d.words.job.tackler.charAt(0).toLowerCase()}${d.words.job.tackler.slice(1)}`, () => void startDrill(d, again))), tile(LAB_WORDS.full, LAB_WORDS.fullSub, () => void import('./full_play').then((m) => m.startFullPlay(again)))])]),
     el('footer', { className: 'title-foot' }, [el('button', { className: 'title-licences', text: LAB_WORDS.back, onClick: onExit })]),
   ]));
   window.scrollTo(0, 0);
