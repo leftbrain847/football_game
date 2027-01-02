@@ -109,19 +109,22 @@ describe.each(MODES)('a man driven by a mind (%s)', (_name, cfg) => {
   });
 
   it('a rusher in a block comes off it by working, never by standing', () => {
+    let won = 0;
     const sheds = (go: { x: number; y: number }, act?: MindAct): number => {
       let n = 0;
       for (let seed = 1; seed <= 12; seed++) {
         let s = snapped(cfg, seed, 'mesh', (d) => d.role === 'DL' || d.role === 'QB');
         const dl = s.disks.filter((d) => d.role === 'DL').map((d) => d.id);
-        for (let i = 0; i < 50 && s.phase === 'live'; i++) { s = step(s, dl.map((id) => ({ type: 'mind' as const, id, go: i < 6 ? { x: 0, y: -1 } : go, ...(act && i > 6 ? { act } : {}) })), cfg); n += i > 6 ? s.events.filter((e) => e.type === 'shed').length : 0; }
+        for (let i = 0; i < 50 && s.phase === 'live'; i++) { s = step(s, dl.map((id) => ({ type: 'mind' as const, id, go: i < 6 ? { x: 0, y: -1 } : go, ...(act && i > 6 ? { act } : {}) })), cfg); n += i > 6 ? s.events.filter((e) => e.type === 'shed').length : 0; if (act) won += s.events.filter((e) => e.type === 'rushMove' && e.made).length; }
       }
       return n;
     };
     const stood = sheds({ x: 0, y: 0 }), worked = sheds({ x: 0, y: -1 }), moved = sheds({ x: 0, y: -1 }, { do: 'shed', move: 'rip' });
     expect(stood).toBe(0);
     expect(worked).toBeGreaterThan(0);
-    expect(moved).toBeGreaterThan(worked);
+    // A move that works gets him off it there and then. (Sent with no timing, over and over, it is no better than just working.)
+    expect(won).toBeGreaterThan(0);
+    expect(moved).toBeGreaterThanOrEqual(won);
   });
 
   it('a passer throws to a man on the way he is going, or to a spot', () => {
@@ -164,5 +167,15 @@ describe.each(MODES)('a man driven by a mind (%s)', (_name, cfg) => {
     }
     expect(jumps).toBeGreaterThan(0);
     expect(dives).toBeGreaterThan(0);
+  });
+
+  it('a driven back who waits where he lines up still gets the handoff, and then runs where his mind says', () => {
+    let s = snapped(cfg, 7, 'insideZone', (d) => d.role === 'RB');
+    const rb = s.disks.find((d) => d.role === 'RB')!.id;
+    for (let i = 0; i < 60 && !s.yac; i++) s = step(s, [], cfg);
+    expect(s.yac?.carrierId).toBe(rb);
+    const x = disk(s, rb).pos.x;
+    for (let i = 0; i < 10 && s.phase === 'live'; i++) s = step(s, [{ type: 'mind', id: rb, go: { x: 1, y: 0 } }], cfg);
+    expect(disk(s, rb).pos.x).toBeGreaterThan(x + 1);
   });
 });

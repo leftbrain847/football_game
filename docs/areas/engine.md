@@ -9,6 +9,8 @@ Read this before working in this area; update it in every PR that changes the ar
 
 - Speed (2026-12-29): in the coverage policy, underneath matching and the deep carries are worked out for the first man who asks (`matchOf`, `carryOfHis`), not every tick, and the chase (`pursuitPlan`) is worked out first so its men are not steered twice. Profiled flat after that: no function has more than 6% of a game's time. Tried without gain (under 1%): one shape for `PlayState`, fewer object copies in `trenchTick`, typed arrays in `separate`, unrolled `det` series.
 
+- **Minds** (`sim/minds.ts`, `minds_tick.ts`, `minds_block.ts`, `config/minds.ts`; [how to](../decisions/minds.md), 2027-01-02): any of the 22 men driven by `mind` inputs, many at once; `step` takes `StepInput`. With none sent every play is as before. A new rule that decides for a man must skip `driven(state, id)` (the person's defender or a mind's man), not only `state.human`; a rule written for a person's defender runs for each driven one through `asHis`.
+
 - `noRuleCanMatch` (`rules/custom.ts`, 2026-12-30): whether any house rule could match a snap, before it is played. A new condition the snap alone settles goes in `SITUATION`.
 
 ## Contract with other areas
