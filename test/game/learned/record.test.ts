@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, applyPresnapInputs, createPlay, resolveConfig, step, type PlayState } from '../../../engine/src';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../../src/game/next';
 import {
-  MAN_COLUMNS, MATCHUP_IDS, assignmentsOf, canThrow, eligibleOf, gainEpa, lostEpa, matchesAt, measureTargets, recordSnap, targetsAt, type Matches, type SnapRecord,
+  MAN_COLUMNS, MATCHUP_IDS, assignmentsOf, canThrow, eligibleOf, gainEpa, lostEpa, matchesAt, measureTargets, recordSnap, targetsAt, SnapFilm, type Matches, type SnapRecord,
 } from '../../../src/game/learned/record';
 
 const layers = nextLayers(DEFAULT_NEXT_SETTINGS), zone = resolveConfig(DEFAULT_GAME_CONFIG, ...layers), man = resolveConfig(DEFAULT_GAME_CONFIG, ...layers, { defense: { coverage: 'man' } });
@@ -146,5 +146,25 @@ describe('a snap written down', () => {
       expect(back.end!.result.yards).toBe(s.result!.yards);
       expect(Number.isFinite(back.end!.epa)).toBe(true);
     }
+  });
+});
+
+describe('the film of a snap', () => {
+  it('opens where the passer could last throw, and plays the throws out a few at a time to the same answer', () => {
+    const film = new SnapFilm(zone, sit, { throws: 3 });
+    let s = step(ready('stick', 2), [{ type: 'snap' }], zone);
+    while (s.phase !== 'resolved') { film.see(s); film.see(s); s = step(s, [], zone); }
+    film.see(s);
+    const at = film.opening, m = film.measuring(at);
+    expect(new Set(film.states).size).toBe(film.states.length);
+    expect(canThrow(film.states[at]!)).toBe(true);
+    expect(canThrow(film.states[at + 1]!)).toBe(false);
+    expect(film.targets(at).every((t) => t.measured === undefined)).toBe(true);
+    expect(m.total).toBe(15);
+    m.next();
+    expect(m.left).toBe(14);
+    while (m.next());
+    expect(Object.fromEntries(film.targets(at).map((t) => [t.id, t.measured]))).toEqual(measureTargets(film.states[at]!, zone, sit, { throws: 3 }));
+    expect(film.matches(film.states.length - 1).stage).toBe('over');
   });
 });
