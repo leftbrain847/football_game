@@ -26,7 +26,7 @@ export interface CatchConfig {
   /** The ball goes up once the receiver is this near his mark, or at this time whatever happens, ms. */
   nearYds: number; latestMs: number;
   /** A rep runs this long at most. */
-  maxRepMs: number; stallMs: number;
+  maxRepMs: number;
   receiverRatings: readonly (keyof Ratings)[]; defenderRatings: readonly (keyof Ratings)[];
   rating: Range;
   receiverBody: { heightIn: Range; weightLb: Range }; defenderBody: { heightIn: Range; weightLb: Range };
@@ -40,9 +40,9 @@ export const CATCH: CatchConfig = {
   share: { lo: 0.25, hi: 1.05 }, paceYps: 7.5,
   gap: { lo: 0.9, hi: 4.5 },
   nearYds: 1, latestMs: 2600,
-  maxRepMs: 9000, stallMs: 2500,
-  receiverRatings: ['speed', 'acceleration', 'agility', 'strength', 'hands', 'elusiveness', 'ballSecurity', 'awareness'],
-  defenderRatings: ['speed', 'acceleration', 'agility', 'strength', 'coverage', 'hands', 'tackling', 'awareness'],
+  maxRepMs: 9000,
+  receiverRatings: ['speed', 'acceleration', 'agility', 'strength', 'hands', 'routeRunning', 'awareness'],
+  defenderRatings: ['speed', 'acceleration', 'agility', 'strength', 'coverage', 'hands', 'awareness'],
   rating: { lo: 15, hi: 95 },
   receiverBody: { heightIn: { lo: 67, hi: 79 }, weightLb: { lo: 165, hi: 265 } },
   defenderBody: { heightIn: { lo: 67, hi: 77 }, weightLb: { lo: 170, hi: 245 } },
@@ -108,7 +108,8 @@ export function catchLayer(base: GameConfig = DEFAULT_GAME_CONFIG, c: CatchConfi
     },
     qb: { policy: 'player' },
     defense: { policy: 'stand' },
-    yac: { maxMs: c.maxRepMs, stallMs: c.stallMs },
+    // Caught is over: what he does with it is carrier v tackler.
+    yac: { enabled: false },
     sim: { maxPlayDurationMs: c.maxRepMs },
   };
 }
@@ -129,8 +130,8 @@ export function catchSetup(config: ResolvedConfig, seed: number, pair: Pair, sit
   return { ...at, ratings: { [spots.back]: pair.back.ratings, [spots.tackler]: pair.tackler.ratings }, bodies: { [spots.back]: pair.back.body, [spots.tackler]: pair.tackler.body } };
 }
 
-/** Is the ball up (thrown, tipped or already caught)? From here the minds decide. */
-export const ballIsUp = (s: PlayState): boolean => s.phase === 'live' && (s.ball.status === 'inFlight' || s.yac !== null);
+/** Is the ball up (thrown, or tipped)? While it is, the minds decide. */
+export const ballIsUp = (s: PlayState): boolean => s.phase === 'live' && s.ball.status === 'inFlight';
 
 /** The lead-in's orders this tick: both men run to their marks, then the ball goes up. Nothing once it has. */
 export function leadInputs(s: PlayState, sit: Situation, widthYds: number, men: Men, c: CatchConfig = CATCH): Sent[] {

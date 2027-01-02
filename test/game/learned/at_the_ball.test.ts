@@ -29,7 +29,7 @@ describe('the rep', () => {
       const s = up(i);
       expect(s.ball.status).toBe('inFlight');
       expect(s.disks).toHaveLength(3);
-      const x = rep(i, always('ball', 'up'), always('ball', 'attack'));
+      const x = rep(i, always('ball'), always('ball'));
       expect(x.state.phase).toBe('resolved');
       expect(x.driver.traces.back.n).toBeGreaterThan(3);
     }
@@ -56,25 +56,30 @@ describe('the rep', () => {
 describe('what each man does changes what happens', () => {
   it('a receiver who goes to it catches more than one who stands, and a defender who goes takes some away', () => {
     const n = 150, got = (b: Chooser, t: Chooser): number => count(n, (i) => rep(i, b, t).made);
-    const stood = got(always(), always()), ran = got(always('ball', 'up'), always()), met = got(always('ball', 'up'), always('ball', 'attack'));
+    const stood = got(always(), always()), ran = got(always('ball'), always()), met = got(always('ball'), always('ball'));
     expect(stood).toBeLessThan(0.25 * n);
     expect(ran).toBeGreaterThan(stood + 0.3 * n);
     expect(met).toBeLessThan(ran - 0.1 * n);
   });
-  it('the ball’s options are open while it is up, the runs after a catch, an act only when the engine would do it', () => {
-    const s = up(3), men = D.men(s), names = (x: PlayState, side: Side): string[] => optionsOf[side].filter((_, i) => catchOpen(x, scene.config, side, men) & (1 << i)).map((o) => o.id);
-    expect(names(s, 'back')).toEqual(['stand', 'ball', 'timed', 'under', 'over', 'man', 'high', 'secure', 'run']);
-    expect(names(s, 'tackler')).not.toContain('attack');
-    let seen = false;
-    for (let i = 0; i < 20 && !seen; i++) {
-      let x = up(i);
-      for (let k = 0; k < 60 && x.phase === 'live' && !x.yac; k++) x = step(x, catchInputs(x, scene.config, 'back', 1, men), scene.config);
-      if (!x.yac || x.phase !== 'live') continue;
-      seen = true;
-      expect(names(x, 'back')).toEqual(['stand', 'up', 'away', 'across']);
-      expect(names(x, 'tackler').slice(0, 3)).toEqual(['stand', 'attack', 'lead']);
+  it('an act is open only when the engine would do it: a catch call, and a jump near where it comes down', () => {
+    let near = 0, far = 0;
+    for (let i = 0; i < 40; i++) {
+      const s = up(i), men = D.men(s), names = (side: Side): string[] => optionsOf[side].filter((_, o) => catchOpen(s, scene.config, side, men) & (1 << o)).map((o) => o.id);
+      expect(names('back')).toEqual(RECEIVER_OPTIONS.map((o) => o.id));
+      const at = s.disks.find((d) => d.id === men.tackler)!.pos, to = (s.ball as { to: { x: number; y: number } }).to, close = Math.hypot(at.x - to.x, at.y - to.y) <= scene.config.defender.playBall.rangeYds;
+      expect(names('tackler').includes('pick')).toBe(close);
+      expect(names('tackler').includes('swat')).toBe(close);
+      if (close) near++; else far++;
     }
-    expect(seen).toBe(true);
+    expect(Math.min(near, far)).toBeGreaterThan(0);
+  });
+  it('a catch ends it there', () => {
+    for (let i = 0; i < 40; i++) {
+      const x = rep(i, always('timed'), always());
+      if (!x.made) continue;
+      expect(x.state.result?.reason === 'arrival' || x.state.result?.reason === 'touchdown').toBe(true);
+      expect(x.yards).toBeCloseTo((x.state.ball as { pos: { y: number } }).pos.y - x.state.losY, 6);
+    }
   });
 });
 
@@ -98,7 +103,7 @@ describe('the pay', () => {
     expect([catchJob(s, 'back', men), catchJob(s, 'tackler', men), catchEpa(s, four, men)]).toEqual([0, 0, 0]);
     const ends = new Set<string>();
     for (let i = 0; i < 250; i++) {
-      const x = rep(i, always('ball', 'up'), always('ball', 'attack')).state, e = catchEnd(x, men);
+      const x = rep(i, always('ball'), always('ball')).state, e = catchEnd(x, men);
       ends.add(e.by ?? 'nobody');
       expect(catchJob(x, 'back', men) + catchJob(x, 'tackler', men)).toBe(1);
       expect(catchJob(x, 'back', men)).toBe(e.by === 'back' ? 1 : 0);
@@ -112,7 +117,7 @@ describe('the pay', () => {
 describe('in a play with more men', () => {
   it('a ball another receiver caught is no catch for this one, and a stop for the man on him', () => {
     for (let i = 0, seen = 0; seen < 5; i++) {
-      const x = rep(i, always('timed', 'up'), always()), men = D.men(x.state);
+      const x = rep(i, always('timed'), always()), men = D.men(x.state);
       if (!x.made) continue;
       seen++;
       const other = { ...x.state, disks: [...x.state.disks, { ...x.state.disks.find((d) => d.id === men.back)!, id: 'o9' }] }, his = { back: 'o9', tackler: men.tackler };
