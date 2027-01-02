@@ -1,0 +1,194 @@
+/**
+ * How each man in a learned rep decides (docs/decisions/learned_matchups.md). Ten times a second he looks at where the
+ * two of them are, prices every option he has (`net.ts`: yards from here to the whistle, learned in reps) and takes the
+ * best. Nothing here says when to juke. His choice goes to the engine as the same inputs a person's thumbs send, so the
+ * physics, the odds and the controls are one for everyone, and a person's reps can teach him.
+ */
+import { canMove, defenderAction, nextFloat, ratingDelta, threatOf, type MoveKind, type PlayerInput, type PlayState, type ResolvedConfig, type Stone } from '../../../engine/src';
+import { MATCHUP, idsOf } from './matchup';
+import { forward, scratchOf, type Net, type Scratch } from './net';
+
+export type Side = 'back' | 'tackler';
+
+/** Engine ticks between two looks (50 ms each). */
+export const LOOK_TICKS = 2;
+
+/** One thing a man can do. Angles and sides are as if the tackler stood to the back's right; they are mirrored when he doesn't. */
+export interface BackOption { id: string; words: string; /** Degrees off straight upfield (+ toward the tackler's side). */ runDeg?: number; move?: MoveKind; /** +1 toward the tackler's side, −1 away. */ dir?: -1 | 1 }
+export const BACK_OPTIONS: readonly BackOption[] = [
+  { id: 'wide_away', words: 'bounced it wide, away from him', runDeg: -72 },
+  { id: 'bend_away', words: 'bent it away from him', runDeg: -36 },
+  { id: 'straight', words: 'ran straight', runDeg: 0 },
+  { id: 'bend_at', words: 'ran at him', runDeg: 36 },
+  { id: 'wide_at', words: 'cut across his face', runDeg: 72 },
+  { id: 'juke_away', words: 'juked away from him', move: 'juke', dir: -1 },
+  { id: 'juke_at', words: 'juked across him', move: 'juke', dir: 1 },
+  { id: 'spin_away', words: 'spun away from him', move: 'spin', dir: -1 },
+  { id: 'spin_at', words: 'spun across him', move: 'spin', dir: 1 },
+  { id: 'stiff_arm', words: 'stiff-armed', move: 'stiffArm', dir: 1 },
+  { id: 'truck', words: 'trucked', move: 'truck' },
+  { id: 'hurdle', words: 'hurdled', move: 'hurdle' },
+];
+
+export interface TacklerOption { id: string; words: string; /** Where he runs: at the back, `leadS` seconds ahead of him, `shadeYds` to a side (+ the back's right as mirrored). */ leadS?: number; shadeYds?: number; /** Backs up in front of him. */ give?: boolean; /** Lets the engine's own pursuit play him. */ book?: boolean; dive?: boolean }
+export const TACKLER_OPTIONS: readonly TacklerOption[] = [
+  { id: 'attack', words: 'attacked', leadS: 0, shadeYds: 0 },
+  { id: 'lead', words: 'cut him off', leadS: 0.45, shadeYds: 0 },
+  { id: 'shade_left', words: 'took away his left', leadS: 0.2, shadeYds: -2 },
+  { id: 'shade_right', words: 'took away his right', leadS: 0.2, shadeYds: 2 },
+  { id: 'give', words: 'gave ground and waited', give: true },
+  { id: 'book', words: 'squared him up', book: true },
+  { id: 'dive', words: 'dived', leadS: 0, shadeYds: 0, dive: true },
+];
+
+export const optionsOf = (side: Side): number => (side === 'back' ? BACK_OPTIONS.length : TACKLER_OPTIONS.length);
+export const wordsOf = (side: Side, option: number): string => (side === 'back' ? BACK_OPTIONS : TACKLER_OPTIONS)[option]?.words ?? '';
+
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+const manOf = (s: PlayState, side: Side): Stone => { const id = idsOf(s)[side]; return s.disks.find((d) => d.id === id)!; };
+
+/** +1 when the tackler is on the back's right (or dead ahead), −1 when he is on his left: everything is seen mirrored by it. */
+export const mirrorOf = (s: PlayState): 1 | -1 => (manOf(s, 'tackler').pos.x >= manOf(s, 'back').pos.x ? 1 : -1);
+
+const mid = (r: { lo: number; hi: number }): number => (r.lo + r.hi) / 2;
+const half = (r: { lo: number; hi: number }): number => (r.hi - r.lo) / 2;
+
+/** What both men see, as numbers near −1 to 1: where they are, how they move, room, the move under way, and both men's ratings and bodies. */
+export const SEEN = 18 + MATCHUP.backRatings.length + MATCHUP.tacklerRatings.length + 4;
+export function see(s: PlayState, config: ResolvedConfig, out: Float32Array, at = 0): void {
+  const b = manOf(s, 'back'), t = manOf(s, 'tackler'), m = mirrorOf(s), W = MATCHUP.lane.widthYds;
+  const dx = (t.pos.x - b.pos.x) * m, dy = t.pos.y - b.pos.y;
+  const th = threatOf(s, config), mv = s.moves?.carrierId === b.id ? s.moves : undefined;
+  const now = s.timeMs, stun = t.stunUntilMs !== null ? Math.max(0, t.stunUntilMs - now) : 0;
+  let k = at;
+  const put = (v: number): void => { out[k++] = clamp(v, -2, 2); };
+  put(dx / 5);
+  put(dy / 8);
+  put(Math.sqrt(dx * dx + dy * dy) / 8);
+  put((b.vel.x * m) / 8);
+  put(b.vel.y / 8);
+  put((t.vel.x * m) / 8);
+  put(t.vel.y / 8);
+  put((m > 0 ? W - b.pos.x : b.pos.x) / 8 - 1);
+  put((m > 0 ? b.pos.x : W - b.pos.x) / 8 - 1);
+  put((s.losY + MATCHUP.yardsToGoal - b.pos.y) / 15 - 0.5);
+  put(th && Number.isFinite(th.contactMs) ? 1 - Math.min(1500, th.contactMs) / 750 : -1);
+  put(th ? th.headOn : -1);
+  put(mv?.active ? 1 : 0);
+  put(mv ? Math.max(0, mv.cooldownUntilMs - now) / 600 : 0);
+  put(mv ? mv.stamina * 2 - 1 : 1);
+  put(stun / 500);
+  put(s.yac?.grip ? 1 : 0);
+  put((s.yac ? now - s.yac.catchMs : 0) / 4000);
+  for (const r of MATCHUP.backRatings) put(ratingDelta(b, r, config.ratings));
+  for (const r of MATCHUP.tacklerRatings) put(ratingDelta(t, r, config.ratings));
+  const B = MATCHUP.backBody, T = MATCHUP.tacklerBody;
+  put(((b.body?.heightIn ?? mid(B.heightIn)) - mid(B.heightIn)) / half(B.heightIn));
+  put(((b.body?.weightLb ?? mid(B.weightLb)) - mid(B.weightLb)) / half(B.weightLb));
+  put(((t.body?.heightIn ?? mid(T.heightIn)) - mid(T.heightIn)) / half(T.heightIn));
+  put(((t.body?.weightLb ?? mid(T.weightLb)) - mid(T.weightLb)) / half(T.weightLb));
+}
+
+/** The options open to him now, one bit each: a move only when the engine would start it and a man is there to beat; a dive only in range. */
+export function openOptions(s: PlayState, config: ResolvedConfig, side: Side): number {
+  if (side === 'tackler') return 0b0111111 | (defenderAction(s, config) === 'tackle' ? 0b1000000 : 0);
+  let mask = 0b11111;
+  const th = threatOf(s, config);
+  if (th && th.contactMs < 1500) BACK_OPTIONS.forEach((o, i) => { if (o.move && canMove(s, config, o.move)) mask |= 1 << i; });
+  return mask;
+}
+
+const DEG = Math.PI / 180;
+
+/** The option as inputs. `held`: the run he was on, which a move keeps. */
+export function inputsFor(s: PlayState, config: ResolvedConfig, side: Side, option: number): PlayerInput[] {
+  const m = mirrorOf(s);
+  if (side === 'back') {
+    const o = BACK_OPTIONS[option]!;
+    if (o.move) return [{ type: 'move', move: o.move, ...(o.dir ? { dir: (o.dir * m) as -1 | 1 } : {}) }];
+    return [{ type: 'steer', x: Math.sin(o.runDeg! * DEG) * m, y: Math.cos(o.runDeg! * DEG) }];
+  }
+  const o = TACKLER_OPTIONS[option]!;
+  if (o.book) return [{ type: 'defSteer', x: 0, y: 0 }];
+  const to = aimOf(s, o, m), steer: PlayerInput = { type: 'defSteer', x: to.x, y: to.y };
+  return o.dive ? [steer, { type: 'defAction' }] : [steer];
+}
+
+/** The way a tackler's option sends him (length 1). */
+function aimOf(s: PlayState, o: TacklerOption, m: 1 | -1): { x: number; y: number } {
+  const b = manOf(s, 'back'), t = manOf(s, 'tackler');
+  let x: number, y: number;
+  if (o.give) { x = (b.pos.x - t.pos.x) * 0.5; y = 1.5; }
+  else {
+    x = b.pos.x + b.vel.x * (o.leadS ?? 0) + (o.shadeYds ?? 0) * m - t.pos.x;
+    y = b.pos.y + b.vel.y * (o.leadS ?? 0) - t.pos.y;
+  }
+  const len = Math.sqrt(x * x + y * y);
+  return len > 1e-6 ? { x: x / len, y: y / len } : { x: 0, y: -1 };
+}
+
+/** The option a person's inputs come closest to: what he did, in the brain's own terms, so his reps can teach. */
+export function readPerson(s: PlayState, side: Side, inputs: readonly PlayerInput[]): number {
+  const m = mirrorOf(s);
+  if (side === 'back') {
+    const mv = inputs.find((i) => i.type === 'move');
+    if (mv?.type === 'move') {
+      const ix = BACK_OPTIONS.findIndex((o) => o.move === mv.move && (o.move === 'stiffArm' || !o.dir || !mv.dir || o.dir === mv.dir * m));
+      if (ix >= 0) return ix;
+    }
+    const st = [...inputs].reverse().find((i) => i.type === 'steer');
+    const c = st?.type === 'steer' ? st : s.control;
+    return nearest(BACK_OPTIONS.map((o) => (o.runDeg === undefined ? null : { x: Math.sin(o.runDeg * DEG) * m, y: Math.cos(o.runDeg * DEG) })), c.x === 0 && c.y === 0 ? { x: 0, y: 1 } : c);
+  }
+  if (inputs.some((i) => i.type === 'defAction')) return TACKLER_OPTIONS.findIndex((o) => o.dive);
+  const st = [...inputs].reverse().find((i) => i.type === 'defSteer');
+  const c = st?.type === 'defSteer' ? st : s.human?.steer ?? { x: 0, y: 0 };
+  if (c.x === 0 && c.y === 0) return TACKLER_OPTIONS.findIndex((o) => o.book);
+  return nearest(TACKLER_OPTIONS.map((o) => (o.book || o.dive ? null : aimOf(s, o, m))), c);
+}
+
+function nearest(ways: readonly ({ x: number; y: number } | null)[], to: { x: number; y: number }): number {
+  let best = 0, top = -Infinity;
+  ways.forEach((w, i) => { const v = w ? w.x * to.x + w.y * to.y : -Infinity; if (v > top) { top = v; best = i; } });
+  return best;
+}
+
+export interface ChoiceConfig {
+  /** How even two options must be (yards) before he mixes them: 0 always takes the best. Keeps him from being read. */
+  mixYds: number;
+  /** What changing his mind must be worth, yards: keeps his feet from twitching between near-equal runs. */
+  stickYds: number;
+}
+export const CHOICE: ChoiceConfig = { mixYds: 0.15, stickYds: 0.1 };
+/** The nets are taught in this many yards to the unit. */
+export const YARD_UNIT = 5;
+
+export interface Look { option: number; /** Yards from here each option is worth to the back (a tackler's are his own: what he gives up, negated); NaN = not open. */ worth: number[] }
+
+const spaces = new Map<string, Scratch>();
+const space = (n: Net): Scratch => { const k = `${n.hidden}/${n.outputs}`; let s = spaces.get(k); if (!s) spaces.set(k, (s = scratchOf(n))); return s; };
+const seenNow = new Float32Array(SEEN);
+
+/** One look: every open option priced, one taken. `roll` in [0, 1) settles a near tie; `last` is what he was doing. */
+export function decide(net: Net, s: PlayState, config: ResolvedConfig, side: Side, roll: number, last: number | null, c: ChoiceConfig = CHOICE): Look {
+  see(s, config, seenNow);
+  const q = forward(net, seenNow, 0, space(net)), mask = openOptions(s, config, side), n = optionsOf(side);
+  const worth: number[] = [];
+  let top = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const v = mask & (1 << i) ? q[i]! * YARD_UNIT : NaN;
+    worth.push(v);
+    const w = v + (i === last ? c.stickYds : 0);
+    if (w > top) top = w;
+  }
+  // Odds fall with what an option gives up (a plain curve, no exp: the same on every device).
+  let sum = 0;
+  const odds = worth.map((v, i) => { if (Number.isNaN(v)) return 0; const gap = (top - v - (i === last ? c.stickYds : 0)) / Math.max(1e-6, c.mixYds), p = gap > 4 ? 0 : 1 / (1 + gap * gap * gap * gap); sum += p; return p; });
+  let r = roll * sum;
+  let option = worth.findIndex((v) => !Number.isNaN(v));
+  for (let i = 0; i < n; i++) { if (odds[i]! <= 0) continue; option = i; r -= odds[i]!; if (r < 0) break; }
+  return { option, worth };
+}
+
+/** The roll for a look, from the rep's seed, the tick and the man: the same rep replays the same. */
+export const rollFor = (seed: number, tick: number, side: Side): number => nextFloat((Math.imul(seed ^ 0x51ed27, 0x9e3779b1) + Math.imul(tick + 1, 0x85ebca6b) + (side === 'back' ? 0 : 0x1b873593)) >>> 0).value;

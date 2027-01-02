@@ -40,6 +40,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/game/next/wx_weather`, `src/game/next/wx_stamina` (used by league: the league's own game loop plays the conditions with them, `GameSimConfig.conditions`)
 
 ## Current state
+- **Learned Oklahoma** (2027-01-02, docs/decisions/learned_matchups.md): one back v one tackler, both decided by trained value nets (`src/game/learned/`), on the game screen as a rep through one option, `opts.learned` (`src/client/game/learned_run.ts`: snaps, settings panel, send prompt). Both brains answer as `PlayerInput`s, so the engine is untouched. Practice runs in `learned.worker.ts` (the page between reps where it can't). Retrain with `tools/learned/train.ts`, bump `trained.json`'s `version`. Next: blockers.
 - A league game's quarter ends in the run-off, which only the peek of the next step knows: `leagueQuarterCard` (screen.ts, 2026-12-30) asks for the quarter report there, before the next quarter's first snap.
 - `drive_story.css` shares names with the design system (`ds-stats`, `ds-stat`, `ds-kicker`, `ds-title`) and is on every page: its stat tiles are held to `.ds-strip` (2026-12-30, `test/client/drive_story_css.test.ts`). `ds-title` and `ds-kicker` still reach page headings (capitals): changing that is a new look, J's call.
 - On defense a press on an arm of the d-pad does what a swipe that way does, the word beside it too (2026-12-30, `duPress`, `duOnWord` in `src/game/next/du_pad.ts`), as it always has before the snap and on a pump fake; the middle is still the one-button play.

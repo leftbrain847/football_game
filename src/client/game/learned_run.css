@@ -1,0 +1,16 @@
+.lo-panel { pointer-events: auto; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 24px)); margin: 0 auto; padding: 12px; border-radius: 14px; background: rgb(12 16 20 / 0.86); color: #fff; }
+.lo-who { font-size: 14px; text-align: center; }
+.lo-row { display: flex; gap: 6px; }
+.lo-chip { flex: 1; min-height: 44px; padding: 6px 8px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 14px; }
+.lo-chip.on { background: #fff; border-color: #fff; color: #10151a; font-weight: 600; }
+.lo-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; opacity: 0.85; }
+.lo-reset { min-height: 32px; border: 0; background: transparent; color: #fff; font: inherit; font-size: 12px; text-decoration: underline; }
+.lo-panel > .lo-snap { width: 100%; }
+.lo-row > .lo-snap { flex: 2; }
+.lo-ask { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 0.6); }
+.lo-ask-card { width: min(360px, 100%); padding: 18px; border-radius: 16px; background: #151b21; color: #fff; }
+.lo-ask-card b { font-size: 18px; }
+.lo-ask-card p { margin: 8px 0 14px; line-height: 1.4; }
+.lo-ask-acts { display: flex; gap: 8px; }
+.lo-ask-acts > * { flex: 1; min-height: 44px; }
+.lo-copy { display: block; width: 100%; min-height: 44px; margin-top: 6px; font-size: 14px; }

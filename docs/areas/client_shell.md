@@ -39,6 +39,7 @@ Files other areas import (changing these can break them; typecheck and tests cat
 - `src/client/controls_side` (used by game_screen)
 
 ## Current state
+- **Learned Oklahoma tile** (`learned.ts`, menu.ts): starts the learned drill; settings and what was learned are kept in `football-game.learned.*`. Taking the tile out removes the mode.
 - Trends, Bodies opens on what a starter looks like (`insight/bodies.ts`, 2026-12-30, [decision](../decisions/league_insight.md)): a position picker (`pos` on the trends route), four charts, every position's first seasons against its last. `lineChart` takes `error`: a shaded band round its first series.
 - Story asks "Has football settled?" once there are 20 seasons (`insight/settled.ts`, 2026-12-30, [decision](../decisions/league_insight.md)).
 - The designer's list of your defenses leaves out the whole defenses your staff evolves (`src/client/designer/host.ts`, 2026-12-30, [decision](../decisions/defenses_evolve.md)).
