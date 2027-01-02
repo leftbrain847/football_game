@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { withStrength } from '../../../src/game/learned/drill';
+import { step } from '../../../engine/src';
+import { decide } from '../../../src/game/learned/brain';
+import { inputsOf, lineUp, withStrength, type Assignment } from '../../../src/game/learned/drill';
 import { DRILLS } from '../../../src/game/learned/drills';
 import { OKLAHOMA } from '../../../src/game/learned/drills/oklahoma';
 import { forward, newNet, packSmall, scratchOf, unpackNet } from '../../../src/game/learned/net';
@@ -52,5 +54,19 @@ describe('trained minds as they ship', () => {
       expect([d.id, isCurrent(f, d)]).toEqual([d.id, true]);
       expect([d.id, ...readStages(f, d).map((s) => s.reps)]).toEqual([d.id, 100, 1000, 5000, 20_000]);
     }
+  });
+});
+
+describe('a man held to his job', () => {
+  it('tells his options apart three times finer than one paid in EPA; outside the lab nothing changes', () => {
+    const net = newNet(inputsOf(drill), 4, drill.options.back.length, () => 0.5), sit = drill.goal(4), config = drill.config(sit);
+    let s = lineUp(drill, config, drill.setup(config, 1, drill.draw(1, sit)));
+    for (let i = 0; i < 20 && !drill.live(s); i++) s = step(s, i ? [] : [{ type: 'snap' }], config);
+    // Running wide away is worth 0.02 more than anything else: clear for a chance, near enough even in EPA.
+    net.w[net.w.length - (net.outputs - 1) * 5 + 4] = 0.02;
+    const picks = (ask: Assignment, d = drill): number => { let n = 0; for (let k = 0; k < 200; k++) n += decide(net, s, { config, sit, drill: d, asks: { back: ask, tackler: ask } }, 'back', k / 200, null).option === 1 ? 1 : 0; return n / 200; };
+    expect(picks('line')).toBeGreaterThan(0.6);
+    expect(picks('epa')).toBeLessThan(0.3);
+    expect(picks('q50')).toBeGreaterThan(picks('epa'));
   });
 });
