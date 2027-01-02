@@ -82,7 +82,7 @@ describe('what each man sees', () => {
 });
 
 describe('an area to guard', () => {
-  const sit = D.draw(3, D.goal(10)).sit as CoverageSit, here: CoverageSit = { ...sit, guard: { across: sit.spot.across + 2, up: sit.spot.up } }, away: CoverageSit = { ...sit, guard: { across: sit.spot.across, up: sit.spot.up + 11 } };
+  const { guard: _g, second: _s, ...sit } = D.draw(3, D.goal(10)).sit as CoverageSit, here: CoverageSit = { ...sit, guard: { across: sit.spot.across + 2, up: sit.spot.up } }, away: CoverageSit = { ...sit, guard: { across: sit.spot.across, up: sit.spot.up + 11 } };
   const AREA = at(COVER_OPTIONS, 'area'), play = (x: CoverageSit, t: Chooser) => playRep(3, { ...D.draw(3, x), sit: x }, () => ({ back: always(SPOT), tackler: t }), FULL, D).state;
   it('is the cover man’s on half the reps, half of them with the spot in it, and the receiver isn’t told', () => {
     const all = Array.from({ length: 400 }, (_, i) => D.draw(i, D.goal(10)).sit as CoverageSit), guards = all.filter((x) => x.guard);
