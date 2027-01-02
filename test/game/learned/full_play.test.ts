@@ -110,8 +110,8 @@ describe('a full play', () => {
     const b = run(f, () => { const n = f.minds.nowOf(idOf(f, 'RB')); if (n) said.add(n.kind); });
     expect(b.result).toEqual(a.result);
     expect(spotsOf(b)).toEqual(spotsOf(a));
-    // The handoff is the play's own, said out loud; then his own mind carries it.
-    expect([...said]).toEqual(expect.arrayContaining(['idle', 'mind']));
+    // The handoff is the engine's, said out loud; then his own mind carries it.
+    expect([...said]).toEqual(expect.arrayContaining(['engine', 'mind']));
   });
   it('changes nobody else when one man keeps learning, and forgets on request', () => {
     const f = session(trained, 'toss');

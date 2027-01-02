@@ -7,7 +7,7 @@ import type { PlayerInput, PlaySetup, PlayState } from '../../../engine/src';
 import { personnelFor, type LineupPlayer } from '../../franchise';
 import { averageLineup } from '../../game/rep';
 import { GROUP_IDS, LEARNINGS, dialsOf, groupOf, mapOf, setDials, shared, shortName, type GroupId, type Learning, type ManDials } from '../../game/learned/full/dials';
-import { ASSIGNMENTS, SHARE, pressesOf, type Assignment } from '../../game/learned/drill';
+import { ASSIGNMENTS, SHARE, pressesOf, ringAt, type Assignment } from '../../game/learned/drill';
 import { CORE, CORE_PLAYS, partsOf, placeName, type CorePart } from '../../game/learned/core_plays';
 import { DEFENSE_IDS, FullSession, SITUATIONS, SPEEDS, pickPlay, readFull } from '../../game/learned/full/session';
 import { DialMinds, type Library, type Now } from '../../game/learned/full/minds';
@@ -30,7 +30,7 @@ export const FULL_WORDS = {
   mixed: 'They differ: a tap sets them all',
   same: 'Same snap', other: 'New snap', snap: 'Snap', call: (f: FullSession) => `${f.play.label} v ${f.settings.defense}`, men: 'Men and dials', play: 'Play', close: 'Play', score: (n: number, epa: number) => `${n} snap${n === 1 ? '' : 's'} · ${epa >= 0 ? '+' : ''}${epa.toFixed(2)} EPA each`,
   none: 'No trained mind', stands: (why: string) => `No trained mind for this: ${why}. He stands.`,
-  idle: (why: string) => `Nothing to decide: ${why}.`,
+  engine: (why: string) => `The engine does this part for him: ${why}.`, idle: (why: string) => `Nothing to decide: ${why}.`,
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
   looksAt: (n: string) => ` · looking at ${n}`, trying: 'trying something', waiting: 'Waiting for the snap', ai: "Today's AI",
   onField: 'On the field', defense: 'Defense', before: 'The man before', after: 'The next man', hold: 'Freeze', go: 'Go on',
@@ -56,7 +56,7 @@ class ThoughtCard {
     const W = FULL_WORDS;
     this.head.textContent = `${name} · ${W.learned(d.learning)}${d.learning === 'ai' ? '' : ` · ${W.strong(d.strength)}`}`;
     this.root.classList.toggle('none', now?.kind === 'none');
-    this.sub.textContent = d.learning === 'ai' ? '' : !now ? W.waiting : now.kind === 'none' ? W.stands(now.why) : now.kind === 'idle' ? W.idle(now.why) : `${now.matchup}${who}${now.tried ? ` (${W.trying})` : ''}`;
+    this.sub.textContent = d.learning === 'ai' ? '' : !now ? W.waiting : now.kind === 'none' ? W.stands(now.why) : now.kind === 'idle' ? W.idle(now.why) : now.kind === 'engine' ? W.engine(now.why) : `${now.matchup}${who}${now.tried ? ` (${W.trying})` : ''}`;
     const rows = now?.kind === 'mind' ? now.rows : [];
     while (this.rows.childElementCount > rows.length) this.rows.lastElementChild!.remove();
     while (this.rows.childElementCount < rows.length) this.rows.appendChild(el('div', { className: 'lo-mind-row' }, [el('span'), el('div', { className: 'lo-mind-bar' }, [el('i')]), el('b')]));
@@ -173,6 +173,8 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     presses: pressesOf,
     defender: (s) => s.disks.find((d) => d.side === 'defense')!.id,
     stick: false, throws: false,
+    // The picked man, and where his job is if it is a place (a receiver's spot, a zone, a gap).
+    marks(s) { const me = s.disks.find((d) => d.id === spotOf(picked[0]!).id), at = me && session.jobs[me.id]?.spot; return [...(me ? [ringAt(me.pos, 0.9)] : []), ...(at ? [ringAt(at, 0.5)] : [])]; },
     snap() {
       if (over) session.begin(); else session.line();
       over = false;

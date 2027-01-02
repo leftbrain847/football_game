@@ -31,7 +31,9 @@ export type Now =
   /** Nobody has trained him for what he is in the middle of: he stands. `why` in plain words. */
   | { kind: 'none'; why: string }
   /** Nothing for a mind to decide at this moment; `why` says what is going on. */
-  | { kind: 'idle'; why: string };
+  | { kind: 'idle'; why: string }
+  /** What nobody is taught, and the engine does for him: the handoff, a loose ball. */
+  | { kind: 'engine'; why: string };
 
 /** Both men's nets by matchup and stage. */
 export type Library = Partial<Record<MatchupId, Map<number, Record<Side, Net | null>>>>;
@@ -75,9 +77,9 @@ export class DialMinds {
       const d = dialsOf(snap.dials, s.place);
       if (d.learning === 'ai') continue;
       const learns = d.keeps && d.strength !== 'none';
-      men[s.id] = { ask: d.strength, wander: learns ? COACH.least : 0, mind: (m, side) => this.netOf(s.id, m, side, d.strength === 'none' ? 0 : d.learning, learns) };
+      men[s.id] = { ask: d.strength, learns, wander: learns ? COACH.least : 0, mind: (m, side) => this.netOf(s.id, m, side, d.strength === 'none' ? 0 : d.learning, learns) };
     }
-    this.team = new Team(snap.config, snap.sit, men, snap.seed, this.draw, Object.values(men).some((m) => m.wander > 0));
+    this.team = new Team(snap.config, snap.sit, men, snap.seed, this.draw);
   }
   private empty(d: Drill, side: Side): Net {
     let n = this.empties.get(d);
@@ -102,6 +104,7 @@ export class DialMinds {
     const d = this.team?.doing.get(id);
     if (!d) return null;
     if (d.kind === 'none') { const w = this.lacked.get(id); return w && d.why === UNTAUGHT ? { kind: 'none', why: w } : { kind: 'idle', why: d.why }; }
+    if (d.kind === 'engine') return d;
     return { kind: 'mind', matchup: MATCHUP_WORDS[d.matchup][d.side], foe: d.foe, to: d.target ?? null, tried: d.tried, ...rowsOf(d) };
   }
 

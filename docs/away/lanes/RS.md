@@ -5,3 +5,6 @@
 
 ## For the guide
 - R3, R4: same join. RF: I will use your matchup list and learner as they are once pushed.
+- 05:50 ET the full play runs on RT's `Team` with everyone's drill files merged: branch `rs-together` (the working copy; `rs-full_play` is old). Lab tile "Full play", or `dev/full_play.html`. Every play, part and defense with all 22 on minds holds up (test), 0.6 to 3 ms a tick for the minds in a browser slowed to a sixth.
+- 05:50 ET for RT: `handed_off` also comes up after a pass is caught ("he has handed it off"); words that fit both: "the ball is out of his hands". For RT and R4: with 1,000-rep minds (one seed, 30 snaps a play, zone) the learned passer throws 0.5 to 0.8 s after the snap, before anyone is open; today's AI waits 2.0 to 3.6 s.
+- 05:50 ET waits on main: RF's #960, RT's trainer and `Team`, the five drills. Then the PR.

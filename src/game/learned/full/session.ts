@@ -3,13 +3,13 @@
  * his own two dials (`dials.ts`). A man on today's AI is left alone. Anyone else is driven by the mind for the matchup he
  * is in at that moment (`team.ts`); where nobody has trained one, he stands and the screen says so. Same seed, same dials, same minds: the same snap. No DOM, no storage.
  */
-import { applyPlay, newDrive, resolveConfig, DEFAULT_GAME_CONFIG, type DefenseCall, type PlaySetup, type PlayState, type ResolvedConfig } from '../../../../engine/src';
-import { CORE, CORE_MEN, CORE_PLAYS, coreJobs, coreLayer, coreMenOf, corePlay, lineUpCore, partsOf, type CoreDefenseId, type CoreJob, type CorePart, type CorePlay } from '../core_plays';
+import { applyPlay, newDrive, type DefenseCall, type PlaySetup, type PlayState, type ResolvedConfig } from '../../../../engine/src';
+import { CORE, CORE_MEN, CORE_PLAYS, coreJobs, coreMenOf, corePlay, lineUpCore, partsOf, type CoreDefenseId, type CoreJob, type CorePart, type CorePlay } from '../core_plays';
 import type { Sent } from '../drill';
 import type { DialMinds } from './minds';
-import { engineLayers } from '../layers';
-import { pointsAt, type Situation } from '../situation';
-import table from '../ep_table.json';
+import type { Situation } from '../situation';
+import { outcomeOf } from '../record';
+import { snapConfig } from './practice';
 import { readDials, type Dials, type Spot } from './dials';
 
 /** `part`: who is on the field. Every part is the full play with men left out (`core_plays.ts`). */
@@ -46,22 +46,12 @@ export function pickPlay(s: FullSettings, play: string): void {
   if (!partsOf(corePlay(play)).includes(s.part)) s.part = firstPart(play);
 }
 
-const configs = new Map<string, ResolvedConfig>();
-/** The snap's settings for the engine: the games' own, and the play in the core look against this defense. Made once each. */
-export function fullConfig(play: string, defense: CoreDefenseId, part: CorePart): ResolvedConfig {
-  const key = `${play}/${defense}/${part}`;
-  let c = configs.get(key);
-  if (!c) configs.set(key, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(play, defense, part))));
-  return c;
-}
-
-/** What a finished snap was worth to the offense, EPA, by the same table the drills pay from. */
+/** What a finished snap was worth to the offense (the same EPA its men are paid), and the series' own word for it. */
 export function epaOfPlay(s: PlayState, setup: PlaySetup, config: ResolvedConfig): { epa: number; yards: number; outcome: string } {
-  const ytg = setup.yardsToGoal!, down = setup.down ?? 1, distance = setup.distance ?? 10, start = pointsAt(down, distance, ytg);
+  const ytg = setup.yardsToGoal!, down = setup.down ?? 1, distance = setup.distance ?? 10;
   const drive = { ...newDrive(0, ytg, config), down, distance };
   const next = applyPlay({ score: [0, 0], drive, plays: 0, last: null }, s, config), last = next.last!;
-  const after = last.outcome === 'touchdown' ? table.touchdown : last.outcome === 'safety' ? -2 : (next.drive.offense === 0 ? 1 : -1) * pointsAt(next.drive.down, next.drive.distance, next.drive.yardsToGoal);
-  return { epa: after - start, yards: last.yards, outcome: last.outcome };
+  return { epa: outcomeOf(s, { down, distance, yardsToGoal: ytg }).epa, yards: last.yards, outcome: last.outcome };
 }
 
 export class FullSession {
@@ -94,7 +84,7 @@ export class FullSession {
   /** The snap lined up (again: a setting changed before it). */
   line(): void {
     const S = this.settings;
-    this.config = fullConfig(S.play, S.defense, S.part);
+    this.config = snapConfig(S);
     this.setup = { down: S.down, distance: S.distance, yardsToGoal: YARDS_TO_GOAL, seed: this.seed };
     this.setup = this.extra(this.setup, this.fresh);
     const s = this.fresh, ids = coreMenOf(s);
