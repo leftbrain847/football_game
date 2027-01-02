@@ -38,7 +38,7 @@ The third of the six matchups ([learned_matchups.md](learned_matchups.md)), in t
 | 5000 | 91% (1.23) | 69% (0.92) | 65% (0.92) | 48% (0.63) | 43% (0.49) |
 | 20000 | 96% (1.32) | 83% (1.11) | 83% (1.12) | 67% (0.88) | 66% (0.84) |
 
-- The cover man now improves on "full" up to 20,000 reps against receivers with 1,000 or more. With the old choosing he stopped at 5,000.
+- The cover man now improves on "full" up to 20,000 reps against receivers with 5,000 or more. With the old choosing he stopped at 5,000.
 - **Holding an area is only half learned.** When his man leaves and the ball goes to the area, he keeps it from being caught 16 to 20% of the time on "full" after 20,000 reps (seeds 1, 2, 3). A man who just goes to the middle and stays manages 36%. He ends 9 to 10 yards from the middle: he still drifts after his man.
 - In a zone call, these cover men by themselves (before the finer choosing, today's AI after the throw) let up 0.91 to 0.95 EPA a snap, empty ones 1.93, today's AI 0.56. That is no better than round one's 0.73 to 0.91. Training together has to do the rest.
 
