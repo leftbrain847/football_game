@@ -2008,7 +2008,9 @@ export function runGame(
   let padLast: { arm: PadArm; at: number } | null = null;
   const qbOf = () => curr.disks.find((d) => d.role === 'QB');
   const qbHolds = () => curr.ball.status === 'held' && curr.ball.carrierId === qbOf()?.id;
-  const canThrow = () => yours() && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
+  /** A learned drill's man without the ball (a blocker, a receiver): the stick is his from snap to whistle. */
+  const learnedStick = (): boolean => !!learned?.stick && curr.phase === 'live';
+  const canThrow = () => yours() && !(learned && !learned.throws) && curr.phase === 'live' && curr.call.type === 'pass' && qbHolds() && !pending.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway');
   const canAim = () => yours() && curr.call.type === 'pass' && ((stage.kind === 'presnap' && selectedId === null) || canThrow());
   const FT = DEFAULT_FLICK_THROW;
   /** The QB on the screen (px), if he's on it. */
@@ -3744,7 +3746,7 @@ export function runGame(
     stage = seat === 'tackle' ? { kind: 'theirs', step: 'call' } : { kind: 'call' };
     newSnap();
     callNow(playId);
-    if (seat === 'tackle') takeDefender(defaultDefender(curr, cfg()));
+    if (seat === 'tackle') takeDefender(learned!.defender(curr));
     stage = advance(stage, { type: 'called' });
     theirSnapAt = null;
     learnedSnapAt = seat === 'watch' && learned!.watchBeatMs !== null ? performance.now() + learned!.watchBeatMs : null;
@@ -4491,7 +4493,8 @@ export function runGame(
     const thrown = tut && defending() ? theirLessonThrow(lesson(), curr) : null;
     if (thrown && !pending.some((i) => i.type === 'throw')) pending.push(thrown);
     // The learned drill: whoever you aren't presses his own, taken down with yours.
-    if (learned) pending = learned.inputs(curr, pending);
+    // (A mind's orders for a man without the ball are the engine's to read, not a person's presses: no book below is kept of a learned rep.)
+    if (learned) pending = learned.inputs(curr, pending) as PlayerInput[];
     const wasPre = curr.phase === 'presnap';
     // A state set outside a step (a call, a presnap input) is a drawn frame too.
     frames.push(curr);
@@ -4501,7 +4504,7 @@ export function runGame(
     const pressed = pending.length > 0;
     liveLog?.inputs(curr.tick, pending);
     // Their film of you: the same inputs, on every snap of yours in any game.
-    if (yours() && !watching && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
+    if (yours() && !watching && !learned && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
     if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
     curr = played ?? step(curr, pending, cfg());
@@ -4753,6 +4756,7 @@ export function runGame(
     venue.resize(w, h);
     if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
+    const learnedMarks = learned ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
     if (curr.phase === 'presnap') { const line = drillRun || learned ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
@@ -4763,8 +4767,9 @@ export function runGame(
     const from = lead?.view ?? prevV;
     // Held on a big hit, the figures stand exactly as last drawn.
     if (!feel.holding) field.frame(from, currV, alpha, dtS, {
-      routes: shown.routes ? [...routeView, ...lineShown, ...runMark] : defMarks,
-      snapMs,
+      routes: learnedMarks.length ? learnedMarks : shown.routes ? [...routeView, ...lineShown, ...runMark] : defMarks,
+      // (A learned drill's lines stay up after the snap.)
+      snapMs: learnedMarks.length ? null : snapMs,
       dots: blendDots(lead?.dots ?? dots.prev, dots.curr, alpha),
       // The pass target discs fade with your passing game level (on your pass only; the AI's are never guided).
       guide: yours() ? guideOpacity('pass', difficulty.pass) : 1,
@@ -4901,12 +4906,12 @@ export function runGame(
     if (venueReady) venue.render(dtS);
     // The dial while you carry the ball; the pull while you aim.
     // While you hold the ball on a pass the dial shows too: it moves him in the pocket (src/game/pocket_stick.ts).
-    const carrying = !watching && (yours() && (momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
+    const carrying = !watching && (yours() && (learnedStick() || momentOf(curr) === 'carry' || momentOf(curr) === 'throw')) || (defending() && curr.phase === 'live');
     // The stick (bottom left) and the d-pad (bottom right) stay on screen through every snap you play, dimmed when
     // they can't be used (J, 2026-12-05: "keep these both visible for all gameplay modes").
     const controlsOn = !watching && !hud.thumbsOpen && (stage.kind === 'presnap' || stage.kind === 'live' || stage.kind === 'result' || (stage.kind === 'theirs' && stage.step !== 'call'));
     const canFlick = !watching && yours() && (!!curr.yac || looseLive(curr)) && curr.phase === 'live';
-    const inPocket = !watching && yours() && momentOf(curr) === 'throw';
+    const inPocket = !watching && yours() && !learnedStick() && momentOf(curr) === 'throw';
     const hidden = underRoutes(), rushed = rushNow();
     hud.drawDial(!hidden && (controlsOn || carrying) ? dialCentre() : null, thumb?.knob ?? turnTouch?.knob ?? null, T.dial.radiusPx, dpr(), carrying || !!turnTouch, pace.stick && !inPocket ? { innerR: T.dial.radiusPx * DEFAULT_STICK_PACE.innerShare, sprint: !!thumb && paceNow === 'sprint' } : null, inPocket ? POCKET_STICK_LOOK : DEFAULT_STICK_LOOK, C.pad);
     drawPrecip(hud.overlay, skyNow(), slantOf(skyNow(), np.offense, base) * (flipDeg() ? -1 : 1), performance.now() / 1000, lightBoard());
@@ -5626,7 +5631,7 @@ export function runGame(
     // A press on open field is its tap or the camera's turn, and no other control's.
     if (camTouch?.id === e.pointerId) return;
     // Holding the ball on a pass: the run stick moves him in the pocket (past its rim and held, or across the line, he runs).
-    if (!curr.yac && yours() && momentOf(curr) === 'throw' && sling === null && flick === null) {
+    if (!curr.yac && !learnedStick() && yours() && momentOf(curr) === 'throw' && sling === null && flick === null) {
       const c = dialCentre();
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
         steerTouch = e.pointerId;
@@ -5635,7 +5640,7 @@ export function runGame(
         return;
       }
     }
-    if (curr.yac && yours()) {
+    if ((curr.yac || learnedStick()) && yours()) {
       const c = dialCentre();
       if (steerTouch === null && Math.hypot(p.x - c.x, p.y - c.y) <= T.dial.grabRadiusPx) {
         steerTouch = e.pointerId;
