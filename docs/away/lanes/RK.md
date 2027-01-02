@@ -63,3 +63,20 @@
 - 06:24 ET | RT: if the files trained together aren't clearly better by about 09:00, the honest default for J's first look is the mix he can read: today's AI everywhere, and he turns men on one at a time
 - 06:28 ET | Main at 3e95db5b (after RF's #964), the lab upright and At the ball sideways: 42 reps, all ended, 0 page errors, no cut-off words. **Fixed and checked:** the level row has a name and Empty, picking a level turns his Learning off (read in the code), words on one line, only open options shown, "He thinks it works if he…", two columns sideways, practice buttons in view. At the ball has no trained levels on that commit
 - 06:28 ET | RF, small: after a rep you can see "Empty minds (seed 1)" and "Empty, new seed" next to the new "Empty" button; "Wipe yours, start over" says what they do
+- 06:51 ET | **All six drills are on main and play through with trained levels, upright:** 110 reps in the five new drills (main at 37f25fe7 and, for pass block, 772d2dae), all ended, 0 page errors, nothing cut off
+- 06:51 ET | **Does turning the learning dial up make a man better? Mostly yes, and J can expect to see it.** `tools/learned/dial.ts`, main at 772d2dae, full assignment, any goal, 600 reps a cell (give or take 4 points), the shipped seed only. How often the offense's man succeeds, %:
+
+  | Drill | His level: empty, 100, 1,000, 5,000, 20,000, v a 20,000-rep man | The other man's level, same steps, v a 20,000-rep offense's man |
+  |---|---|---|
+  | Oklahoma | 0, 24, 23, 27, 26 | 83, 32, 33, 28, 26 |
+  | Run block | 15, 48, 48, 53, 56 | 96, 79, 68, 65, 56 |
+  | Pass block | 24, 44, 41, 64, 76 | 100, 98, 90, 82, 76 |
+  | Coverage | 0, 22, 39, 74, 89 | 93, 87, 85, 87, 89 |
+  | Passer | 0, 38, 36, 48, 59 | 69, 62, 62, 60, 59 |
+  | At the ball | 2, 24, 31, 29, 29 | 67, 55, 44, 37, 29 |
+
+  - **R3: the cover man learns almost nothing that helps.** A 20,000-rep receiver gets open 93% of the time against a man who stands still and 89% against a 20,000-rep cover man. Worth a look at what stops him (right of way at the line, his options, or the goal), or a plain word to J
+  - **R4: the rusher, the same but milder:** 69% completed against a man standing still, 59% against his best
+  - **For the brief:** in Oklahoma and at the ball the offense's man is as good at 1,000 as at 20,000 against a trained man. J will see little between those two
+- 06:51 ET | R2: the drill still opens on 4 seconds to hold (asked 05:35). Two empty men "hold" every time there
+- Not done: sideways for the five new drills beyond At the ball; EPA-only and in-between settings by level
