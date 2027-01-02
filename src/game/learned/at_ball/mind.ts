@@ -146,8 +146,10 @@ export function catchSee(s: PlayState, config: ResolvedConfig, sit: Situation, m
   put(clamp(apart, 0, 2) - 1);
   // The side-to-side room, and the spot on the field: what it would be worth down here.
   const gained = f.spot.y - s.losY;
-  put(Math.min(f.spot.x, W - f.spot.x) / 4 - 1);
-  put(((f.side * f.on.y >= 0 ? W - f.spot.x : f.spot.x) / W) * 2 - 1);
+  // (As far as 8 yards: on a full field the middle looks like the middle of the lane he learned in.)
+  const room = (x: number): number => clamp(x, 0, 8) / 4 - 1;
+  put(room(Math.min(f.spot.x, W - f.spot.x)));
+  put(room(f.side * f.on.y >= 0 ? W - f.spot.x : f.spot.x));
   put((Math.min(sit.yardsToGoal, LANE_YDS) - gained) / 12 - 1);
   put((sit.distance - gained) / 4);
   put(gained >= sit.distance ? 1 : -1);
