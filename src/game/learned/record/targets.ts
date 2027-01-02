@@ -46,7 +46,9 @@ export interface MeasureOptions {
 export function playThrow(s: PlayState, config: ResolvedConfig, receiverId: string, seed: number, o: MeasureOptions = {}, c: RecordConfig = RECORD): PlayState {
   const drive = o.drive?.();
   let x: PlayState = { ...s, rng: seedRng(seed >>> 0) };
-  x = step(x, [...(drive?.(x) ?? []), ...(o.send?.(receiverId) ?? [{ type: 'throw' as const, receiverId }])], config);
+  // This throw is the passer's one order now, whatever his own mind would have done.
+  const passer = holder(x)?.id, others = (drive?.(x) ?? []).filter((i) => !('id' in i) || i.id !== passer);
+  x = step(x, [...others, ...(o.send?.(receiverId) ?? [{ type: 'throw' as const, receiverId }])], config);
   for (let i = 0; i < c.maxTicks && x.phase !== 'resolved'; i++) x = step(x, [...(drive?.(x) ?? [])], config);
   return x;
 }

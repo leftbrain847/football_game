@@ -119,6 +119,15 @@ Everything in the table above, for one snap, apart from today's play log (its fo
 - **A zone defender** is matched with the receiver the zone has given him, else the nearest to him and to his spot.
 - **Eligible** (`eligible.ts`): the league's own formation rule, with the reason. The engine draws both wide men on the line, which would cover the tight end; as the rule check already does, the outside one is read a step off it.
 - **EPA if thrown to now** (`targets.ts`): the estimate (the formula's catch, miss and interception odds, priced in the drills' EPA, no risk or openness parts) and the measured one (that throw played out 8 times). Never mixed.
-- **Measured, 25 snaps each of mesh, stick, four verticals and drive, every 0.6 s, 8 throws a man, today's AI, one core, one batch of seeds:** the formula is too gloomy. It expects 33 to 40% caught; 50 to 54% were. Its EPA runs 0.4 to 0.66 a throw too low, and it ranks throws only roughly (correlation 0.35 to 0.45, part of that the 8-throw noise of about 0.4). So a passer's mind should learn from measured throws, not from the formula. Not checked: other down and distance, man coverage, minds driving the men.
+- **The passer's formula is too gloomy** (today's AI for every man; 40 snaps a row of seeds, ten each of mesh, stick, four verticals and drive; every man priced every 0.6 s, each throw played out 8 times; 965 to 1,315 men a batch):
+
+  | | Caught: formula | Caught: played out | EPA: formula | EPA: played out | Ranks them alike (correlation) |
+  |---|---|---|---|---|---|
+  | Zone, 1st and 10 (3 batches) | 36, 36, 37% | 54, 55, 57% | −0.66 to −0.67 | −0.03 to −0.08 | 0.38 to 0.43 |
+  | Zone, 3rd and 4 | 35, 36, 37% | 54, 55, 57% | −0.70 to −0.72 | +0.11 to +0.17 | 0.36 to 0.42 |
+  | Man, 1st and 10 | 37, 37, 38% | 51, 52, 55% | −0.73 to −0.76 | −0.22 to −0.32 | 0.29 to 0.34 |
+  | Man, 3rd and 4 | 37, 37, 37% | 50, 52, 55% | −0.74 to −0.77 | −0.03 to −0.12 | 0.38 to 0.43 |
+
+  Part of the weak ranking is the noise of 8 throws (about 0.4 EPA a man). A passer's mind should learn from throws played out, not from the formula. Not checked: other spots on the field, or trained minds driving the men. Today's AI passer uses this formula; nothing about him is changed here.
 - **Film of the last snap:** stop it at any moment, tap a man to see who he is on and why, and see what each eligible man was worth if thrown to then: today's formula, and each throw played out 8 times (about 0.4 s for five men on one core here; not timed on a phone).
 - Cost: matching 0.04 ms a tick (an engine tick is about 0.27); a measured throw about 2.5 ms.

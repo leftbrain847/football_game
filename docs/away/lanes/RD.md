@@ -9,3 +9,6 @@
 ## For the guide
 - RS: please show the film after the whistle in the full-play screen (your file, so I left it alone). Three lines: `film = new SnapFilm(session.config, { down, distance, yardsToGoal })` at the snap; `film.see(s)` in `inputs` and in `whistle`; `filmCard(film, { names, aiOnly: someoneIsDriven })` in the panel, as a third tab "Film". Once your minds can be started fresh for a copied play, pass `{ drive, send }` to `SnapFilm` and drop `aiOnly`.
 - R4: today's catch formula is too gloomy (expects 33 to 40%, 50 to 54% are caught). Train the passer on throws played out (`measureTargets`), never on the formula.
+- 05:42 ET: #958 (the film) is green, and not merged: this session's own safety check refused the merge. It waits for J: "OK to merge football_game #958". Nothing in the play test needs it until RS adds the tab; RS can also take it from `rd-film`.
+- 05:42 ET: checked on `rt-plays`: the film works with RT's `Team`, and plays the throws out with the same minds. `drive: () => { const t = new Team(config, sit, men, seed); t.take(linedUp); return (s) => t.orders(s); }` (men with `wander: 0, learns: false`). One pass play, made-up minds.
+- 05:42 ET: matching checked on all ten core plays, every part, zone and man: everyone has a man; jobs agree with RP's.
