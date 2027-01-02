@@ -41,3 +41,4 @@
   .fp-plays > .lo-chip { flex: 1 1 15%; }
   .fp-card { top: 52px; }
 }
+.fp-tried { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: 12px; }

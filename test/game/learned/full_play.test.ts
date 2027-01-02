@@ -4,6 +4,7 @@ import { AI_MAN, groupOf, mapOf, readDials, setDials, shared, shortName, type Di
 import { DialMinds, type Library } from '../../../src/game/learned/full/minds';
 import { IN_PLAY } from '../../../src/game/learned/full/in_play';
 import { CORE_PLAYS, partsOf } from '../../../src/game/learned/core_plays';
+import { TRIAL, Trial, sideDials } from '../../../src/game/learned/full/trial';
 import { FullSession, readFull } from '../../../src/game/learned/full/session';
 import { inputsOf, type Side } from '../../../src/game/learned/drill';
 import { newNet } from '../../../src/game/learned/net';
@@ -126,5 +127,20 @@ describe('a full play', () => {
     expect(trained.tackle!.get(100)!.back!.w).toEqual(shared0);
     f.minds.forget();
     expect(f.minds.learnedHere(idOf(f, 'RB'))).toBe(0);
+  });
+  it('tries a setting over many snaps the same way twice, however it is cut up', () => {
+    const f = session(trained, 'insideZone', 'lines');
+    f.settings.dials = setDials({}, groupOf('back'), { learning: 100, keeps: true });
+    const whole = new Trial(f.settings, trained, (x) => x), bits = new Trial(f.settings, trained, (x) => x);
+    whole.run(() => false);
+    let k = 0;
+    while (!bits.done) bits.run(() => ++k % 7 === 0);
+    expect(whole.tried.n).toBe(TRIAL.snaps);
+    expect(bits.tried).toEqual(whole.tried);
+    // The snap on the screen and its men are untouched by it.
+    expect(f.minds.learnedHere(idOf(f, 'RB'))).toBe(0);
+    const on = f.spots.map((x) => x.place);
+    expect(sideDials(f.settings.dials, 'defense', on)?.learning).toBe('ai');
+    expect(sideDials(f.settings.dials, 'offense', on)).toBeNull();
   });
 });
