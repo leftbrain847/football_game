@@ -33,7 +33,7 @@ export type Stage = 'set' | 'passer' | 'mesh' | 'air' | 'carry' | 'loose' | 'ove
 export type Why =
   | 'engaged' | 'assigned' | 'help' | 'in_way' | 'nearest' | 'free'
   | 'man' | 'zone_has' | 'zone_near' | 'spy' | 'clock' | 'rally'
-  | 'handed_off' | 'threw' | 'ball_gone' | 'nobody' | 'loose' | 'over';
+  | 'handing_off' | 'handed_off' | 'threw' | 'ball_gone' | 'nobody' | 'loose' | 'over';
 
 export interface ManMatch {
   /** The matchup he is in now; `null`: none of the six. */
