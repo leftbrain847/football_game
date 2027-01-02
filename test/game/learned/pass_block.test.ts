@@ -39,7 +39,7 @@ describe('pass blocker v rusher', () => {
 
   it('ends when the time is up, and pays for the goal and nothing else', () => {
     for (const g of HOLD_GOALS) {
-      const x = rep(3, ['between', 'front'], ['stand'], g), sit = holdGoal(g);
+      const x = rep(3, ['between', 'drive'], ['stand'], g), sit = holdGoal(g);
       expect((x.state.timeMs - x.state.snapTimeMs!) / 1000).toBeCloseTo(g, 1);
       expect([paid(D, x.state, sit, 'back', 'line'), paid(D, x.state, sit, 'tackler', 'line')]).toEqual([1, 0]);
       expect(paid(D, x.state, sit, 'back', 'epa')).toBeCloseTo(throwEpa(nearYds(x.state, D.men(x.state))));
