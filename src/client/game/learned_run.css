@@ -1,12 +1,34 @@
-.lo-panel { pointer-events: auto; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 24px)); margin: 0 auto; padding: 12px; border-radius: 14px; background: rgb(12 16 20 / 0.86); color: #fff; }
-.lo-who { font-size: 14px; text-align: center; }
+.lo-panel { pointer-events: auto; display: flex; flex-direction: column; gap: 6px; width: min(420px, calc(100vw - 20px)); max-height: 66vh; overflow-y: auto; margin: 0 auto; padding: 10px; border-radius: 14px; background: rgb(12 16 20 / 0.9); color: #fff; }
+.lo-who { display: flex; flex-direction: column; font-size: 12px; text-align: center; }
+.lo-who b { font-size: 15px; }
 .lo-row { display: flex; gap: 6px; }
-.lo-chip { flex: 1; min-height: 44px; padding: 6px 8px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 14px; }
+.lo-job { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.lo-job-head { display: flex; justify-content: space-between; align-items: center; }
+.lo-learn { min-height: 26px; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 13px; background: transparent; color: #fff; font: inherit; font-size: 12px; }
+.lo-learn.on { border-color: #ffd24a; color: #ffd24a; }
+.lo-end { position: sticky; bottom: -10px; margin: 0 -10px -10px; padding: 6px 10px 10px; background: rgb(12 16 20); }
+.lo-chip { flex: 1; min-height: 36px; padding: 3px 6px; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 13px; }
 .lo-chip.on { background: #fff; border-color: #fff; color: #10151a; font-weight: 600; }
-.lo-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; opacity: 0.85; }
-.lo-reset { min-height: 32px; border: 0; background: transparent; color: #fff; font: inherit; font-size: 12px; text-decoration: underline; }
-.lo-panel > .lo-snap { width: 100%; }
+.lo-chip:disabled { opacity: 0.35; }
+.lo-stages { align-items: center; }
+.lo-stages > span { flex: 1.4; font-size: 13px; text-align: center; }
+.lo-count, .lo-lesson { font-size: 12px; text-align: center; }
+.lo-lesson { font-size: 13px; font-weight: 600; }
+.lo-curve { width: 100%; height: 44px; border-bottom: 1px solid rgb(255 255 255 / 0.3); }
+.lo-curve polyline { fill: none; stroke: #ffd24a; stroke-width: 2; }
+.lo-foot { display: flex; justify-content: space-between; gap: 8px; }
+.lo-reset { min-height: 28px; border: 0; background: transparent; color: #fff; font: inherit; font-size: 12px; text-decoration: underline; }
 .lo-row > .lo-snap { flex: 2; }
+.lo-mind { position: fixed; z-index: 900; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; color: #fff; font-size: 11px; }
+.lo-mind-col { width: min(48%, 210px); padding: 6px; border-radius: 10px; background: rgb(12 16 20 / 0.72); }
+.lo-mind-head { min-height: 28px; margin-bottom: 3px; font-weight: 600; }
+.lo-mind-row { display: grid; grid-template-columns: 66px 1fr 32px; align-items: center; gap: 4px; height: 15px; opacity: 0.75; }
+.lo-mind-row b { text-align: right; font-weight: 500; }
+.lo-mind-row.shut { opacity: 0.3; }
+.lo-mind-row.on { opacity: 1; font-weight: 700; }
+.lo-mind-bar { height: 7px; border-radius: 4px; background: rgb(255 255 255 / 0.14); overflow: hidden; }
+.lo-mind-bar i { display: block; height: 100%; width: 0; background: #7fa8d9; }
+.lo-mind-row.on .lo-mind-bar i { background: #ffd24a; }
 .lo-ask { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 0.6); }
 .lo-ask-card { width: min(360px, 100%); padding: 18px; border-radius: 16px; background: #151b21; color: #fff; }
 .lo-ask-card b { font-size: 18px; }
@@ -14,3 +36,6 @@
 .lo-ask-acts { display: flex; gap: 8px; }
 .lo-ask-acts > * { flex: 1; min-height: 44px; }
 .lo-copy { display: block; width: 100%; min-height: 44px; margin-top: 6px; font-size: 14px; }
+/* The result sits under the minds, not behind them. */
+body:has(.lo-mind) .hud-banner { top: 42%; }
+body:has(.lo-mind) .hud-hint { display: none; }

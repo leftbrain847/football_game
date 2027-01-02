@@ -12,6 +12,15 @@ J, 2027-01-01 and 2027-01-02, in chat. **The rebuild is a plan. Only the one-on-
 - **Existing leagues and replays** don't need to carry over when the rebuild lands.
 - **Start with a small mode beside Learn to play,** apart from the current game. First rep: the plain Oklahoma drill. Play either man or watch, learning on or off for each side, a difficulty setting, and an offer to send your reps when you leave.
 
+- **An assignment is a goal, never how to reach it** (2027-01-02). In Oklahoma: the back reaches the line to gain, the tackler keeps him from it. In a play it comes from the call (a gap, a route, a zone). First a man learns to do it; leaving it for EPA comes once he has teammates.
+- **A mind starts empty:** every option worth exactly 0. With no assignment he stands there. No starting preference of any kind.
+- **Order of training:** the same few goals over and over (1, 4, 10, 15, 20 yards), then any situation at all.
+- **EPA is the only score** after "did he reach the line". Yards beyond the line are counted and earn nothing of their own. Win probability stays with the coaches' calls (fourth down already uses it).
+- **Stages are the same for everyone:** saved at 0, 100, 1,000, 5,000 and 20,000 reps, and played on the same men and situation.
+- **Learning on the phone is a requirement:** it is how J sees what is happening and probes it.
+- **Passing starts from six Air Raid plays** (mesh, stick, shallow cross, Y-cross, four verticals, all curls), J's pick. Blocking comes before it.
+- **The running moves stay as they are for now.** Known: with last night's training the back juked in 87% of reps, and a spin takes him nowhere (it only changes the odds).
+
 ## Open
 
 - Whether J's own snaps count toward a player's value.
@@ -21,29 +30,31 @@ J, 2027-01-01 and 2027-01-02, in chat. **The rebuild is a plan. Only the one-on-
 
 - Stages: the matchup drill; the other matchups and "throw now or wait"; everyone else's decisions; film, coaching and front office.
 - "Throw now or wait" compares the best throw now with the best throw likely a moment later, less the sack risk. It needs the separation and pocket matchups saved moment by moment.
+- Before blocking: a controller for all 22 men (today only the carrier, the passer and one defender take inputs), off by default. Then put a drill-taught back into a real inside run to see if it carries over.
+- Before a matchup is trusted: the same answer from three seeds.
 - Tables: `fact_snap`, `fact_man_snap`, `fact_decision`, `fact_belief`, with player, play, call, situation, game, learner, decision and rules dimensions.
 
 ## Built: Learned Oklahoma (`src/game/learned/`)
 
-- **The rep** (`matchup.ts`): one back, one tackler, a lane 16 yards wide, 15 yards to score. Both men's ratings (15 to 95) and bodies are drawn independently each rep.
-- **A decision** (`brain.ts`): ten times a second each man sees positions, speeds, room, the move under way and both men's ratings and bodies, prices each of his options in yards, and takes the best. No rule says when to juke.
-- **Same controls as a person:** a choice goes to the engine as a player input. The engine is unchanged, and your reps are in the same terms as theirs.
-- **Training** (`learn.ts`, `tools/learned/train.ts`): 160,000 reps, both men learning at once, against each other, older versions of each other and the game's own pursuit. 42 minutes on one core. `trained.json` holds the result; bump its `version` with every new training, so phones drop what they learned on the old one.
-- **Learning on the phone** (`session.ts` `Practice`, in a worker): after your rep it updates a picture of your habits and practices against it. What it learns is used only if it does better than the current brain on the same 150 reps.
-- **Difficulty** is how fast a man reacts and how often he takes the second-best option. The physics are the same at every level.
-- **What you send** (`SentReps`): seeds and inputs, which replay the rep exactly. Nothing is uploaded by the game: it opens the share sheet. `trained.json` only changes by a PR.
+- **The rep** (`matchup.ts`, `situation.ts`): one back, one tackler, a lane 16 yards wide; the line to gain 1 to 20 yards off, or any down, distance and spot. Ratings (15 to 95) and bodies are each drawn on their own. The tackler lines up 3 to 9 yards deep by distance.
+- **A mind** (`net.ts`, `brain.ts`): ten times a second he sees where both men are, how they move, the line, the down and both men's ratings and bodies, and prices everything his body can do, standing still included. He does what is worth most. The layers that read the field start from a seed; what they say starts at 0, so the seed changes nothing until he has learned.
+- **What pays** (`rep.ts` `payOf`): `none` nothing, `line` 1 for reaching it (or for stopping him), `epa` the rep's EPA. EPA comes from a 32-team league's own film (`ep_table.json`, 52,905 simmed snaps). The drill smooths its three distance groups and never pays a shorter gain more than a longer one; the live game's table is unchanged.
+- **Learning** (`learn.ts`, `session.ts` `Coach`): he tries options at random (60% of looks at first, 8% by 4,000 reps) and moves what he thinks each is worth toward what it led to. It runs in a worker on the phone. After a rep you see, the panel says which option's worth moved most.
+- **Same controls as a person:** a choice goes to the engine as a player input. The one engine addition is a defense policy, `stand` (`engine/src/policies/standDefense.ts`), that nothing else uses.
+- **No trained file ships.** A phone starts from zero and keeps its own minds.
 
-### Measured (2027-01-02)
+### Measured (2027-01-02, goal 4 yards, "reach the line" v "stop him", 300 fresh reps a row)
 
-Yards a rep for the back; 1,500 reps, all on men neither had trained on:
-
-| | Learned tackler | The game's own pursuit |
+| Practice reps | Seed 1 reached it | Seed 2 reached it |
 |---|---|---|
-| Learned back | 6.7 | 14.35 |
-| The game's own carrier | 4.2 | 12.3 |
+| 0, no assignment | 0%, both stood every look | 0%, both stood every look |
+| 100 | 27% | 14% |
+| 1,000 | 30% | 29% |
+| 5,000 | 25% | 21% |
 
-- **Bodies matter, unprompted:** a 260 lb strong back on a 185 lb weak tackler trucked 498 times and juked 5 in 500 reps. A 180 lb quick back on a 290 lb strong tackler juked 618 times and trucked 14.
-- **Learning you on the phone has not been shown to work.** Against four one-habit runners, 20 reps with 300 to 600 practice reps after each changed the tackler's result by less than the test can tell apart. A first version without the check made him worse. It may be that little is left to learn in a drill this small: 8,400 reps of full training against one fixed runner didn't help either, though against a man who only ran straight it took him from 3.6 to 2.7 yards.
+Both men learn at once, so a flat line is not "nothing learned": each gain by one is answered by the other. 1,000 reps take about 28 seconds on one core here.
+
+**An earlier version** (160,000 reps for yards, one seed, in this PR's history) had big backs trucking small tacklers and small backs juking big ones. That has not been checked on this version or on a second seed.
 
 ### Not in it
 

@@ -1,29 +1,36 @@
-/** Practice between snaps, off the page's thread (src/game/learned/session.ts `Practice`): a rep comes in, better brains go out. */
-import { learnedConfig } from '../../game/learned/mode';
-import { Practice, type Kept, type Nets, type Trained } from '../../game/learned/session';
+/** The learned drill's coach, off the page's thread (src/game/learned/session.ts `Coach`): reps and practice go in, better minds come out. */
+import { Coach, type Kept, type Lesson, type Nets, type Stage } from '../../game/learned/session';
 import type { Side } from '../../game/learned/brain';
-import type { Trace } from '../../game/learned/rep';
+import type { Assignments, Trace } from '../../game/learned/rep';
+import type { Situation } from '../../game/learned/situation';
 
-export type ToPractice =
-  | { type: 'start'; trained: Trained; kept: Kept | null; seed: number }
-  | { type: 'rep'; traces: Record<Side, Trace>; yours: Side | null; learn: Record<Side, boolean> }
-  | { type: 'reset' };
-export interface FromPractice { nets: Nets; practiced: number; kept: number; /** Resets so far: brains from before the last one are stale. */ resets: number }
+export type ToCoach =
+  | { type: 'start'; seed: number; kept: Kept | null; run: number }
+  | { type: 'set'; asks: Assignments; learn: Record<Side, boolean>; goal: Situation | null }
+  | { type: 'rep'; traces: Record<Side, Trace> }
+  | { type: 'practice'; reps: number };
+export interface FromCoach { run: number; nets: Nets; reps: number; left: number; curve: number[]; stages: Stage[]; lessons?: Partial<Record<Side, Lesson>>; kept: Kept }
 
-const SLICE_MS = 120;
-let p: Practice | null = null, resets = 0, timer: ReturnType<typeof setTimeout> | null = null;
-const post = (): void => { if (p) (self as unknown as { postMessage(m: FromPractice): void }).postMessage({ nets: p.now(), practiced: p.practiced, kept: p.adopted.back + p.adopted.tackler, resets }); };
+const SLICE_MS = 100;
+let coach: Coach | null = null, run = 0, timer: ReturnType<typeof setTimeout> | null = null;
+function post(lessons?: Partial<Record<Side, Lesson>>): void {
+  if (!coach) return;
+  const m: FromCoach = { run, nets: coach.nets, reps: coach.reps, left: coach.left, curve: coach.curve, stages: coach.stages, kept: coach.save(), ...(lessons ? { lessons } : {}) };
+  (self as unknown as { postMessage(x: FromCoach): void }).postMessage(m);
+}
 function go(): void {
   timer = null;
-  if (!p?.busy) return;
+  if (!coach?.left) return;
   const t0 = performance.now();
-  p.run(() => performance.now() - t0 > SLICE_MS);
+  coach.run(() => performance.now() - t0 > SLICE_MS);
   post();
-  if (p.busy) timer = setTimeout(go, 0);
+  if (coach.left) timer = setTimeout(go, 0);
 }
-self.onmessage = (e: MessageEvent<ToPractice>): void => {
+self.onmessage = (e: MessageEvent<ToCoach>): void => {
   const m = e.data;
-  if (m.type === 'start') p = new Practice(learnedConfig(), m.trained, m.kept, m.seed);
-  else if (m.type === 'reset') { p?.reset(); resets++; post(); }
-  else { p?.saw(m.traces, m.yours, m.learn); timer ??= setTimeout(go, 0); }
+  if (m.type === 'start') { coach = new Coach(m.seed, m.kept); run = m.run; post(); return; }
+  if (!coach) return;
+  if (m.type === 'set') { coach.ask(m.asks); coach.learn = m.learn; coach.goal = m.goal; }
+  else if (m.type === 'rep') post(coach.saw(m.traces));
+  else { coach.left = m.reps; if (m.reps) timer ??= setTimeout(go, 0); else post(); }
 };

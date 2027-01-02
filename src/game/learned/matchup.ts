@@ -9,7 +9,6 @@ import {
   applyPresnapInputs,
   createPlay,
   nextFloat,
-  resolveConfig,
   type Body,
   type DeepPartial,
   type GameConfig,
@@ -19,6 +18,7 @@ import {
   type Ratings,
   type ResolvedConfig,
 } from '../../../engine/src';
+import { depthFor, LANE_YDS, type Situation } from './situation';
 
 /** Who you are this rep. */
 export type LearnedSeat = 'carry' | 'tackle' | 'watch';
@@ -30,13 +30,9 @@ export interface MatchupConfig {
   runId: string;
   /** The lane (yards): goal line to goal line, sideline to sideline, end zone. Stepping out ends the rep where he is. */
   lane: { lengthYds: number; widthYds: number; endZoneYds: number };
-  /** The rep snaps this far from the goal line; crossing it is the back's best result. */
-  yardsToGoal: number;
   /** Where they line up: the back behind the ball; the passer the engine needs stands aside and does nothing. */
   backSpot: { x: number; y: number };
   qbSpot: { x: number; y: number };
-  /** The tackler stands this far past the line. */
-  tacklerDepthYds: number;
   /** A rep runs this long at most, and this long without gaining ground, ms. */
   maxRepMs: number;
   stallMs: number;
@@ -51,11 +47,9 @@ export interface MatchupConfig {
 export const MATCHUP: MatchupConfig = {
   playId: 'learned_oklahoma',
   runId: 'directPower',
-  lane: { lengthYds: 40, widthYds: 16, endZoneYds: 10 },
-  yardsToGoal: 15,
+  lane: { lengthYds: 50, widthYds: 16, endZoneYds: 10 },
   backSpot: { x: 0, y: 5 },
   qbSpot: { x: -5, y: 7 },
-  tacklerDepthYds: 5,
   maxRepMs: 8000,
   stallMs: 2500,
   backRatings: ['speed', 'acceleration', 'agility', 'strength', 'elusiveness', 'ballSecurity', 'awareness', 'jumping'],
@@ -87,22 +81,22 @@ export function drawPair(seed: number, c: MatchupConfig = MATCHUP): Pair {
 export const laneBase = (base: GameConfig = DEFAULT_GAME_CONFIG, c: MatchupConfig = MATCHUP): GameConfig => ({ ...base, sport: { ...base.sport, field: { ...base.sport.field, ...c.lane } } });
 
 /** The layer that makes the rep: a direct snap to a lone back, one man over the ball, both driven by inputs. */
-export function matchupLayer(base: GameConfig = DEFAULT_GAME_CONFIG, c: MatchupConfig = MATCHUP): DeepPartial<LayeredConfig> {
+export function matchupLayer(depthYds: number, base: GameConfig = DEFAULT_GAME_CONFIG, c: MatchupConfig = MATCHUP): DeepPartial<LayeredConfig> {
   const runs = base.run.plays.some((p) => p.id === c.runId) ? base.run.plays : [...base.run.plays, ...EXTRA_RUN_PLAYS.filter((p) => p.id === c.runId)];
   return {
     run: { plays: runs },
     plays: { entries: [...base.plays.entries.filter((p) => p.id !== c.playId), { id: c.playId, label: 'Oklahoma', type: 'run', runId: c.runId, side: 'strong' }] },
-    formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, receiverRoles: ['RB'], qbSpot: c.qbSpot, backSpots: [c.backSpot], defenseBands: [{ depthYds: c.tacklerDepthYds, weight: 1 }] },
+    formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, receiverRoles: ['RB'], qbSpot: c.qbSpot, backSpots: [c.backSpot], defenseBands: [{ depthYds, weight: 1 }] },
     // Both men answer to inputs, whoever gives them (you or a brain): the engine decides nothing for either.
     qb: { policy: 'player' },
+    defense: { policy: 'stand' },
     yac: { maxMs: c.maxRepMs, stallMs: c.stallMs, carrier: { control: 'player' } },
     sim: { maxPlayDurationMs: c.maxRepMs },
     next: { bc: { reach: { sticks: false } } },
   };
 }
 
-/** The rep's config, the same for everyone (your own feature switches don't change what the brains were trained on). */
-export const matchupConfig = (extra: readonly DeepPartial<LayeredConfig>[] = [], c: MatchupConfig = MATCHUP): ResolvedConfig => resolveConfig(laneBase(DEFAULT_GAME_CONFIG, c), ...extra, matchupLayer(DEFAULT_GAME_CONFIG, c));
+export { depthFor };
 
 /** The two men's ids in a lined-up rep. */
 export function idsOf(s: Pick<PlayState, 'disks'>): { back: string; tackler: string } {
@@ -114,8 +108,8 @@ export function idsOf(s: Pick<PlayState, 'disks'>): { back: string; tackler: str
 let spots: { back: string; tackler: string } | null = null;
 
 /** A rep's setup: its seed and the two men on their spots. */
-export function matchupSetup(config: ResolvedConfig, seed: number, pair: Pair, c: MatchupConfig = MATCHUP): PlaySetup {
-  const at: PlaySetup = { down: 1, distance: c.yardsToGoal, yardsToGoal: c.yardsToGoal, seed: seed >>> 0 };
+export function matchupSetup(config: ResolvedConfig, seed: number, pair: Pair, sit: Situation): PlaySetup {
+  const at: PlaySetup = { down: sit.down, distance: sit.distance, yardsToGoal: Math.min(sit.yardsToGoal, LANE_YDS), seed: seed >>> 0 };
   spots ??= idsOf(createPlay(config, at));
   return { ...at, ratings: { [spots.back]: pair.back.ratings, [spots.tackler]: pair.tackler.ratings }, bodies: { [spots.back]: pair.back.body, [spots.tackler]: pair.tackler.body } };
 }

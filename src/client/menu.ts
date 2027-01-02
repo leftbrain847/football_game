@@ -39,7 +39,7 @@ export function showMenu(): void {
         menuTile(oklahomaTile().title, oklahomaTile().sub, () => void startOklahoma(showMenu)),
         menuTile(DEFAULT_TUTORIAL.words.learn, DEFAULT_TUTORIAL.words.tile, () => startTutorial(showMenu, () => startGameFlow(showMenu))),
         // The learned matchups' MVP (docs/decisions/learned_matchups.md): take this line out and the mode is gone.
-        menuTile('Learned Oklahoma', 'One on one · they learn from you', () => void startLearned(showMenu)),
+        menuTile('Learned Oklahoma', 'Two empty minds · you teach them', () => void startLearned(showMenu)),
         // Next gameplay on (the gear sheet): its drills. Off, the menu is as it always was.
         ...(drills ? [menuTile(DRILL_COPY.title, drillsTile(drills), () => startDrills(showMenu))] : []),
       ]),

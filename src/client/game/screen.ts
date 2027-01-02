@@ -3747,7 +3747,7 @@ export function runGame(
     if (seat === 'tackle') takeDefender(defaultDefender(curr, cfg()));
     stage = advance(stage, { type: 'called' });
     theirSnapAt = null;
-    learnedSnapAt = seat === 'watch' ? performance.now() + learned!.watchBeatMs : null;
+    learnedSnapAt = seat === 'watch' && learned!.watchBeatMs !== null ? performance.now() + learned!.watchBeatMs : null;
     learnedControls();
     rig.snap();
     ballTrim = NO_OFFSET;

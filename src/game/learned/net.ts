@@ -6,14 +6,17 @@ export interface Net { inputs: number; hidden: number; outputs: number; w: Float
 
 export const netSize = (i: number, h: number, o: number): number => (i + 1) * h + (h + 1) * h + (h + 1) * o;
 
-/** A new net with small seeded weights (`draw`: uniform in [0, 1)). */
+/**
+ * A new mind: every option worth exactly 0, whatever he sees. Only the layers that read the field start from seeded
+ * numbers (`draw`, uniform in [0, 1)); they change nothing until he has learned something, but he can't learn without them.
+ */
 export function newNet(inputs: number, hidden: number, outputs: number, draw: () => number): Net {
   const w = new Float32Array(netSize(inputs, hidden, outputs));
   const a = (inputs + 1) * hidden, b = a + (hidden + 1) * hidden;
   for (let k = 0; k < w.length; k++) {
     const fan = k < a ? inputs : hidden;
     const bias = k < a ? (k + 1) % (inputs + 1) === 0 : (k - (k < b ? a : b) + 1) % (hidden + 1) === 0;
-    w[k] = bias ? 0 : ((draw() * 2 - 1) * Math.sqrt(6 / fan)) * (k < b ? 1 : 0.1);
+    w[k] = bias ? 0 : ((draw() * 2 - 1) * Math.sqrt(6 / fan)) * (k < b ? 1 : 0);
   }
   return { inputs, hidden, outputs, w };
 }

@@ -1,7 +1,7 @@
 /**
  * How a man learns (docs/decisions/learned_matchups.md): every look of every rep is kept (what he saw, what he did, the
  * yards until the next look); he goes over them again and again, moving what he thinks each option is worth toward what it
- * led to. The same learner runs the long training and the practice on your phone. The tackler's yards are the back's, negated.
+ * led to. The same learner runs the long training and the practice on your phone. What a look is worth is what his assignment pays (`rep.ts` `payOf`).
  */
 import { SEEN, optionsOf, type Side } from './brain';
 import { Adam, backward, copyNet, forward, scratchOf, type Net, type Scratch } from './net';
@@ -36,17 +36,19 @@ export class Learner {
     this.adam = new Adam(net.w.length, c.rate);
   }
   get size(): number { return this.n; }
+  /** Drop what he has kept (his assignment changed: it was paid by another). */
+  forget(): void { this.n = 0; this.at = 0; }
 
   /** Keep a rep. */
   add(t: Trace): void {
-    const sign = this.side === 'back' ? 1 : -1, K = this.c.ahead;
+    const K = this.c.ahead;
     for (let i = 0; i < t.n; i++) {
       const k = this.at, to = Math.min(t.n, i + K);
       let r = 0;
       for (let j = i; j < to; j++) r += t.got[j]!;
       this.seen.set(t.seen.subarray(i * SEEN, (i + 1) * SEEN), k * SEEN);
       this.did[k] = t.did[i]!;
-      this.got[k] = r * sign;
+      this.got[k] = r;
       this.over[k] = to >= t.n ? 1 : 0;
       if (to < t.n) { this.then.set(t.seen.subarray(to * SEEN, (to + 1) * SEEN), k * SEEN); this.open[k] = t.open[to]!; }
       this.at = (k + 1) % this.c.keep;
@@ -54,13 +56,13 @@ export class Learner {
     }
   }
 
-  /** One pass over a handful of kept looks; returns the average miss (squared, before the step). */
-  step(draw: () => number): number {
+  /** One pass over a handful of kept looks (only the last `recent`, if given); returns the average miss (squared, before the step). */
+  step(draw: () => number, recent = this.n): number {
     if (this.n === 0) return 0;
     const B = this.c.batch, O = optionsOf(this.side);
     let miss = 0;
     for (let b = 0; b < B; b++) {
-      const k = Math.min(this.n - 1, Math.floor(draw() * this.n));
+      const back = Math.min(recent - 1, Math.floor(draw() * recent)), k = (this.at - 1 - back + this.c.keep) % this.c.keep;
       let y = this.got[k]!;
       if (!this.over[k]) {
         // The best next option by his own eyes, priced by the steadier copy (so one lucky rep doesn't feed itself).

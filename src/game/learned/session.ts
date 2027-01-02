@@ -1,330 +1,274 @@
 /**
- * A session in the learned drill (docs/decisions/learned_matchups.md): who you are, how sharp they are, who is still
- * learning, and what they have learned on this phone. They start from the long training (`trained.json`). After each rep
- * the side whose learning is on goes over it, builds a picture of your habits, and runs quick practice reps against that
- * picture until the next snap. A rep itself is always played with brains that don't change during it. No DOM, no storage.
+ * The learned drill (docs/decisions/learned_matchups.md). Both men start with nothing: every option worth 0 and no
+ * assignment, so they stand there. You give each an assignment (a goal, never how to reach it) and practice; you watch
+ * what each thinks his options are worth. `Coach` is the learning (a worker runs it on your phone, a script runs the long
+ * ones); `LearnedSession` is the rep on your screen. A rep is always played with minds that don't change during it.
+ * No DOM, no storage.
  */
-import { nextFloat, step, type PlayerInput, type PlayState, type ResolvedConfig } from '../../../engine/src';
-import { CHOICE, LOOK_TICKS, SEEN, YARD_UNIT, openOptions, optionsOf, see, wordsOf, type ChoiceConfig, type Side } from './brain';
+import { nextFloat, step, type PlayerInput, type PlayState } from '../../../engine/src';
+import { BACK_OPTIONS, DIVE, SEEN, decide, optionsOf, rollFor, wordsOf, type Look, type Side } from './brain';
 import { Learner, LEARN } from './learn';
-import { drawPair, lineUpRep, matchupSetup, type LearnedSeat, type Pair } from './matchup';
-import { Adam, backward, copyNet, forward, packNet, scratchOf, unpackNet, type Net, type PackedNet, type Scratch } from './net';
-import { brainDriver, playRep, RepDriver, standing, type Chooser, type Trace } from './rep';
+import { lineUpRep, matchupSetup, type LearnedSeat, type Pair } from './matchup';
+import { drawRep, sceneOf, type RepSpec, type Scene } from './mode';
+import { copyNet, forward, newNet, packNet, scratchOf, unpackNet, type Net, type PackedNet } from './net';
+import { brainDriver, gainOf, playRep, RepDriver, type Assignment, type Assignments, type Chooser, type Trace } from './rep';
+import { beyondOf, epaOf, GOALS, goalSituation, madeIt, type Situation } from './situation';
 
-export type Level = 'easy' | 'normal' | 'hard';
-export interface LevelConfig { label: string; lookTicks: number; choice: ChoiceConfig }
-export const LEVELS: Record<Level, LevelConfig> = {
-  easy: { label: 'Easy', lookTicks: 8, choice: { mixYds: 1.5, stickYds: 0.5 } },
-  normal: { label: 'Normal', lookTicks: 4, choice: { mixYds: 0.5, stickYds: 0.2 } },
-  hard: { label: 'Hard', lookTicks: LOOK_TICKS, choice: CHOICE },
-};
+export const SIDES: readonly Side[] = ['back', 'tackler'];
+export type Nets = Record<Side, Net>;
+
+export interface CoachConfig {
+  hidden: number; keep: number; rate: number;
+  /** How often he tries something at random: this much at his first rep, falling to `least` by `settled` reps. */
+  first: number; least: number; settled: number;
+  /** Learning steps a practice rep: more while there is little to go over. */
+  steps: number; earlySteps: number; earlyReps: number;
+  /** Steps spent on a rep you just saw, by itself. */
+  repSteps: number;
+  /** He is saved as he was at these many reps. */
+  stages: readonly number[];
+  /** A point of the curve is this many practice reps. */
+  curveReps: number;
+}
+export const COACH: CoachConfig = { hidden: 48, keep: 60_000, rate: 1e-3, first: 0.6, least: 0.08, settled: 4000, steps: 1.2, earlySteps: 3, earlyReps: 1500, repSteps: 10, stages: [0, 100, 1000, 5000, 20_000], curveReps: 50 };
+
+export interface Stage { reps: number; back: PackedNet; tackler: PackedNet }
+/** The option whose worth a rep moved most for a man, on average over what he saw in it. */
+export interface Lesson { option: number; from: number; to: number }
+/** What the phone keeps between visits. */
+export interface Kept { version: number; seed: number; reps: number; asks: Assignments; stages: Stage[]; now: Stage; curve: number[] }
+export const KEPT_VERSION = 3;
+
+const fits = (n: Net | null, side: Side): n is Net => !!n && n.inputs === SEEN && n.outputs === optionsOf(side);
+
+/** Two new minds from a seed. */
+export function freshNets(seed: number, hidden = COACH.hidden): Nets {
+  let r = (seed * 7919) >>> 0;
+  const draw = (): number => { const x = nextFloat(r); r = x.state; return x.value; };
+  return { back: newNet(SEEN, hidden, optionsOf('back'), draw), tackler: newNet(SEEN, hidden, optionsOf('tackler'), draw) };
+}
+const unpackStage = (s: Stage): Nets | null => { const back = unpackNet(s.back), tackler = unpackNet(s.tackler); return fits(back, 'back') && fits(tackler, 'tackler') ? { back, tackler } : null; };
+/** Something stored, if it is whole and from this version; else null (they start from zero). */
+export function readKept(v: unknown): Kept | null {
+  const k = v as Kept | null;
+  try { return k && k.version === KEPT_VERSION && Array.isArray(k.stages) && Array.isArray(k.curve) && unpackStage(k.now) && k.stages.every((s) => unpackStage(s)) ? k : null; } catch { return null; }
+}
+
+/** How often a man tries things at random after `reps` of practice. */
+export const wanderAt = (reps: number, c: CoachConfig = COACH): number => Math.max(c.least, c.first * (1 - reps / c.settled));
+
+export class Coach {
+  nets: Nets; reps: number; asks: Assignments; stages: Stage[]; curve: number[];
+  /** Practice reps still to run. */
+  left = 0;
+  goal: Situation | null = null;
+  learn: Record<Side, boolean> = { back: true, tackler: true };
+  private learners: Record<Side, Learner>;
+  private made = 0; private counted = 0; private due = 0;
+  private rng: number;
+  constructor(readonly seed: number, kept: Kept | null = null, readonly c: CoachConfig = COACH) {
+    this.nets = (kept && unpackStage(kept.now)) || freshNets(seed, c.hidden);
+    this.reps = kept?.reps ?? 0;
+    this.asks = { ...(kept?.asks ?? { back: 'none', tackler: 'none' }) };
+    this.stages = kept ? [...kept.stages] : [this.stage()];
+    this.curve = kept ? [...kept.curve] : [];
+    this.rng = (Math.imul(seed + 1, 0x9e3779b1) ^ this.reps) >>> 0;
+    this.learners = { back: this.learner('back'), tackler: this.learner('tackler') };
+  }
+  private learner(side: Side): Learner { return new Learner(this.nets[side], side, { ...LEARN, keep: this.c.keep, rate: this.c.rate, refresh: 200 }); }
+  private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
+  stage(): Stage { return { reps: this.reps, back: packNet(this.nets.back), tackler: packNet(this.nets.tackler) }; }
+  save(): Kept { return { version: KEPT_VERSION, seed: this.seed, reps: this.reps, asks: this.asks, stages: this.stages, now: this.stage(), curve: this.curve }; }
+
+  /** A man's new assignment: what he knows stays, what he was paid for the old one is dropped. */
+  ask(asks: Assignments): void {
+    for (const s of SIDES) if (asks[s] !== this.asks[s]) this.learners[s].forget();
+    this.asks = { ...asks };
+  }
+  /** Who learns now. A man with no assignment has nothing to learn from. */
+  private learns(side: Side): boolean { return this.learn[side] && this.asks[side] !== 'none'; }
+
+  /** A rep that was played on the screen: each man goes over it by itself, and what moved most is his lesson. */
+  saw(traces: Record<Side, Trace>): Partial<Record<Side, Lesson>> {
+    const out: Partial<Record<Side, Lesson>> = {};
+    for (const side of SIDES) {
+      const t = traces[side];
+      if (!this.learns(side) || t.n === 0) continue;
+      const l = this.learners[side], was = means(this.nets[side], t);
+      l.add(t);
+      for (let i = 0; i < this.c.repSteps; i++) l.step(this.draw, t.n);
+      const is = means(this.nets[side], t);
+      let best = -1;
+      for (let o = 0; o < was.length; o++) if (!Number.isNaN(was[o]!) && (best < 0 || Math.abs(is[o]! - was[o]!) > Math.abs(is[best]! - was[best]!))) best = o;
+      if (best >= 0) out[side] = { option: best, from: was[best]!, to: is[best]! };
+    }
+    if (SIDES.some((s) => out[s])) this.count(1);
+    return out;
+  }
+  private count(n: number): void {
+    this.reps += n;
+    if (this.c.stages.some((s) => s > 0 && this.reps >= s && this.reps - n < s)) this.stages.push(this.stage());
+  }
+  /** Run what is left of the practice until `until()` says stop. */
+  run(until: () => boolean): void {
+    while (this.left > 0 && !until()) {
+      const seed = Math.floor(this.draw() * 0xffffffff), rep = drawRep(seed, this.goal), w = wanderAt(this.reps, this.c);
+      const x = playRep(seed, rep, (c) => ({ back: brainDriver(this.nets.back, c, seed, this.learns('back') ? w : 0, this.draw), tackler: brainDriver(this.nets.tackler, c, seed, this.learns('tackler') ? w : 0, this.draw) }), this.asks);
+      for (const side of SIDES) if (this.learns(side)) this.learners[side].add(x.driver.traces[side]);
+      for (this.due += this.reps < this.c.earlyReps ? this.c.earlySteps : this.c.steps; this.due >= 1; this.due--) for (const side of SIDES) if (this.learns(side)) this.learners[side].step(this.draw);
+      this.made += madeIt(rep.sit, x.yards) ? 1 : 0;
+      if (++this.counted >= this.c.curveReps) { this.curve.push(Math.round((100 * this.made) / this.counted)); this.made = this.counted = 0; }
+      this.left--;
+      if (SIDES.some((s) => this.learns(s))) this.count(1);
+    }
+  }
+}
+
+/** What he thinks each option is worth, on average over the looks of a rep it was open in. */
+function means(net: Net, t: Trace): number[] {
+  const s = scratchOf(net), sum = new Array<number>(net.outputs).fill(0), n = new Array<number>(net.outputs).fill(0);
+  for (let i = 0; i < t.n; i++) { const q = forward(net, t.seen, i * SEEN, s); for (let o = 0; o < net.outputs; o++) if (t.open[i]! & (1 << o)) { sum[o]! += q[o]!; n[o]!++; } }
+  return sum.map((v, o) => (n[o] ? v / n[o]! : NaN));
+}
+
 export const SPEEDS = [1, 2, 4] as const;
+export interface LearnedSettings {
+  seat: LearnedSeat;
+  asks: Assignments;
+  learn: Record<Side, boolean>;
+  /** Yards to the line (`GOALS`), or `any`: any down, distance and spot, a new one each rep. */
+  goal: number | 'any';
+  speed: number;
+  /** The same two men every rep. */
+  same: boolean;
+  /** A saved stage to play as (an index into `Kept.stages`), or null: as they are now. */
+  stage: number | null;
+}
+export const DEFAULT_LEARNED: LearnedSettings = { seat: 'watch', asks: { back: 'none', tackler: 'none' }, learn: { back: true, tackler: true }, goal: 4, speed: 1, same: true, stage: null };
 
-export interface LearnedSettings { seat: LearnedSeat; level: Level; learn: Record<Side, boolean>; speed: number }
-export const DEFAULT_LEARNED: LearnedSettings = { seat: 'carry', level: 'normal', learn: { back: true, tackler: true }, speed: 1 };
-
+const ASKS: readonly string[] = ['none', 'line', 'epa'];
 /** Read settings someone stored: anything unknown falls back to the default. */
 export function readLearned(v: unknown): LearnedSettings {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<LearnedSettings>, D = DEFAULT_LEARNED;
+  const ask = (s: Side): Assignment => (typeof o.asks?.[s] === 'string' && ASKS.includes(o.asks[s]) ? o.asks[s] : D.asks[s]);
+  const on = (s: Side): boolean => (typeof o.learn?.[s] === 'boolean' ? o.learn[s] : D.learn[s]);
   return {
     seat: o.seat === 'carry' || o.seat === 'tackle' || o.seat === 'watch' ? o.seat : D.seat,
-    level: o.level !== undefined && Object.hasOwn(LEVELS, o.level) ? o.level : D.level,
-    learn: { back: typeof o.learn?.back === 'boolean' ? o.learn.back : D.learn.back, tackler: typeof o.learn?.tackler === 'boolean' ? o.learn.tackler : D.learn.tackler },
+    asks: { back: ask('back'), tackler: ask('tackler') }, learn: { back: on('back'), tackler: on('tackler') },
+    goal: o.goal === 'any' || (GOALS as readonly unknown[]).includes(o.goal) ? o.goal! : D.goal,
     speed: (SPEEDS as readonly number[]).includes(o.speed as number) ? o.speed! : D.speed,
+    same: typeof o.same === 'boolean' ? o.same : D.same,
+    stage: null,
   };
 }
 
-export interface Trained { version: number; reps: number; back: PackedNet; tackler: PackedNet }
-
-export interface PracticeConfig {
-  /** Looks of yours kept for the picture of your habits, and passes over them after each rep. */
-  habits: number; passes: number; habitRate: number;
-  /** Practice reps against that picture; the rest are against the trained man, so he doesn't forget everyone else. */
-  againstYou: number;
-  wander: number; keep: number; rate: number;
-  /** Learning steps after each practice rep. */
-  stepsPerRep: number;
-  /** Once he has run this many since your last rep he waits for the next (battery). */
-  most: number;
-  /** Looks ahead a look is taught by, looks a step, and whether only the last layer moves (`LearnConfig`). */
-  ahead: number; batch: number; top: boolean;
-  /** Reps against the trained man he goes over before the first of yours counts, so a few reps of yours aren't all he knows. */
-  warm: number;
-  /** Every this many practice reps what he has learned is played against what he plays now, on the same this many reps; it is his only if it did better. */
-  checkEvery: number; checkReps: number;
-}
-export const PRACTICE: PracticeConfig = { habits: 1500, passes: 60, habitRate: 1e-3, againstYou: 0.75, wander: 0.12, keep: 60_000, rate: 5e-4, stepsPerRep: 1.2, most: 1500, ahead: 4, batch: 64, top: false, warm: 60, checkEvery: 400, checkReps: 150 };
-
-/** A picture of how you play: how likely each option is from what you see, learned from your own reps. */
-export class Habits {
-  net: Net; n = 0;
-  private seen: Float32Array; private open: Uint16Array; private did: Uint8Array; private at = 0;
-  private adam: Adam; private g: Float32Array; private err: Float32Array; private s: Scratch;
-  constructor(from: Net, readonly side: Side, readonly c: PracticeConfig = PRACTICE) {
-    this.net = copyNet(from);
-    // The trained man's yards read as leanings: two options half a yard apart are about 1 to 3.
-    const O = from.outputs, H = from.hidden, k = this.net.w.length - (H + 1) * O;
-    for (let i = k; i < this.net.w.length; i++) this.net.w[i]! *= YARD_UNIT * 2;
-    this.seen = new Float32Array(c.habits * SEEN); this.open = new Uint16Array(c.habits); this.did = new Uint8Array(c.habits);
-    this.adam = new Adam(this.net.w.length, c.habitRate); this.g = new Float32Array(this.net.w.length); this.err = new Float32Array(O); this.s = scratchOf(from);
-  }
-  add(t: Trace): void {
-    for (let i = 0; i < t.n; i++) {
-      this.seen.set(t.seen.subarray(i * SEEN, (i + 1) * SEEN), this.at * SEEN);
-      this.open[this.at] = t.open[i]!; this.did[this.at] = t.did[i]!;
-      this.at = (this.at + 1) % this.c.habits; this.n = Math.min(this.c.habits, this.n + 1);
-    }
-  }
-  private odds(open: number): Float32Array {
-    const q = this.s.out, O = this.net.outputs;
-    let top = -Infinity, sum = 0;
-    for (let o = 0; o < O; o++) if (open & (1 << o)) top = Math.max(top, q[o]!);
-    for (let o = 0; o < O; o++) { const p = open & (1 << o) ? Math.exp(q[o]! - top) : 0; this.err[o] = p; sum += p; }
-    for (let o = 0; o < O; o++) this.err[o]! /= sum;
-    return this.err;
-  }
-  study(draw: () => number): void {
-    if (this.n === 0) return;
-    for (let b = 0; b < 32; b++) {
-      const k = Math.min(this.n - 1, Math.floor(draw() * this.n));
-      forward(this.net, this.seen, k * SEEN, this.s);
-      const e = this.odds(this.open[k]!);
-      e[this.did[k]!]! -= 1;
-      backward(this.net, this.seen, k * SEEN, this.s, e, this.g);
-    }
-    this.adam.step(this.net.w, this.g, 1 / 32);
-  }
-  /** You, as he pictures you. */
-  driver(config: ResolvedConfig, draw: () => number): Chooser {
-    const x = new Float32Array(SEEN);
-    return (s) => {
-      see(s, config, x);
-      forward(this.net, x, 0, this.s);
-      const p = this.odds(openOptions(s, config, this.side));
-      let r = draw();
-      for (let o = 0; o < p.length; o++) { if (p[o] === 0) continue; r -= p[o]!; if (r < 0) return o; }
-      return p.findIndex((v) => v > 0);
-    };
-  }
-}
-
-/** A rep as it can be played again exactly (`replayRep`), small enough to send: its seed (which draws the men too), your inputs at their engine ticks, and what each brain picked at each look (one letter a look). */
-export interface RepRecord { seed: number; seat: LearnedSeat; level: Level; yards: number; yours: [number, PlayerInput][]; picks: Record<Side, string> }
+/** A rep as it can be played again exactly (`replayRep`): its seed (which draws the men), your inputs at their engine ticks, and what each mind picked at each look (one letter a look). */
+export interface RepRecord { seed: number; seat: LearnedSeat; asks: Assignments; sit: Situation; yards: number; epa: number; yours: [number, PlayerInput][]; picks: Record<Side, string> }
+/** What the share sheet sends. */
+export interface SentReps { kind: 'learned_oklahoma'; version: number; seed: number; practiced: number; reps: RepRecord[] }
+const yourSide = (seat: LearnedSeat): Side | null => (seat === 'carry' ? 'back' : seat === 'tackle' ? 'tackler' : null);
 
 /** The same rep again, both men's looks written down as when it was played. */
-export function replayRep(config: ResolvedConfig, r: RepRecord): { state: PlayState; traces: Record<Side, Trace> } {
-  const y: Side | null = r.seat === 'carry' ? 'back' : r.seat === 'tackle' ? 'tackler' : null, L = LEVELS[r.level].lookTicks, at = { back: 0, tackler: 0 };
+export function replayRep(r: RepRecord): { state: PlayState; traces: Record<Side, Trace> } {
+  const y = yourSide(r.seat), at = { back: 0, tackler: 0 }, scene = sceneOf(r.sit), { config } = scene;
   const said = (side: Side): Chooser | null => (side === y ? null : () => Math.max(0, r.picks[side].charCodeAt(at[side]++) - 97));
-  const d = new RepDriver(config, { back: said('back'), tackler: said('tackler') }, { back: L, tackler: L });
-  let s = step(lineUpRep(config, matchupSetup(config, r.seed, drawPair(r.seed))), [{ type: 'snap' }], config);
+  const d = new RepDriver(scene, { back: said('back'), tackler: said('tackler') }, r.asks);
+  let s = step(lineUpRep(config, matchupSetup(config, r.seed, drawRep(r.seed, r.sit).pair, r.sit)), [{ type: 'snap' }], config);
   for (let i = 0; i < 400 && s.phase !== 'resolved'; i++) s = step(s, d.inputs(s, r.yours.filter(([t]) => t === s.tick).map(([, x]) => x)), config);
   d.end(s);
   return { state: s, traces: d.traces };
 }
-/** What the share sheet sends. */
-export interface SentReps { kind: 'learned_oklahoma'; version: number; trained: number; reps: RepRecord[] }
 
 export interface RepStory { headline: string; detail: string; good: boolean }
-
-
-const SIDES: readonly Side[] = ['back', 'tackler'];
-export type Nets = Record<Side, Net>;
-/** What a phone keeps of their learning between visits. */
-export interface Kept { trained: number; back: PackedNet; tackler: PackedNet; practiced: number }
-
-/** The trained brains, checked against this build. */
-export function trainedNets(t: Trained): Nets {
-  const back = unpackNet(t.back), tackler = unpackNet(t.tackler);
-  if (!fits(back, 'back') || !fits(tackler, 'tackler')) throw new Error('The trained brains do not fit this build');
-  return { back, tackler };
-}
-/** What was kept, or the training where it was broken, missing or learned on an older one. */
-export function netsFrom(t: Trained, kept: Kept | null): Nets {
-  const T = trainedNets(t), k = kept && kept.trained === t.version ? kept : null;
-  const own = (s: Side): Net => { const n = k?.[s] ? unpackNet(k[s]) : null; return fits(n, s) ? n : T[s]; };
-  return { back: own('back'), tackler: own('tackler') };
-}
-
-/**
- * The learning between snaps: a rep comes in, he goes over it, then runs practice reps against his picture of you. Runs
- * in a worker where there is one (src/client/game/learned.worker.ts), so the field never waits for it.
- */
-export class Practice {
-  practiced: number;
-  nets: Nets;
-  private readonly trained: Nets;
-  private learners: Partial<Record<Side, Learner>> = {};
-  private habits: Partial<Record<Side, Habits>> = {};
-  private yours: Side | null = null;
-  private learn: Record<Side, boolean> = { back: false, tackler: false };
-  private since = Infinity;
-  private owed = 0;
-  private steps: Record<Side, number> = { back: 0, tackler: 0 };
-  private check: { side: Side; at: number; seed: number; diff: number } | null = null;
-  private checks: Side[] = [];
-  private sinceCheck = 0;
-  /** What he learned passed its check and is how he plays now: how many times, this visit. */
-  adopted: Record<Side, number> = { back: 0, tackler: 0 };
-  private rng: number;
-  constructor(readonly config: ResolvedConfig, trained: Trained, kept: Kept | null, seed: number, readonly c: PracticeConfig = PRACTICE) {
-    this.trained = trainedNets(trained);
-    this.nets = netsFrom(trained, kept);
-    this.practiced = kept?.trained === trained.version ? kept.practiced : 0;
-    this.rng = (seed ^ 0x6d2b79f5) >>> 0;
-  }
-  private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
-  private learner(side: Side): Learner {
-    const had = this.learners[side];
-    if (had) return had;
-    const l = (this.learners[side] = new Learner(copyNet(this.nets[side]), side, { ...LEARN, keep: this.c.keep, rate: this.c.rate, ahead: this.c.ahead, batch: this.c.batch, top: this.c.top, refresh: 200 }));
-    for (let i = 0; i < this.c.warm; i++) {
-      const seed = Math.floor(this.draw() * 0xffffffff), d = (s: Side): Chooser => brainDriver(this.trained[s], this.config, seed, undefined, this.c.wander, this.draw);
-      l.add(playRep(this.config, seed, drawPair(seed), { back: d('back'), tackler: d('tackler') }).driver.traces[side]);
-    }
-    return l;
-  }
-  /** A rep that was played: `yours` = the man you drove, `learn` = who learns. */
-  saw(traces: Record<Side, Trace>, yours: Side | null, learn: Record<Side, boolean>): void {
-    this.yours = yours;
-    this.learn = { ...learn };
-    if (yours) { (this.habits[yours] ??= new Habits(this.trained[yours], yours, this.c)).add(traces[yours]); this.owed = this.c.passes; }
-    let any = false;
-    for (const side of SIDES) if (learn[side]) { this.learner(side).add(traces[side]); any = true; }
-    this.since = any ? 0 : Infinity;
-  }
-  /** Is there practice left to do before the next snap? */
-  get busy(): boolean { return this.owed > 0 || !!this.check || this.checks.length > 0 || this.since < this.c.most; }
-
-  /** Practice until `until()` says stop. Returns the reps run. */
-  run(until: () => boolean): number {
-    let n = 0;
-    const y = this.yours;
-    while (this.busy && !until()) {
-      if (this.owed > 0) { this.owed--; if (y) this.habits[y]?.study(this.draw); continue; }
-      if (this.check || this.checks.length) { this.checkOne(); continue; }
-      const seed = Math.floor(this.draw() * 0xffffffff);
-      const drive = (side: Side): Chooser => {
-        const h = side === y ? this.habits[side] : undefined;
-        if (h && this.draw() < this.c.againstYou) return h.driver(this.config, this.draw);
-        // A side that isn't learning is played as he is; one that is tries things.
-        return brainDriver(side === y ? this.trained[side] : this.learn[side] ? this.learner(side).net : this.nets[side], this.config, seed, undefined, this.learn[side] ? this.c.wander : 0, this.draw);
-      };
-      const r = playRep(this.config, seed, drawPair(seed), { back: drive('back'), tackler: drive('tackler') });
-      for (const side of SIDES) {
-        if (!this.learn[side]) continue;
-        const l = this.learner(side);
-        // Your own side learns from your reps and the trained man's, not from a picture of you playing.
-        if (side !== y) l.add(r.driver.traces[side]);
-        this.steps[side] += side !== y ? this.c.stepsPerRep : this.c.stepsPerRep / 4;
-        while (this.steps[side] >= 1) { this.steps[side]--; l.step(this.draw); }
-      }
-      n++; this.since++; this.practiced++;
-      if (++this.sinceCheck >= this.c.checkEvery) { this.sinceCheck = 0; this.checks = SIDES.filter((s) => this.learn[s]); }
-    }
-    return n;
-  }
-  /** One rep of a check: the same men and the same opponent, once as he plays now and once with what he has learned. */
-  private checkOne(): void {
-    const k = (this.check ??= { side: this.checks.shift()!, at: 0, seed: Math.floor(this.draw() * 0xffffffff), diff: 0 });
-    const { side } = k, other: Side = side === 'back' ? 'tackler' : 'back', seed = (k.seed + Math.imul(k.at, 7919)) >>> 0, h = other === this.yours ? this.habits[other] : undefined;
-    const play = (net: Net): number => {
-      let r = seed;
-      const draw = (): number => { const x = nextFloat(r); r = x.state; return x.value; };
-      const foe = h && k.at % 4 !== 3 ? h.driver(this.config, draw) : brainDriver(this.trained[other], this.config, seed), me = brainDriver(net, this.config, seed);
-      return playRep(this.config, seed, drawPair(seed), side === 'back' ? { back: me, tackler: foe } : { back: foe, tackler: me }).yards * (side === 'back' ? 1 : -1);
-    };
-    k.diff += play(this.learner(side).net) - play(this.nets[side]);
-    if (++k.at < this.c.checkReps) return;
-    if (k.diff > 0) { this.nets[side] = copyNet(this.learner(side).net); this.adopted[side]++; }
-    this.check = null;
-  }
-  reset(): void {
-    this.check = null; this.checks = []; this.sinceCheck = 0;
-    this.nets = { back: copyNet(this.trained.back), tackler: copyNet(this.trained.tackler) };
-    this.learners = {}; this.habits = {}; this.practiced = 0; this.owed = 0; this.since = Infinity;
-  }
-  /** The brains as they are now, apart from the ones still learning. */
-  now(): Nets { return { back: copyNet(this.nets.back), tackler: copyNet(this.nets.tackler) }; }
-}
+/** What a man is thinking this moment. `tried`: he is trying something at random. */
+export interface Mind extends Look { tried: boolean }
 
 export class LearnedSession {
   rep = 0;
   seed: number;
-  pair: Pair;
-  readonly reps: RepRecord[] = [];
-  /** Yards of the reps in each seat this session. */
-  tally: Record<LearnedSeat, number[]> = { carry: [], tackle: [], watch: [] };
-  /** Practice reps run since the long training. */
-  practiced: number;
-  /** Times practice found something better this visit, and they changed. */
-  changes = 0;
-  /** The brains the next rep is played with (handed over by the practice between reps). */
+  spec: RepSpec;
   nets: Nets;
+  reps = 0;
+  stages: Stage[] = [];
+  curve: number[] = [];
+  /** Practice reps still running. */
+  left = 0;
+  mind: Partial<Record<Side, Mind>> = {};
+  readonly played: RepRecord[] = [];
+  tally: { made: boolean; epa: number }[] = [];
   private driver: RepDriver | null = null;
   private log: [number, PlayerInput][] = [];
   private picks: Record<Side, string> = { back: '', tackler: '' };
-  constructor(readonly config: ResolvedConfig, readonly trained: Trained, readonly settings: LearnedSettings, start: number, kept: Kept | null = null) {
-    this.nets = netsFrom(trained, kept);
-    this.practiced = kept?.trained === trained.version ? kept.practiced : 0;
+  private rng: number;
+  constructor(readonly settings: LearnedSettings, start: number, nets: Nets) {
+    this.nets = nets;
     this.seed = start >>> 0;
-    this.pair = drawPair(this.seed);
+    this.rng = (start ^ 0x6d2b79f5) >>> 0;
+    this.spec = drawRep(this.seed, this.goal);
   }
-  /** The man you drive, if any. */
-  get yours(): Side | null { return this.settings.seat === 'carry' ? 'back' : this.settings.seat === 'tackle' ? 'tackler' : null; }
+  private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
+  get yours(): Side | null { return yourSide(this.settings.seat); }
+  get goal(): Situation | null { return this.settings.goal === 'any' ? null : goalSituation(this.settings.goal); }
+  get pair(): Pair { return this.spec.pair; }
+  get scene(): Scene { return sceneOf(this.spec.sit); }
+  private get playing(): Nets { const st = this.settings.stage === null ? undefined : this.stages[this.settings.stage]; return (st && unpackStage(st)) || this.nets; }
 
-  /** The next rep: its men, and the brains as they are now. */
+  /** The next rep: its men, its situation, and the minds as they are now. */
   begin(): void {
     this.rep++;
-    this.seed = (this.seed + 0x9e3779b9) >>> 0;
-    this.pair = drawPair(this.seed);
+    if (!this.settings.same || this.rep === 1) this.seed = (this.seed + 0x9e3779b9) >>> 0;
     this.line();
   }
   /** The same rep lined up again (a setting changed before the snap). */
   line(): void {
-    const L = LEVELS[this.settings.level], y = this.yours;
+    const S = this.settings, y = this.yours, nets = this.playing;
+    this.spec = drawRep(this.seed, this.goal);
+    const scene = this.scene;
     this.picks = { back: '', tackler: '' };
+    this.mind = {};
     const d = (side: Side): Chooser | null => {
+      const tries = side !== y && S.stage === null && S.learn[side] && S.asks[side] !== 'none' ? wanderAt(this.reps) : 0;
       if (side === y) return null;
-      const b = brainDriver(this.nets[side], this.config, this.seed, L.choice);
-      return (s, x, last) => { const o = b(s, x, last); this.picks[side] += String.fromCharCode(97 + o); return o; };
+      const b = brainDriver(nets[side], scene, this.seed, tries, this.draw, (l, tried) => { this.mind[side] = { ...l, option: l.option, tried }; });
+      return (s, x, last) => { const o = b(s, x, last); this.mind[side]!.option = o; this.picks[side] += String.fromCharCode(97 + o); return o; };
     };
-    this.driver = new RepDriver(this.config, { back: d('back'), tackler: d('tackler') }, { back: L.lookTicks, tackler: L.lookTicks });
+    this.driver = new RepDriver(scene, { back: d('back'), tackler: d('tackler') }, S.asks);
     this.log = [];
   }
   inputs(s: PlayState, yours: readonly PlayerInput[]): PlayerInput[] {
+    // Lined up before the last practice ended: he plays with what he knows at the snap.
+    if (yours.some((i) => i.type === 'snap')) this.line();
     if (s.phase !== 'presnap') for (const i of yours) this.log.push([s.tick, i]);
-    return this.driver!.inputs(s, yours);
+    const out = this.driver!.inputs(s, yours), y = this.yours;
+    // Your own man's mind is shown too: what he would be thinking in your shoes.
+    if (y && s.phase === 'live' && s.yac) this.mind[y] = { ...decide(this.playing[y], s, this.scene, y, rollFor(this.seed, s.tick, y), null), option: -1, tried: false };
+    return out;
   }
-
-  /** The whistle: the rep is told and kept to send; its looks are for the practice (`Practice.saw`). */
+  /** The whistle: the rep is told and kept to send; its looks are for the coach (`Coach.saw`). */
   end(s: PlayState): { story: RepStory; traces: Record<Side, Trace> } {
-    const d = this.driver!, seat = this.settings.seat, y = this.yours;
+    const d = this.driver!, y = this.yours;
     d.end(s);
-    const yards = standing(s), got = s.result?.yards ?? 0, td = s.result?.reason === 'touchdown';
-    this.tally[seat].push(got);
-    this.reps.push({ seed: this.seed, seat, level: this.settings.level, yards: got, yours: this.log, picks: this.picks });
-    const headline = td ? 'Gone!' : yards < got ? 'Fumble!' : `${Math.round(got)} yard${Math.round(got) === 1 ? '' : 's'}`;
-    const words = SIDES.filter((x) => x !== y).map((x) => `${x === 'back' ? 'The back' : 'The tackler'} ${lastWords(d.traces[x], x)}`).filter((w) => !w.endsWith(' '));
-    return { story: { headline, detail: words.join(' · '), good: y === 'tackler' ? !td && got < 5 : td || got >= 5 }, traces: d.traces };
+    const sit = this.spec.sit, { yards, lost } = gainOf(s), epa = epaOf(sit, yards, lost), made = madeIt(sit, yards) && !lost, beyond = beyondOf(sit, yards), n = Math.round(yards);
+    this.tally.push({ made, epa });
+    this.played.push({ seed: this.seed, seat: this.settings.seat, asks: { ...this.settings.asks }, sit, yards, epa, yours: this.log, picks: this.picks });
+    const stood = SIDES.every((x) => x !== y && [...this.picks[x]].every((c) => c === 'a'));
+    const headline = stood ? 'Nobody moved' : lost ? 'Fumble!' : made ? 'Reached the line' : 'Stopped short';
+    const detail = stood ? 'Nothing is worth anything to them yet' : `${n} yard${Math.abs(n) === 1 ? '' : 's'}${beyond >= 1 ? ` · ${Math.round(beyond)} beyond` : ''} · ${epa >= 0 ? '+' : ''}${epa.toFixed(1)} EPA`;
+    return { story: { headline, detail, good: y === 'tackler' ? !made : made }, traces: d.traces };
   }
-
-  /** What this phone keeps between visits. */
-  save(): Kept { return { trained: this.trained.version, back: packNet(this.nets.back), tackler: packNet(this.nets.tackler), practiced: this.practiced }; }
-  /** The reps you played yourself, to send (watched ones teach nothing new). */
-  toSend(): SentReps | null {
-    const reps = this.reps.filter((r) => r.seat !== 'watch');
-    return reps.length ? { kind: 'learned_oklahoma', version: 1, trained: this.trained.version, reps } : null;
+  /** The reps you played yourself, to send. */
+  toSend(seed: number): SentReps | null {
+    const reps = this.played.filter((r) => r.seat !== 'watch');
+    return reps.length ? { kind: 'learned_oklahoma', version: KEPT_VERSION, seed, practiced: this.reps, reps } : null;
   }
 }
 
-function fits(n: Net | null, side: Side): n is Net { return !!n && n.inputs === SEEN && n.outputs === optionsOf(side); }
-
-/** What he did that mattered: his last move (or dive), else what he did most over the last looks. */
-function lastWords(t: Trace, side: Side): string {
-  const isMove = (o: number): boolean => (side === 'back' ? o >= 5 : o === 6);
-  for (let i = t.n - 1; i >= 0; i--) if (isMove(t.did[i]!)) return wordsOf(side, t.did[i]!);
-  const from = Math.max(0, t.n - 8), count = new Map<number, number>();
-  for (let i = from; i < t.n; i++) count.set(t.did[i]!, (count.get(t.did[i]!) ?? 0) + 1);
-  const best = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-  return best ? wordsOf(side, best[0]) : '';
-}
+/** A man's options as the mind panel groups them: what it is called, and which options it is the best of. */
+export const MIND_ROWS: Record<Side, readonly { label: string; of: readonly number[] }[]> = {
+  back: [
+    { label: 'Stand', of: [0] }, { label: 'Run upfield', of: [2, 3, 4] }, { label: 'Run wide', of: [1, 5] },
+    ...(['juke', 'spin', 'stiffArm', 'truck', 'hurdle'] as const).map((m) => ({ label: { juke: 'Juke', spin: 'Spin', stiffArm: 'Stiff-arm', truck: 'Truck', hurdle: 'Hurdle' }[m], of: BACK_OPTIONS.flatMap((o, i) => (o.move === m ? [i] : [])) })),
+  ],
+  tackler: [{ label: 'Stand', of: [0] }, { label: 'Attack', of: [1] }, { label: 'Cut him off', of: [2] }, { label: 'Take a side', of: [3, 4] }, { label: 'Give ground', of: [5] }, { label: 'Dive', of: [DIVE] }],
+};
+export { copyNet, wordsOf };
