@@ -250,7 +250,9 @@ export function duRushTick(state: PlayState, config: ResolvedConfig): PlayState 
   const across = acrossOf(toward);
   const steer = clamp(b.human.steer.x * across.x + b.human.steer.y * across.y, -1, 1);
   if (rush.overUntilMs <= now) {
-    const to = steer * R.setUp.steerLean;
+    // A driven blocker (`sim/minds.ts`) leans the way he works, not the way his man does.
+    const own = state.minds?.[b.blockers[0]!.id]?.go;
+    const to = (own ? clamp(own.x * across.x + own.y * across.y, -1, 1) : steer) * R.setUp.steerLean;
     const stepBy = R.setUp.leanPerS * dt;
     const lean = rush.lean < to ? Math.min(to, rush.lean + stepBy) : Math.max(to, rush.lean - stepBy);
     if (lean !== rush.lean) rush = { ...rush, lean };
