@@ -37,7 +37,7 @@ describe('the two dials', () => {
     expect(shared(d, groupOf('line'), 'learning')).toBe(1000);
     expect(shared(d, groupOf('offense'), 'learning')).toBeUndefined();
     expect(shared(d, groupOf('defense'), 'learning')).toBe('ai');
-    expect(groupOf('everyone')).toHaveLength(22);
+    expect(ids.filter((x) => (groupOf('everyone') as readonly string[]).includes(x))).toHaveLength(22);
   });
   it('reads back what was stored and drops what is broken', () => {
     const d: Dials = { RB: { learning: 5000, strength: 'epa', keeps: true }, DE_L: AI_MAN };
@@ -65,11 +65,11 @@ const madeUp = ((): Library => {
 })();
 
 describe('a full play', () => {
-  it('runs every play, every part and both defenses with every man on a mind', () => {
+  it('runs every play, part, look and both defenses with every man on a mind', () => {
     const met = new Set<string>();
-    for (const p of CORE_PLAYS) for (const part of partsOf(p)) for (const defense of ['zone', 'man'] as const) {
+    for (const p of CORE_PLAYS) for (const part of partsOf(p)) for (const [look, defense] of [['core', 'zone'], ['core', 'man'], ['trips', 'zone'], ['ten', 'man'], ['twelve', 'zone']] as const) {
       const f = session(madeUp, p.id, part);
-      f.settings.defense = defense;
+      Object.assign(f.settings, { defense, look });
       f.settings.dials = setDials({}, groupOf('everyone'), { learning: 100, keeps: true }); f.line();
       const s = run(f, () => { for (const x of f.spots) { const n = f.minds.nowOf(x.id); if (n?.kind === 'mind') met.add(n.matchup); } });
       expect(s.phase).toBe('resolved');

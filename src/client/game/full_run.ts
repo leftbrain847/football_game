@@ -8,7 +8,7 @@ import { personnelFor, type LineupPlayer } from '../../franchise';
 import { averageLineup } from '../../game/rep';
 import { GROUP_IDS, LEARNINGS, dialsOf, groupOf, mapOf, setDials, shared, shortName, type GroupId, type Learning, type ManDials } from '../../game/learned/full/dials';
 import { ASSIGNMENTS, SHARE, pressesOf, ringAt, type Assignment } from '../../game/learned/drill';
-import { CORE, CORE_PLAYS, partsOf, placeName, type CorePart } from '../../game/learned/core_plays';
+import { CORE, CORE_LOOKS, CORE_PLAYS, partsOf, placeName, type CorePart } from '../../game/learned/core_plays';
 import { DEFENSE_IDS, FullSession, SITUATIONS, SPEEDS, pickPlay, readFull } from '../../game/learned/full/session';
 import { DialMinds, type Library, type Now } from '../../game/learned/full/minds';
 import { describePlay } from '../../game/session';
@@ -33,7 +33,7 @@ export const FULL_WORDS = {
   engine: (why: string) => `The engine does this part for him: ${why}.`, idle: (why: string) => `Nothing to decide: ${why}.`,
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
   looksAt: (n: string) => ` · looking at ${n}`, trying: 'trying something', waiting: 'Waiting for the snap', ai: "Today's AI",
-  onField: 'On the field', defense: 'Defense', before: 'The man before', after: 'The next man', hold: 'Freeze', go: 'Go on',
+  onField: 'On the field', look: 'How they line up', defense: 'Defense', before: 'The man before', after: 'The next man', hold: 'Freeze', go: 'Go on',
   forget: 'Forget what they learned here',
 };
 
@@ -118,7 +118,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
       b.style.left = `${(100 * p.x).toFixed(2)}%`;
       b.style.top = `${p.row * 20}%`;
       b.setAttribute('aria-pressed', String(on));
-      b.setAttribute('aria-label', `${placeName(s.place)}, ${W.learned(d.learning)}, ${W.strong(d.strength)}`);
+      b.setAttribute('aria-label', `${placeName(s.place, set.look)}, ${W.learned(d.learning)}, ${W.strong(d.strength)}`);
       root.appendChild(b);
     }
     return root;
@@ -150,6 +150,8 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
       row(W.play, CORE_PLAYS.map((p) => chip(p.label, set.play === p.id, again(() => pickPlay(set, p.id)))), 'fp-plays'),
       el('div', { className: 'lo-count', text: session.play.idea }),
       row(W.onField, partsOf(session.play).map((x) => chip(W.parts[x], set.part === x, again(() => { set.part = x; })))),
+      // A run with only the lines has nobody out wide to line up another way.
+      ...(set.part === 'lines' || set.part === 'lines_backers' ? [] : [row(W.look, CORE_LOOKS.map((x) => chip(CORE.looks[x].label, set.look === x, again(() => { set.look = x; }))), 'fp-looks')]),
       row(W.defense, DEFENSE_IDS.map((d) => chip(`v ${CORE.defenses[d].label}`, set.defense === d, again(() => { set.defense = d; })))),
       row('Situation', SITUATIONS.map((x) => chip(x.words, set.down === x.down && set.distance === x.distance, again(() => { set.down = x.down; set.distance = x.distance; })))),
       row('Snaps', [chip(W.same, set.same, () => { set.same = !set.same; acts?.redraw(); }), chip(W.other, null, again(() => session.reroll())), ...SPEEDS.map((x) => chip(`${x}×`, set.speed === x, () => { set.speed = x; acts?.redraw(); }))]),

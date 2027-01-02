@@ -53,21 +53,21 @@ export type GroupId = 'everyone' | 'offense' | 'defense' | 'qb' | 'back' | 'rece
 const GROUPS: Record<GroupId, readonly CoreMan[]> = {
   everyone: CORE_MEN,
   offense: ['QB', 'RB', 'X', 'H', 'Y', 'Z', 'LT', 'LG', 'C', 'RG', 'RT'],
-  defense: ['DE_L', 'DT_L', 'DT_R', 'DE_R', 'LB_L', 'LB_R', 'CB_L', 'NB', 'CB_R', 'S_L', 'S_R'],
+  defense: ['DE_L', 'DT_L', 'DT_R', 'DE_R', 'LB_L', 'LB_M', 'LB_R', 'CB_L', 'NB', 'NB_L', 'NB_R', 'CB_R', 'S_L', 'S_R'],
   qb: ['QB'],
   back: ['RB'],
   receivers: ['X', 'H', 'Y', 'Z'],
   line: ['LT', 'LG', 'C', 'RG', 'RT'],
   front: ['DE_L', 'DT_L', 'DT_R', 'DE_R'],
-  backers: ['LB_L', 'LB_R'],
-  secondary: ['CB_L', 'NB', 'CB_R', 'S_L', 'S_R'],
+  backers: ['LB_L', 'LB_M', 'LB_R'],
+  secondary: ['CB_L', 'NB', 'NB_L', 'NB_R', 'CB_R', 'S_L', 'S_R'],
 };
 export const GROUP_IDS = Object.keys(GROUPS) as GroupId[];
 /** A group's places, on the field or not: a man this part of the play leaves out is set too, and is ready when all 22 are on. */
 export const groupOf = (g: GroupId): readonly CoreMan[] => GROUPS[g];
 
 /** What the map calls him: LT, X, DE. */
-export const shortName = (place: string): string => (place === 'NB' ? 'N' : place.replace(/_[LR]$/, ''));
+export const shortName = (place: string): string => place.replace(/_[LMR]$/, '').replace('NB', 'N');
 
 /** Where each man goes on a small map: rows by where he lines up, men in a row pushed apart to `gap` (shares of the width, 0 to 1). */
 export function mapOf(spots: readonly Spot[], widthYds: number, gap = 0.108): Record<string, { x: number; row: number }> {
