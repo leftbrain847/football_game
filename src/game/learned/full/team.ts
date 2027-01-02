@@ -37,7 +37,7 @@ export type Doing =
 /** A stretch of a snap a man spent in one matchup, as his learner reads it. */
 export interface Stretch { id: string; matchup: MatchupId; side: Side; trace: Trace }
 
-interface Running { matchup: MatchupId; side: Side; on: InPlay; men: Men; sit: Situation; trace: Trace; at: number; last: number | null; held: number; hold: number; due: number | null; graded: number | null }
+interface Running { matchup: MatchupId; side: Side; on: InPlay; men: Men; sit: Situation; trace: Trace; at: number; last: number | null; held: number; hold: number; due: number | null; graded: number | null; /** What he was looking at when he last decided. */ scene?: Scene }
 
 const sideOf = (s: PlayState, id: string): Side => (s.disks.find((d) => d.id === id)!.side === 'offense' ? 'back' : 'tackler');
 const hash = (id: string): number => { let h = 7; for (let i = 0; i < id.length; i++) h = Math.imul(h, 31) + id.charCodeAt(i); return h; };
@@ -67,7 +67,8 @@ export class Team {
 
   /** What to send the engine this tick. */
   orders(s: PlayState): StepInput[] {
-    if (s.phase !== 'live' || s.tick % LOOK_TICKS !== 0) return [];
+    if (s.phase !== 'live') return [];
+    if (s.tick % LOOK_TICKS !== 0) return this.between(s);
     this.matches = matchesAt(s, this.config, this.matches);
     const p: Play = { s, config: this.config, sit: this.sit, jobs: this.jobs }, out: StepInput[] = [];
     for (const id of Object.keys(this.men)) {
@@ -82,6 +83,10 @@ export class Team {
       this.look(id, side, m.matchup!, on, men, p, out);
     }
     return out;
+  }
+  /** Between two looks nobody decides, but what a drill sends every tick is sent here too (a tackler keeps running at the carrier, not at where he was). */
+  private between(s: PlayState): StepInput[] {
+    return [...this.runs.values()].flatMap((r) => (r.scene && r.last !== null ? (r.on.drill.hold?.(s, r.scene, r.side, r.last, r.men) ?? []) : []));
   }
   private stand(id: string, out: StepInput[], why: string): void { this.doing.set(id, { kind: 'none', why }); out.push({ type: 'mind', id, go: { x: 0, y: 0 } }); }
 
@@ -123,6 +128,7 @@ export class Team {
       t.did[t.n++] = option;
     }
     r.last = option;
+    r.scene = scene;
     out.push(...on.drill.inputs(s, scene, side, option, men));
   }
   /** He is out of that matchup: his job in it is judged as things stand. The snap's EPA is added at the whistle. */

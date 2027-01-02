@@ -62,6 +62,7 @@ const tackle: Drill = {
     return can.includes('move') ? mask : mask & ~MOVES;
   },
   inputs: (s, scene, side, option, men) => asOrders(men[side], OKLAHOMA.inputs(inLane(s, scene.config, men), scene, side, option, men)),
+  hold: (s, scene, side, option, men) => { const sent = OKLAHOMA.hold!(inLane(s, scene.config, men), scene, side, option, men); return sent.length ? asOrders(men[side], sent) : []; },
 };
 
 /** The passer at 7 on 7 and up: the drill's eyes and orders on the man he is looking at, and on whoever is rushing (at 7 on 7 nobody). */
