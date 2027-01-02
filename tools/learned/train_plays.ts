@@ -83,7 +83,7 @@ if (cmd === 'train') {
     const d = IN_PLAY[m]?.drill, has = (s: Side): boolean => on.includes(`${m}.${s}`);
     if (!d || !(has('back') || has('tackler'))) continue;
     const own = (JSON.parse(readFileSync(`${from}/${d.id}.json`, 'utf8')) as { stages: Stage[] }).stages;
-    const stages = STAGES.map((r): Stage => { const t = (JSON.parse(readFileSync(fileOf(r, seed), 'utf8')) as Saved)[m]!, o = own.find((x) => x.reps === r)!, from_ = (s: Side): Stage => (has(s) && r >= least ? t : o); return { reps: r, back: from_('back').back, tackler: from_('tackler').tackler }; });
+    const stages = STAGES.map((r): Stage => { const o = own.find((x) => x.reps === r)!, t = r >= least ? (JSON.parse(readFileSync(fileOf(r, seed), 'utf8')) as Saved)[m]! : o, from_ = (s: Side): Stage => (has(s) && r >= least ? t : o); return { reps: r, back: from_('back').back, tackler: from_('tackler').tackler }; });
     const f = JSON.stringify(trainedFile(d, seed, stages));
     writeFileSync(`${to}/${d.id}.json`, `${f}\n`);
     console.log(`${to}/${d.id}.json ${Math.round(f.length / 1024)} KB`);
