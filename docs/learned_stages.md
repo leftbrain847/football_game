@@ -20,23 +20,44 @@ For the lanes that build a drill. How to add a drill: [decisions/learned_drills.
 - **They start from their drills.** The men with N reps of their drills then practice N snaps together, for N = 100, 1,000, 5,000 and 20,000. Everyone in the same matchup shares one mind, as in the drills.
 - **What is practiced:** the six passes, the inside run and the toss, zone and man in turn. Passes three times in four without the lines, once with all 22; runs with the lines, the lines and linebackers, and once in four all 22. Each man draws his own assignment setting, his own ratings and body.
 - **How** (`PRACTICE`): one man in four tries things on a snap and the rest play what they think best; one drill rep beside every snap, the six drills in turn; a fifth of the drills' learning step. With everyone trying things, as in a drill, nobody learned his part: passes at 5,000 reps fell to -0.65 EPA a snap against today's AI, with drills alone at 0.06 (seed 1, 150 snaps, measured with the finer choosing that waits for J).
-- **Who ships with it: the blockers, from 1,000 reps on.** Everyone else in the play test has his drill's mind: practicing together did not make him better, or (the back) not in a way worth having.
-- **Why not the back:** the points below are mostly his, and he got them by leaving the play. With only the lines on the field nobody is out wide, so he ran round everyone: at 20,000 reps he crossed the line 9.7 yards right of the ball on the inside run (drill mind 2.2, today's AI 1.4; lane RP, 150 snaps). The table counted points and couldn't show it. With the blockers alone the runs are about what the drills give. The cure being tried: his job counts only through the gap he was given, and more of the practice has a defense outside.
+- **The back's job in a called run is the gap the play gives him:** it counts only if he crosses the line within 3.5 yards of it (`GAP_YDS`). On EPA only he is free to go elsewhere. Without this he scored by leaving the play: with only the lines on the field nobody is out wide, and at 20,000 reps he crossed 9.7 yards right of the ball on the inside run (his drill mind 2.2; lane RP). For the same reason runs are practiced with only the lines one time in four.
+- **Who ships with it: the back, from 1,000 reps on.** Everyone else in the play test has his drill's mind. The practiced blockers, receivers, passer and defenders were tried and played no better or worse.
 
-EPA a snap for the offense on runs with only the lines, 500 fresh snaps a number. "Drills": blockers and back with their drills alone; "together": **both** after practicing together, seeds 1 / 2. Only the blockers ship (seed 1), so these are not the numbers of what ships.
+**Round two against what is on main** (2027-01-02, seed 1, 240 fresh snaps a number, EPA a snap for the offense). The learned offense v today's AI (higher is better) and today's AI v the learned defense (lower is better), main → round two:
 
-| Reps, setting | v today's AI: drills | together | v the 5,000-rep drill defenders: drills | together |
-|---|---|---|---|---|
-| 1,000, full | -0.19 | 0.33 / 0.17 | -0.16 | 0.81 / -0.28 |
-| 1,000, EPA only | 0.08 | 0.95 / 0.80 | -0.54 | 0.46 / -0.21 |
-| 5,000, full | -0.34 | 0.22 / -0.48 | -0.22 | 0.93 / -0.13 |
-| 5,000, EPA only | 0.86 | 2.10 / 1.29 | -0.25 | 2.25 / 0.26 |
-| 20,000, full | -0.35 | 0.12 / not run | -0.24 | 1.39 / not run |
-| 20,000, EPA only | 0.95 | 0.77 / not run | 0.17 | 2.56 / not run |
+| | Reps | Learned offense, full | EPA only | Learned defense, full | EPA only |
+|---|---|---|---|---|---|
+| Passes, 7 on 7 | 100 | -1.00 → -0.88 | -0.48 → -0.60 | 1.77 → 1.36 | 1.95 → 1.20 |
+| Passes, 7 on 7 | 1,000 | -0.49 → -0.28 | -0.48 → -0.90 | 1.35 → 1.90 | 1.33 → 1.63 |
+| Passes, 7 on 7 | 5,000 | -0.25 → -0.45 | -0.27 → -0.09 | 1.47 → 1.36 | 1.29 → 1.27 |
+| Passes, 7 on 7 | 20,000 | 0.20 → 0.31 | 0.12 → 0.23 | 1.36 → 0.77 | 0.66 → 0.91 |
+| Runs, only the lines | 100 | 0.31 → -0.40 | 0.70 → 0.62 | 3.90 → 3.81 | 3.63 → 4.06 |
+| Runs, only the lines | 1,000 | 0.20 → 1.09 | -0.21 → 0.51 | 3.46 → 3.91 | 3.20 → 3.57 |
+| Runs, only the lines | 5,000 | -0.14 → 0.25 | 0.76 → 2.05 | 3.22 → 2.64 | 2.10 → 2.48 |
+| Runs, only the lines | 20,000 | -0.42 → 1.02 | -0.06 → 3.27 | 2.92 → 2.53 | 2.51 → 2.57 |
+| All 22 | 100 | -1.05 → -1.21 | -0.82 → -1.02 | 1.09 → 0.78 | 0.62 → 0.63 |
+| All 22 | 1,000 | -1.19 → -0.87 | -1.03 → -1.16 | 0.73 → 0.87 | 0.49 → 0.85 |
+| All 22 | 5,000 | -0.48 → -0.68 | -0.50 → -0.62 | 0.21 → 0.62 | 0.14 → 0.21 |
+| All 22 | 20,000 | -0.37 → -0.45 | -0.52 → -0.40 | 0.23 → -0.05 | 0.05 → 0.28 |
 
-**Seed 2 gains less than seed 1** and loses a little in two of its eight cells. Passes and all 22 came out within about 0.15 either way (seed 1, 150 snaps), so nothing is gained there. At 100 reps practicing together was worse (-0.72 v 0.12, 200 snaps), so those men keep their drill minds. Run defenders got worse, so they keep theirs too. Today's AI is still far better on offense (about 4 on these runs).
+Today's AI on both sides: passes 0.63, runs with only the lines about 4.6, all 22 about 0.
 
-- **Train:** bundle as above with `train_plays.ts`; `train 1000 1` (reps, seed; saves every 250 snaps), `table 1 2`, `write 1 run_block.back,tackle.back 1000`. `bench_plays.ts` measures one set of minds against fixed opponents; `look_plays.ts` prints what they do on each play. Train again when a drill's file changes.
+Is it the play that was called? 3rd and 4, zone, lines only, everyone learned, 150 snaps: how often he made it, and where he crossed (yards right of the ball; today's AI: inside 79% at 1.6, toss 83% at 5.4; the play's own gaps are at 1.6 and 11).
+
+| Reps | Inside, full: main | round two | Inside, EPA only: main | round two | Toss, full: main | round two | Toss, EPA only: main | round two |
+|---|---|---|---|---|---|---|---|---|
+| 1,000 | 23% at 1.5 | 27% at 4.7 | 17% at 1.7 | 29% at 4.8 | 29% at 6.6 | 73% at 12.9 | 19% at 2.5 | 43% at 10.8 |
+| 5,000 | 32% at 2.8 | **11%** at 2.2 | 16% at 1.3 | 29% at 2.5 | 31% at 4.9 | 36% at 9.8 | 22% at 2.9 | 62% at 9.3 |
+| 20,000 | 30% at 2.2 | 47% at **7.0** | 25% at 0.9 | 25% at 2.5 | 33% at 4.8 | 72% at 12.7 | 31% at 4.2 | 73% at 13.6 |
+
+A gap under about 0.3 in the first table is within the luck of 240 snaps.
+
+- **Clearly better:** runs with only the lines from 1,000 reps on, above all the toss. The offense is better in 13 of 24 cells, and runs are where the gaps are large.
+- **Not better:** passes (5 of 8 cells up, all by less than the luck), all 22 (learned runs there still gain nothing), and the defense (better in 10 of 24 cells, worse in 14).
+- **Worse:** runs at 100 reps on full assignment (0.31 → -0.40), and the 5,000-rep back on an inside run on full assignment (makes it 11%, main 32%). At 20,000 on full he makes it more often but still drifts wide of the inside gap.
+- **Seed 2** (5,000 reps only): inside 27%, 43% and toss 37%, 73% on full and EPA only, so seed 1's 11% is partly its luck. Seed 2 at 1,000 and 20,000 and seed 3: not run with the gap rule.
+
+- **Train:** bundle as above with `train_plays.ts`; `train 1000 1` (reps, seed; saves every 250 snaps), `table 1 2`, `write 1 tackle.back 1000`. `bench_plays.ts` measures one set of minds against fixed opponents; `look_plays.ts` prints what they do on each play; `judge_plays.ts` makes the first table, `crosses.ts` the second. Points alone don't pass a mind: look at where it goes too. Train again when a drill's file changes.
 
 ## Carrier v tackler: how trained he is (2027-01-02)
 

@@ -159,6 +159,7 @@ Classic: `practiceScore`, `adaptOffseason` in `adapt/learn.ts`. New: `inventNew`
 ## Not on this page yet
 
 - **Learned Oklahoma** (docs/decisions/learned_matchups.md): a one-on-one drill where both men decide from learned values. It touches no game, league or franchise.
+- **The learned lab** (off in the live game; docs/learned_how.md, docs/learned_stages.md): six such drills and a play test. In a play the back is paid for his job only if he crosses the line at the gap the call gave him; a man paid only for his job tells his options apart three times finer than one paid in EPA.
 
 The sections above cover how plays and defenses are called, and how players are valued. These also decide things in a league. They are listed from the notes at the top of each file; **nobody has checked them for this page.**
 
