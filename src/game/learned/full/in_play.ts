@@ -76,20 +76,20 @@ const passer = (d: Drill): Drill => ({
 const canCatch = (s: PlayState): string[] => s.disks.filter((d) => d.side === 'offense' && isReceiver(d)).map((d) => d.id);
 
 const as = (drill: Drill | null, rest: Omit<InPlay, 'drill'>): InPlay | null => (drill ? { drill: withStrength(drill), ...rest } : null);
-const jobOf = <K extends CoreJob['kind']>(p: Play, id: string, kind: K): Extract<CoreJob, { kind: K }> | null => { const j = p.jobs[id]; return j?.kind === kind ? (j as Extract<CoreJob, { kind: K }>) : null; };
+const jobOf = (p: Play, id: string, kind: CoreJob['kind']): CoreJob | null => { const j = p.jobs[id]; return j?.kind === kind ? j : null; };
 
 /** The receiver's spot and time, as the coverage drill has them. The man covering him isn't told (the drill's own rule). */
 function routeSit(p: Play, men: Men): Situation {
   const j = jobOf(p, men.back, 'route'), r = diskOf(p.s.disks, men.back)!, side: 1 | -1 = r.home.x >= p.s.spotX ? 1 : -1;
-  const at = j ? j.spot : { x: r.home.x, y: p.s.losY + 8 };
+  const at = j?.spot ?? { x: r.home.x, y: p.s.losY + 8 };
   const sit: CoverageSit = { ...p.sit, spot: { across: (r.home.x - at.x) * side, up: at.y - p.s.losY, ms: j?.byMs ?? 2500 }, side, splitYds: Math.round(Math.abs(r.home.x - p.s.spotX)), cushionYds: 6 };
   return sit;
 }
 
 /** Every matchup that can be played by a learned man; `null` until its drill is in. */
 export const IN_PLAY: Readonly<Record<MatchupId, InPlay | null>> = {
-  run_block: as(RUN_BLOCK, { sit: (p, men) => { const j = jobOf(p, men.back, 'open_gap'); return { ...p.sit, ask: (j?.gapX ?? p.s.spotX) - p.s.spotX }; } }),
-  pass_block: as(PASS_BLOCK, { sit: (p, men) => { const j = jobOf(p, men.back, 'protect'); return { ...p.sit, ask: (j?.untilMs ?? 3000) / 1000 }; } }),
+  run_block: as(RUN_BLOCK, { sit: (p, men) => { const j = jobOf(p, men.back, 'run_block'); return { ...p.sit, ask: (j?.spot?.x ?? p.s.spotX) - p.s.spotX }; } }),
+  pass_block: as(PASS_BLOCK, { sit: (p, men) => { const j = jobOf(p, men.back, 'pass_block'); return { ...p.sit, ask: (j?.byMs ?? 3000) / 1000 }; } }),
   coverage: as(COVERAGE, { sit: routeSit, due: (p, men) => jobOf(p, men.back, 'route')?.byMs ?? null }),
   passer: as(PASSER && passer(PASSER), { sit: (p) => ({ ...p.sit, ask: p.config.sim.pocketTimerMs / 1000, target: canCatch(p.s)[0]! }), views: (p, sit) => canCatch(p.s).map((target) => ({ ...sit, target })) }),
   at_ball: as(AT_THE_BALL, { sit: (p) => p.sit }),

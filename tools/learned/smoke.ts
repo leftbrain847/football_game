@@ -8,7 +8,7 @@ import { outcomeOf } from '../../src/game/learned/record';
 import { nextFloat } from '../../engine/src';
 let r = 5; const draw = () => { const x = nextFloat(r); r = x.state; return x.value; };
 for (const pl of CORE_PLAYS) for (const part of partsOf(pl).slice(0, 1)) for (const d of ['zone','man'] as const) {
-  const config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(d, part));
+  const config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(pl.id, d, part));
   const sit = { down: 1, distance: 10, yardsToGoal: 65 };
   let tot = 0, ms = 0; const count: Record<string, number> = {}, how: Record<string, number> = {};
   for (let k = 0; k < 20; k++) {

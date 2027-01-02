@@ -25,10 +25,10 @@ export const PRACTICED: readonly { play: string; part: CorePart }[] = CORE_PLAYS
 const BODIES: Record<string, [number, number, number, number]> = { QB: [71, 78, 195, 245], WR: [68, 77, 165, 225], TE: [74, 79, 230, 270], RB: [67, 74, 185, 240], OL: [74, 80, 290, 340], DL: [73, 79, 250, 335], LB: [71, 77, 220, 255], CB: [68, 75, 175, 210], S: [69, 76, 185, 220] };
 const RATED: readonly (keyof Ratings)[] = ['speed', 'acceleration', 'agility', 'strength', 'passBlock', 'runBlock', 'passRush', 'blockShedding', 'tackling', 'hands', 'routeRunning', 'coverage', 'awareness', 'throwPower', 'throwAccuracy', 'elusiveness', 'ballSecurity', 'jumping'];
 const made = new Map<string, ResolvedConfig>();
-export function snapConfig(x: Pick<Snap, 'defense' | 'part'>): ResolvedConfig {
-  const key = `${x.defense}|${x.part}`;
+export function snapConfig(x: Pick<Snap, 'play' | 'defense' | 'part'>): ResolvedConfig {
+  const key = `${x.play}|${x.defense}|${x.part}`;
   let c = made.get(key);
-  if (!c) made.set(key, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(x.defense, x.part))));
+  if (!c) made.set(key, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(x.play, x.defense, x.part))));
   return c;
 }
 /** Lined up, every man's ratings and body his own. */
