@@ -2,7 +2,7 @@
  * A learned rep on the engine: who is driving each man, and the record of what each of them saw, did and got. The same
  * loop trains the brains, runs the practice between your snaps and (through `RepDriver`) plays the rep you see.
  */
-import { step, type PlayerInput, type PlayState } from '../../../engine/src';
+import { step, type StepInput, type PlayState } from '../../../engine/src';
 import { LOOK_TICKS, decide, rollFor, type Look } from './brain';
 import { SIDES, inputsOf, paid, sceneFor, seeAll, type Assignment, type Assignments, type Drill, type Men, type RepSpec, type Scene, type Side } from './drill';
 import { OKLAHOMA, gainOf } from './drills/oklahoma';
@@ -63,7 +63,7 @@ export class RepDriver {
   }
 
   /** What to send the engine this tick, yours included. */
-  inputs(s: PlayState, yours: readonly PlayerInput[] = []): PlayerInput[] {
+  inputs(s: PlayState, yours: readonly StepInput[] = []): StepInput[] {
     const D = this.d, men = D.men(s), you = SIDES.find((x) => !this.drivers[x]);
     const out = you && D.mine && yours.length ? D.mine(s, this.scene, you, yours, men) : [...yours];
     if (!this.took) { this.took = true; out.unshift(...(D.start?.(s, men) ?? [])); }

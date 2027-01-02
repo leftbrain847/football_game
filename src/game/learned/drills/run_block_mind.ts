@@ -3,10 +3,10 @@
  * something his body can do; nothing here says when. A man sees only what he could see: the blocker knows the gap but not
  * where the back is until the back is level with him, and the defender sees the ball and is never told the gap.
  */
-import { engagementOf, openActs, ratingDelta, diskParams, type StepInput, type PlayState, type ResolvedConfig, type Stone, type Vec } from '../../../../engine/src';
+import { ballHolder, diskParams, engagementOf, openActs, ratingDelta, type PlayState, type Ratings, type StepInput, type Stone, type Vec } from '../../../../engine/src';
+import type { Men, Scene, Side } from '../drill';
 import type { Range } from '../matchup';
-import { LANE_YDS, epaOf, type Situation } from '../situation';
-import { BLOCK, blockIds, type BlockSide } from './lineup';
+import { LANE_YDS, epaOf } from '../situation';
 
 /** `x` in a way is toward the man's own + side (see `sideOf`), `y` is the way he is going: upfield for the blocker, at the backfield for the defender. */
 export interface BlockOption {
@@ -54,31 +54,43 @@ export const DEFENDER_OPTIONS: readonly BlockOption[] = [
   { id: 'shed_ball', words: 'threw him off, ball side', label: 'Throw him off, ball side', when: 'held', shed: 1 },
   { id: 'shed_far', words: 'threw him off, far side', label: 'Throw him off, far side', when: 'held', shed: -1 },
 ];
-export const blockOptions = (side: BlockSide): readonly BlockOption[] => (side === 'blocker' ? BLOCKER_OPTIONS : DEFENDER_OPTIONS);
+const optionsFor = (side: Side): readonly BlockOption[] => (side === 'back' ? BLOCKER_OPTIONS : DEFENDER_OPTIONS);
 
-export interface BlockScene { config: ResolvedConfig; sit: Situation; /** The gap, yards across from the ball. Only the blocker is told. */ gapX: number }
+/** The ratings a block is decided by, and the bodies it is drawn from. */
+export const BLOCK_RATINGS: Record<Side, readonly (keyof Ratings)[]> = {
+  back: ['speed', 'acceleration', 'agility', 'strength', 'runBlock', 'awareness'],
+  tackler: ['speed', 'acceleration', 'agility', 'strength', 'blockShedding', 'tackling', 'awareness'],
+};
+export const BLOCK_BODIES: Record<Side, { heightIn: Range; weightLb: Range }> = {
+  back: { heightIn: { lo: 70, hi: 81 }, weightLb: { lo: 230, hi: 370 } },
+  tackler: { heightIn: { lo: 69, hi: 81 }, weightLb: { lo: 210, hi: 370 } },
+};
+
+/** The gap the blocker was given, yards across from the ball: `Situation.ask`. */
+const gapOf = (scene: Scene): number => scene.sit.ask ?? 0;
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
-const men = (s: PlayState): { b: Stone; d: Stone; r: Stone } => {
-  const id = blockIds(s), get = (x: string): Stone => s.disks.find((q) => q.id === x)!;
-  return { b: get(id.blocker), d: get(id.defender), r: get(id.back) };
+interface Who { b: Stone; d: Stone; /** The man with the ball. */ r: Stone }
+const whoOf = (s: PlayState, men: Men): Who => {
+  const get = (x: string): Stone => s.disks.find((q) => q.id === x)!;
+  return { b: get(men.back), d: get(men.tackler), r: ballHolder(s) ?? s.disks.find((q) => q.role === 'RB') ?? get(men.back) };
 };
-const heldBy = (s: PlayState): boolean => !!engagementOf(s.line, blockIds(s).defender);
+const heldBy = (s: PlayState, men: Men): boolean => engagementOf(s.line, men.tackler)?.blockerIds.includes(men.back) ?? false;
 
 /** A man's + side: the gap's side for the blocker, the ball's side for the defender. Everything he sees and does is mirrored by it. */
-export function sideOf(s: PlayState, scene: BlockScene, side: BlockSide): 1 | -1 {
-  const { b, d, r } = men(s);
-  return side === 'blocker' ? (s.spotX + scene.gapX >= b.pos.x ? 1 : -1) : r.pos.x >= d.pos.x ? 1 : -1;
+export function sideOf(s: PlayState, scene: Scene, side: Side, men: Men): 1 | -1 {
+  const { b, d, r } = whoOf(s, men);
+  return side === 'back' ? (s.spotX + gapOf(scene) >= b.pos.x ? 1 : -1) : r.pos.x >= d.pos.x ? 1 : -1;
 }
 
 const unit = (v: number, r: Range): number => (v - (r.lo + r.hi) / 2) / ((r.hi - r.lo) / 2);
 /** How many numbers a man sees. */
-export const BLOCK_SEEN = 36 + BLOCK.blockerRatings.length + BLOCK.defenderRatings.length + 6;
+export const BLOCK_SEEN = 41 + BLOCK_RATINGS.back.length + BLOCK_RATINGS.tackler.length + 6;
 
-/** What a man sees, as numbers near −1 to 1. `share`: how much of his pay is his job (0 to 1), and whether anything pays him at all. */
-export function seeBlock(s: PlayState, scene: BlockScene, side: BlockSide, share: number, out: Float32Array, at = 0): void {
-  const { config, sit, gapX } = scene, { b, d, r } = men(s), m = sideOf(s, scene, side), mine = side === 'blocker', me = mine ? b : d, him = mine ? d : b;
-  const now = s.timeMs, e = engagementOf(s.line, d.id), id = blockIds(s);
+/** What a man sees, as numbers near −1 to 1. */
+export function seeBlock(s: PlayState, scene: Scene, side: Side, men: Men, out: Float32Array, at: number): void {
+  const { config, sit } = scene, gapX = gapOf(scene), { b, d, r } = whoOf(s, men), m = sideOf(s, scene, side, men), mine = side === 'back', me = mine ? b : d, him = mine ? d : b;
+  const now = s.timeMs, e = engagementOf(s.line, d.id);
   let k = at;
   const put = (v: number): void => { out[k++] = clamp(v, -2, 2); };
   const dx = (him.pos.x - me.pos.x) * m, dy = him.pos.y - me.pos.y;
@@ -96,7 +108,7 @@ export function seeBlock(s: PlayState, scene: BlockScene, side: BlockSide, share
   put(e ? 1 : -1); put(e ? Math.min(2, (now - e.sinceMs) / 1000) : 0);
   const drive = e?.drive ?? { x: 0, y: 0 };
   put(drive.x * m); put(drive.y);
-  put(e && !mine ? (openActs(s, id.defender, config).includes('shed') ? 1 : -1) : 0);
+  put(e && !mine ? (openActs(s, d.id, config).includes('shed') ? 1 : -1) : 0);
   put(d.stunUntilMs !== null && d.stunUntilMs > now ? 1 : 0);
   put((now - (s.snapTimeMs ?? now)) / 1500 - 1);
   // The job: how far the line is, the down, how far to score, and what going down here would be worth.
@@ -104,19 +116,18 @@ export function seeBlock(s: PlayState, scene: BlockScene, side: BlockSide, share
   put((sit.distance - gained) / 4); put((sit.distance - gained) / 12); put(gained >= sit.distance ? 1 : -1);
   for (let q = 1; q <= 4; q++) put(sit.down === q ? 1 : 0);
   put(Math.min(sit.yardsToGoal, 100) / 50 - 1); put(epaOf(sit, gained) / 2); put((Math.min(sit.yardsToGoal, LANE_YDS) - gained) / 15 - 0.5);
-  put(share * 2 - 1); put(1);
-  for (const q of BLOCK.blockerRatings) put(ratingDelta(b, q, config.ratings));
-  for (const q of BLOCK.defenderRatings) put(ratingDelta(d, q, config.ratings));
-  put(unit(b.body?.heightIn ?? 76, BLOCK.blockerBody.heightIn)); put(unit(b.body?.weightLb ?? 300, BLOCK.blockerBody.weightLb));
-  put(unit(d.body?.heightIn ?? 75, BLOCK.defenderBody.heightIn)); put(unit(d.body?.weightLb ?? 290, BLOCK.defenderBody.weightLb));
+  for (const q of BLOCK_RATINGS.back) put(ratingDelta(b, q, config.ratings));
+  for (const q of BLOCK_RATINGS.tackler) put(ratingDelta(d, q, config.ratings));
+  put(unit(b.body?.heightIn ?? 76, BLOCK_BODIES.back.heightIn)); put(unit(b.body?.weightLb ?? 300, BLOCK_BODIES.back.weightLb));
+  put(unit(d.body?.heightIn ?? 75, BLOCK_BODIES.tackler.heightIn)); put(unit(d.body?.weightLb ?? 290, BLOCK_BODIES.tackler.weightLb));
   put(diskParams(config, b).maxSpeed / 2 - 3.5); put(diskParams(config, d).maxSpeed / 2 - 3.5);
 }
 
 /** What is open to him now, one bit an option. */
-export function openBlock(s: PlayState, config: ResolvedConfig, side: BlockSide): number {
-  const held = heldBy(s), acts = side === 'defender' ? openActs(s, blockIds(s).defender, config) : [];
+export function openBlock(s: PlayState, scene: Scene, side: Side, men: Men): number {
+  const held = heldBy(s, men), acts = side === 'tackler' ? openActs(s, men.tackler, scene.config) : [];
   let mask = 0;
-  blockOptions(side).forEach((o, i) => {
+  optionsFor(side).forEach((o, i) => {
     if (o.when && (o.when === 'held') !== held) return;
     if (o.shed && !acts.includes('shed')) return;
     if (o.dive && !acts.includes('tackle')) return;
@@ -125,10 +136,10 @@ export function openBlock(s: PlayState, config: ResolvedConfig, side: BlockSide)
   return mask;
 }
 
-/** An option as inputs. `first`: a new look (something done once is done then, and not again while he holds the option). */
-export function blockInputs(s: PlayState, scene: BlockScene, side: BlockSide, option: number, first: boolean): StepInput[] {
-  const o = blockOptions(side)[option]!, { b, d, r } = men(s), mine = side === 'blocker', me = mine ? b : d, him = mine ? d : b, m = sideOf(s, scene, side);
-  const held = heldBy(s), block = mine ? { block: o.block === true } : {};
+/** An option as inputs, sent at each look. */
+export function blockInputs(s: PlayState, scene: Scene, side: Side, option: number, men: Men): StepInput[] {
+  const o = optionsFor(side)[option]!, { b, d, r } = whoOf(s, men), mine = side === 'back', me = mine ? b : d, him = mine ? d : b, m = sideOf(s, scene, side, men);
+  const held = heldBy(s, men), block = mine ? { block: o.block === true } : {};
   const go = (x: number, y: number): Vec => { const l = Math.sqrt(x * x + y * y); return l < 1e-6 ? { x: 0, y: 0 } : { x: x / l, y: y / l }; };
   // Standing in a block he still has his hands on him; he just isn't working it anywhere.
   if (o.stand) return [{ type: 'mind', id: me.id, go: { x: 0, y: 0 }, ...(mine ? { block: held } : {}) }];
@@ -137,6 +148,38 @@ export function blockInputs(s: PlayState, scene: BlockScene, side: BlockSide, op
   else if (o.atBall) to = go(r.pos.x + r.vel.x * o.atBall.leadS - me.pos.x, r.pos.y + r.vel.y * o.atBall.leadS - me.pos.y);
   else if (o.way) to = go(o.way.x * m, mine ? o.way.y : -o.way.y);
   else if (o.shed) to = go(o.shed * m, -0.5);
-  const act = !first ? {} : o.shed ? { act: { do: 'shed' as const, dir: (o.shed * m) as -1 | 1 } } : o.dive ? { act: { do: 'tackle' as const } } : {};
+  const act = o.shed ? { act: { do: 'shed' as const, dir: (o.shed * m) as -1 | 1 } } : o.dive ? { act: { do: 'tackle' as const } } : {};
   return [{ type: 'mind', id: me.id, go: to, ...block, ...act }];
+}
+
+/** A person in a man's place: his stick and his button as orders for that man (they never reach the back). */
+export function blockSteer(s: PlayState, scene: Scene, side: Side, yours: readonly StepInput[], men: Men): StepInput[] {
+  const out: StepInput[] = [];
+  for (const i of yours) {
+    if (side === 'back' && i.type === 'steer') out.push({ type: 'mind', id: men.back, go: { x: i.x, y: i.y }, block: true });
+    else if (side === 'back' && i.type === 'pace') { if (i.share === 0) out.push({ type: 'mind', id: men.back, go: { x: 0, y: 0 } }); }
+    else if (side === 'back' && i.type === 'move') continue;
+    else if (side === 'tackler' && i.type === 'defSteer') out.push({ type: 'mind', id: men.tackler, go: { x: i.x, y: i.y } });
+    else if (side === 'tackler' && i.type === 'defAction') out.push({ type: 'mind', id: men.tackler, act: openActs(s, men.tackler, scene.config).includes('shed') ? { do: 'shed' } : { do: 'tackle' } });
+    else if (i.type !== 'controlDefender') out.push(i);
+  }
+  return out;
+}
+
+/** The option a person's stick and button come closest to, so his reps can teach. */
+export function blockRead(s: PlayState, scene: Scene, side: Side, yours: readonly StepInput[], men: Men): number {
+  const all = optionsFor(side), open = openBlock(s, scene, side, men), at = (i: number): boolean => (open & (1 << i)) !== 0;
+  const order = s.minds?.[men[side]]?.go ?? { x: 0, y: 0 };
+  let go = order;
+  for (const i of yours) if (i.type === (side === 'back' ? 'steer' : 'defSteer')) go = { x: i.x, y: i.y };
+  const pressed = side === 'tackler' && yours.some((i) => i.type === 'defAction');
+  if (!pressed && go.x === 0 && go.y === 0) return 0;
+  let best = 0, top = -Infinity;
+  all.forEach((o, k) => {
+    if (!at(k) || o.stand || o.id === 'let_go' || !!(o.shed || o.dive) !== pressed) return;
+    const way = blockInputs(s, scene, side, k, men).find((i) => i.type === 'mind')?.go ?? { x: 0, y: 0 };
+    const v = way.x * go.x + way.y * go.y;
+    if (v > top) { top = v; best = k; }
+  });
+  return best;
 }
