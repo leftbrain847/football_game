@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { step, type PlayState } from '../../../engine/src';
 import { AI_MAN, groupOf, mapOf, readDials, setDials, shared, shortName, type Dials } from '../../../src/game/learned/full/dials';
-import { SeatMinds, FULL_DRILLS, type Library } from '../../../src/game/learned/full/minds';
+import { SeatMinds, type Library } from '../../../src/game/learned/full/minds';
+import { FITS } from '../../../src/game/learned/full/fits';
 import { CORE_PLAYS, partsOf } from '../../../src/game/learned/core_plays';
 import { FullSession, readFull } from '../../../src/game/learned/full/session';
 import { COACH, Coach } from '../../../src/game/learned/session';
@@ -21,8 +22,8 @@ const idOf = (f: FullSession, place: string): string => f.spots.find((x) => x.pl
 const spotsOf = (s: PlayState): Record<string, { x: number; y: number }> => Object.fromEntries(s.disks.map((d) => [d.id, { ...d.pos }]));
 /** A little of Oklahoma's training, so there is a mind to play. */
 const trained = ((): Library => {
-  const c = new Coach(3, null, { ...COACH, keep: 3000, stages: [0, 100] }, FULL_DRILLS.tackle!);
-  c.ask({ back: 'line', tackler: 'line' }); c.goal = FULL_DRILLS.tackle!.goal(4); c.left = 100; c.run(() => false);
+  const c = new Coach(3, null, { ...COACH, keep: 3000, stages: [0, 100] }, FITS.tackle.drill!);
+  c.ask({ back: 'line', tackler: 'line' }); c.goal = FITS.tackle.drill!.goal(4); c.left = 100; c.run(() => false);
   return { tackle: new Map([[100, c.nets]]) };
 })();
 
