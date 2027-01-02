@@ -171,4 +171,21 @@ describe('a full play', () => {
     expect(sideDials(f.settings.dials, 'defense', on)?.learning).toBe('ai');
     expect(sideDials(f.settings.dials, 'offense', on)).toBeNull();
   });
+  it('practices: a man who keeps learning learns from every snap, and a try then plays with it and teaches nobody', () => {
+    const f = session(trained, 'insideZone', 'lines'), me = idOf(f, 'RB');
+    f.settings.dials = setDials({}, ['RB'], { learning: 0, strength: 'epa', keeps: true });
+    const shipped = trained.tackle!.get(100)!.back!.w.slice(), once = (): unknown => { const t = new Trial(f.settings, trained, (x) => x, f.minds); t.run(() => false); return t.tried; };
+    const empty = once(), p = new Trial(f.settings, trained, (x) => x, f.minds, 5);
+    let k = 0;
+    while (!p.done) p.run(() => ++k % 50 === 0);
+    expect(p.tried.n).toBe(TRIAL.snaps);
+    expect(f.minds.learnedHere(me)).toBe(TRIAL.snaps);
+    const after = once();
+    expect(after).not.toEqual(empty);
+    expect(once()).toEqual(after);
+    expect(f.minds.learnedHere(me)).toBe(TRIAL.snaps);
+    expect(trained.tackle!.get(100)!.back!.w).toEqual(shipped);
+    f.minds.forget();
+    expect(once()).toEqual(empty);
+  });
 });

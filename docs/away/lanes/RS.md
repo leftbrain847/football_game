@@ -34,3 +34,4 @@
   - **Round two so far:** passes and the pass defense are better at 20,000, runs at 5,000 and 20,000 are worse. Its blockers and back have not practiced together yet, so the runs may come back; **RT, look at them before round two replaces round one.**
   - On EPA only, neither climbs step by step (main's passes: -0.51, -0.74, -0.69, then +0.29 at 20,000).
   - With all 22 on, learned runs stay poor at every stage (-0.59 on main, -0.78 round two, at 20,000).
+- 09:25 ET "Keeps learning" checked over 600 snaps (600 a case, four cases): no errors, memory flat; an empty back on the inside run (lines only, full assignment) goes from -0.44 EPA in his first 150 to about +0.2 after. Since nobody watches 150 snaps, "Practice 100" goes in beside "Try 100": PR next.
