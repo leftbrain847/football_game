@@ -7,7 +7,7 @@ import { LEARNED } from '../game/learned/lab';
 /** The drills still in the lab: off in the game, on in a page built with VITE_LEARNED_LAB=1. */
 export const labOn = (): boolean => LEARNED.lab || (import.meta as { env?: Record<string, unknown> }).env?.['VITE_LEARNED_LAB'] === '1';
 
-export const LAB_WORDS = { title: 'Learned drills', sub: 'Pick a matchup. Both men start empty, or as trained as you like.', back: 'Back' };
+export const LAB_WORDS = { title: 'Learned drills', sub: 'Pick a matchup. Both men start empty, or as trained as you like.', back: 'Back', full: 'Full play', fullSub: 'The core plays · set how much each man has learned' };
 
 /** Where a drill's minds and settings are kept: Oklahoma's as they always were, the lab's apart from it. */
 export const learnedStore = (id: string, lab: boolean): { settings: string; minds: string } => {
@@ -28,9 +28,10 @@ export async function startLearned(onExit: () => void): Promise<void> {
 async function showLab(onExit: () => void): Promise<void> {
   const { DRILLS } = await import('../game/learned/drills');
   const again = (): void => void showLab(onExit);
+  const tile = (title: string, sub: string, go: () => void): HTMLElement => el('button', { className: 'title-tile', onClick: go }, [el('b', { text: title }), el('span', { text: sub })]);
   render(el('main', { className: 'menu title' }, [
     el('header', { className: 'title-head' }, [el('h1', { className: 'title-name', text: LAB_WORDS.title }), el('p', { className: 'title-tag', text: LAB_WORDS.sub })]),
-    el('nav', { className: 'menu-actions' }, [el('div', { className: 'title-tiles' }, DRILLS.map((d) => el('button', { className: 'title-tile', onClick: () => void startDrill(d, again) }, [el('b', { text: d.words.title }), el('span', { text: d.words.tile })])))]),
+    el('nav', { className: 'menu-actions' }, [el('div', { className: 'title-tiles' }, [...DRILLS.map((d) => tile(d.words.title, d.words.tile, () => void startDrill(d, again))), tile(LAB_WORDS.full, LAB_WORDS.fullSub, () => void import('./full_play').then((m) => m.startFullPlay(again)))])]),
     el('footer', { className: 'title-foot' }, [el('button', { className: 'title-licences', text: LAB_WORDS.back, onClick: onExit })]),
   ]));
   window.scrollTo(0, 0);
