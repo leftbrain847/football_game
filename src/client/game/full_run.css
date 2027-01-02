@@ -1,0 +1,43 @@
+.fp-panel { max-height: 82vh; }
+.fp-groups { flex-wrap: wrap; gap: 4px; }
+.fp-groups > .lo-chip { flex: 1 1 17%; min-height: 32px; padding: 2px 4px; font-size: 12px; }
+.fp-plays { flex-wrap: wrap; }
+.fp-plays > .lo-chip { flex: 1 1 30%; }
+.fp-map { position: relative; flex: none; height: 222px; border-radius: 10px; background: rgb(40 84 48 / 0.55); }
+.fp-man { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 10.4%; height: 40px; margin-top: 2px; padding: 0; transform: translateX(-50%); border: 2px solid transparent; border-radius: 9px; background: #37424c; color: #fff; font: inherit; font-size: 12px; line-height: 1.1; }
+.fp-man > i { font-size: 10px; font-style: normal; opacity: 0.85; }
+.fp-man.on { border-color: #ffd24a; }
+.fp-man.lacked { box-shadow: 0 0 0 2px #ff7a59; }
+.fp-man.learn-1 { background: #0d1216; }
+.fp-man.learn-2 { background: #1d4467; }
+.fp-man.learn-3 { background: #24639a; }
+.fp-man.learn-4 { background: #2d84cb; }
+.fp-man.learn-5 { background: #8cc8f5; color: #10151a; }
+.fp-who { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.fp-who b { font-size: 15px; }
+.fp-panel .lo-job .lo-chip { padding: 2px; font-size: 12px; }
+.fp-card { position: fixed; z-index: 900; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 8px; width: min(70vw, 270px); padding: 6px 8px; border-radius: 10px; background: rgb(12 16 20 / 0.76); color: #fff; font-size: 12px; pointer-events: none; }
+.fp-card-sub { margin-bottom: 2px; font-size: 11px; }
+.fp-card .lo-mind-row { grid-template-columns: 124px 1fr 34px; white-space: nowrap; }
+.fp-card.none { background: rgb(96 34 18 / 0.86); }
+.fp-card-foot { font-size: 11px; color: #ffb199; }
+.fp-card-acts { display: flex; gap: 6px; margin-top: 4px; pointer-events: auto; }
+.fp-card-acts button { flex: 1; min-height: 32px; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 9px; background: transparent; color: #fff; font: inherit; }
+.fp-card-acts button:nth-child(2) { flex: 2; }
+.fp-card[hidden] { display: none; }
+.fp-looks > .lo-chip { padding: 2px; font-size: 12px; }
+.fp-sides, .fp-side { display: flex; flex-direction: column; gap: 6px; }
+/* A phone on its side: who on the left, his dials on the right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .fp-panel { width: min(820px, calc(100vw - 24px)); max-height: 96vh; }
+  .fp-sides { flex-direction: row; gap: 12px; }
+  .fp-side { flex: 1 1 0; min-width: 0; }
+  .fp-map { height: 160px; }
+  .fp-map > .fp-man { height: 30px; min-height: 0; font-size: 11px; line-height: 1; }
+  .fp-man > i { font-size: 9px; }
+  .fp-panel .lo-snap { min-height: 38px; }
+  .fp-groups > .lo-chip { min-height: 28px; }
+  .fp-panel .lo-chip, .fp-panel .lo-learn { min-height: 34px; }
+  .fp-plays > .lo-chip { flex: 1 1 15%; }
+  .fp-card { top: 52px; }
+}
