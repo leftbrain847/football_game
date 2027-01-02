@@ -19,9 +19,9 @@ import './full_run.css';
 
 export const FULL_WORDS = {
   title: 'Full play', tile: 'All 22 · set how much each man has learned',
-  groups: { everyone: 'Everyone', offense: 'Offense', defense: 'Defense', qb: 'QB', back: 'Back', receivers: 'Routes', line: 'O-line', front: 'D-line', backers: 'Backers', secondary: 'Secondary' } as Record<GroupId, string>,
+  groups: { everyone: 'Everyone', offense: 'Offense', defense: 'Defense', qb: 'QB', back: 'Back', receivers: 'Routes', line: 'O-line', front: 'D-line', backers: 'Backers', secondary: 'DBs' } as Record<GroupId, string>,
   parts: { no_lines: 'No lines', lines: 'Lines and carrier', lines_backers: 'And linebackers', full: 'All 22' } as Record<CorePart, string>,
-  learning: 'Learned', strength: 'Assignment', keeps: (on: boolean) => `Keeps learning: ${on ? 'on' : 'off'}`,
+  learning: 'Learned', strength: 'Assignment', keeps: (on: boolean) => `Keeps learning ${on ? 'on' : 'off'}`,
   learned: (l: Learning) => (l === 'ai' ? "Today's AI" : l === 0 ? 'Empty' : l.toLocaleString()),
   mark: (l: Learning) => (l === 'ai' ? 'AI' : l >= 1000 ? `${l / 1000}k` : String(l)),
   strong: (s: Assignment) => (s === 'none' ? 'Off' : s === 'epa' ? 'EPA only' : s === 'line' ? 'Full' : `${SHARE[s] * 100}%`),
@@ -129,16 +129,17 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     const jobs = row(W.strength, ASSIGNMENTS.map((s) => chip(W.strong(s), strength === s && learned !== 'ai', () => turn({ strength: s }))));
     // Today's AI has no such dial: it is shown, and waits for a man who learns.
     if (learned === 'ai') for (const b of jobs.querySelectorAll('button')) b.disabled = true;
-    const keepsOn = chip(W.keeps(!!keeps), !!keeps, () => turn({ keeps: !keeps }));
+    const keepsOn = el('button', { className: `lo-learn${keeps && learned !== 'ai' ? ' on' : ''}`, text: W.keeps(!!keeps && learned !== 'ai'), onClick: () => { turn({ keeps: !keeps }); keep(); } });
+    keepsOn.setAttribute('aria-pressed', String(!!keeps));
     keepsOn.disabled = learned === 'ai';
     const hereOf = (id: string): number => session.minds?.learnedHere?.(id) ?? 0, here = picked.length === 1 ? hereOf(spotOf(picked[0]!).id) : 0, anyKept = session.spots.some((x) => hereOf(x.id) > 0);
     return [
       row('Who', GROUP_IDS.map((g) => chip(W.groups[g], group === g, () => { picked = groupOf(g, session.spots); drawCard(); acts?.redraw(); })), 'fp-groups'),
       map(),
       el('div', { className: 'fp-who' }, [el('b', { text: who }), ...(job ? [el('span', { text: job })] : [])]),
-      el('div', { className: 'lo-job' }, [el('span', { text: W.learning }), row(W.learning, LEARNINGS.map((l) => chip(W.learned(l), learned === l, () => turn({ learning: l }))), 'fp-six')]),
+      el('div', { className: 'lo-job' }, [el('div', { className: 'lo-job-head' }, [el('span', { text: W.learning }), keepsOn]), row(W.learning, LEARNINGS.map((l) => chip(W.learned(l), learned === l, () => turn({ learning: l }))), 'fp-six')]),
       el('div', { className: 'lo-job' }, [el('span', { text: `${W.strength}: ${learned === 'ai' ? W.aiMan : strength === undefined ? W.mixed : W.explain(strength)}` }), jobs]),
-      row(W.keeps(true), [keepsOn, ...(anyKept ? [chip(W.forget, null, () => { session.minds?.forget?.(); acts?.again(); })] : [])]),
+      ...(anyKept ? [row(W.forget, [chip(W.forget, null, () => { session.minds?.forget?.(); acts?.again(); })])] : []),
       ...(here ? [el('div', { className: 'lo-count', text: W.learnedHere(here) })] : []),
     ];
   }
