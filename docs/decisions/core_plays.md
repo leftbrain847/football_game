@@ -9,7 +9,8 @@ The learning rebuild's plays (J, 2027-01-02: "All 6 air raid concepts" out of on
 ```ts
 import { coreLayer, lineUpCore, coreJobs, coreMenOf, partsOf, CORE_PLAYS } from 'src/game/learned/core_plays';
 
-const config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer('core_mesh', 'zone', 'no_lines')); // your policies after it
+// play, 'zone' | 'man', part, look ('core' if left out). Your policies go after it.
+const config = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer('core_mesh', 'zone', 'no_lines'));
 const s = lineUpCore(config, { seed, down: 1, distance: 10, yardsToGoal: 65, ratings, bodies }, 'core_mesh');
 coreMenOf(s); // { QB: 'o0', X: 'o1', Y: 'o3', CB_L: 'd2', … }: names stay the same in every part, ids don't
 coreJobs(s, config); // by player id: what he is asked to do, in words and as numbers. Before the snap only.
@@ -19,6 +20,21 @@ coreJobs(s, config); // by player id: what he is asked to do, in words and as nu
 - **Without the lines** the passer has until half a second after the last man should be open (`clockOf`: 2.8 seconds on stick, 4.3 on Y-cross) and can't run. One 4-second clock for all left him standing there on the quick plays, then throwing to a back who had drifted downfield.
 - **A job** has the same fields as the snap record's assignments (`AssignmentFact`). A receiver's is a spot and a time: where an average man running the route with nobody in his way is at that moment. A slower man gets there late. That is his problem to solve, not a different assignment.
 - **On a run** the line's, the front's and the coverage's jobs are read from who the engine matches up at the snap, so a man's target in `lines` can differ from his target in `full`: the tight end and the linebackers aren't there.
+
+## Other looks
+
+`coreLayer(play, defense, part, look)` and `lineUpCore(config, setup, play, look)`. The same ten plays, same parts, same two calls:
+
+| Look | Who is out there | Defense | What changes |
+|---|---|---|---|
+| `core` | one tight end, a slot man left | nickel | |
+| `trips` | the slot man moves right: three on that side | nickel | on mesh the left wide man is the under crosser; where a play needs a short man on the left, the back goes there |
+| `ten` | no tight end, a slot man each side | dime | nothing but who runs them, and when he gets there |
+| `twelve` | two tight ends, one each side | 4-3 | nothing but who runs them, and when he gets there |
+
+Every man has a job in all of them, and each small test is still the full play with men left out (tested). Who lines up where in trips and what each man runs there is my call, from the same sources. 200 snaps of each with today's AI ended normally (trips before its passer's order was set); nothing is trained.
+
+With two slot men or two tight ends, today's passer may look at those two in the other order; a job's `order` is the right one.
 
 ## The plays, checked against how they are drawn
 
@@ -65,4 +81,4 @@ Sources: [mesh](https://throwdeeppublishing.com/blogs/football-glossary/mesh-con
 
 ## Not done
 
-Trips, 10 and 12 personnel. A second look for the back (left of the passer). Motion.
+Trips to the left. A second look for the back (left of the passer). Motion.

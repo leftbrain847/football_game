@@ -117,6 +117,8 @@ One file per topic. Read the file for the area you're changing before you change
 - [One adaptive chooser](one_adaptive_chooser.md): every adaptive staff decision goes through `src/league/adapt/choose.ts` (pure;
 - [Laterals, learned](laterals_learned.md): in an adaptive league each offense's staff decides how often its carriers lateral, every snap, through the one chooser (`callLateral` in `sr
 - [Learned matchups](learned_matchups.md): the learning rebuild (decided, open, proposed) and its first playable piece, the one-on-one Learned Oklahoma drill.
+- [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
+- [Learned: receiver v defender at the ball](learned_at_the_ball.md): the fifth matchup as a drill (the ball is in the air; catch it / stop the catch), what each man can do and sees, and what three trained seeds do at every stage; lab only.
 - [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
 - [A direct snap to a man lined up wide](far_snap.md): J, 2026-12-29: a designed direct snap to a split receiver put the ball in his hands at once, 23 yards away, for 19 yards a snap; `next.pb.farSnap` throws it there; on in the New plays layer.
 - [Fourth down by win probability](fourth_down_by_win_probability.md): `src/league/adapt/wp.ts` (pure, numbers in `DEFAULT_WP_CONFIG`) is the league's own WP model, fitted only from simulated snaps (never real d
@@ -237,3 +239,4 @@ One file per topic. Read the file for the area you're changing before you change
 - [New learning beside the old, with a way back](new_learning.md): J, 2026-12-31: one new way of learning, off beside today's; the three ways back; what the coaches and players sliders mean at 0, 1.0 and 2.0.
 - [The matchup matrix and the pattern finder](matchup_matrix.md): each summer the league's plays are tried against defensive calls, similar plays pooled, what stands out tried again on fresh snaps; part of the new learning, off; what it found and what it costs.
 - [What defenses see](what_defenses_see.md): new learning: borrowing film from similar plays, last season's calls fading, the package by the men shown; each built, measured and off by default, since none showed it helps; and how much of practice comes true in games (about half).
+- [Minds: driving any of the 22 men](minds.md): the learning rebuild's controller: one input for where a man goes, whom he blocks and what he does; what stays the engine's; how a block with a driven man in it is fought.
