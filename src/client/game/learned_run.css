@@ -12,6 +12,7 @@
 .lo-chip:disabled { opacity: 0.35; }
 .lo-row.goals { flex-wrap: wrap; }
 .lo-row.goals > .lo-chip { flex: 1 0 44px; }
+.lo-row.goals.many > .lo-chip { flex-basis: 22%; }
 .lo-stages { align-items: center; }
 .lo-stages > span { flex: 1.4; font-size: 13px; text-align: center; }
 .lo-count, .lo-lesson { font-size: 12px; text-align: center; }

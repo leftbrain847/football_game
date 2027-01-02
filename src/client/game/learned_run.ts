@@ -142,6 +142,8 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
   };
   const row = (name: string, kids: HTMLElement[]): HTMLElement => { const r = el('div', { className: 'lo-row' }, kids); r.setAttribute('role', 'group'); r.setAttribute('aria-label', name); return r; };
   const changed = (): void => { practice.set(); acts?.again(); };
+  /** A trained mind is shown as he is, trying nothing out, until you turn his learning on. */
+  const learning = (s: Side, on: boolean): void => { set.learn[s] = on; practice.set(); };
   const anyJob = (): boolean => SIDES.some((s) => set.asks[s] !== 'none' && set.learn[s]);
 
   /** What the last rep taught each man, in words. */
@@ -180,10 +182,10 @@ export function learnedRun(session: LearnedSession, practice: PracticeRunner, ke
       el('div', { className: 'lo-job-head' }, [el('span', { text: lab ? `${V.man[s]}: ${V.job[s].toLowerCase()}` : `${V.man[s]}: ${W.job}` }), (() => { const b = el('button', { className: `lo-learn${set.learn[s] ? ' on' : ''}`, text: W.learns(set.learn[s]), onClick: () => { set.learn[s] = !set.learn[s]; practice.set(); keep(); acts?.redraw(); } }); b.setAttribute('aria-pressed', String(set.learn[s])); return b; })()]),
       row(`${V.man[s]} ${W.job}`, (lab ? ASSIGNMENTS : (['none', 'line', 'epa'] as const)).map((a) => chip(lab ? W.strong[a] : a === 'line' ? V.job[s] : W.asks[a as 'none' | 'epa'], set.asks[s] === a, () => { set.asks[s] = a; changed(); }))),
       // How much he has learned: a trained mind of so many reps, or the one this phone taught.
-      ...(trained.length ? [el('span', { text: W.learnedTo }), row(`${V.man[s]}: ${W.learnedTo}`, [...trained.map((t) => chip(W.level(t.reps), session.level[s] === t.reps, () => { practice.load(s, { reps: t.reps, mind: t[s] }); set.stage = null; acts?.again(); })),
-        chip(W.yours, session.level[s] === undefined, () => { if (session.level[s] !== undefined) practice.load(s, null); acts?.again(); })])] : []),
+      ...(trained.length ? [el('span', { text: W.learnedTo }), row(`${V.man[s]}: ${W.learnedTo}`, [...trained.map((t) => chip(W.level(t.reps), session.level[s] === t.reps, () => { practice.load(s, { reps: t.reps, mind: t[s] }); learning(s, false); set.stage = null; acts?.again(); })),
+        chip(W.yours, session.level[s] === undefined, () => { if (session.level[s] !== undefined) { practice.load(s, null); learning(s, true); } acts?.again(); })])] : []),
     ]);
-    const goals = (): HTMLElement => { const r = row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : D.goalWords?.(g) ?? String(g), set.goal === g, () => { set.goal = g; changed(); }))); r.classList.add('goals'); return r; };
+    const goals = (): HTMLElement => { const r = row(V.goal, [...D.goals, 'any' as const].map((g) => chip(g === 'any' ? W.any : D.goalWords?.(g) ?? String(g), set.goal === g, () => { set.goal = g; changed(); }))); r.classList.add('goals'); if (D.goals.length > 6) r.classList.add('many'); return r; };
     return el('div', { className: `lo-panel set${lab ? ' lab' : ''}` }, [
       who,
       row('Who you are', SEATS.map((id) => chip(sideOf(id) ? V.seat[sideOf(id)!] : W.watch, set.seat === id, () => { set.seat = id; acts?.again(); }))),
