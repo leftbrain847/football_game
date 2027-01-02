@@ -6,6 +6,8 @@ export interface MindsConfig {
   deadZone: number;
   /** On a pass, a driven man may block a defender who isn't rushing once he is no deeper than this past the line, yards. */
   passBlockPastLosYds: number;
+  /** A driven receiver has the right of way over a man covering him only past this far beyond the line, yards: nearer, a defender may stand in his way. */
+  pressYds: number;
   block: {
     /**
      * What each man's own push is worth, yards a second, when he works straight into the other: two even men both pushing
@@ -29,6 +31,7 @@ export const MINDS: MindsConfig = {
   aimYds: 6,
   deadZone: 0.05,
   passBlockPastLosYds: 1,
+  pressYds: 5,
   // pushYdsPerS 1: with the engine's own base push on top, a man who stands is moved at 1.35 (pass) to 1.6 (run) yd/s.
   // acrossYdsPerS 2: round an arm's length of blocker in about 1.3 s if he doesn't move with you.
   block: { pushYdsPerS: 1, minPushYdsPerS: 0.2, acrossYdsPerS: 2, acrossPerAgility: 0.5, mirror: 3, clearShedPerS: 4 },
