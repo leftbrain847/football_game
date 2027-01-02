@@ -3,7 +3,7 @@
  * and a passer whose only job is to put the ball on the spot at its time. The receiver knows where he has to be and when;
  * the cover man is never told. What each man sees and can do is `coverage_mind.ts`; the drill is `coverage.ts`.
  */
-import { DEFAULT_GAME_CONFIG, applyPresnapInputs, contestOdds, contestantsAt, createPlay, nextFloat, resolveConfig, throwToSpot, type DeepPartial, type LayeredConfig, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Vec } from '../../../../engine/src';
+import { DEFAULT_GAME_CONFIG, contestOdds, contestantsAt, nextFloat, resolveConfig, throwToSpot, type DeepPartial, type LayeredConfig, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type Stone, type Vec } from '../../../../engine/src';
 import type { Man, Men, RepSpec } from '../drill';
 import { engineLayers } from '../layers';
 import type { Range } from '../matchup';
@@ -89,6 +89,7 @@ export function coverageLayer({ side, splitYds, cushionYds }: LineUp): DeepParti
   const x = side * splitYds;
   return {
     formation: { offenseCount: 2, defenseCount: 1, lineCount: 0, defensePackageId: null, receiverRoles: ['WR'], receiverSpots: [{ x, y: 0 }], defenseSpots: [{ x, y: cushionYds }] },
+    plays: { entries: [...DEFAULT_GAME_CONFIG.plays.entries, { id: COVERAGE_REP.playId, label: 'Route', type: 'pass', routes: {}, qbSlideId: null, fake: null }] },
     qb: { policy: 'player', accuracy: { baseErrorYds: 0, errorPerYd: 0 } },
     defense: { policy: 'stand' },
     // The rep ends when the ball gets there. Fighting for it in the air, a tip and the run after are other matchups.
@@ -110,7 +111,6 @@ export function coverageConfig(sit: LineUp): ResolvedConfig {
 /** The drill's two men, by the formation's own ids. */
 export const COVERAGE_MEN: Men = { back: 'o1', tackler: 'd0' };
 export const coverageSetup = (seed: number, { pair, sit }: RepSpec): PlaySetup => ({ down: sit.down, distance: sit.distance, yardsToGoal: sit.yardsToGoal, seed: seed >>> 0, ratings: { [COVERAGE_MEN.back]: pair.back.ratings, [COVERAGE_MEN.tackler]: pair.tackler.ratings }, bodies: { [COVERAGE_MEN.back]: pair.back.body, [COVERAGE_MEN.tackler]: pair.tackler.body } });
-export const lineUpCoverage = (config: ResolvedConfig, setup: PlaySetup): PlayState => applyPresnapInputs(createPlay(config, setup), [], config).state;
 
 /** What the receiver's job comes to on the field: in the drill from the situation, in a full play from the call. */
 export interface Route { at: Vec; /** Play clock when the ball should get there. */ dueMs: number; /** +1: he lined up right of the ball. */ side: 1 | -1 }
