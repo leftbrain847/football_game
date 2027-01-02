@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 /**
  * Lane R1: run blocker v defender (docs/decisions/learned_matchups.md). One blocker, one defender, and a back who carries
  * the ball at a gap the blocker knows and the defender doesn't. The back isn't learning: he runs at the gap and then
@@ -113,7 +114,7 @@ export const RUN_BLOCK: Drill | null = {
     tally: (m, of) => `back made it ${m} of ${of}`,
     curve: 'Back made it',
     who: { back: 'blocker', tackler: 'defender' },
-    sit: (s) => `${situationWords(s)} · gap ${(s.ask ?? 0) < 0 ? 'left' : 'right'}`,
+    sit: (s) => `${situationWords(s).split(' · ')[0]} · gap ${(s.ask ?? 0) < 0 ? 'left' : 'right'}`,
   },
   options: { back: B, tackler: D },
   rows: {
@@ -153,3 +154,9 @@ export const RUN_BLOCK: Drill | null = {
   },
   trained: () => import('../trained/learned_run_block.json'),
 };
+=======
+/** Lane R1: run blocker v defender. Set this to the drill and it is in the lab's list. */
+import type { Drill } from '../drill';
+
+export const RUN_BLOCK: Drill | null = null;
+>>>>>>> origin/main

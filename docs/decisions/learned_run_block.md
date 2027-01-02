@@ -19,14 +19,15 @@ How often the back made it, goals 1, 4, 10, 15 and 20 yards in turn. Rows are th
 
 | | v empty | v 100 | v 1,000 | v 5,000 | v 20,000 |
 |---|---|---|---|---|---|
-| Empty | 71/71/71% | 30/24/43% | 64/30/40% | 38/37/35% | 34/31/42% |
-| 100 | 91/89/94% | 60/59/74% | 75/60/73% | 47/55/62% | 46/53/52% |
-| 1,000 | 93/88/93% | 66/73/78% | 79/64/71% | 57/63/68% | 55/57/53% |
-| 5,000 | 89/88/90% | 73/71/73% | 82/63/71% | 61/60/63% | 61/55/51% |
-| 20,000 | 93/94/96% | 74/74/81% | 84/68/73% | 64/62/69% | 62/61/60% |
+| Empty | 71/71/71% | 47/50/38% | 19/39/22% | 28/23/17% | 16/24/17% |
+| 100 | 89/84/93% | 71/67/69% | 57/44/55% | 51/43/53% | 51/36/48% |
+| 1,000 | 85/91/89% | 69/73/72% | 57/55/61% | 57/45/62% | 47/43/52% |
+| 5,000 | 95/93/94% | 79/83/77% | 64/71/66% | 61/61/69% | 55/58/58% |
+| 20,000 | 97/95/94% | 81/82/76% | 69/73/66% | 69/68/70% | 58/66/60% |
 
-- **Who wins:** at a 4-yard goal the back made it 49 to 52% of the time in the third of reps where the blocker's run blocking trailed the defender's block shedding most, and 64 to 68% in the third where it led most, on every seed (1,200 reps each). Weight goes the same way, less (52 to 56% v 61 to 64%). Nobody told either man that.
-- **The seeds agree on results, not on style:** each blocker settled on a different favorite (gap side, or meeting him where he is going). Don't read one seed's habits as "the" way to block.
+- **Practice pays, for both.** Down a column the blocker gets better, along a row the defender does. An empty man against an empty man is 71%: two men who stand are mostly not in the back's way.
+- **Who wins:** at a 4-yard goal (1,200 reps a seed) the back made it 48/57/47% of the time in the third of reps where the blocker's run blocking trailed the defender's block shedding most, and 65/64/67% in the third where it led most. Strength (55/57/50% to 64/69/66%) and weight (54/61/50% to 61/67/63%) go the same way. Nobody told either man that.
+- **The seeds agree on results, and less on style:** every blocker's favorite is getting to the gap side of his man, about 30% of his looks. After that they differ, and so do the defenders. Don't read one seed's habits as "the" way to do it.
 - **On EPA only** the pattern is the same.
 
 ## In a real run
@@ -35,10 +36,11 @@ Tested with only the two lines and the back, 150 snaps a cell, gains capped at 2
 | | Inside run | Outside toss |
 |---|---|---|
 | Today's AI on both lines | 19.5 | 21.9 |
-| Empty blockers v today's AI | -0.8 / -0.8 / -0.8 | 0.8 / 0.8 / 0.8 |
-| **Trained blockers** v today's AI | 5.9 / 8.6 / 3.4 | 14.7 / 8.0 / 13.3 |
-| Today's AI blockers v empty front | 23.4 / 23.4 / 23.4 | 24.7 / 24.7 / 24.7 |
-| Today's AI blockers v **trained front** | 14.8 / 18.0 / 15.2 | 18.5 / 17.7 / 20.3 |
+| Empty blockers v today's AI | -0.8 (every seed) | 0.8 (every seed) |
+| **Trained blockers** v today's AI | 8.8 / 6.0 / 6.0 | 11.1 / 12.9 / 7.8 |
+| Today's AI blockers v empty front | 23.4 (every seed) | 24.7 (every seed) |
+| Today's AI blockers v **trained front** | 16.8 / 16.9 / 16.1 | 16.9 / 19.4 / 17.1 |
+| Trained v trained | 7.6 / 12.7 / 6.7 | 14.0 / 16.3 / 7.1 |
 
 So the drill carries over for both men, and a drill-taught line is still well short of today's AI, which blocks as a unit. The yards are high because there are no linebackers.
 

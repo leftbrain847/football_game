@@ -151,6 +151,7 @@ export class Coach {
   /** Run what is left of the practice until `until()` says stop. */
   run(until: () => boolean): void {
     while (this.left > 0 && !until()) {
+<<<<<<< HEAD
       const was = this.plan ? this.earlier() : null, learns = (side: Side): boolean => was?.side !== side && this.learns(side, asks);
       const seed = Math.floor(this.draw() * 0xffffffff), p = this.plan?.(this.draw), asks = p?.asks ?? this.asks, rep = this.drill.draw(seed, p ? p.sit : this.goal);
       const d = (side: Side, c: Scene): Chooser => brainDriver(was?.side === side ? was.net : this.nets[side], c, seed, learns(side) ? wanderAt(this.had(side), this.c) : 0, this.draw);
@@ -158,6 +159,13 @@ export class Coach {
       for (const side of SIDES) if (learns(side)) this.learners[side].add(x.driver.traces[side]);
       if (this.plan) for (const side of SIDES) this.learners[side].adam.rate = rateAt(this.had(side), this.c);
       for (this.due += this.reps < this.c.earlyReps ? this.c.earlySteps : this.c.steps; this.due >= 1; this.due--) for (const side of SIDES) if (learns(side)) this.learners[side].step(this.draw);
+=======
+      const seed = Math.floor(this.draw() * 0xffffffff), p = this.plan?.(this.draw), asks = p?.asks ?? this.asks, rep = this.drill.draw(seed, p ? p.sit : this.goal);
+      const d = (side: Side, c: Scene): Chooser => brainDriver(this.nets[side], c, seed, this.learns(side, asks) ? wanderAt(this.had(side), this.c) : 0, this.draw);
+      const x = playRep(seed, rep, (c) => ({ back: d('back', c), tackler: d('tackler', c) }), asks, this.drill);
+      for (const side of SIDES) if (this.learns(side, asks)) this.learners[side].add(x.driver.traces[side]);
+      for (this.due += this.reps < this.c.earlyReps ? this.c.earlySteps : this.c.steps; this.due >= 1; this.due--) for (const side of SIDES) if (this.learns(side, asks)) this.learners[side].step(this.draw);
+>>>>>>> origin/main
       this.made += x.made ? 1 : 0;
       if (++this.counted >= this.c.curveReps) { this.curve.push(Math.round((100 * this.made) / this.counted)); this.made = this.counted = 0; }
       this.left--;
