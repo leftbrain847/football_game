@@ -4,10 +4,11 @@ import { AI_MAN, groupOf, mapOf, readDials, setDials, shared, shortName, type Di
 import { DialMinds, type Library } from '../../../src/game/learned/full/minds';
 import { IN_PLAY } from '../../../src/game/learned/full/in_play';
 import { CORE_PLAYS, partsOf } from '../../../src/game/learned/core_plays';
+import { ZONE_TAUGHT } from '../../../src/game/learned/full/trained';
 import { TRIAL, Trial, sideDials } from '../../../src/game/learned/full/trial';
 import { FullSession, readFull } from '../../../src/game/learned/full/session';
 import { inputsOf, type Side } from '../../../src/game/learned/drill';
-import { newNet } from '../../../src/game/learned/net';
+import { newNet, type Net } from '../../../src/game/learned/net';
 import { COACH, Coach } from '../../../src/game/learned/session';
 
 /** A snap run to the whistle as the screen runs it. */
@@ -54,6 +55,13 @@ describe('the two dials', () => {
   });
 });
 
+/** A back who always runs straight upfield. */
+const runsStraight = (): Net => {
+  const d = IN_PLAY.tackle!.drill, n = newNet(inputsOf(d), 2, d.options.back.length, () => 0.5), at = d.options.back.findIndex((o) => o.id === 'straight');
+  n.w.fill(0);
+  n.w[n.w.length - 3 * (n.outputs - at) + 2] = 1;
+  return n;
+};
 /** Minds of the real size with made-up numbers in them: whatever they choose, the play must hold up. */
 const madeUp = ((): Library => {
   let r = 7;
@@ -105,6 +113,26 @@ describe('a full play', () => {
     expect(f.minds.lacked.has(idOf(f, 'LT'))).toBe(true);
     expect([...kinds].sort()).not.toContain('mind');
     expect(kinds).toContain('none');
+  });
+  it('whistles a run with only the lines dead at the line to gain, for a learned back too', () => {
+    const open = { ...trained, tackle: new Map([[100, { back: runsStraight(), tackler: trained.tackle!.get(100)!.tackler }]]) };
+    let there = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const f = session(open, 'insideZone', 'lines', seed);
+      f.settings.dials = setDials({}, ['RB'], { learning: 100 }); f.line();
+      const s = run(f);
+      if (s.result!.yards >= 10) { there++; expect(s.result!.reason).toBe('whistle'); }
+      expect(s.result!.yards).toBeLessThan(13);
+    }
+    expect(there).toBeGreaterThan(0);
+  });
+  it('says so when a learned man is given an area nobody has learned to guard', () => {
+    const f = session(madeUp, 'core_mesh');
+    f.settings.dials = setDials({}, ['CB_L'], { learning: 100 }); f.line();
+    expect(f.zoneUntaught).toBe(!ZONE_TAUGHT);
+    for (const to of [{ learning: 'ai' }, { learning: 0 }, { learning: 100, strength: 'none' }] as const) { f.settings.dials = setDials({}, ['CB_L'], to); f.line(); expect(f.zoneUntaught).toBe(false); }
+    f.settings.dials = setDials({}, ['CB_L'], { learning: 100 }); f.settings.defense = 'man'; f.line();
+    expect(f.zoneUntaught).toBe(false);
   });
   it('plays the same snap again exactly, minds and all', () => {
     const f = session(trained, 'toss');
