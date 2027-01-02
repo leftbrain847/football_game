@@ -6,13 +6,16 @@
 import { DEFAULT_GAME_CONFIG, nextFloat, resolveConfig, step, type Body, type PlayState, type PlaySetup, type Ratings, type ResolvedConfig } from '../../../../engine/src';
 import { CORE_PLAYS, coreLayer, lineUpCore, type CoreDefenseId, type CorePart } from '../core_plays';
 import { SIDES, type Assignment, type Side } from '../drill';
+import { DRILLS } from '../drills';
 import { engineLayers } from '../layers';
 import { LEARN, Learner } from '../learn';
 import { copyNet, type Net } from '../net';
 import { outcomeOf, type MatchupId } from '../record';
 import { COACH, rateAt, wanderAt, type CoachConfig, type Nets } from '../session';
 import { GOALS, drawSituation, goalSituation, type Situation } from '../situation';
-import { PAID } from '../training';
+import { brainDriver, playRep } from '../rep';
+import { GOALS_ONLY, lessonAt, PAID } from '../training';
+import { IN_PLAY } from './in_play';
 import { Team, type Learned } from './team';
 
 export type Library = Partial<Record<MatchupId, Nets>>;
@@ -68,6 +71,18 @@ export function snapAt(n: number, seed: number): Snap {
   return { play: P.play, part: P.parts[round % P.parts.length]!, defense: k % 2 ? 'man' : 'zone', sit: turn % 2 ? drawSituation(seed) : goalSituation(GOALS[(turn >> 1) % GOALS.length]!), seed };
 }
 
+/** How the men practice together. */
+export interface PracticeConfig {
+  /** The share of men who try things at random on a snap (each as often as `wanderAt` says); the rest play what they think best, so nobody learns to play among men doing anything at all. */
+  few: number;
+  /** Drill reps beside every snap, the six drills in turn: what his drill taught him is kept while he learns his part of a play. */
+  drillReps: number;
+  /** The most a step of learning goes: these men know their drills already. */
+  rate: number;
+}
+export const PRACTICE: PracticeConfig = { few: 0.25, drillReps: 1, rate: 2e-4 };
+const IDS = Object.keys(IN_PLAY) as MatchupId[];
+
 export class TeamCoach {
   reps = 0;
   readonly minds: Library;
@@ -77,31 +92,43 @@ export class TeamCoach {
   private due = new Map<Net, number>();
   epa = 0;
   /** `had`: the practice reps the minds come with. */
-  constructor(readonly seed: number, start: Library, readonly had: number, readonly c: CoachConfig = COACH) {
+  constructor(readonly seed: number, start: Library, readonly had: number, readonly c: CoachConfig = COACH, readonly p: PracticeConfig = PRACTICE) {
     this.was = start;
     this.minds = Object.fromEntries(Object.entries(start).map(([m, n]) => [m, { back: copyNet(n.back), tackler: copyNet(n.tackler) }]));
     for (const n of Object.values(this.minds)) for (const side of SIDES) this.learners.set(n[side], new Learner(n[side], side, { ...LEARN, keep: c.keep, rate: c.rate, refresh: 200 }));
     this.rng = (Math.imul(seed + 11, 0x9e3779b1) ^ had) >>> 0;
   }
   private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
-  /** One snap, everyone learning but the side that plays as it came. */
+  /** One snap, everyone learning but the side that plays as it came, and the drill reps beside it. */
   snap(): void {
-    const c = this.c, at = this.had + this.reps, x = snapAt(this.reps, Math.floor(this.draw() * 0xffffffff)), old: Side | null = this.draw() < c.old ? SIDES[this.draw() < 0.5 ? 0 : 1]! : null;
-    const of = (_id: string, side: Side): Learned => ({ ask: PAID[Math.min(PAID.length - 1, Math.floor(this.draw() * PAID.length))] as Assignment, wander: side === old ? 0 : wanderAt(at, c), learns: side !== old, mind: (m, d) => (side === old ? this.was : this.minds)[m]?.[d] ?? null });
-    const r = playSnap(x, of, this.draw);
+    const at = this.had + this.reps, x = snapAt(this.reps, this.seedOf()), old = this.old();
+    const of = (_id: string, side: Side): Learned => ({ ask: PAID[Math.min(PAID.length - 1, Math.floor(this.draw() * PAID.length))] as Assignment, wander: side === old || this.draw() >= this.p.few ? 0 : wanderAt(at, this.c), learns: side !== old, mind: (m, d) => (side === old ? this.was : this.minds)[m]?.[d] ?? null });
+    const r = playSnap(x, of, this.draw), busy = new Set<Net>();
     this.epa += r.epa;
-    const busy = new Set<Learner>();
-    for (const t of r.team.stretches) {
-      const l = this.learners.get(this.minds[t.matchup]![t.side])!;
-      l.add(t.trace);
-      busy.add(l);
-    }
-    for (const l of busy) {
-      l.adam.rate = rateAt(at, c);
-      let n = (this.due.get(l.net) ?? 0) + (at < c.earlyReps ? c.earlySteps : c.steps);
-      for (; n >= 1; n--) l.step(this.draw);
-      this.due.set(l.net, n);
-    }
+    for (const t of r.team.stretches) { const net = this.minds[t.matchup]![t.side]; this.learners.get(net)!.add(t.trace); busy.add(net); }
+    this.study(busy, at);
+    for (let k = 0; k < this.p.drillReps; k++) this.drill(this.reps * this.p.drillReps + k, at);
     this.reps++;
+  }
+  /** A rep of one of the drills, as in the long training. */
+  private drill(n: number, at: number): void {
+    const m = IDS[n % IDS.length]!, d = DRILLS.find((x) => x.id === IN_PLAY[m]?.drill.id), minds = this.minds[m], was = this.was[m];
+    if (!d || !minds || !was) return;
+    const { sit, asks } = lessonAt(Math.floor(n / IDS.length) + GOALS_ONLY * 2, d), seed = this.seedOf(), old = this.old();
+    const r = playRep(seed, d.draw(seed, sit), (c) => { const man = (s: Side) => brainDriver((s === old ? was : minds)[s], c, seed, s === old ? 0 : wanderAt(at, this.c), this.draw); return { back: man('back'), tackler: man('tackler') }; }, asks, d);
+    const busy = new Set<Net>();
+    for (const s of SIDES) if (s !== old) { this.learners.get(minds[s])!.add(r.driver.traces[s]); busy.add(minds[s]); }
+    this.study(busy, at);
+  }
+  private seedOf(): number { return Math.floor(this.draw() * 0xffffffff); }
+  private old(): Side | null { return this.draw() < this.c.old ? SIDES[this.draw() < 0.5 ? 0 : 1]! : null; }
+  private study(busy: ReadonlySet<Net>, at: number): void {
+    for (const net of busy) {
+      const l = this.learners.get(net)!;
+      l.adam.rate = Math.min(this.p.rate, rateAt(at, this.c));
+      let n = (this.due.get(net) ?? 0) + (at < this.c.earlyReps ? this.c.earlySteps : this.c.steps);
+      for (; n >= 1; n--) l.step(this.draw);
+      this.due.set(net, n);
+    }
   }
 }
