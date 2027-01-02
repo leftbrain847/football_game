@@ -190,4 +190,5 @@ export const PASSER: Drill | null = {
     const e = passEnd(s, men.back), ok = e.how === 'caught' && madeIt(sit, e.yards), n = Math.round(e.yards);
     return { made: ok, yards: e.yards, headline: e.how === 'caught' && !ok ? 'Caught short of the line' : HEAD[e.how], detail: `${n} yard${Math.abs(n) === 1 ? '' : 's'}` };
   },
+  trained: () => import('../trained/learned_passer.json'),
 };
