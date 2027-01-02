@@ -1,19 +1,14 @@
-# Trained minds: the stage file and the trainer
+# Trained minds: the file and the trainer
 
-For the drill lanes (R1 to R5), RS and RF, 2027-01-02. Code: `src/game/learned/stages.ts` (format), `tools/learned/train_stages.ts` (trainer).
+For the lanes that build a drill. How to add a drill: [decisions/learned_drills.md](decisions/learned_drills.md). Code: `src/game/learned/training.ts`, `tools/learned/train_stages.ts`.
 
-## The file
-One JSON a matchup: `src/game/learned/stages/<matchup id>.json`. Both men at 100, 1,000, 5,000 and 20,000 reps. Nothing for 0: an empty mind is made, never loaded. One byte a weight, each row of weights with its own scale.
+- **One training run covers every goal and every assignment setting.** The goal and his share are both things he sees. `lessonAt` gives each rep its goal and both men's settings: every goal with every pair, over and over; from rep 5,000 every other rep is any situation. "Off" isn't trained: it pays nothing, so he stands.
+- **The file:** `src/game/learned/trained/<drill id>.json`. Both men at 100, 1,000, 5,000 and 20,000 reps, one byte a weight, about 57 KB for Oklahoma. Nothing for 0: an empty mind is made, never loaded. Point the drill at it: `trained: () => import('../trained/<drill id>.json')`.
+- **Change what a man sees, or his options or their order, and you must train again.** A test fails until you do. Settle both before the long run.
 
-- `readStages(json, matchupId, { side: { inputs, options } })` gives `{ reps, nets }[]`, or **null** when the file is broken or the drill has changed since (how many things he sees, or his options or their order). Null means "no trained mind": say so on the screen.
-- **So: change what a man sees or can do, and you must train again.** Settle both before the long run.
-- `STAGE_REPS` and `SHARES` are the two dials' values. Use them, don't retype them.
-
-## One mind covers every goal and every assignment setting
-The goal and the share of his pay that comes from his job are both things he sees, so there is one training run a seed, not one a setting. `lessonAt(rep, goals, sides)` gives each rep's goal and each man's share: every goal with every pair of shares, over and over; from rep 5,000 every other rep is any situation. Assignment "off" is not trained: he is paid nothing and stands.
-
-## Training a matchup
-1. Add one entry to `tools/learned/drills.ts` (the `Trainee` type says what it needs).
-2. Bundle, then one seed a core: `train <id> 1`, `train <id> 2`, `train <id> 3`. It saves every 500 reps and carries on if stopped.
-3. `table <id> 1 2 3`: every stage against every stage, the empty man included. Read down a column, not along the diagonal: when both men learn, a flat diagonal is not "nothing learned".
-4. `write <id> 1` makes the file. Commit it with the drill.
+## Training yours
+1. Bundle (from the repo's root):
+   `npx esbuild tools/learned/train_stages.ts --bundle --platform=node --format=esm --outfile=dist/train_stages.mjs --alias:3d_engine=./vendor/3d_engine`
+2. One seed a core: `node dist/train_stages.mjs train <drill id> 1`, then 2 and 3. It saves every 500 reps and carries on if stopped.
+3. `node dist/train_stages.mjs table <drill id> 1 2 3`: every stage against every stage, the empty man included, with the minds as they ship. Put it under "Results" in your PR. Read down a column, not along the diagonal: when both men learn, a flat diagonal is not "nothing learned".
+4. `node dist/train_stages.mjs write <drill id> 1`, and commit the file with the drill.
