@@ -5,7 +5,7 @@ J, 2027-01-02 (docs/decisions/learned_matchups.md): "switch learning & assignmen
 ## How to use it
 
 ```ts
-import { step, openActs, type PlayerInput } from 'engine/src';
+import { step, openActs, type StepInput } from 'engine/src';
 
 // Take him before the snap. From now on the engine decides nothing for him: he stands until told otherwise.
 s = step(s, [{ type: 'mind', id: 'd3' }, { type: 'mind', id: 'o2' }], config);
@@ -25,7 +25,7 @@ openActs(s, 'd3', config); // ['shed'] – what would do something this tick: a 
 - **`block`**: offense without the ball. `true` whoever he meets, an id for that man only, `false` lets go.
 - **`act`**: one thing, once. Not possible now = nothing happens.
 - **`mindOff`** gives a man back to today's AI at any moment.
-- A person's thumb can send the same inputs. They are ordinary inputs: they go in the log and the play replays exactly.
+- A person's thumb can send the same inputs. The same inputs on the same ticks replay the play exactly. `step` takes `StepInput` (a `PlayerInput` or a mind's order); they are not in `PlayerInput`, so today's play log and its format don't move: keep your own list of what was sent.
 
 | Drill | Offense man | Defense man |
 |---|---|---|
