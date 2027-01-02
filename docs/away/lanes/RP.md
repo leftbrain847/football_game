@@ -17,7 +17,7 @@
 - 09:26 ET | round two at 491306588 walked at phone size, upright and sideways, all eight plays at 20,000: 0 page errors, every snap ended, everyone in the picture, and the line about zone not being learned is gone
 - 10:14 ET | measured #995 on 3rd & 4, since the page opens there now: passes climb step by step and the passer finds the right man. Brief lines below replaced
 ## For the guide
-- **Before J's page is built (10:14):** `rt-round_two` at 3823cd73f doesn't have #996, so a page built from it opens on 1st & 10, where learning shows least. RT or the guide: merge main into it first (or J picks 3rd & 4 by hand).
+- **Guide, for J's page (10:28): build from `rp-round_two_on_main` (0581e784b)** unless RT has merged main into `rt-round_two` by then. It is `rt-round_two` at 3823cd73f with main merged in, nothing else: the only code that differs is #996, which opens the full play on 3rd & 4, where learning shows. Checked: merges clean, typechecks, opens on 3rd & 4 and plays a snap upright and sideways with no page errors, and `VITE_LEARNED_LAB=1 npm run build:demo` builds (9.8 MB). `rt-round_two` itself is untouched and still opens on 1st & 10. The branch is only for the page: no PR, don't merge it; #995 stays the PR.
 - **Lines for the brief, round two (#995), final 10:14. Measured again on 3rd & 4, which is how the page now opens (#996); these replace my earlier ones.**
   - **Try first:** Full play, Four verticals, no lines, zone, as it opens on 3rd & 4. Offense on Empty, then 100, 1,000, 5,000, 20,000, Full; Defense on Today's AI. Phone sideways: upright the men are very small. "Try 100" gives the numbers.
   - **What he should see,** offense learned, six passes together, zone, 150 snaps each:
