@@ -120,6 +120,7 @@ One file per topic. Read the file for the area you're changing before you change
 - [Learned matchups](learned_matchups.md): the learning rebuild (decided, open, proposed) and its first playable piece, the one-on-one Learned Oklahoma drill.
 - [Learned passer](learned_passer.md): the passer v distance and pressure drill: when to throw, how hard, move or hold, against a rusher who comes at a time nobody is told.
 - [Learned drills: how to add one](learned_drills.md): the one shape every learned matchup has (`Drill`), what it must keep to, how to train it and how a full play asks its minds; in the lab (`learned.lab`, off) until J turns it on.
+- [Learned pass block](learned_pass_block.md): pass blocker v rusher as a learned drill: the rep, what each can do, what a near rusher costs a throw, and what three seeds learned.
 - [Learned: receiver v defender at the ball](learned_at_the_ball.md): the fifth matchup as a drill (the ball is in the air; catch it / stop the catch), what each man can do and sees, and what three trained seeds do at every stage; lab only.
 - [Run blocker v defender, learned](learned_run_block.md): the jobs, what each man sees and can do, its trained stages on three seeds, and what they do in a real run; in the lab only.
 - [The core plays](core_plays.md): the rebuild's six Air Raid passes and four runs out of one look, a job for every man, and the parts they are tested in (no lines; lines and the carrier; all 22).
