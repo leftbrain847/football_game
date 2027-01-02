@@ -6,7 +6,7 @@ import type { ResolvedConfig } from '../config/game';
 import type { Tendencies } from '../config/learning';
 import { decisionOf, learnedOdds, pickOption, sideDraw } from './learning';
 import { ratingDelta } from './ratings';
-import { isReceiver, type PlayState, type Stone } from './state';
+import { driven, isReceiver, type PlayState, type Stone } from './state';
 
 /** The release odds for one receiver (decision `release` order: stem, stutter) from the model's stem and his record. */
 export function releaseOdds(config: ResolvedConfig, record?: Tendencies): number[] {
@@ -56,7 +56,7 @@ export function releaseTick(state: PlayState, config: ResolvedConfig): PlayState
     const { holdUntilMs: _, ...path } = r.path;
     disks = disks.map((d) => (d.id === r.id ? { ...d, path } : d));
     for (const [id, a] of Object.entries(assignments)) {
-      if (a.type !== 'man' || a.targetId !== r.id || id === state.human?.id) continue;
+      if (a.type !== 'man' || a.targetId !== r.id || driven(state, id)) continue;
       const d = disks.find((x) => x.id === id);
       if (!d || (d.stunUntilMs !== null && d.stunUntilMs > state.timeMs)) continue;
       if (sideDraw(state.rng, `${r.id}>${id}`, 'release') < biteChance(r, d, config)) disks = disks.map((x) => (x.id === id ? { ...x, stunUntilMs: state.timeMs + B.stumbleMs } : x));
