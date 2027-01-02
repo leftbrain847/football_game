@@ -28,7 +28,7 @@ export interface HoldOption {
   push?: number; round?: number; front?: boolean;
   /** In the block: works at the passer, whoever is in the way. */
   home?: boolean;
-  act?: 'shed' | 'tackle'; move?: 'swim' | 'rip' | 'bull' | 'spin';
+  act?: 'shed' | 'tackle' | 'sit'; move?: 'swim' | 'rip' | 'bull' | 'spin';
 }
 const STAND: HoldOption = { id: 'stand', label: 'Stand', words: 'stood there', when: 'any', stand: true };
 export const BLOCKER_OPTIONS: readonly HoldOption[] = [
@@ -42,6 +42,7 @@ export const BLOCKER_OPTIONS: readonly HoldOption[] = [
   { id: 'front', label: 'Stay in front', words: 'stayed in front of him', when: 'block', push: 0.5, front: true },
   { id: 'slide_out', label: 'Slide outside', words: 'slid outside', when: 'block', push: 0.5, round: 0.85 },
   { id: 'slide_in', label: 'Slide inside', words: 'slid inside', when: 'block', push: 0.5, round: -0.85 },
+  { id: 'sit', label: 'Sit down', words: 'sat down on him', when: 'block', push: 1, round: 0, act: 'sit' },
 ];
 export const RUSHER_OPTIONS: readonly HoldOption[] = [
   STAND,
@@ -105,7 +106,7 @@ export function holdInputs(s: PlayState, side: Side, option: number, men: Men): 
     const share = o.at === 'between' ? Math.min(1, d / 0.5) : 1;
     if (d > 0.05) go = { x: ((mark.x - me.pos.x) / d) * share, y: ((mark.y - me.pos.y) / d) * share };
   }
-  const act: MindAct | undefined = !o.act ? undefined : o.act === 'shed' ? { do: 'shed', move: o.move!, ...(o.round ? { dir: (Math.sign(o.round) * m) as -1 | 1 } : {}) } : { do: 'tackle' };
+  const act: MindAct | undefined = !o.act ? undefined : o.act === 'shed' ? { do: 'shed', move: o.move!, ...(o.round ? { dir: (Math.sign(o.round) * m) as -1 | 1 } : {}) } : { do: o.act };
   return [{ type: 'mind', id: me.id, go, ...(side === 'back' ? { block: !o.stand } : {}), ...(act ? { act } : {}) }];
 }
 /** In the rusher's way: on his line to the passer, a step and a half in front of where he will be in a third of a second. */
@@ -158,14 +159,14 @@ export function holdSee(s: PlayState, config: ResolvedConfig, sit: Situation, si
   if (k - from !== HOLD_SEEN) throw new Error(`sees ${k - from}, not ${HOLD_SEEN}`);
 }
 
-/** A person's thumbs on this man as orders any mind could send: the stick is where he goes, a flick is a rush move, the button launches him at the passer or rips free. A blocker has only the stick. */
+/** A person's thumbs on this man as orders any mind could send: the stick is where he goes, a flick is a rush move, the button launches him at the passer or rips free. A blocker's button sits him down. */
 export function holdThumbs(s: PlayState, side: Side, yours: readonly StepInput[], men: Men): StepInput[] {
   const id = men[side], out: StepInput[] = [], hands = side === 'back' ? { block: true } : {};
   for (const i of yours) {
     if (i.type === 'steer' || i.type === 'defSteer') out.push({ type: 'mind', id, go: { x: i.x, y: i.y }, ...hands });
     else if (i.type === 'defMove' && side === 'tackler' && (i.move === 'swim' || i.move === 'rip' || i.move === 'bull' || i.move === 'spin')) out.push({ type: 'mind', id, act: { do: 'shed', move: i.move, ...(i.dir ? { dir: i.dir } : {}) } });
-    else if (i.type === 'defAction' || i.type === 'move') { if (side === 'tackler') out.push({ type: 'mind', id, act: blockOf(s, id) ? { do: 'shed', move: 'rip' } : { do: 'tackle' } }); }
-    else if (i.type !== 'pace') out.push(i);
+    else if (i.type === 'defAction') out.push({ type: 'mind', id, act: side === 'back' ? { do: 'sit' } : blockOf(s, id) ? { do: 'shed', move: 'rip' } : { do: 'tackle' } });
+    else if (i.type !== 'pace' && i.type !== 'move' && i.type !== 'controlDefender') out.push(i);
   }
   return out;
 }
@@ -173,10 +174,10 @@ export function holdThumbs(s: PlayState, side: Side, yours: readonly StepInput[]
 /** The option a person's thumbs come closest to: what he did in the mind's own terms, so his reps can teach. */
 export function holdRead(s: PlayState, side: Side, yours: readonly StepInput[], men: Men): number {
   const O = holdOptions(side), { m } = lookAt(s, men), block = !!blockOf(s, men[side]), last = [...yours].reverse();
-  const act = side === 'tackler' ? last.find((i) => i.type === 'defMove' || i.type === 'defAction') : undefined;
+  const act = last.find((i) => (i.type === 'defMove' && side === 'tackler') || i.type === 'defAction');
   if (act) {
     const move = act.type === 'defMove' ? act.move : 'rip', dir = act.type === 'defMove' && act.dir ? act.dir * m : 1;
-    const ix = block ? O.findIndex((o) => o.move === move && (!o.round || Math.sign(o.round) === dir)) : O.findIndex((o) => o.act === 'tackle');
+    const ix = side === 'back' ? (block ? O.findIndex((o) => o.act === 'sit') : -1) : block ? O.findIndex((o) => o.move === move && (!o.round || Math.sign(o.round) === dir)) : O.findIndex((o) => o.act === 'tackle');
     if (ix >= 0) return ix;
   }
   const st = last.find((i) => i.type === 'steer' || i.type === 'defSteer'), c = st && (st.type === 'steer' || st.type === 'defSteer') ? st : s.minds?.[men[side]]?.go ?? { x: 0, y: 0 };

@@ -67,8 +67,8 @@ describe('pass blocker v rusher', () => {
 
   it('draws men, spots and times each on their own, and every option is on one line of the panel', () => {
     const asks = new Set<number>();
-    for (let i = 0; i < 300; i++) { const r = D.draw(i, null); asks.add(holdS(r.sit)); expect(holdS(r.sit)).toBeGreaterThanOrEqual(1.5); expect(holdS(r.sit)).toBeLessThanOrEqual(4); }
-    expect(asks.size).toBe(11);
+    for (let i = 0; i < 300; i++) { const r = D.draw(i, null); asks.add(holdS(r.sit)); expect(holdS(r.sit)).toBeGreaterThanOrEqual(2); expect(holdS(r.sit)).toBeLessThanOrEqual(4); }
+    expect(asks.size).toBe(9);
     for (const [side, O] of [['back', BLOCKER_OPTIONS], ['tackler', RUSHER_OPTIONS]] as const) {
       expect(O[0]!.stand).toBe(true);
       expect(D.rows[side].flatMap((r) => r.of).sort((p, q) => p - q)).toEqual(O.map((_, i) => i));
