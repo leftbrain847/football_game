@@ -37,6 +37,8 @@ export interface CoverageConfig {
   any: { across: Range; up: Range; timeShare: Range; paceYdsPerS: number; startMs: number; /** The soonest a throw can be there. */ leastMs: number };
   /** The receiver is called open when a ball on the spot is caught at least this often. Words and the count only: his pay is the chance itself. */
   openAt: number;
+  /** The ring round his spot on the screen: from `hi` yards at the snap to `lo` when the ball is there. */
+  markYds: Range;
   rating: Range;
   receiverRatings: readonly (keyof Ratings)[];
   coverRatings: readonly (keyof Ratings)[];
@@ -51,6 +53,7 @@ export const COVERAGE_REP: CoverageConfig = {
   sidelineYds: 2,
   any: { across: { lo: -9, hi: 19 }, up: { lo: 1, hi: 30 }, timeShare: { lo: 0.6, hi: 1.8 }, paceYdsPerS: 8.5, startMs: 800, leastMs: 1500 },
   openAt: 0.75,
+  markYds: { lo: 0.8, hi: 3 },
   rating: { lo: 15, hi: 95 },
   receiverRatings: ['speed', 'acceleration', 'agility', 'routeRunning', 'hands', 'jumping'],
   coverRatings: ['speed', 'acceleration', 'agility', 'coverage', 'jumping'],
