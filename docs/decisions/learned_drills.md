@@ -10,8 +10,9 @@ For lanes building a matchup. What a drill is for: [learned_matchups.md](learned
 6. **The goal** goes in the situation: the line to gain as it is, or your own number in `sit.ask` (seconds to hold him, yards of air). `goals` lists the ones J can tap; `draw(seed, null)` draws any.
 7. **The engine ends the rep** (`sim.maxPlayDurationMs` in your config, or the whistle). A rep is at most 8.4 s of looks. Build each config once and keep it.
 8. **Pay:** `job` is 0 to 1 for the goal and nothing for how; `epa` is the offense's EPA. The share between them is the coach's work.
-9. **Others on the field** (a passer who must throw it) get their inputs from `extra`.
-10. **Trained stages:** `trained: () => import('./yours_stages.json')`, a list of `Stage` (`session.ts`: `{ reps, back, tackler }`, packed minds). Lane RT writes the files.
+9. **Others on the field** (a passer who must throw it) get their inputs from `extra`, every tick from the snap. `live` says when the two minds start deciding, so a lead-in (a route run, a ball thrown) goes in `extra` before it. Everything the drill sends is the engine's `step` input, a mind's orders included ([minds.md](minds.md)).
+10. **On the screen:** `marks` draws lines on the field for the man in a seat (`ringAt` for a spot); `goalWords` names a goal's button; `mine` turns a person's stick into orders for a man without the ball.
+11. **Trained stages:** `trained: () => import('./yours_stages.json')`, a list of `Stage` (`session.ts`: `{ reps, back, tackler }`, packed minds). Lane RT writes the files.
 
 Train with no screen: `new Coach(seed, null, COACH, drill)`, then `coach.ask(...)`, `coach.goal = ...` (or `coach.plan` to draw a goal and both men's assignments each rep), `coach.left = 5000`, `coach.run(() => false)`. `coach.save()` is everything to resume from but the kept looks. Play one rep: `playRep(seed, drill.draw(seed, sit), drivers, asks, drill)`. Use the drill from `DRILLS` or `withStrength(yours)`, or the minds won't fit the lab's.
 
