@@ -8,10 +8,11 @@ import { inputsOf, type Drill, type Sent, type Side } from '../drill';
 import { LEARN, Learner } from '../learn';
 import { copyNet, newNet, type Net } from '../net';
 import type { MatchupId } from '../record';
-import { COACH, mindOf, readStages } from '../session';
+import { COACH, mindOf, readStages, type Stage } from '../session';
 import type { Situation } from '../situation';
 import { dialsOf, type Dials, type Learning, type Spot } from './dials';
 import { IN_PLAY } from './in_play';
+import { TOGETHER } from './trained';
 import { Team, rowsOf, type Learned } from './team';
 
 /** Plain words for the six, for the offense's man and the defense's. */
@@ -42,8 +43,9 @@ export async function loadLibrary(): Promise<Library> {
   const out: Library = {};
   await Promise.all((Object.keys(IN_PLAY) as MatchupId[]).map(async (id) => {
     const d = IN_PLAY[id]?.drill;
-    if (!d?.trained) return;
-    const file = await d.trained().catch(() => null), stages = readStages((file as { default?: unknown } | null)?.default ?? file, d);
+    if (!d) return;
+    const read = async (from?: () => Promise<unknown>): Promise<Stage[]> => { const file = await from?.().catch(() => null); return readStages((file as { default?: unknown } | null)?.default ?? file, d); };
+    const both = await read(TOGETHER[id]), stages = both.length ? both : await read(d.trained);
     if (stages.length) out[id] = new Map(stages.map((x) => [x.reps, { back: mindOf(x.back, 'back', d), tackler: mindOf(x.tackler, 'tackler', d) }]));
   }));
   return out;
