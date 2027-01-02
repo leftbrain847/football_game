@@ -46,7 +46,7 @@ function meet(off: Library | null, def: Library | null, ask: Assignment, n: numb
   for (let i = 0; k < n; i++) {
     const x = snapAt(i, 800_000_000 + i);
     if (kind && (kind === 'pass') !== (x.part === 'no_lines')) continue;
-    const of = (_: string, side: Side) => { const L = side === 'back' ? off : def; return L && { ask, wander: 0, mind: (m: MatchupId, s: Side) => L[m]?.[s] ?? null }; };
+    const of = (_: string, side: Side) => { const L = side === 'back' ? off : def; return L && { ask, wander: 0, learns: false, mind: (m: MatchupId, s: Side) => L[m]?.[s] ?? null }; };
     const r = playSnap(x, of);
     epa += r.epa; good += r.epa > 0 ? 1 : 0; k++;
   }

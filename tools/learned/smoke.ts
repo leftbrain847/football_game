@@ -14,7 +14,7 @@ for (const pl of CORE_PLAYS) for (const part of partsOf(pl).slice(0, 1)) for (co
   for (let k = 0; k < 20; k++) {
     let s: PlayState = lineUpCore(config, { ...sit, seed: k + 1 }, pl.id);
     const nets = Object.fromEntries(Object.entries(IN_PLAY).map(([m, x]) => [m, x && freshNets(1, 48, x.drill)]));
-    const L: Learned = { ask: 'q50', wander: 0.5, mind: (m, side) => nets[m]?.[side] ?? null };
+    const L: Learned = { ask: 'q50', wander: 0.5, learns: true, mind: (m, side) => nets[m]?.[side] ?? null };
     const t = new Team(config, sit, Object.fromEntries(s.disks.filter(x => pl.type === 'pass' || x.role !== 'QB').map(x => [x.id, L])), k, draw);
     const t0 = performance.now();
     s = step(s, [...t.take(s), { type: 'snap' }], config);

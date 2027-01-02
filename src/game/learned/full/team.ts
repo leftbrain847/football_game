@@ -25,11 +25,15 @@ export interface Learned {
   mind(matchup: MatchupId, side: Side): Net | null;
   /** How often he tries something at random (0: never). */
   wander: number;
+  /** He goes on learning: what he did is written down for him (`end`). */
+  learns: boolean;
 }
 /** What he is doing now: the matchup, who he is looking at, what each option is worth to him and his pick; or why there is none. */
 export type Doing =
   | { kind: 'mind'; matchup: MatchupId; side: Side; drill: Drill; foe: string | null; worth: number[]; option: number; tried: boolean; /** The passer's: who he would throw to. */ target?: string }
-  | { kind: 'none'; why: string };
+  | { kind: 'none'; why: string }
+  /** Two things nobody is taught and the engine does for him: the handoff, and going after a loose ball. Say it on the screen. */
+  | { kind: 'engine'; why: string };
 /** A stretch of a snap a man spent in one matchup, as his learner reads it. */
 export interface Stretch { id: string; matchup: MatchupId; side: Side; trace: Trace }
 
@@ -38,7 +42,7 @@ interface Running { matchup: MatchupId; side: Side; on: InPlay; men: Men; sit: S
 const sideOf = (s: PlayState, id: string): Side => (s.disks.find((d) => d.id === id)!.side === 'offense' ? 'back' : 'tackler');
 const hash = (id: string): number => { let h = 7; for (let i = 0; i < id.length; i++) h = Math.imul(h, 31) + id.charCodeAt(i); return h; };
 /** Why a man has no matchup, in words. */
-const WHY: Partial<Record<string, string>> = { threw: 'he has thrown it', handing_off: 'he hands it off', handed_off: 'he has handed it off', ball_gone: 'the ball is away', loose: 'the ball is loose', nobody: 'nobody is near him' };
+const WHY: Partial<Record<string, string>> = { threw: 'he has thrown it', handing_off: 'he hands it off', handed_off: 'he has handed it off', ball_gone: 'the ball is away', nobody: 'nobody is near him' };
 
 export class Team {
   readonly doing = new Map<string, Doing>();
@@ -47,10 +51,10 @@ export class Team {
   private jobs: Record<string, CoreJob> = {};
   private runs = new Map<string, Running>();
   private done: { id: string; r: Running; ask: Assignment }[] = [];
-  /** Men the engine has for the handoff. */
+  /** Men the engine has for the handoff or a loose ball. */
   private lent = new Set<string>();
   private matches: Matches | null = null;
-  constructor(readonly config: ResolvedConfig, readonly sit: Situation, readonly men: Readonly<Record<string, Learned>>, private seed: number, private draw: () => number = () => 1, private keep = true) {}
+  constructor(readonly config: ResolvedConfig, readonly sit: Situation, readonly men: Readonly<Record<string, Learned>>, private seed: number, private draw: () => number = () => 1) {}
 
   /** Lined up: read the call, and take every learned man from the engine. */
   take(s: PlayState): StepInput[] {
@@ -68,8 +72,8 @@ export class Team {
     const p: Play = { s, config: this.config, sit: this.sit, jobs: this.jobs }, out: StepInput[] = [];
     for (const id of Object.keys(this.men)) {
       const m = this.matches.by[id]!, side = sideOf(s, id), now = this.runs.get(id);
-      // Until the ball is handed over the exchange is the engine's: the passer and the man he gives it to run it.
-      if (this.matches.stage === 'mesh' && side === 'back' && (m.matchup === 'tackle' || m.why === 'handing_off')) { if (!this.lent.has(id)) { this.lent.add(id); out.push({ type: 'mindOff', id }); } this.doing.set(id, { kind: 'none', why: 'the handoff is the play\u2019s own' }); continue; }
+      const why = this.matches.stage === 'mesh' && side === 'back' && (m.matchup === 'tackle' || m.why === 'handing_off') ? 'the handoff' : this.matches.stage === 'loose' ? 'the ball is loose' : null;
+      if (why) { if (now) this.leave(id, s); if (!this.lent.has(id)) { this.lent.add(id); out.push({ type: 'mindOff', id }); } this.doing.set(id, { kind: 'engine', why }); continue; }
       if (this.lent.delete(id)) out.push({ type: 'mind', id });
       const on = m.matchup ? IN_PLAY[m.matchup] : null, alone = m.matchup === 'passer' && side === 'back';
       if (now && (now.matchup !== m.matchup || !on || (!m.vs && !alone))) this.leave(id, s);
@@ -90,7 +94,7 @@ export class Team {
     let r = this.runs.get(id);
     if (!r) {
       const sit = on.sit(p, men, side);
-      r = { matchup, side, on, men, sit, trace: { n: 0, seen: new Float32Array(this.keep ? MAX_LOOKS * size : 0), open: new Uint32Array(MAX_LOOKS), did: new Uint8Array(MAX_LOOKS), got: new Float32Array(MAX_LOOKS) }, at: 0, last: null, held: 0, hold: 0, due: on.due?.(p, men) ?? null, graded: null };
+      r = { matchup, side, on, men, sit, trace: { n: 0, seen: new Float32Array(L.learns ? MAX_LOOKS * size : 0), open: new Uint32Array(MAX_LOOKS), did: new Uint8Array(MAX_LOOKS), got: new Float32Array(MAX_LOOKS) }, at: 0, last: null, held: 0, hold: 0, due: on.due?.(p, men) ?? null, graded: null };
       this.runs.set(id, r);
     } else if (r.men.back !== men.back || r.men.tackler !== men.tackler) { r.men = men; r.sit = on.sit(p, men, side); r.due = on.due?.(p, men) ?? r.due; }
     if (r.due !== null && r.graded === null && s.timeMs - (s.snapTimeMs ?? 0) >= r.due) r.graded = on.drill.job(over(s), r.sit, side, men);
@@ -110,7 +114,7 @@ export class Team {
     }
     const target = (sit as { target?: string }).target;
     this.doing.set(id, { kind: 'mind', matchup, side, drill: on.drill, foe: men[side === 'back' ? 'tackler' : 'back'] || null, worth: got.worth, option, tried, ...(target ? { target } : {}) });
-    if (this.keep && r.trace.n < MAX_LOOKS) {
+    if (L.learns && r.trace.n < MAX_LOOKS) {
       const t = r.trace, now = paid(on.drill, s, r.sit, side, L.ask, men);
       if (t.n > 0) t.got[t.n - 1] = now - r.at;
       r.at = now;
@@ -125,7 +129,7 @@ export class Team {
   private leave(id: string, s: PlayState): void {
     const r = this.runs.get(id)!;
     this.runs.delete(id);
-    if (!this.keep || r.trace.n === 0) return;
+    if (r.trace.n === 0) return;
     this.done.push({ id, r, ask: this.men[id]!.ask });
     if (r.graded === null && r.due !== null) r.graded = r.on.drill.job(over(s), r.sit, r.side, r.men);
   }
@@ -133,7 +137,7 @@ export class Team {
   /** The whistle: everyone is paid, his job as it was judged and his share of the snap's EPA. */
   end(s: PlayState): Stretch[] {
     for (const id of [...this.runs.keys()]) this.leave(id, s);
-    if (!this.keep) return [];
+    if (!this.done.length) return [];
     const epa = outcomeOf(s, this.sit).epa;
     this.stretches = this.done.map(({ id, r, ask }) => {
       const share = SHARE[ask], job = share > 0 ? (r.graded ?? r.on.drill.job(s, r.sit, r.side, r.men)) : 0;
