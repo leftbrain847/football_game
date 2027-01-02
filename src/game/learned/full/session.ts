@@ -20,6 +20,8 @@ export const SPEEDS = [0.5, 1, 2] as const;
 export const SITUATIONS: readonly { down: number; distance: number; words: string }[] = [
   { down: 1, distance: 10, words: '1st & 10' }, { down: 3, distance: 4, words: '3rd & 4' }, { down: 3, distance: 1, words: '3rd & 1' }, { down: 3, distance: 15, words: '3rd & 15' },
 ];
+/** The one it opens on: near enough to the line to gain that a man can do his job, which is where learning shows. */
+const OPENS_ON = SITUATIONS[1]!;
 const YARDS_TO_GOAL = 65;
 
 export const DEFENSE_IDS = Object.keys(CORE.defenses) as CoreDefenseId[];
@@ -29,7 +31,7 @@ const firstPart = (play: string): CorePart => partsOf(corePlay(play))[0]!;
 /** Settings someone stored: anything unknown falls back to the start (today's AI for everyone). */
 export function readFull(v: unknown): FullSettings {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<FullSettings>;
-  const sit = SITUATIONS.find((x) => x.down === o.down && x.distance === o.distance) ?? SITUATIONS[0]!;
+  const sit = SITUATIONS.find((x) => x.down === o.down && x.distance === o.distance) ?? OPENS_ON;
   const play = CORE_PLAYS.some((p) => p.id === o.play) ? o.play! : CORE_PLAYS[0]!.id;
   return {
     play,
