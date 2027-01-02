@@ -14,7 +14,7 @@ import { expectedPoints } from '../../policies/epaLookup';
 import { timingSdMs } from '../aiMoves';
 import { contestantsAt, contestOdds, type ContestBoost, type Flight } from '../contest';
 import { noteDecision, sideDraw } from '../learning';
-import { diskOf, passerOf, type PlayState, type Stone } from '../state';
+import { driven, diskOf, passerOf, type PlayState, type Stone } from '../state';
 import { engagementOf, lineActive } from '../trenches';
 import { catchEdge, catchPlan } from './ct_catch';
 import { jumpBoost, leadQuality } from './du_ball';
@@ -127,7 +127,7 @@ export function duAiTick(state: PlayState, config: ResolvedConfig): PlayState {
   const now = state.timeMs, leadMs = ball.arriveMs - now;
   let s = state;
   for (const d of state.disks) {
-    if (d.side !== 'defense' || d.dormant || d.id === state.human?.id || d.block || (d.stunUntilMs !== null && d.stunUntilMs > now)) continue;
+    if (d.side !== 'defense' || d.dormant || driven(state, d.id) || d.block || (d.stunUntilMs !== null && d.stunUntilMs > now)) continue;
     if (lineActive(state) && engagementOf(state.line, d.id) !== undefined) continue;
     // The person's own range (`duBallMoves`).
     if (distance(d.pos, ball.to) > config.defender.playBall.rangeYds) continue;

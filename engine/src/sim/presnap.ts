@@ -55,7 +55,7 @@ function updateDisk(state: PlayState, id: string, f: (d: Stone) => Stone): PlayS
  * motion or slide are ignored. A motion starts immediately from the disk's
  * current position; clearing it lets the disk brake to a stop.
  */
-export function applyPresnapInputs(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PresnapInputResult {
+export function applyPresnapInputs(state: PlayState, inputs: readonly PlayerInput[], config: ResolvedConfig): PresnapInputResult {
   let s = state;
   let hike = false;
   for (const input of inputs) {

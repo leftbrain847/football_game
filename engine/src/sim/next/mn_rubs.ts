@@ -7,7 +7,7 @@ import { distance, length, type Vec } from '../../math/vec';
 import * as det from '../../math/det';
 import { sideDraw } from '../learning';
 import { ratingDelta } from '../ratings';
-import { compareIds, diskOf, isActiveDefender, isReceiver, type Assignment, type PlayState, type Stone } from '../state';
+import { driven, compareIds, diskOf, isActiveDefender, isReceiver, type Assignment, type PlayState, type Stone } from '../state';
 import { leverageSide } from './mn_press';
 
 /** By defender id: slowed until `untilMs`, clear of the next one's traffic until `freeMs`. */
@@ -75,7 +75,7 @@ export function rubTick(state: PlayState, config: ResolvedConfig): PlayState {
   let s = state;
   for (const d of state.disks) {
     const mine = s.defense.assignments![d.id];
-    if (!isActiveDefender(d) || mine?.type !== 'man' || d.id === state.human?.id) continue;
+    if (!isActiveDefender(d) || mine?.type !== 'man' || driven(state, d.id)) continue;
     const been = s.mnRubs?.[d.id];
     // Fighting at the line, already caught in it, or stumbling: not (again) now.
     if ((been && now < been.freeMs) || s.mn?.man[d.id]?.press === 'ready' || s.mn?.man[d.id]?.heldUntilMs !== undefined || (d.stunUntilMs !== null && d.stunUntilMs > now)) continue;
@@ -85,7 +85,7 @@ export function rubTick(state: PlayState, config: ResolvedConfig): PlayState {
     if (!o) continue;
     const other = state.disks.find((x) => { const a = s.defense.assignments![x.id]; return x.id !== d.id && isActiveDefender(x) && a?.type === 'man' && a.targetId === o.id; });
     const free = now + R.round.againMs;
-    if (other && !given(d) && !given(other) && other.id !== state.human?.id && !busy(s, other, now) && distance(other.pos, d.pos) <= R.trade.apartYds && distance(other.pos, man.pos) <= distance(d.pos, man.pos) + R.trade.worseYds && sideDraw(state.rng, `${d.id}<>${other.id}|trade`, 'release') < tradeChance(d, other, config)) {
+    if (other && !given(d) && !given(other) && !driven(state, other.id) && !busy(s, other, now) && distance(other.pos, d.pos) <= R.trade.apartYds && distance(other.pos, man.pos) <= distance(d.pos, man.pos) + R.trade.worseYds && sideDraw(state.rng, `${d.id}<>${other.id}|trade`, 'release') < tradeChance(d, other, config)) {
       s = trade(s, s.defense.assignments!, d, other, config);
       s = { ...s, mnRubs: { ...s.mnRubs, [d.id]: { untilMs: now, freeMs: free }, [other.id]: { untilMs: now, freeMs: free } } };
       continue;
