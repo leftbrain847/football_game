@@ -12,7 +12,18 @@
 - 08:14 ET | seed 3 of round one done: files and scores on branch `rp-seed3` (`docs/away/seed3/README.md`). It agrees with RT: the blockers and the back get better on the small run test (20,000, full, v today's AI: 0.56 EPA a snap against -0.36), everyone else doesn't. Next, from 08:45: `rt-round_two` at phone size, all eight plays
 - 08:19 ET | round one (#987) judged on its branch, runs, 150 snaps a cell: see the first line for the guide
 - 08:33 ET | `rt-round_two` at 7a3dbbd38 played (its retrained drill minds; the men together aren't in yet): all eight plays, upright and sideways, 0 page errors, every snap ended; and measured, 120 to 150 snaps a cell, seed 1. Findings first below
+- 08:51 ET | main with the back's drill mind put back (`rt-back_keeps_his_drill`) and the still camera: played upright and sideways (mesh, stick, both runs), 0 page errors; every man stays in the picture. Measured for the brief, below. Round two again when RT's run is in (about 09:10)
 ## For the guide
+- **Lines for the brief, if J gets main (08:51; round two's version follows):**
+  - **Try first:** Full play, Four verticals, no lines, zone. Set Offense to Empty, then 100, 1,000, 20,000 on Full, and leave Defense on Today's AI. Hold the phone sideways: upright the men are very small with everyone in the picture. "Try 100 snaps" shows it in numbers.
+  - **What he should see,** six passes together, 100 snaps each: 0 yards a snap empty (nobody moves), 1 at 100 reps (5 in 6 never thrown), 6 at 1,000, 5 at 5,000, 8 at 20,000. Four verticals: 0, 0, 7, 6, 11.
+  - **What will look wrong:**
+    - 5,000 reps is no better than 1,000, on passes and runs.
+    - Runs peak early: with only the lines and 4 yards to gain, the inside run makes it 0, 24, 35, 33, 15% of the time from empty to 20,000, the toss 0, 29, 42, 34, 28%. Today's AI 77 and 83%.
+    - With all 22 on, learned runs go nowhere at any setting (about 0 yards).
+    - The passer throws to the wide men and hardly ever to the short ones, so stick and mesh don't look like stick and mesh. Receivers run straight to their spot and round off the corners: that is J's own rule, a goal and never how.
+    - Defenders in zone follow men. The page says so.
+  - One training seed for all of this.
 - **Round two as it stands at 08:33** (drill minds only, against the 06:40 drills on main):
   - **Better: the routes.** At 5,000 reps receivers are 0.1 to 1.6 yards from their spot when due on mesh, stick and all curls (were about 1 to 2). And the dial shows: at 100 reps they are 4 to 17 yards off and half to two thirds of passes are never thrown.
   - **Better: covering.** In man, a 20,000-rep defender is about 2 yards from his man at 2 seconds (was 2.5 to 4.5). In zone, today's offense scores a touchdown on fewer snaps: stick 14% (was 28), shallow cross 10% (was 32), mesh 6% (was 11). No better on four verticals (15%) and all curls (18%).
