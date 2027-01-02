@@ -82,13 +82,13 @@ describe('what each man sees', () => {
 });
 
 describe('an area to guard', () => {
-  const sit = D.draw(3, D.goal(10)).sit as CoverageSit, here: CoverageSit = { ...sit, guard: { across: sit.spot.across + 2, up: sit.spot.up } }, away: CoverageSit = { ...sit, guard: { across: sit.spot.across, up: sit.spot.up + 11 } };
+  const { guard: _g, second: _s, ...sit } = D.draw(3, D.goal(10)).sit as CoverageSit, here: CoverageSit = { ...sit, guard: { across: sit.spot.across + 2, up: sit.spot.up } }, away: CoverageSit = { ...sit, guard: { across: sit.spot.across, up: sit.spot.up + 11 } };
   const AREA = at(COVER_OPTIONS, 'area'), play = (x: CoverageSit, t: Chooser) => playRep(3, { ...D.draw(3, x), sit: x }, () => ({ back: always(SPOT), tackler: t }), FULL, D).state;
-  it('is the cover man’s on some reps, mostly with the spot in it, and the receiver isn’t told', () => {
+  it('is the cover man’s on half the reps, half of them with the spot in it, and the receiver isn’t told', () => {
     const all = Array.from({ length: 400 }, (_, i) => D.draw(i, D.goal(10)).sit as CoverageSit), guards = all.filter((x) => x.guard);
     const inIt = guards.filter((x) => Math.hypot(x.guard!.across - x.spot.across, x.guard!.up - x.spot.up) <= 8);
-    expect(guards.length).toBeGreaterThan(100); expect(guards.length).toBeLessThan(180);
-    expect(inIt.length / guards.length).toBeGreaterThan(0.55); expect(inIt.length / guards.length).toBeLessThan(0.85);
+    expect(guards.length).toBeGreaterThan(160); expect(guards.length).toBeLessThan(240);
+    expect(inIt.length / guards.length).toBeGreaterThan(0.4); expect(inIt.length / guards.length).toBeLessThan(0.65);
     const { s, scene } = until(3, sit, 900);
     expect(sees(s, { ...scene, sit: here }, 'back')).toEqual(sees(s, scene, 'back'));
     expect(sees(s, { ...scene, sit: here }, 'tackler')).not.toEqual(sees(s, scene, 'tackler'));
@@ -99,6 +99,12 @@ describe('an area to guard', () => {
     expect(D.job(a, here, 'tackler', COVERAGE_MEN)).toBeCloseTo(1 - D.job(a, here, 'back', COVERAGE_MEN), 9);
     expect(D.job(b, away, 'tackler', COVERAGE_MEN)).toBe(1);
     expect(D.job(c, sit, 'tackler', COVERAGE_MEN)).toBeLessThan(0.5);
+  });
+  it('brings a second receiver to it when his man goes elsewhere: staying home pays, following him does not', () => {
+    const reps = Array.from({ length: 400 }, (_, i) => [i, D.draw(i, D.goal(10))] as const).filter(([, x]) => (x.sit as CoverageSit).second !== undefined).slice(0, 25);
+    expect(reps).toHaveLength(25);
+    const mean = (t: Chooser): number => reps.reduce((v, [i, x]) => { const s = playRep(i, x, () => ({ back: always(SPOT), tackler: t }), FULL, D).state; expect(s.timeMs - s.snapTimeMs!).toBe((x.sit as CoverageSit).spot.ms); return v + D.job(s, x.sit, 'tackler', COVERAGE_MEN) / 25; }, 0);
+    expect(mean(always(AREA))).toBeGreaterThan(mean(always(AHEAD)) + 0.15);
   });
   it('is somewhere he can go, only when he has one', () => {
     const { s, scene } = until(3, sit, 300);
