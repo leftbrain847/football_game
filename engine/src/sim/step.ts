@@ -2,7 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import { arriveBall } from './ballFlight';
 import { lateral } from './lateral';
 import { aiLateralTick } from '../rules/aiLateral';
-import type { PlayerInput } from './inputs';
+import type { PlayerInput, StepInput } from './inputs';
 import { moveDisks } from './moveDisks';
 import { observe } from './observe';
 import { applyPresnapInputs } from './presnap';
@@ -57,7 +57,7 @@ import { startPump } from './next/qb_pump';
  * Every unresolved tick ends by recording what the defense can observe.
  * - resolved: terminal, returns `state` unchanged.
  */
-export function step(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig, dt: number = config.sim.tickMs): PlayState {
+export function step(state: PlayState, inputs: readonly StepInput[], config: ResolvedConfig, dt: number = config.sim.tickMs): PlayState {
   const ticks = dt / config.sim.tickMs;
   if (!Number.isInteger(ticks) || ticks < 1) {
     throw new Error(`dt ${dt} must be a positive whole number of ticks (${config.sim.tickMs} ms)`);
@@ -69,12 +69,13 @@ export function step(state: PlayState, inputs: PlayerInput[], config: ResolvedCo
 }
 
 /** One fixed tick. */
-function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
+function stepTick(state: PlayState, inputs: readonly StepInput[], config: ResolvedConfig): PlayState {
   // `moves.ai.ev`: what the play has done so far is kept for the carrier's choice (`sim/moveRules.ts`); off, untouched.
   return noteSoFar(tickOnce(state, inputs, config), state.events.length, config);
 }
 
-function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
+function tickOnce(state: PlayState, sent: readonly StepInput[], config: ResolvedConfig): PlayState {
+  const inputs = sent.filter((i): i is PlayerInput => i.type !== 'mind' && i.type !== 'mindOff');
   // The kneel and the spike (`sim/clockPlay.ts`): nobody contests them, so nothing below runs.
   if (config.clockPlays.call) return clockPlayTick(state, inputs, config.clockPlays.call, config);
   let s = state;
