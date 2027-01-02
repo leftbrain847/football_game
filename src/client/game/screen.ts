@@ -233,6 +233,7 @@ import {
   type SpreadWarmConfig,
   type WarmConfig,
 } from '../../game';
+import type { Sent } from '../../game/learned/drill';
 import type { LearnedRun } from './learned_run';
 import { backBy, cameraView, carryShift, drawnView, drawShift, endRep, OKLAHOMA, oklahomaSnap, onBy, repPoints, scoreEvents, startOklahoma, type OklahomaSession } from '../../game/oklahoma';
 import { ageOf, DEFAULT_MILESTONE_CONFIG, figureBodiesOf, jerseysOf, kickersOf, milestoneText, pickMilestone, shortName, snapMilestones, withoutPlayers, type GameBox, type GameMilestones, type Milestone, type LineupPlayer, type PlayerId, type Position, type TeamLineup } from '../../franchise';
@@ -1757,7 +1758,7 @@ export function runGame(
   const undrawn = new UndrawnEvents();
   // A throw the engine is about to make (src/game/passer_facing.ts `throwWithin`): the passer turns to it and winds up.
   let throwDue: { atMs: number; target: { x: number; y: number } } | null = null;
-  let pending: PlayerInput[] = [];
+  let pending: Sent[] = [];
   let acc = 0;
   const feel = new FeelImpact();
   // Input to response (src/game/input_response.ts): after an early tick, what the picture blends from until the next one
@@ -4493,9 +4494,9 @@ export function runGame(
     const thrown = tut && defending() ? theirLessonThrow(lesson(), curr) : null;
     if (thrown && !pending.some((i) => i.type === 'throw')) pending.push(thrown);
     // The learned drill: whoever you aren't presses his own, taken down with yours.
+    if (learned) pending = learned.inputs(curr, pending);
     // (A mind's orders for a man without the ball go to the engine only: the books below keep what a person could press.)
-    const sent = learned ? learned.inputs(curr, pending) : pending;
-    if (learned) pending = learned.presses(sent);
+    const presses = learned ? learned.presses(pending) : (pending as PlayerInput[]);
     const wasPre = curr.phase === 'presnap';
     // A state set outside a step (a call, a presnap input) is a drawn frame too.
     frames.push(curr);
@@ -4503,15 +4504,15 @@ export function runGame(
     prevV = currV;
     lead = null;
     const pressed = pending.length > 0;
-    liveLog?.inputs(curr.tick, pending);
+    liveLog?.inputs(curr.tick, presses);
     // Their film of you: the same inputs, on every snap of yours in any game.
-    if (yours() && !watching && curr.phase !== 'resolved') filmed.add(curr.tick, pending);
+    if (yours() && !watching && curr.phase !== 'resolved') filmed.add(curr.tick, presses);
     // Your league snap: every input at the tick the engine took it, for the step to run the snap again from them.
-    if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, pending);
-    curr = played ?? step(curr, sent, cfg());
+    if (lgMine && curr.phase !== 'resolved') taken.add(curr.tick, presses);
+    curr = played ?? step(curr, pending, cfg());
     frames.push(curr);
     if (yours() && !watching && !tut && !repRun && lookedOff(prev, curr, cfg())) hud.pop(TIPS.lookedOff, 'good', MV.calloutMs);
-    if (!watching && !tut && !repRun && (yours() || defending())) tips.used(tipsUsed(pending, prev, curr, cfg(), yours() ? 'offense' : 'defense'));
+    if (!watching && !tut && !repRun && (yours() || defending())) tips.used(tipsUsed(presses, prev, curr, cfg(), yours() ? 'offense' : 'defense'));
     field.fx?.hear(curr.events);
     pending = [];
     tape.push(...curr.events);
