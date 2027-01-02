@@ -34,7 +34,7 @@ openActs(s, 'd3', config); // ['shed'] – what would do something this tick: a 
 | Receiver v coverage | `go` | `go` |
 | Passer v pressure | `go` in the pocket, `throw`, `throwAway`, `tuck` | `go`, `shed`, `tackle` |
 | At the ball | `go`, `catch` | `go`, `pick`, `swat` |
-| Carrier v tackler | `go`, `move` | `go`, `tackle` |
+| Carrier v tackler | `go`, `move` | `go`, `dive` (the plain dive a person's button makes, what Learned Oklahoma teaches; `tackle` with `next.du` is the harder launch at him) |
 
 ## Blocks with a driven man in them (`minds_block.ts`, numbers in `config/minds.ts`)
 
@@ -49,6 +49,6 @@ Measured (80 plays a row, four linemen v the AI's line, today's league rules off
 ## What stays the engine's
 
 - The body: speed, turning, contact, and every roll (shed, tackle, catch, sack). A defender who runs into the carrier still tries the tackle; a ball that comes down in a man's reach is still fought for.
-- The exchange: on a run call the ball changes hands when the back is at the mesh at the right time. If the back isn't there, the passer keeps it.
+- The exchange: on a run call the ball changes hands when the back is at the mesh at the right time. If the back isn't there, the passer keeps it. So leave the back and the passer without orders until he has the ball: standing where they line up, he got it 20 of 20 on inside zone, toss, outside zone and power; sent right at the snap he missed it every time on inside zone and power.
 - How a receiver goes for a ball when his mind says nothing (`catch` overrides it), and a tackler's style.
 - The play clock on the passer (`sim.pocketTimerMs`).
