@@ -7,7 +7,7 @@ import type { PlayerInput, PlaySetup, PlayState } from '../../../engine/src';
 import { personnelFor, type LineupPlayer } from '../../franchise';
 import { averageLineup } from '../../game/rep';
 import { GROUP_IDS, LEARNINGS, dialsOf, groupOf, mapOf, setDials, shared, shortName, type GroupId, type Learning, type ManDials } from '../../game/learned/full/dials';
-import { ASSIGNMENTS, SHARE, pressesOf, ringAt, type Assignment } from '../../game/learned/drill';
+import { ASSIGNMENTS, SHARE, ringAt, type Assignment } from '../../game/learned/drill';
 import { CORE, CORE_LOOKS, CORE_PLAYS, partsOf, placeName, type CorePart } from '../../game/learned/core_plays';
 import { DEFENSE_IDS, FullSession, SITUATIONS, SPEEDS, pickPlay, readFull } from '../../game/learned/full/session';
 import { DialMinds, type Library, type Now } from '../../game/learned/full/minds';
@@ -136,12 +136,14 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     keepsOn.setAttribute('aria-pressed', String(!!keeps));
     keepsOn.disabled = learned === 'ai';
     return [
-      row('Who', GROUP_IDS.map((g) => chip(W.groups[g], group === g, () => { picked = [...groupOf(g)]; drawCard(); acts?.redraw(); })), 'fp-groups'),
-      map(),
+      el('div', { className: 'fp-side' }, [row('Who', GROUP_IDS.map((g) => chip(W.groups[g], group === g, () => { picked = [...groupOf(g)]; drawCard(); acts?.redraw(); })), 'fp-groups'),
+        map()]),
+      el('div', { className: 'fp-side' }, [
       el('div', { className: 'fp-who' }, [el('b', { text: who }), ...(job ? [el('span', { text: job })] : [])]),
       el('div', { className: 'lo-job' }, [el('div', { className: 'lo-job-head' }, [el('span', { text: W.learning }), keepsOn]), row(W.learning, LEARNINGS.map((l) => chip(W.learned(l), learned === l, () => turn({ learning: l }))), 'fp-six')]),
       el('div', { className: 'lo-job' }, [el('span', { text: `${W.strength}: ${learned === 'ai' ? W.aiMan : strength === undefined ? W.mixed : W.explain(strength)}` }), jobs]),
       ...(anyKept ? [row(W.forget, [chip(W.forget, null, () => { session.minds.forget(); acts?.again(); })])] : []),
+      ]),
     ];
   }
   function playTab(): HTMLElement[] {
@@ -159,7 +161,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   }
   const build = (): HTMLElement => el('div', { className: 'lo-panel fp-panel' }, [
     row('Settings', [chip(W.men, tab === 'men', () => { tab = 'men'; acts?.redraw(); }), chip(W.call(session), tab === 'play', () => { tab = 'play'; acts?.redraw(); })]),
-    ...(tab === 'men' ? menTab() : playTab()),
+    ...(tab === 'men' ? [el('div', { className: 'fp-sides' }, menTab())] : playTab()),
     ...(session.minds.lacked.size ? [el('div', { className: 'lo-count', text: W.lacked(session.minds.lacked.size) })] : []),
     el('div', { className: 'lo-row lo-end' }, [el('button', { className: 'next lo-snap', text: W.snap, onClick: () => acts?.snap() })]),
   ]);
@@ -172,7 +174,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     watchBeatMs: null,
     seat: () => 'watch',
     speed: () => (frozen ? 0 : set.speed),
-    presses: pressesOf,
+    wide: true,
     defender: (s) => s.disks.find((d) => d.side === 'defense')!.id,
     stick: false, throws: false,
     // The picked man, and where his job is if it is a place (a receiver's spot, a zone, a gap).

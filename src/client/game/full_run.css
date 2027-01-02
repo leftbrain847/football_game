@@ -26,3 +26,18 @@
 .fp-card-acts button:nth-child(2) { flex: 2; }
 .fp-card[hidden] { display: none; }
 .fp-looks > .lo-chip { padding: 2px; font-size: 12px; }
+.fp-sides, .fp-side { display: flex; flex-direction: column; gap: 6px; }
+/* A phone on its side: who on the left, his dials on the right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .fp-panel { width: min(820px, calc(100vw - 24px)); max-height: 96vh; }
+  .fp-sides { flex-direction: row; gap: 12px; }
+  .fp-side { flex: 1 1 0; min-width: 0; }
+  .fp-map { height: 160px; }
+  .fp-man { height: 30px; min-height: 0; font-size: 11px; line-height: 1; }
+  .fp-man > i { font-size: 9px; }
+  .fp-panel .lo-snap { min-height: 38px; }
+  .fp-groups > .lo-chip { min-height: 28px; }
+  .fp-panel .lo-chip, .fp-panel .lo-learn { min-height: 34px; }
+  .fp-plays > .lo-chip { flex: 1 1 15%; }
+  .fp-card { top: 52px; }
+}

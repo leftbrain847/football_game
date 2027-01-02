@@ -1544,6 +1544,11 @@ export function runGame(
     camPreset = CAMERA_PRESETS.drill;
     camMode = presetFraming(camPreset, CAM.style).mode;
   }
+  // The full play has men out to both sidelines: it opens far enough back to see them.
+  if (learned?.wide) {
+    camPreset = 'wide';
+    camMode = presetFraming(camPreset, CAM.style).mode;
+  }
   camYaw = openingCam.yawDeg;
   const camLabel = () => (onPlayer() ? DEFENSE_CAMERA.player.label : customViews.pick !== null ? CUSTOM_VIEWS.labels[customViews.pick]! : CAMERA_CHOICE.labels[camPreset]);
   /** The zoom, height and line position in force: the picked Custom view's, else the preset's (never one on top of the other). */
@@ -4502,7 +4507,8 @@ export function runGame(
     prev = curr;
     prevV = currV;
     lead = null;
-    const pressed = pending.length > 0;
+    // (Minds' orders come every look and press nothing: counting them would work the coming throw out again each tick.)
+    const pressed = pending.length > 0 && !learned;
     liveLog?.inputs(curr.tick, pending);
     // Their film of you: the same inputs, on every snap of yours in any game.
     if (yours() && !watching && !learned && curr.phase !== 'resolved') filmed.add(curr.tick, pending);

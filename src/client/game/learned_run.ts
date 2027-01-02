@@ -61,6 +61,8 @@ export interface LearnedRun {
   marks(s: PlayState): Vec[][];
   stick: boolean;
   throws: boolean;
+  /** Opens on the wide camera. */
+  wide?: boolean;
   whistle(s: PlayState): RepStory;
   score(): string;
   hint(): string;
