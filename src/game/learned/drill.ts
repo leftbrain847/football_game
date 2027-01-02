@@ -43,6 +43,7 @@ export interface MindRow { label: string; of: readonly number[] }
 
 export interface DrillWords {
   title: string;
+  /** The matchup, one man v the other: its name in the lab. */
   tile: string;
   man: Record<Side, string>;
   /** The job, as a goal and never how: "Reach the line". */

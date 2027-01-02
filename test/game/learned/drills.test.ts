@@ -20,6 +20,8 @@ describe.each(DRILLS.map((d) => [d.id, d] as const))('%s', (_id, d) => {
       expect(d.options[side].length).toBeLessThanOrEqual(30);
     }
     expect(d.strength).toBe(true);
+    // The lab names them all one way: one man v the other.
+    expect(d.words.tile).toMatch(/^[A-Z][a-z]+( [a-z]+)* v [a-z]+/);
   });
 
   it('with empty minds both only ever do nothing, whatever the reps', () => {

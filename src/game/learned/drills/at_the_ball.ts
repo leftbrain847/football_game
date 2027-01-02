@@ -17,8 +17,8 @@ export const AT_THE_BALL: Drill | null = {
   id: 'at_the_ball',
   playId: CATCH.playId,
   words: {
-    title: 'At the ball',
-    tile: 'Receiver v defender, ball in the air',
+    title: 'Receiver v defender at the ball',
+    tile: 'Receiver v defender at the ball',
     man: { back: 'Receiver', tackler: 'Defender' },
     job: { back: 'Catch it', tackler: 'Stop the catch' },
     chance: { back: 'Chance he catches it if he…', tackler: 'Chance he stops it if he…' },
