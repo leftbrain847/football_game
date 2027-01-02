@@ -17,11 +17,25 @@ For the lanes that build a drill. How to add a drill: [decisions/learned_drills.
 ## The men together on the core plays
 `src/game/learned/full/practice.ts` (what is practiced), `team.ts` (every learned man of a snap), `tools/learned/train_plays.ts`.
 
-- **They start from their drills.** The men with N reps of their drills then practice N snaps together, for N = 100, 1,000, 5,000 and 20,000. So "1,000" in the play test is 1,000 reps of his drills and 1,000 snaps of plays. Everyone in the same matchup shares one mind, as in the drills.
+- **They start from their drills.** The men with N reps of their drills then practice N snaps together, for N = 100, 1,000, 5,000 and 20,000. Everyone in the same matchup shares one mind, as in the drills.
 - **What is practiced:** the six passes, the inside run and the toss, zone and man in turn. Passes three times in four without the lines, once with all 22; runs with the lines, the lines and linebackers, and once in four all 22. Each man draws his own assignment setting, his own ratings and body.
-- **Same learning as the drills:** same coach settings, a quarter of the snaps against a side with only its drills. Every man is paid his share of his job, judged when he leaves the matchup or when his route is due, and the rest in the whole snap's EPA.
-- **The engine still does two things,** and the screen says so: the handoff, and going after a loose ball.
-- **Train:** bundle as above with `train_plays.ts`; `train 1000 1` (reps, seed; saves every 250 snaps), `table 1 2`, `write 1` (to `src/game/learned/trained/plays/`, named in `full/trained.ts`). `tools/learned/look_plays.ts` prints what they do on each play. Train again when a drill's file changes.
+- **How** (`PRACTICE`): one man in four tries things on a snap and the rest play what they think best; one drill rep beside every snap, the six drills in turn; a fifth of the drills' learning step. With everyone trying things, as in a drill, nobody learned his part: passes at 5,000 reps fell to -0.65 EPA a snap against today's AI, with drills alone at 0.06 (seed 1, 150 snaps, measured with the finer choosing that waits for J).
+- **Who ships with it: the blockers and the back, from 1,000 reps on.** Everyone else in the play test has his drill's mind, because practicing together did not make him better.
+
+EPA a snap for the offense on runs with only the lines, 500 fresh snaps a number. "Drills": blockers and back with their drills alone; "together": seeds 1 / 2. Seed 1 ships.
+
+| Reps, setting | v today's AI: drills | together | v the 5,000-rep drill defenders: drills | together |
+|---|---|---|---|---|
+| 1,000, full | -0.19 | 0.33 / 0.17 | -0.16 | 0.81 / -0.28 |
+| 1,000, EPA only | 0.08 | 0.95 / 0.80 | -0.54 | 0.46 / -0.21 |
+| 5,000, full | -0.34 | 0.22 / -0.48 | -0.22 | 0.93 / -0.13 |
+| 5,000, EPA only | 0.86 | 2.10 / 1.29 | -0.25 | 2.25 / 0.26 |
+| 20,000, full | -0.35 | 0.12 / not run | -0.24 | 1.39 / not run |
+| 20,000, EPA only | 0.95 | 0.77 / not run | 0.17 | 2.56 / not run |
+
+**Seed 2 gains less than seed 1** and loses a little in two of its eight cells. Passes and all 22 came out within about 0.15 either way (seed 1, 150 snaps), so nothing is gained there. At 100 reps practicing together was worse (-0.72 v 0.12, 200 snaps), so those men keep their drill minds. Run defenders got worse, so they keep theirs too. Today's AI is still far better on offense (about 4 on these runs).
+
+- **Train:** bundle as above with `train_plays.ts`; `train 1000 1` (reps, seed; saves every 250 snaps), `table 1 2`, `write 1 run_block.back,tackle.back 1000`. `bench_plays.ts` measures one set of minds against fixed opponents; `look_plays.ts` prints what they do on each play. Train again when a drill's file changes.
 
 ## Carrier v tackler: how trained he is (2027-01-02)
 

@@ -3,7 +3,7 @@
  *
  *   node dist/train_plays.mjs train 1000 1        # the men with 1,000 reps of their drills, 1,000 snaps together, seed 1
  *   node dist/train_plays.mjs table 1             # offense v defense at every stage on fresh snaps, before and after
- *   node dist/train_plays.mjs write 1             # the files the play test loads
+ *   node dist/train_plays.mjs write 1 run_block.back,tackle.back 1000   # the files the play test loads
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { IN_PLAY } from '../../src/game/learned/full/in_play';
@@ -76,7 +76,16 @@ if (cmd === 'train') {
   out.push('', `${N} fresh snaps a cell a seed, seeds ${seeds.join(', ')}.`);
   console.log(out.join('\n')); writeFileSync(`${dir}/plays_table${process.env.ASK ? `_${process.env.ASK}` : ''}.md`, out.join('\n'));
 } else if (cmd === 'write') {
-  const seed = Number(rest[0] ?? '1'), to = process.env.TO ?? 'src/game/learned/trained/plays';
+  // `run_block.back,tackle.back 1000`: who ships with what the plays taught him, from how many reps; anyone else keeps his drill's mind.
+  const seed = Number(rest[0] ?? '1'), on = (rest[1] ?? '').split(','), least = Number(rest[2] ?? '0'), to = process.env.TO ?? 'src/game/learned/trained/plays';
   mkdirSync(to, { recursive: true });
-  for (const m of IDS) { const d = IN_PLAY[m]?.drill; if (!d) continue; const f = JSON.stringify(trainedFile(d, seed, STAGES.map((r) => (JSON.parse(readFileSync(fileOf(r, seed), 'utf8')) as Saved)[m]!))); writeFileSync(`${to}/${d.id}.json`, `${f}\n`); console.log(`${to}/${d.id}.json ${Math.round(f.length / 1024)} KB`); }
+  for (const m of IDS) {
+    const d = IN_PLAY[m]?.drill, has = (s: Side): boolean => on.includes(`${m}.${s}`);
+    if (!d || !(has('back') || has('tackler'))) continue;
+    const own = (JSON.parse(readFileSync(`${from}/${d.id}.json`, 'utf8')) as { stages: Stage[] }).stages;
+    const stages = STAGES.map((r): Stage => { const t = (JSON.parse(readFileSync(fileOf(r, seed), 'utf8')) as Saved)[m]!, o = own.find((x) => x.reps === r)!, from_ = (s: Side): Stage => (has(s) && r >= least ? t : o); return { reps: r, back: from_('back').back, tackler: from_('tackler').tackler }; });
+    const f = JSON.stringify(trainedFile(d, seed, stages));
+    writeFileSync(`${to}/${d.id}.json`, `${f}\n`);
+    console.log(`${to}/${d.id}.json ${Math.round(f.length / 1024)} KB`);
+  }
 }
