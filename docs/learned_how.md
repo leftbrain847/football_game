@@ -10,7 +10,7 @@ One page, for J. Six drills and the play test all run the same four steps. Writt
 
 **Pay:** his job (0 to 1), the play's EPA, or a share of each, as the assignment dial says. Off pays nothing, so he stands.
 
-**Practice:** he tries something at random on 60% of looks at first and 8% from 4,000 reps on. That 8% also shows in the reps you watch while his learning is on. Stages are saved at 0, 100, 1,000, 5,000 and 20,000.
+**Practice:** he tries something at random on 60% of looks at first, falling to 8% by about 3,500 reps. That 8% also shows in the reps you watch while his learning is on. Stages are saved at 0, 100, 1,000, 5,000 and 20,000.
 
 **In a play:** the same minds. Each man is told who he is up against and which of the six matchups he is in, and uses the mind for that one. His job is judged for that stretch, and his EPA is the whole play's.
 
