@@ -42,7 +42,7 @@ interface Running { matchup: MatchupId; side: Side; on: InPlay; men: Men; sit: S
 const sideOf = (s: PlayState, id: string): Side => (s.disks.find((d) => d.id === id)!.side === 'offense' ? 'back' : 'tackler');
 const hash = (id: string): number => { let h = 7; for (let i = 0; i < id.length; i++) h = Math.imul(h, 31) + id.charCodeAt(i); return h; };
 /** Why a man has no matchup, in words. */
-const WHY: Partial<Record<string, string>> = { threw: 'he has thrown it', handing_off: 'he hands it off', handed_off: 'he has handed it off', ball_gone: 'the ball is away', nobody: 'nobody is near him' };
+const WHY: Partial<Record<string, string>> = { threw: 'he has thrown it', handed_off: 'the ball is out of his hands', handing_off: 'he hands it off', ball_gone: 'the ball is away', nobody: 'nobody is near him' };
 
 export class Team {
   readonly doing = new Map<string, Doing>();

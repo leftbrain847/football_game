@@ -67,14 +67,14 @@ if (cmd === 'train') {
 } else if (cmd === 'table') {
   const seeds = (rest.length ? rest : ['1']).map(Number), N = Number(process.env.N ?? '240'), out: string[] = [];
   const have = STAGES.filter((r) => seeds.every((s) => existsSync(fileOf(r, s))));
-  for (const part of ['no_lines', 'lines', 'full'] as const) for (const ask of ['line', 'epa'] as Assignment[]) {
+  for (const part of ['no_lines', 'lines', 'full'] as const) for (const ask of (process.env.ASK ?? 'line,epa').split(',') as Assignment[]) {
     const cols: (number | 'ai')[] = [0, ...have, 'ai'], lib = (r: number | 'ai', seed: number): Library | null => (r === 'ai' ? null : together(r, seed)), name = (r: number | 'ai'): string => (r === 'ai' ? 'today\u2019s AI' : String(r));
     const row = (label: string, off: (seed: number) => Library | null): string => `| ${label} | ${cols.map((r) => seeds.map((s) => meet(off(s), lib(r, s), ask, N, part).epa.toFixed(2)).join(' / ')).join(' | ')} |`;
     out.push('', `**${{ no_lines: 'Passes, 7 on 7', lines: 'Runs, the lines and the back', full: 'All 22, passes and runs' }[part]}, everyone on ${ask === 'line' ? 'full assignment' : 'EPA only'}**: EPA a snap. Columns: the defense's stage, after practicing together.`, '', `| offense | ${cols.map(name).join(' | ')} |`, `|---|${cols.map(() => '---|').join('')}`);
     for (const r of cols) { out.push(row(r === 'ai' || r === 0 ? name(r) : `${r}, together`, (s) => lib(r, s))); if (r && r !== 'ai') out.push(row(`${r}, drills only`, () => drills(r))); }
   }
   out.push('', `${N} fresh snaps a cell a seed, seeds ${seeds.join(', ')}.`);
-  console.log(out.join('\n')); writeFileSync(`${dir}/plays_table.md`, out.join('\n'));
+  console.log(out.join('\n')); writeFileSync(`${dir}/plays_table${process.env.ASK ? `_${process.env.ASK}` : ''}.md`, out.join('\n'));
 } else if (cmd === 'write') {
   const seed = Number(rest[0] ?? '1'), to = process.env.TO ?? 'src/game/learned/trained/plays';
   mkdirSync(to, { recursive: true });
