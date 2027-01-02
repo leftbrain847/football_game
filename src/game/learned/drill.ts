@@ -3,7 +3,7 @@
  * object says who lines up, what each man can do, what he sees, what pays him and the words; the coach, the stages, the
  * worker, the panel and the screen are the same for every one. Types and small sums only: nothing here knows a drill.
  */
-import { applyPresnapInputs, createPlay, type Body, type GameConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type step } from '../../../engine/src';
+import { applyPresnapInputs, createPlay, type Body, type GameConfig, type PlayerInput, type PlaySetup, type PlayState, type Ratings, type ResolvedConfig, type step, type Vec } from '../../../engine/src';
 import type { Situation } from './situation';
 
 /**
@@ -81,6 +81,8 @@ export interface Drill {
   /** The goals you can set; `goal` makes each a situation. A drill with its own measure (seconds, yards of air) keeps it in `Situation.ask`. */
   goals: readonly number[];
   goal(value: number): Situation;
+  /** What a goal's button says, where the number alone doesn't ("Curl"). */
+  goalWords?(value: number): string;
   /** Two men and a situation for a seed, each rating and body measure on its own (or the situation given). */
   draw(seed: number, sit: Situation | null): RepSpec;
   /** The engine's settings for it. Make each config once and keep it: this is called every rep. The engine must end the rep by itself (`sim.maxPlayDurationMs`). */
@@ -109,7 +111,7 @@ export interface Drill {
   snap?(s: PlayState, men: Men): Sent[];
   /** Sent once, before the first tick after it. */
   start?(s: PlayState, men: Men): Sent[];
-  /** Sent every live tick for anyone on the field who isn't learning (the passer who must throw it, say). */
+  /** Sent every tick of the play, before `live` too, for anyone on the field who isn't learning (the passer who must throw it, say). */
   extra?(s: PlayState, scene: Scene, men: Men): Sent[];
 
   // A person in his place
@@ -122,6 +124,8 @@ export interface Drill {
    * stick is his from snap to whistle. Without it the screen is as it is for a carrier and a defender.
    */
   mine?(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): Sent[];
+  /** Lines on the field, yards (`ringAt` for a spot): what the man in this seat is told (`null`: you are watching). Nothing the other man may not know. */
+  marks?(s: PlayState, scene: Scene, seat: Side | null, men: Men): Vec[][];
   /** The offense's man throws: the throw controls are his too. */
   throws?: boolean;
 
@@ -135,6 +139,8 @@ export interface Drill {
   trained?: () => Promise<unknown>;
 }
 
+/** A ring round a spot, as a line for `Drill.marks`. */
+export const ringAt = (at: Vec, radiusYds = 1): Vec[] => Array.from({ length: 17 }, (_, i) => ({ x: at.x + radiusYds * Math.cos((i * Math.PI) / 8), y: at.y + radiusYds * Math.sin((i * Math.PI) / 8) }));
 /** How many numbers a mind of this drill reads. */
 export const inputsOf = (d: Drill): number => d.seen + (d.strength ? 1 : 0);
 export const sceneFor = (drill: Drill, sit: Situation, asks?: Assignments): Scene => ({ config: drill.config(sit), sit, drill, ...(asks ? { asks } : {}) });
