@@ -47,11 +47,11 @@ export function pickPlay(s: FullSettings, play: string): void {
 }
 
 const configs = new Map<string, ResolvedConfig>();
-/** The snap's settings for the engine: the games' own, and the core look against this defense. Made once each. */
-export function fullConfig(defense: CoreDefenseId, part: CorePart): ResolvedConfig {
-  const key = `${defense}/${part}`;
+/** The snap's settings for the engine: the games' own, and the play in the core look against this defense. Made once each. */
+export function fullConfig(play: string, defense: CoreDefenseId, part: CorePart): ResolvedConfig {
+  const key = `${play}/${defense}/${part}`;
   let c = configs.get(key);
-  if (!c) configs.set(key, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(defense, part))));
+  if (!c) configs.set(key, (c = resolveConfig(DEFAULT_GAME_CONFIG, ...engineLayers(), coreLayer(play, defense, part))));
   return c;
 }
 
@@ -94,7 +94,7 @@ export class FullSession {
   /** The snap lined up (again: a setting changed before it). */
   line(): void {
     const S = this.settings;
-    this.config = fullConfig(S.defense, S.part);
+    this.config = fullConfig(S.play, S.defense, S.part);
     this.setup = { down: S.down, distance: S.distance, yardsToGoal: YARDS_TO_GOAL, seed: this.seed };
     this.setup = this.extra(this.setup, this.fresh);
     const s = this.fresh, ids = coreMenOf(s);

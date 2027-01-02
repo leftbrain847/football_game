@@ -125,7 +125,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
     const learned = shared(set.dials, picked, 'learning'), strength = shared(set.dials, picked, 'strength'), keeps = shared(set.dials, picked, 'keeps');
     const group = GROUP_IDS.find((g) => { const ids = groupOf(g, session.spots); return ids.length === picked.length && ids.every((id) => picked.includes(id)); });
     const who = picked.length === 1 ? shortName(picked[0]!) : group ? W.groups[group] : `${picked.length}`;
-    const job = picked.length === 1 ? session.jobs[spotOf(picked[0]!).id]?.text ?? null : null;
+    const job = picked.length === 1 ? session.jobs[spotOf(picked[0]!).id]?.words ?? null : null;
     const jobs = row(W.strength, ASSIGNMENTS.map((s) => chip(W.strong(s), strength === s && learned !== 'ai', () => turn({ strength: s }))));
     // Today's AI has no such dial: it is shown, and waits for a man who learns.
     if (learned === 'ai') for (const b of jobs.querySelectorAll('button')) b.disabled = true;
