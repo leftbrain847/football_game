@@ -76,7 +76,7 @@ function goingFor(s: PlayState, R: Route, side: Side, option: number, men: Men):
 }
 
 /** The engine's order for it: a direction whose length is the share of his top speed. Settling, he slows in time to stop there. */
-function goOf(man: Stone, to: Going, config: ResolvedConfig): Vec {
+export function goOf(man: Stone, to: Going, config: ResolvedConfig): Vec {
   const dx = to.x - man.pos.x, dy = to.y - man.pos.y, dist = Math.sqrt(dx * dx + dy * dy);
   if (to.pace <= 0 || dist < 0.15) return { x: 0, y: 0 };
   const p = diskParams(config, man), pace = to.settle ? Math.min(to.pace, Math.sqrt(2 * p.accel * dist) / p.maxSpeed) : to.pace;
