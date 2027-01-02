@@ -52,7 +52,7 @@ In brackets: EPA a rep.
 
 The receiver's acceleration, and both men's agility, moved it by 4 points or less, in either direction. Hands and coverage count through the engine's catch odds.
 
-**In a play** (the six core passes at 7 on 7, 12 snaps each, the passer holding the ball, each receiver judged at his route's own time; RT's `team.ts`, both on full assignment). Chance of the catch against cover men with 20,000 reps, man call, seeds 1 / 2 / 3:
+**The receivers in a play** (the six core passes at 7 on 7, 12 snaps each, the passer holding the ball, each receiver judged at his route's own time; RT's `team.ts`, both on full assignment). Chance of the catch against cover men with 20,000 reps, man call, seeds 1 / 2 / 3:
 
 | The receivers | Chance of the catch |
 |---|---|
@@ -63,7 +63,20 @@ The receiver's acceleration, and both men's agility, moved it by 4 points or les
 | 20,000 reps | 81 / 85 / 88% |
 | Today's AI, on drawn routes | 81 / 79 / 82% |
 
-So what the receiver learned in the drill carries over, to about today's level by 5,000 reps. **The cover man's does not show here:** against 20,000-rep receivers, cover men with 20,000 reps allow 81 / 85 / 88%, empty ones 84 / 82 / 85%. Today's AI allows 76 / 85 / 88%, so much of it is the test: with the ball held, nobody gets to close on a throw. It needs the play test with real throws.
+So what the receiver learned in the drill carries over, to about today's level by 5,000 reps.
+
+**The cover men with real throws:** today's passer and receivers, the drill's minds on every cover man until the throw, today's AI for everyone after it (120 snaps a cell, first and 10, man call, seeds 1 / 2). EPA a snap to the offense, so lower is better for them:
+
+| The cover men | EPA a snap | Caught |
+|---|---|---|
+| Empty | 1.87 | 73% |
+| 100 reps | 1.04 / 0.36 | 63 / 48% |
+| 1,000 reps | 1.01 / 0.73 | 65 / 63% |
+| 5,000 reps | 0.83 / 1.98 | 58 / 68% |
+| 20,000 reps | 0.57 / 0.93 | 53 / 62% |
+| Today's AI | -0.03 | 57% |
+
+The drill teaches them something that holds in a play, but unevenly (seed 2's 5,000-rep men are no better than empty ones) and well short of today's AI. They learned alone against one man; the rest has to come from learning in the play, with their teammates.
 
 ## Not in it
 - **No jam.** A receiver on his way has the right of way over the man covering him (today's rule), so the cover man can't stand in his path at the line. That favors the receiver.
