@@ -10,7 +10,7 @@ import { withStrength, type Drill, type Men, type Sent, type Side } from '../dri
 import { AT_THE_BALL } from '../drills/at_the_ball';
 import { COVERAGE } from '../drills/coverage';
 import type { CoverageSit } from '../drills/coverage_rep';
-import { OKLAHOMA } from '../drills/oklahoma';
+import { gapSeen, OKLAHOMA, OKLAHOMA_GAP } from '../drills/oklahoma';
 import { PASSER } from '../drills/passer';
 import { castOf, openPass, passOrders, seePass } from '../drills/passer_mind';
 import { PASS_BLOCK } from '../drills/pass_block';
@@ -54,8 +54,9 @@ function inLane(s: PlayState, config: ResolvedConfig, men: Men): PlayState {
 }
 /** Carrier v tackler with any of 22 men: orders instead of thumbs, and a dive only when this man could make it. */
 const tackle: Drill = {
-  ...OKLAHOMA,
-  see: (s, scene, side, men, out, at) => OKLAHOMA.see(inLane(s, scene.config, men), scene, side, men, out, at),
+  ...OKLAHOMA_GAP,
+  // (The gap is read off the field as it is, not the moved lane.)
+  see(s, scene, side, men, out, at) { OKLAHOMA.see(inLane(s, scene.config, men), scene, side, men, out, at); out[at + OKLAHOMA.seen] = side === 'back' ? gapSeen(s, scene.sit, men) : 0; },
   open(s, scene, side, men) {
     const can = openActs(s, men[side], scene.config), mask = OKLAHOMA.open(inLane(s, scene.config, men), scene, side, men);
     if (side === 'tackler') return (mask & ~DIVE) | (can.includes('dive') ? DIVE : 0);
@@ -93,5 +94,6 @@ export const IN_PLAY: Readonly<Record<MatchupId, InPlay | null>> = {
   coverage: as(COVERAGE, { sit: routeSit, due: (p, men) => jobOf(p, men.back, 'route')?.byMs ?? null }),
   passer: as(PASSER && passer(PASSER), { sit: (p) => ({ ...p.sit, ask: p.config.sim.pocketTimerMs / 1000, target: canCatch(p.s)[0]! }), views: (p, sit) => canCatch(p.s).map((target) => ({ ...sit, target })) }),
   at_ball: as(AT_THE_BALL, { sit: (p) => p.sit }),
-  tackle: as(tackle, { sit: (p) => p.sit }),
+  // The gap his play gives him; with the ball for any other reason (a catch), straight ahead of where he got it.
+  tackle: as(tackle, { sit: (p, men) => ({ ...p.sit, ask: (jobOf(p, men.back, 'carry')?.spot?.x ?? diskOf(p.s.disks, men.back)!.pos.x) - p.s.spotX }) }),
 };
