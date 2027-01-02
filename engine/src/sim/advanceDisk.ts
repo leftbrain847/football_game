@@ -7,8 +7,9 @@ import { bodiesOn, bodyRadius } from './collide';
 import { ratingFactor } from './ratings';
 import { followPath } from './pathFollow';
 import { routeCut } from './next/mn_breaks';
-import type { Stone, Phase } from './state';
+import { isReceiver, type Stone, type Phase } from './state';
 import { integrate, type SteerCommand } from './steering';
+import { MINDS } from '../config/minds';
 import { burnerGear } from './next/st_stars';
 
 const STOP: SteerCommand = { type: 'stop' };
@@ -37,7 +38,7 @@ export function advanceDisk(
     if (command?.type === 'seek') command = { ...command, speed: command.speed * gear };
   }
   // Route running sharpens cuts on a route (exactly 1 for a neutral player, so projections stay exact).
-  const route = disk.path?.kind === 'route' && !command ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1;
+  const route = (disk.path?.kind === 'route' && !command) || (disk.drive !== undefined && !carrier && isReceiver(disk)) ? ratingFactor(disk, 'routeRunning', config.ratings.effects.routeRunning, config.ratings) : 1;
   const turn = turnScale * route;
   const jam = command ? undefined : disk.path?.jam, jammed = jam !== undefined && timeMs < jam.untilMs;
   // Field by field (one fixed shape, no spread of a frozen object on the hot path).
@@ -49,7 +50,8 @@ export function advanceDisk(
   let cmd = command ?? STOP;
   // Sharper routes (`next.mn.breaks`): the stem's lean, and out of his break he turns and drives by his route running.
   const sharp = !command && path?.sellYds !== undefined;
-  if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim, sharp ? config.next.mn.breaks.sell.lastYds : 0));
+  if (!command && disk.drive) cmd = wayAhead(disk, base.maxSpeed);
+  else if (!command && path) ({ path, command: cmd } = followPath(path, disk.pos, timeMs, params, config.sim, sharp ? config.next.mn.breaks.sell.lastYds : 0));
   const cut = sharp && path && cmd.type === 'seek' ? routeCut(disk, path, config) : null;
   if (cut) params = { ...params, turnRate: params.turnRate * cut.turn, accel: params.accel * cut.accel };
   const dt = config.sim.tickMs / 1000;
@@ -75,6 +77,14 @@ export function advanceDisk(
     } else headings.set(disk.id, { x: vel.x, y: vel.y, angle: facing });
   }
   return { ...disk, pos, vel, path, crossedLos, facing };
+}
+
+/** A driven man's standing order (sim/minds.ts) as a command: on the way he is going, so a throw to him leads him along it. */
+export function wayAhead(d: Pick<Stone, 'pos' | 'drive'>, topSpeed: number, plant = true): SteerCommand {
+  const go = d.drive ?? { x: 0, y: 0 }, share = length(go);
+  if (share <= MINDS.deadZone) return STOP;
+  const k = MINDS.aimYds / share;
+  return { type: 'seek', point: { x: d.pos.x + go.x * k, y: d.pos.y + go.y * k }, speed: topSpeed * share, arrive: false, plant };
 }
 
 /**

@@ -118,7 +118,7 @@ function putDisk(state: PlayState, d: Stone): PlayState {
 }
 
 /** The action press, resolved now (seeded). */
-function act(state: PlayState, config: ResolvedConfig): PlayState {
+export function defenderAct(state: PlayState, config: ResolvedConfig): PlayState {
   const action = defenderAction(state, config);
   const me = humanOf(state);
   const human = state.human;
@@ -188,7 +188,7 @@ export function applyHumanInputs(state: PlayState, inputs: readonly PlayerInput[
     } else if (input.type === 'defSteer' && s.human) {
       s = { ...s, human: { ...s.human, steer: { x: input.x, y: input.y } } };
     } else if (input.type === 'defAction' && s.phase === 'live') {
-      s = act(s, config);
+      s = defenderAct(s, config);
     } else if (input.type === 'defMove' && s.phase === 'live') {
       s = input.move === 'getOff' ? duGetOff(s, config) : duRushMove(duBallMove(s, input.move, config), input.move, input.dir, config);
     }
