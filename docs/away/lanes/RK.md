@@ -157,19 +157,23 @@
   - Everyone on the same dial, zone, EPA a snap: runs at 5,000 went from -0.17 to **+0.03**, at 20,000 from -0.25 to **-0.07**; passes did not change (-0.17 at 20,000; today's AI +0.42). Against the man call passes read the same (-0.20)
   - `rt-round_two` at ef864402 (finer choosing in, its own run together not yet): passes 1,000 **+0.17** and 20,000 -0.05, better than main; runs at 5,000 and 20,000 **-0.67 and -0.62, much worse than main**. Not ready to put in front of J until the run together repairs the runs
 
-## Lines for the brief (main as of 08:50; to be redone if he opens round two)
-**Try first, in this order** (200 snaps a step measured; "Try 100 snaps" shows him the same thing):
+- 09:16 ET | **I missed what RP caught:** the back I praised at 08:56 (#987) scored more by running round the play. #991 put his drill's mind back, so my run numbers of 08:56 are void. Main at 51d1d459, everyone on the same dial, zone: runs -0.57, -0.44, -0.15, -0.32 EPA at 100, 1,000, 5,000, 20,000 (today's AI +0.46); passes unchanged (+0.03, -0.53, -0.48, -0.17; +0.42)
+  - **Where the back alone crosses now** (`tools/learned/where_back.ts`, 150 snaps, lines only, yards right of the center): inside run 1.2, 0.5, 1.8, 1.4 by level, today's AI 2.0: **the called run.** Toss 2.9, 1.8, 2.4, 2.2, today's AI 5.2: he turns it up inside, so **not really a toss**
+
+## Lines for the brief, if J opens MAIN (51d1d459; RP has his own, for round two)
+**Try first** (200 snaps a step; "Try 100 snaps" shows him the same kind of number):
 1. **Full play, Four verticals v zone, turn up only the passer.** 100: almost nothing works (0.6 yards, 4% gain yards, -0.69 EPA). 1,000: +0.06. 5,000: +0.28. 20,000: +0.36 (15.6 yards). Today's AI: +0.94. The clearest picture of learning there is
-2. **Y-cross v zone, only the passer, 5,000 then 20,000:** +0.05 to +1.05, completing far more; here he beats today's AI (+0.68)
-3. **Inside run, lines only, turn up only the back.** Empty he stands and loses 5. 100: +0.14. 1,000: +0.33. After that level with today's AI (+0.42), no better
-4. **A drill: Receiver v coverage,** receiver at 100, 1,000, 5,000, 20,000 against a 20,000-rep cover man: open 22, 39, 74, 89% (measured 06:51, before the last small change to the other drills)
+2. **Y-cross v zone, only the passer, 5,000 then 20,000:** +0.05 to +1.05; here he beats today's AI (+0.68)
+3. **Inside run, lines only, turn up only the back.** Empty he stands and loses 5. 100: +0.14. 1,000: +0.40, level with today's AI (+0.42), and through the middle where the play goes. 5,000 and 20,000 add nothing (+0.34, +0.26)
+4. **A drill: Receiver v coverage,** receiver at 100, 1,000, 5,000, 20,000 against a 20,000-rep cover man: open 22, 39, 74, 89% (measured 06:51, before the retrained file of 06:56: say "about")
 
 **What will look wrong, and is:**
-- **Everyone learned at once isn't football yet,** least on passes: the passer throws after about 1.5 s and gains yards on 3 in 10. Turn men on one group at a time
-- **More isn't always better.** On Mesh, All curls and Shallow cross some steps go down: All curls v zone, the passer is +0.44 at 5,000 and -0.56 at 20,000
-- **Learned cover men are worse than today's** (200 snaps a play: today's AI lets up +0.43 a pass, learned ones +0.82 at 20,000, though they improve from +2.07 at 100), and nobody has learned to guard an area; the screen says so
-- **The learned line blocks worse than today's.** With line and back learned, runs at 20,000 are -0.23 against +0.46
+- **Everyone learned at once isn't football yet.** Passes: thrown after about 1.5 s, gaining yards on 3 in 10. Runs with the line learned: about 3 yards against today's 8.7. Turn men on one group at a time
+- **More isn't always better.** All curls v zone, the passer is +0.44 at 5,000 and -0.56 at 20,000
+- **A learned back turns the toss up inside**
+- **Learned cover men are worse than today's** (today's let up +0.43 a pass, learned ones +0.82 at 20,000, down from +2.07 at 100), and nobody has learned to guard an area; the screen says so
 - **The assignment dial shows little** between EPA only and Full, and for the cover man Full is worse. Off is plain to see: he stands
 - The percentages are what a man thinks, not what happens
-**His first decision:** the finer choosing (`rt-finer`, or inside round two). Played with the minds of 07:40 it took 20,000-rep runs from -0.25 to +0.33 and passes from -0.17 to +0.09 (one seed); not measured with the files on main now. One old test must change, which needs his yes
+
+**His first decision:** the finer choosing (`rt-finer`, or inside round two). With the minds of 07:40 it took 20,000-rep runs from -0.25 to +0.33 and passes from -0.17 to +0.09 (one seed; where the back went was not looked at); not measured with main's files now. One old test must change, which needs his yes
 - Not checked: a real phone (speed, sound, touch), the other looks (trips, four wide, two tight ends), "Keeps learning" over many snaps
