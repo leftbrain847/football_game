@@ -4758,6 +4758,7 @@ export function runGame(
     venue.resize(w, h);
     if (replayer?.draw(paused() ? 0 : dtS / gameSpeed, w, h)) return drawReplayControls();
     const routeView = stage.kind === 'call' || curr.phase === 'presnap' || snapMs !== null ? routes : [];
+    const learnedMarks = learned ? learned.marks(curr).map((points, i) => ({ id: `learned:${i}`, points })) : [];
     if (curr.phase === 'presnap') { const line = drillRun || learned ? [] : runArrow(curr, cfg()); runMark = line.length > 1 ? [{ id: RUN_MARK, points: line, head: true }] : []; }
     const shown = marksShown({ phase: curr.phase, yours: yours(), callType: curr.call.type, qbHolds: qbHolds(), carrying: !!curr.yac, picking: stage.kind === 'call' });
     const aim = demoAimNow() ?? aimTarget();
@@ -4768,8 +4769,9 @@ export function runGame(
     const from = lead?.view ?? prevV;
     // Held on a big hit, the figures stand exactly as last drawn.
     if (!feel.holding) field.frame(from, currV, alpha, dtS, {
-      routes: shown.routes ? [...routeView, ...lineShown, ...runMark] : defMarks,
-      snapMs,
+      routes: learnedMarks.length ? learnedMarks : shown.routes ? [...routeView, ...lineShown, ...runMark] : defMarks,
+      // (A learned drill's lines stay up after the snap.)
+      snapMs: learnedMarks.length ? null : snapMs,
       dots: blendDots(lead?.dots ?? dots.prev, dots.curr, alpha),
       // The pass target discs fade with your passing game level (on your pass only; the AI's are never guided).
       guide: yours() ? guideOpacity('pass', difficulty.pass) : 1,
