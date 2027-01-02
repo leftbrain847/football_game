@@ -4,11 +4,11 @@
  * straight up and makes no moves, so what he gains is what the block gave him. What each man can do and see is
  * `run_block_mind.ts`. `back` is the blocker here and `tackler` the defender, as in every drill.
  */
-import { EXTRA_RUN_PLAYS, applyPresnapInputs, createPlay, nextFloat, resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, type PlayState, type Ratings, type ResolvedConfig, type StepInput, type Stone } from '../../../../engine/src';
-import type { Drill, Man, Men, Pair, Side } from '../drill';
+import { EXTRA_RUN_PLAYS, nextFloat, resolveConfig, type DeepPartial, type GameConfig, type LayeredConfig, type PlayState, type Ratings, type ResolvedConfig } from '../../../../engine/src';
+import type { Drill, Man, Men, Pair, Sent, Side } from '../drill';
 import { engineLayers } from '../layers';
 import { laneBase, type Range } from '../matchup';
-import { GOALS, LANE_YDS, beyondOf, drawSituation, epaOf, goalSituation, madeIt, situationWords } from '../situation';
+import { GOALS, LANE_YDS, beyondOf, drawSituation, epaOf, goalSituation, madeIt, situationWords, type Situation } from '../situation';
 import { BLOCKER_OPTIONS, BLOCK_BODIES, BLOCK_RATINGS, BLOCK_SEEN, DEFENDER_OPTIONS, blockInputs, blockRead, blockSteer, openBlock, seeBlock, type BlockOption } from './run_block_mind';
 
 export const RUN_BLOCK_SETUP = {
@@ -17,12 +17,11 @@ export const RUN_BLOCK_SETUP = {
   rating: { lo: 15, hi: 95 } as Range,
   /** The gap: this far to either side of the blocker (half a line split is the nearest). */
   gap: { lo: 0.8, hi: 3.5 } as Range,
-  /** The defender: over the blocker or shaded, up to this far to either side; half of them on the line, the rest up to this deep. */
-  shadeYds: 1.6,
-  depthYds: 5,
-  /** The back starts this far behind the line, and up to this far to either side of the ball. */
+  /** The looks a rep is drawn from, every mix of them: the defender over the blocker or shaded to either side, on the line (half the reps) or off it; the back behind the ball or to a side of it. */
+  shadesYds: [-1.6, -0.8, 0, 0.8, 1.6],
+  depthsYds: [0, 0, 2, 4],
+  backXs: [-2, 0, 2],
   backDepthYds: 5,
-  backOffYds: 2.5,
   /** The passer the engine needs stands out of the way and does nothing. */
   qbSpot: { x: 7, y: 5 },
   /** A rep runs this long at most, and this long without gaining ground, ms. */
@@ -31,8 +30,11 @@ export const RUN_BLOCK_SETUP = {
 };
 const C = RUN_BLOCK_SETUP;
 
-/** Where everyone is this rep, yards across from the ball, and whose feet each man has: a lineman's or an end's, a lineman's or a linebacker's. */
-export interface BlockSpots { blockerRole: 'OL' | 'TE'; defenderRole: 'DL' | 'LB'; defenderX: number; defenderDepth: number; gapX: number; backX: number }
+/** A look: where the defender and the back start, yards across from the ball, and whose feet each man has (a lineman's or an end's; a lineman's or a linebacker's). */
+export interface BlockLook { blockerRole: 'OL' | 'TE'; defenderRole: 'DL' | 'LB'; defenderX: number; depth: number; backX: number }
+export const LOOKS: readonly BlockLook[] = (['OL', 'TE'] as const).flatMap((blockerRole) => (['DL', 'LB'] as const).flatMap((defenderRole) => C.shadesYds.flatMap((defenderX) => C.depthsYds.flatMap((depth) => C.backXs.map((backX) => ({ blockerRole, defenderRole, defenderX, depth, backX }))))));
+/** The gap is `ask` (yards across from the ball; only the blocker looks at it); the look is an index into `LOOKS`. */
+export interface BlockSituation extends Situation { look?: number }
 
 const stream = (seed: number): (() => number) => { let r = seed >>> 0; const u = (): number => { const x = nextFloat(r); r = x.state; return x.value; }; u(); return u; };
 
@@ -46,22 +48,19 @@ export function drawBlockers(seed: number): Pair {
   };
   return { back: man('back'), tackler: man('tackler') };
 }
-/** Where they stand for a seed, each thing drawn on its own. */
-export function drawSpots(seed: number): BlockSpots {
+/** The gap and the look for a seed, each on its own. */
+export function drawSpots(seed: number): { ask: number; look: number } {
   const u = stream(seed ^ 0x5be0cd19);
-  const blockerRole = u() < 0.5 ? 'OL' as const : 'TE' as const, defenderRole = u() < 0.5 ? 'DL' as const : 'LB' as const;
-  const defenderX = (2 * u() - 1) * C.shadeYds, off = u(), defenderDepth = off < 0.5 ? 0 : (2 * off - 1) * C.depthYds;
-  const gapX = (u() < 0.5 ? -1 : 1) * (C.gap.lo + u() * (C.gap.hi - C.gap.lo)), backX = (2 * u() - 1) * C.backOffYds;
-  return { blockerRole, defenderRole, defenderX, defenderDepth, gapX, backX };
+  return { look: Math.floor(u() * LOOKS.length), ask: (u() < 0.5 ? -1 : 1) * (C.gap.lo + u() * (C.gap.hi - C.gap.lo)) };
 }
 
-const layer = (base: GameConfig): DeepPartial<LayeredConfig> => ({
+const layer = (base: GameConfig, l: BlockLook): DeepPartial<LayeredConfig> => ({
   run: { plays: [...base.run.plays.filter((p) => p.id !== C.runId), ...EXTRA_RUN_PLAYS.filter((p) => p.id === C.runId)] },
   plays: { entries: [...base.plays.entries.filter((p) => p.id !== C.playId), { id: C.playId, label: 'Run block', type: 'run', runId: C.runId, side: 'strong' }] },
   formation: {
-    offenseCount: 3, defenseCount: 1, lineCount: 1, receiverRoles: ['RB'],
-    defensePackageId: C.playId, defensePackages: [{ id: C.playId, label: 'One man', counts: { DL: 1, LB: 0, CB: 0, S: 0 } }],
-    qbSpot: C.qbSpot, backSpots: [{ x: 0, y: C.backDepthYds }],
+    offenseCount: 3, defenseCount: 1, ...(l.blockerRole === 'OL' ? { lineCount: 1, receiverRoles: ['RB'] } : { lineCount: 0, receiverRoles: ['RB', 'TE'], receiverSpots: [null, { x: 0, y: 0 }] }),
+    defensePackageId: C.playId, defensePackages: [{ id: C.playId, label: 'One man', counts: { DL: l.defenderRole === 'DL' ? 1 : 0, LB: l.defenderRole === 'LB' ? 1 : 0, CB: 0, S: 0 } }],
+    defenseSpots: [{ x: l.defenderX, y: l.depth }], qbSpot: C.qbSpot, backSpots: [{ x: l.backX, y: C.backDepthYds }],
   },
   qb: { policy: 'player' },
   defense: { policy: 'stand' },
@@ -69,26 +68,19 @@ const layer = (base: GameConfig): DeepPartial<LayeredConfig> => ({
   sim: { maxPlayDurationMs: C.maxRepMs },
   next: { bc: { reach: { sticks: false } } },
 });
-let made: ResolvedConfig | null = null;
-const configOf = (): ResolvedConfig => { if (!made) { const base = laneBase(); made = resolveConfig(base, ...engineLayers(), layer(base)); } return made; };
+const made = new Map<number, ResolvedConfig>();
+function configOf(sit: BlockSituation): ResolvedConfig {
+  const k = sit.look ?? 0;
+  let c = made.get(k);
+  if (!c) { const base = laneBase(); made.set(k, (c = resolveConfig(base, ...engineLayers(), layer(base, LOOKS[k] ?? LOOKS[0]!)))); }
+  return c;
+}
 
 const IDS = { blocker: 'o2', defender: 'd0' };
 const menOf = (): Men => ({ back: IDS.blocker, tackler: IDS.defender });
 
-/** Lined up with the play called: the seed says where (`drawSpots`). */
-function lineUp(config: ResolvedConfig, setup: Parameters<typeof createPlay>[1]): PlayState {
-  const at = drawSpots(setup.seed), s = applyPresnapInputs(createPlay(config, setup), [{ type: 'callPlay', playId: C.playId }], config).state;
-  const put = (d: Stone): Stone => {
-    if (d.id === IDS.blocker) return stand({ ...d, role: at.blockerRole }, s.spotX, d.pos.y);
-    if (d.id === IDS.defender) return stand({ ...d, role: at.defenderRole }, s.spotX + at.defenderX, Math.max(d.pos.y, s.losY + at.defenderDepth));
-    return d.role === 'RB' ? stand(d, s.spotX + at.backX, d.pos.y) : d;
-  };
-  return { ...s, disks: s.disks.map(put) };
-}
-const stand = (d: Stone, x: number, y: number): Stone => ({ ...d, pos: { x, y }, home: { x, y } });
-
 /** The back: at the gap, then straight up through it. No reads and no moves. */
-export function backRuns(s: PlayState, gapX: number): StepInput[] {
+export function backRuns(s: PlayState, gapX: number): Sent[] {
   const b = s.disks.find((d) => d.role === 'RB')!, short = s.losY - b.pos.y, dx = s.spotX + gapX - b.pos.x;
   const x = short > 0.5 ? dx : dx * 0.6, y = short > 0.5 ? short + 0.5 : 2, len = Math.sqrt(x * x + y * y);
   return [{ type: 'pace', share: 1 }, { type: 'steer', x: x / len, y: y / len }];
@@ -128,14 +120,12 @@ export const RUN_BLOCK: Drill | null = {
   },
   goals: GOALS,
   goal: goalSituation,
-  // The gap is part of what the rep is for: it rides in the situation, and only the blocker looks at it.
-  draw: (seed, sit) => ({ pair: drawBlockers(seed), sit: { ...(sit ?? drawSituation(seed)), ask: drawSpots(seed).gapX } }),
+  draw: (seed, sit) => ({ pair: drawBlockers(seed), sit: { ...(sit ?? drawSituation(seed)), ...drawSpots(seed) } }),
   config: configOf,
   setup: (_config, seed, { pair, sit }) => ({
     down: sit.down, distance: sit.distance, yardsToGoal: Math.min(sit.yardsToGoal, LANE_YDS), seed: seed >>> 0,
     ratings: { [IDS.blocker]: pair.back.ratings, [IDS.defender]: pair.tackler.ratings }, bodies: { [IDS.blocker]: pair.back.body, [IDS.defender]: pair.tackler.body },
   }),
-  lineUp,
   men: menOf,
   seen: BLOCK_SEEN,
   strength: false,
@@ -143,7 +133,7 @@ export const RUN_BLOCK: Drill | null = {
   open: openBlock,
   inputs: blockInputs,
   live: (s) => s.phase === 'live' && !!s.yac,
-  start: (_s, men) => [{ type: 'mind', id: men.back }, { type: 'mind', id: men.tackler }],
+  snap: (_s, men) => [{ type: 'mind', id: men.back }, { type: 'mind', id: men.tackler }],
   extra: (s, scene) => backRuns(s, scene.sit.ask ?? 0),
   read: blockRead,
   pressed: (yours) => yours.some((i) => i.type === 'defAction'),
