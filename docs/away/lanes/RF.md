@@ -7,3 +7,15 @@
 
 ## For the guide
 - **For J's brief, so it doesn't look broken:** on runs the back's "how much has he learned" dial makes little difference between 100 and 20,000. Practicing 5,000 snaps in the run itself doesn't close the gap to today's AI either.
+07:33 ET | Round two: the lab's carrier sees the gap his play gives him (branch `rf-round_two`, `OKLAHOMA_GAP`), trained on three seeds; RT has it in `rt-round_two`
+08:22 ET | **Carrier v tackler trained again on `rt-round_two` with the finer choosing: not better, so the file stays as it is.** Three seeds, 300 fresh reps a cell a seed, new back against the old tackler, EPA a rep against the old back's (full, 50%, EPA only):
+
+| Reps | Full | 50% | EPA only |
+|---|---|---|---|
+| 100 | +0.28 | +0.17 | +0.13 |
+| 1,000 | -0.21 | -0.16 | -0.20 |
+| 5,000 | -0.09 | +0.12 | +0.05 |
+| 20,000 | +0.17 | -0.01 | -0.02 |
+
+The new tackler holds the old back to 0.11 to 0.22 EPA less at 5,000 and is even at 20,000 (-0.02, +0.05, +0.06). Seeds differ by as much as these gaps.
+08:30 ET | The lab's list names all six one way, one man v the other, both assignments under each (order 08:12)
