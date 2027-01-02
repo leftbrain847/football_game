@@ -9,3 +9,5 @@
 - 05:50 ET for RT: `handed_off` also comes up after a pass is caught ("he has handed it off"); words that fit both: "the ball is out of his hands". For RT and R4: with 1,000-rep minds (one seed, 30 snaps a play, zone) the learned passer throws 0.5 to 0.8 s after the snap, before anyone is open; today's AI waits 2.0 to 3.6 s.
 - 05:50 ET waits on main: RF's #960, RT's trainer and `Team`, the five drills. Then the PR.
 - 06:15 ET for RT: when the run together is done, put its files in `src/game/learned/trained/plays/` and name them in `src/game/learned/full/trained.ts` (one line a matchup): the full play takes them over the drill's own. Runs with only the lines now end at the line to gain on the screen. The tester's list for the full play is done: hand-off on every run, two columns sideways, wide camera.
+- 06:20 ET the PR is built and green here against main plus the drill files as they stand (typecheck, build, 16 tests); it opens the minute run block, pass block, passer and coverage are on main.
+- 06:20 ET for R1: `r1-run_block` has an unfinished merge committed: conflict marks in `src/game/learned/drills/run_block.ts` lines 1, 157 and 162.
