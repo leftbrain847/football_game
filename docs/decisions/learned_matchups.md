@@ -69,6 +69,8 @@ The engine ticks every 50 ms. "Saved" means in the play log today; "known" means
 
 A man's measured number may use what really happens next; **the passer's mind may not.** It sees only what he could see at that tick.
 
+**Passing trains 7 on 7 first** (J, 04:33: "can train 7v7 if faster"). It is: about 5.5 ms a snap against about 10 (150 snaps each of mesh, stick and four verticals, three times, today's AI, one core), and fewer minds to run. It has no rush: 0 sacks in 150, against 15 at 11 on 11. So receivers, coverage, and the throw and catch learn at 7 on 7 with a clock on the passer, and the passer then finishes at 11 on 11, where pressure is real.
+
 **Eligibility.** The engine knows who can be thrown to (backs, ends, receivers, and a lineman who reported). I found no rule in the play engine for a lineman too far downfield; that is a separate decision, not needed for the core look.
 
 **Storage.** A snap replays exactly from its setup and inputs, so leagues keep that and rebuild the ticks when asked. Full ticks are written out only for training batches and for the snap on screen.
