@@ -58,7 +58,7 @@ export const COVERAGE_REP: CoverageConfig = {
   cushionYds: { lo: 1, hi: 13 },
   shadeYds: { lo: -4, hi: 4 },
   backfield: { share: 0.2, splitYds: { lo: 2, hi: 4 }, backYds: 5, upYds: 6 },
-  guard: { share: 0.35, radiusYds: 8, inShare: 0.7, outYds: { lo: 10, hi: 18 }, leastUpYds: 2, apartYds: 4, ballMs: 600, ballMsPerYd: 65 },
+  guard: { share: 0.5, radiusYds: 8, inShare: 0.5, outYds: { lo: 10, hi: 18 }, leastUpYds: 2, apartYds: 4, ballMs: 600, ballMsPerYd: 65 },
   passerInsideYds: 5,
   sidelineYds: 2,
   any: { across: { lo: -9, hi: 19 }, up: { lo: 1, hi: 30 }, timeShare: { lo: 0.6, hi: 1.8 }, paceYdsPerS: 8.5, startMs: 800, leastMs: 1500 },

@@ -84,11 +84,11 @@ describe('what each man sees', () => {
 describe('an area to guard', () => {
   const sit = D.draw(3, D.goal(10)).sit as CoverageSit, here: CoverageSit = { ...sit, guard: { across: sit.spot.across + 2, up: sit.spot.up } }, away: CoverageSit = { ...sit, guard: { across: sit.spot.across, up: sit.spot.up + 11 } };
   const AREA = at(COVER_OPTIONS, 'area'), play = (x: CoverageSit, t: Chooser) => playRep(3, { ...D.draw(3, x), sit: x }, () => ({ back: always(SPOT), tackler: t }), FULL, D).state;
-  it('is the cover man’s on some reps, mostly with the spot in it, and the receiver isn’t told', () => {
+  it('is the cover man’s on half the reps, half of them with the spot in it, and the receiver isn’t told', () => {
     const all = Array.from({ length: 400 }, (_, i) => D.draw(i, D.goal(10)).sit as CoverageSit), guards = all.filter((x) => x.guard);
     const inIt = guards.filter((x) => Math.hypot(x.guard!.across - x.spot.across, x.guard!.up - x.spot.up) <= 8);
-    expect(guards.length).toBeGreaterThan(100); expect(guards.length).toBeLessThan(180);
-    expect(inIt.length / guards.length).toBeGreaterThan(0.55); expect(inIt.length / guards.length).toBeLessThan(0.85);
+    expect(guards.length).toBeGreaterThan(160); expect(guards.length).toBeLessThan(240);
+    expect(inIt.length / guards.length).toBeGreaterThan(0.4); expect(inIt.length / guards.length).toBeLessThan(0.65);
     const { s, scene } = until(3, sit, 900);
     expect(sees(s, { ...scene, sit: here }, 'back')).toEqual(sees(s, scene, 'back'));
     expect(sees(s, { ...scene, sit: here }, 'tackler')).not.toEqual(sees(s, scene, 'tackler'));
