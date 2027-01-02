@@ -8,7 +8,7 @@
 import { nextFloat } from '../../../engine/src';
 import table from './ep_table.json';
 
-export interface Situation { down: number; distance: number; yardsToGoal: number }
+export interface Situation { down: number; distance: number; yardsToGoal: number; /** A drill's own goal where it isn't the line to gain: seconds to hold him, yards the ball travels. */ ask?: number }
 
 /** A lone tackler beaten for this many yards is beaten: the lane ends, and the ball is spotted there (a touchdown only when the goal line is nearer). */
 export const LANE_YDS = 25;
