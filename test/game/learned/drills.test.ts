@@ -63,6 +63,11 @@ describe('how strongly he follows his assignment', () => {
     expect([a.at(-1), b.at(-1), eye({ back: 'q25', tackler: 'line' }, 'tackler').at(-1)]).toEqual([-0.5, 1, 1]);
     expect(a.subarray(0, -1)).toEqual(b.subarray(0, -1));
   });
+  it('off, a man stands however much he has learned', () => {
+    const c = taught(lab, 40), asks: Assignments = { back: 'none', tackler: 'line' }, r = playRep(5, lab.draw(5, sit), minds(c.nets, 5), asks, lab), t = r.driver.traces;
+    expect([...t.back.did.subarray(0, t.back.n)].every((o) => o === 0)).toBe(true);
+    expect([...t.tackler.did.subarray(0, t.tackler.n)].some((o) => o !== 0)).toBe(true);
+  });
   it('can be drawn fresh every practice rep, so one mind covers every setting', () => {
     const c = new Coach(1, null, COACH, lab), seen = new Set<string>();
     c.plan = (draw) => { const asks = { back: ASSIGNMENTS[1 + Math.floor(draw() * 5)]!, tackler: 'line' as const }; seen.add(asks.back); return { sit, asks }; };
