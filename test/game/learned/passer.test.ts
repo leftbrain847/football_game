@@ -4,7 +4,7 @@ import { step, type PlayState } from '../../../engine/src';
 import { lineUp, seeAll, sceneFor, withStrength, type Assignments, type RepSpec, type Scene, type Side } from '../../../src/game/learned/drill';
 import { PASSER, passEnd } from '../../../src/game/learned/drills/passer';
 import { PASSER_OPTIONS, PASS_SEEN, lookAround } from '../../../src/game/learned/drills/passer_mind';
-import { brainDriver, playRep, type Chooser } from '../../../src/game/learned/rep';
+import { brainDriver, playRep, RepDriver, type Chooser } from '../../../src/game/learned/rep';
 import { Coach, COACH, freshNets, type Nets } from '../../../src/game/learned/session';
 import { decide } from '../../../src/game/learned/brain';
 
@@ -18,6 +18,18 @@ const thrower = (at: number) => (c: Scene): Record<Side, Chooser> => ({
   tackler: (s) => (D.open(s, c, 'tackler', D.men(s)) & 2 ? 1 : 0),
 });
 const ends = (at: number, n = 60): string[] => Array.from({ length: n }, (_, i) => { const x = playRep(i, ten(i), thrower(at), JOB, D); return passEnd(x.state, D.men(x.state).back).how; });
+
+/** One rep: the stick pushed once at the snap, never again. True when he was held up first and still got to the passer. */
+function leaned(seed: number): boolean {
+  const spec = ten(seed), scene = sceneFor(D, spec.sit, JOB), d = new RepDriver(scene, { back: () => 0, tackler: null }, JOB);
+  let s = snapped(seed, spec), heldAt = 0;
+  const q = s.disks.find((x) => x.id === 'o0')!.pos, r = s.disks.find((x) => x.id === 'd0')!.pos, l = Math.hypot(q.x - r.x, q.y - r.y);
+  for (let i = 0; i < 200 && s.phase !== 'resolved'; i++) {
+    if (D.open(s, scene, 'tackler', D.men(s)) === 1) heldAt++;
+    s = step(s, d.inputs(s, i === 0 ? [{ type: 'defSteer', x: (q.x - r.x) / l, y: (q.y - r.y) / l }] : []), scene.config);
+  }
+  return heldAt > 5 && passEnd(s, 'o0').how === 'sack';
+}
 
 describe('passer v pressure', () => {
   it('two empty minds stand until the clock runs out', () => {
@@ -53,6 +65,9 @@ describe('passer v pressure', () => {
     const spec = ten(4), scene = sceneFor(D, spec.sit, JOB), s = snapped(4, spec), men = D.men(s), yours = [{ type: 'throw' as const, receiverId: 'o1', style: 'bullet' as const }];
     expect(PASSER_OPTIONS[D.read(s, scene, 'back', yours, men)]!.id).toBe('hard');
     expect(step(s, D.mine!(s, scene, 'back', yours, men), scene.config).ball.status).toBe('inFlight');
+  });
+  it('a person who holds the stick while his rusher is blocked goes when he is free', () => {
+    expect(Array.from({ length: 30 }, (_, i) => leaned(i)).filter(Boolean).length).toBeGreaterThan(5);
   });
   it('with one man to throw to, looking around is the drill', () => {
     const c = new Coach(1, null, COACH, D);

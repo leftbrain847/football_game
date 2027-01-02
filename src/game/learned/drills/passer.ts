@@ -10,7 +10,7 @@ import type { Drill, Man, Men } from '../drill';
 import { engineLayers } from '../layers';
 import type { Range } from '../matchup';
 import { GOALS, drawSituation, epaOf, goalSituation, madeIt, situationWords, type Situation } from '../situation';
-import { PASSER_OPTIONS, PASS_BODIES, PASS_RATINGS, PASS_ROWS, PASS_SEEN, RUSHER_OPTIONS, castOf, holding, openPass, passOrders, passRead, passThumbs, seePass, type Cast } from './passer_mind';
+import { PASSER_OPTIONS, PASS_BODIES, PASS_RATINGS, PASS_ROWS, PASS_SEEN, RUSHER_OPTIONS, castOf, holding, letGo, openPass, passOrders, passRead, passThumbs, seePass, type Cast } from './passer_mind';
 
 export const PASSER_SETUP = {
   playId: 'learned_passer',
@@ -177,6 +177,7 @@ export const PASSER: Drill | null = {
   open: (s, scene, side, men) => openPass(s, scene.config, side, castIn(s, scene.sit, men)),
   inputs: (s, scene, side, option, men) => passOrders(s, scene.config, side, option, castIn(s, scene.sit, men)),
   live: (s) => holding(s, IDS.passer),
+  extra: (s, scene, men) => (holding(s, men.back) ? letGo(s, castIn(s, scene.sit, men)) : []),
   read: (s, scene, side, yours, men) => passRead(s, scene.config, side, yours, castIn(s, scene.sit, men)),
   pressed: (yours) => yours.some((i) => i.type === 'throw' || i.type === 'throwAt' || i.type === 'throwAway' || i.type === 'defAction'),
   mine: (s, scene, side, yours, men) => passThumbs(s, scene.config, side, yours, castIn(s, scene.sit, men)),
