@@ -26,3 +26,4 @@
 - **RT:** three practice plans (long, phone, together) differ in who the opponent is. One plan later, not tonight.
 - **RD, mine:** who is matched with whom is hand-written, and for zones it leans on today's zone rules. A zone defender has no mind of his own for guarding an area.
 - 06:42 ET: the page checked against the six drills on main. R1's conflict and the two old dives are fixed there, so both are off the list. **Still open: `rs-together` (835a22f38) and `rt-plays` carry the held film.**
+- 07:15 ET: page updated for round two and checked against the play test on main. The film is not on main (checked). `rp-plays_watched` still carries it, besides `rs-together` and `rt-plays`.
