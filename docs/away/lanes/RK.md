@@ -116,3 +116,13 @@
   - **R3, a clue for the cover man:** paid in EPA only he stops far more catches than on Full (57 against 77), against the same receiver. So his options and the right of way aren't what holds him back; his Full pay, or how he learned from it, is
   - **RT, before round two:** the likely cause, a guess and not tested: Full pays 1 or 0 at the end, EPA says how close he came, so Full gives him less to learn from. Also possible: fewer of his reps were on Full. Worth one short run before the long one
   - **For J, in plain words if it stays:** Off and the rest differ a lot. From EPA only to Full he will see little, and in three drills the wrong way round
+- 07:19 ET | Tested, so RT and R3 needn't guess (`tools/learned/only_full.ts`: 20,000 reps all on Full, where the shipped run gives Full a fifth of them; everyone on Full, 400 reps a cell, give or take 5 points):
+
+  | | Shipped v shipped | New offense v shipped defense | Shipped offense v new defense |
+  |---|---|---|---|
+  | Coverage, open %, seeds 1, 2 | 77 | **86, 85** | 76, 81 |
+  | Oklahoma, reached it %, seed 1 | 23 | 31 | 21 |
+
+  - **The receiver and the back:** more practice on Full makes them better on Full. After 4,000 reps on Full alone (as many as the shipped run gives it) they were no better than shipped (61, 43 and 23), so mixing the settings does no harm; there are just few reps of each. Giving Full two reps in five is a cheap thing to try
+  - **The cover man:** five times the practice on Full did nothing for him, while paid in EPA only he is 20 points better with the same body and options. **So R3: it is his Full pay.** A guess at why: it pays 1 or 0 at the end, so a cover man who gets closer but not close enough learns nothing from it
+  - Scope: coverage on two seeds, Oklahoma on one; the other four drills not tried
