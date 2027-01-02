@@ -17,3 +17,20 @@
 - 07:12 ET for RT and R3: when a mind that guards an area ships, set `ZONE_TAUGHT` to true in `src/game/learned/full/trained.ts` and the line goes away.
 - 07:40 ET the tester's and RP's points are on `rs-zone_words`, PR next: a learned back is whistled at the line to gain too (a test now covers him), no shouts while you watch, the result clear of the card, a word when he takes a near-even option.
 - 08:45 ET the order of 08:12: the full play is watched from a camera that stands still, everyone in the picture from snap to whistle, clear of the card. Half speed was already there (0.5x on the play tab). PR next.
+- 08:33 ET #990 merged: the still camera with everyone in the picture (order of 08:12).
+- 08:45 ET **Does learning show in a whole play? Main (round one) and `rt-round_two` at ef864402 (before its run together), same 100 seeds a play.** EPA a snap for the offense, zone, one training seed (seed 1); averages of six passes at 7 on 7, and of the inside run and the toss. Gaps under 0.3 on one play may be luck; on these averages less, not worked out.
+
+  Full assignment, one side learned, the other today's AI:
+
+  | Reps | Passes, learned offense: main / round two | Runs, lines only: main / round two | Passes, learned defense: main / round two (lower is better) |
+  |---|---|---|---|
+  | 0 | -0.74 / -0.74 | -1.10 / -1.10 | 4.03 / 4.03 |
+  | 100 | -0.72 / -0.73 | -0.59 / -0.55 | 2.17 / 0.08 |
+  | 1,000 | -0.35 / -0.37 | -0.31 / -0.19 | 0.98 / 1.67 |
+  | 5,000 | -0.39 / -0.33 | -0.30 / -0.66 | 1.23 / 0.83 |
+  | 20,000 | -0.05 / 0.14 | -0.22 / -0.62 | 0.76 / 0.37 |
+
+  - **On main the dial shows for the offense on full assignment:** passes and runs both climb from empty to 20,000. That is the setting to demo first: offense learned, defense on today's AI.
+  - **Round two so far:** passes and the pass defense are better at 20,000, runs at 5,000 and 20,000 are worse. Its blockers and back have not practiced together yet, so the runs may come back; **RT, look at them before round two replaces round one.**
+  - On EPA only, neither climbs step by step (main's passes: -0.51, -0.74, -0.69, then +0.29 at 20,000).
+  - With all 22 on, learned runs stay poor at every stage (-0.59 on main, -0.78 round two, at 20,000).
