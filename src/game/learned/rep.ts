@@ -70,7 +70,8 @@ export class RepDriver {
     const out: Sent[] = you && D.mine && yours.length ? [...yours.filter((i) => i.type === 'snap'), ...D.mine(s, this.scene, you, yours.filter((i) => i.type !== 'snap'), men)] : [...yours];
     if (D.snap && yours.some((i) => i.type === 'snap')) out.unshift(...D.snap(s, men));
     if (!this.took) { this.took = true; out.unshift(...(D.start?.(s, men) ?? [])); }
-    if (!D.live(s)) return out;
+    // Before there is anything to decide, whoever isn't learning still has his part (a route run, a ball thrown).
+    if (!D.live(s)) { if (D.extra && s.phase === 'live') out.push(...D.extra(s, this.scene, men)); return out; }
     const book = this.ticks % LOOK_TICKS === 0, pressed = D.pressed ? D.pressed(yours) : yours.some((i) => i.type === 'move' || i.type === 'defAction');
     for (const side of SIDES) {
       const d = this.drivers[side];
