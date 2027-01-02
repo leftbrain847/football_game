@@ -11,7 +11,38 @@ The third of the six matchups ([learned_matchups.md](learned_matchups.md)), in t
 - **Each man can** stand or run at a place: the receiver at his spot, or off that line by a set angle toward or away from his man; the cover man at his man, ahead of him, deep, under, inside, outside, back, or (once thrown) at the ball. An empty mind stands.
 - **A person** steers. The ring on the field is the receiver's spot and closes as the ball comes due; playing the cover man you don't get it.
 
-## Measured
+## Round two: an area to guard (branch `rt-round_two`, held for J)
+
+- On half the reps the cover man's job is **an area**, 8 yards round a middle he sees, instead of his man. He is paid for no catch there. He can go to its middle, like any other option.
+- On half of those, his man is going somewhere else, and a **second receiver** comes to the area for the ball. So following his man out of the area costs him. The second receiver isn't learning: he runs to the middle of the area. The receiver is never told any of this.
+- In a play the area is the spot a zone call gives him. On the field it is the wide ring, drawn for the cover man and for whoever watches.
+- Trained with the finer choosing (`rt-finer`), seeds 1, 2 and 3; seed 1's file. Averages, 150 fresh reps a cell a seed, areas included, so they don't compare with the tables below:
+
+**Both on full assignment**
+
+| | v 0 | v 100 | v 1000 | v 5000 | v 20000 |
+|---|---|---|---|---|---|
+| 0 | 0% (-0.77) | 0% (-0.79) | 0% (-0.77) | 0% (-0.77) | 0% (-0.79) |
+| 100 | 29% (-0.04) | 25% (-0.14) | 21% (-0.18) | 18% (-0.29) | 17% (-0.34) |
+| 1000 | 80% (1.03) | 67% (0.80) | 64% (0.81) | 53% (0.62) | 53% (0.59) |
+| 5000 | 89% (1.26) | 77% (1.05) | 77% (1.07) | 68% (0.89) | 60% (0.73) |
+| 20000 | 97% (1.36) | 86% (1.17) | 87% (1.22) | 77% (1.06) | 71% (0.95) |
+
+**Both on EPA only**
+
+| | v 0 | v 100 | v 1000 | v 5000 | v 20000 |
+|---|---|---|---|---|---|
+| 0 | 0% (-0.77) | 0% (-0.78) | 0% (-0.80) | 0% (-0.82) | 0% (-0.84) |
+| 100 | 31% (-0.09) | 26% (-0.15) | 20% (-0.26) | 18% (-0.32) | 16% (-0.39) |
+| 1000 | 84% (1.08) | 62% (0.75) | 61% (0.77) | 42% (0.40) | 41% (0.33) |
+| 5000 | 91% (1.23) | 69% (0.92) | 65% (0.92) | 48% (0.63) | 43% (0.49) |
+| 20000 | 96% (1.32) | 83% (1.11) | 83% (1.12) | 67% (0.88) | 66% (0.84) |
+
+- The cover man now improves on "full" up to 20,000 reps against receivers with 1,000 or more. With the old choosing he stopped at 5,000.
+- **Holding an area is only half learned.** When his man leaves and the ball goes to the area, he keeps it from being caught 16 to 20% of the time on "full" after 20,000 reps (seeds 1, 2, 3). A man who just goes to the middle and stays manages 36%. He ends 9 to 10 yards from the middle: he still drifts after his man.
+- In a zone call, these cover men by themselves (before the finer choosing, today's AI after the throw) let up 0.91 to 0.95 EPA a snap, empty ones 1.93, today's AI 0.56. That is no better than round one's 0.73 to 0.91. Training together has to do the rest.
+
+## Measured: round one, on main
 How often the receiver was open, averaged over seeds 1, 2 and 3, 150 fresh reps a cell a seed, the seven goals in turn. Rows are his practice, columns the cover man's. Trained with `docs/learned_stages.md`; seed 1 ships.
 
 **Both on full assignment**
