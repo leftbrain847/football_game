@@ -13,7 +13,7 @@ A run with only the lines ends at the line to gain: nobody is left past it.
 
 **While it runs,** a card shows what the picked man is thinking: his matchup, whom he is on, and what each option is worth to him. Freeze stops the snap; ‹ › go to the next man, frozen or not. "Same snap" plays the same one again: same seed, same dials, same result.
 
-**Try 100 snaps** plays the setting a hundred times with no screen and says what it came to: yards, EPA and how often the snap gained EPA. Every try uses the same hundred seeds, so two settings meet the same luck, and the last three stay up to compare. One try is one sample: a gap of a tenth of an EPA is noise. It uses the minds as they ship, not what a man has picked up here.
+**Try 100 snaps** plays the setting a hundred times with no screen and says what it came to: yards, EPA and how often the snap gained EPA. Every try uses the same hundred seeds, so two settings meet the same luck, and the last three stay up to compare. One try is one sample: an average of 100 snaps swings by about 0.2 EPA on luck alone, so a gap under about 0.3 may be nothing. It uses the minds as they ship, not what a man has picked up here.
 
 **Never in secret:** a man nobody has trained for what he is doing stands still, his card turns red and he is ringed on the map. The handoff and a loose ball are the engine's, and the card says so. White rings on the field mark the picked man and the place his job is about.
 
