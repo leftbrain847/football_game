@@ -24,7 +24,9 @@
 .lo-mind { position: fixed; z-index: 900; top: calc(env(safe-area-inset-top, 0px) + 84px); left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; color: #fff; font-size: 11px; }
 .lo-mind-col { width: min(48%, 210px); padding: 6px; border-radius: 10px; background: rgb(12 16 20 / 0.72); }
 .lo-mind-head { min-height: 28px; margin-bottom: 3px; font-weight: 600; }
-.lo-mind-row { display: grid; grid-template-columns: 66px 1fr 32px; align-items: center; gap: 4px; height: 15px; opacity: 0.75; }
+.lo-mind-row { display: grid; grid-template-columns: minmax(66px, max-content) minmax(18px, 1fr) 32px; align-items: center; gap: 4px; height: 15px; opacity: 0.75; }
+/* One line a row whatever a drill calls it. */
+.lo-mind-row span { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lo-mind-row b { text-align: right; font-weight: 500; }
 .lo-mind-row.shut { opacity: 0.3; }
 .lo-mind-row.on { opacity: 1; font-weight: 700; }
