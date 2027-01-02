@@ -6,15 +6,16 @@
  * No DOM, no storage.
  */
 import { nextFloat, step, type PlayerInput, type PlayState } from '../../../engine/src';
-import { BACK_OPTIONS, DIVE, SEEN, decide, optionsOf, rollFor, wordsOf, type Look, type Side } from './brain';
+import { decide, rollFor, type Look } from './brain';
+import { ASSIGNMENTS, SIDES, inputsOf, lineUp, sceneFor, type Assignment, type Assignments, type Drill, type Pair, type RepSpec, type Scene, type Sent, type Side } from './drill';
+import { OKLAHOMA } from './drills/oklahoma';
 import { Learner, LEARN } from './learn';
-import { lineUpRep, matchupSetup, type LearnedSeat, type Pair } from './matchup';
-import { drawRep, sceneOf, type RepSpec, type Scene } from './mode';
+import type { LearnedSeat } from './matchup';
 import { copyNet, forward, newNet, packNet, scratchOf, unpackNet, type Net, type PackedNet } from './net';
-import { brainDriver, gainOf, playRep, RepDriver, type Assignment, type Assignments, type Chooser, type Trace } from './rep';
-import { beyondOf, epaOf, GOALS, goalSituation, madeIt, type Situation } from './situation';
+import { brainDriver, playRep, RepDriver, type Chooser, type Trace } from './rep';
+import type { Situation } from './situation';
 
-export const SIDES: readonly Side[] = ['back', 'tackler'];
+export { SIDES } from './drill';
 export type Nets = Record<Side, Net>;
 
 export interface CoachConfig {
@@ -36,22 +37,32 @@ export interface Stage { reps: number; back: PackedNet; tackler: PackedNet }
 /** The option whose worth a rep moved most for a man, on average over what he saw in it. */
 export interface Lesson { option: number; from: number; to: number }
 /** What the phone keeps between visits. */
-export interface Kept { version: number; seed: number; reps: number; asks: Assignments; stages: Stage[]; now: Stage; curve: number[] }
+export interface Kept { version: number; seed: number; reps: number; asks: Assignments; stages: Stage[]; now: Stage; curve: number[];
+  /** The trained level each man was last set to (`Coach.load`), his reps before the count began, and his own mind put by meanwhile. */
+  level?: Partial<Record<Side, number>>; base?: Partial<Record<Side, number>>; own?: Partial<Record<Side, { mind: PackedNet; base: number }>> }
 export const KEPT_VERSION = 3;
 
-const fits = (n: Net | null, side: Side): n is Net => !!n && n.inputs === SEEN && n.outputs === optionsOf(side);
+const fits = (n: Net | null, side: Side, d: Drill): n is Net => !!n && n.inputs === inputsOf(d) && n.outputs === d.options[side].length;
 
 /** Two new minds from a seed. */
-export function freshNets(seed: number, hidden = COACH.hidden): Nets {
+export function freshNets(seed: number, hidden = COACH.hidden, d: Drill = OKLAHOMA): Nets {
   let r = (seed * 7919) >>> 0;
   const draw = (): number => { const x = nextFloat(r); r = x.state; return x.value; };
-  return { back: newNet(SEEN, hidden, optionsOf('back'), draw), tackler: newNet(SEEN, hidden, optionsOf('tackler'), draw) };
+  return { back: newNet(inputsOf(d), hidden, d.options.back.length, draw), tackler: newNet(inputsOf(d), hidden, d.options.tackler.length, draw) };
 }
-const unpackStage = (s: Stage): Nets | null => { const back = unpackNet(s.back), tackler = unpackNet(s.tackler); return fits(back, 'back') && fits(tackler, 'tackler') ? { back, tackler } : null; };
+/** One man's mind out of a stage, or null when it isn't this drill's. */
+export const mindOf = (p: PackedNet | undefined, side: Side, d: Drill): Net | null => { const n = p ? unpackNet(p) : null; return fits(n, side, d) ? n : null; };
+const unpackStage = (s: Stage, d: Drill): Nets | null => { const back = mindOf(s.back, 'back', d), tackler = mindOf(s.tackler, 'tackler', d); return back && tackler ? { back, tackler } : null; };
+/** Trained stages as a file holds them, smallest first; anything that isn't this drill's is left out. */
+export function readStages(v: unknown, d: Drill): Stage[] {
+  const list = Array.isArray(v) ? v : (v as { stages?: unknown } | null)?.stages;
+  if (!Array.isArray(list)) return [];
+  return (list as Stage[]).filter((s) => { try { return !!s && typeof s.reps === 'number' && !!unpackStage(s, d); } catch { return false; } }).sort((a, b) => a.reps - b.reps);
+}
 /** Something stored, if it is whole and from this version; else null (they start from zero). */
-export function readKept(v: unknown): Kept | null {
+export function readKept(v: unknown, d: Drill = OKLAHOMA): Kept | null {
   const k = v as Kept | null;
-  try { return k && k.version === KEPT_VERSION && Array.isArray(k.stages) && Array.isArray(k.curve) && unpackStage(k.now) && k.stages.every((s) => unpackStage(s)) ? k : null; } catch { return null; }
+  try { return k && k.version === KEPT_VERSION && Array.isArray(k.stages) && Array.isArray(k.curve) && unpackStage(k.now, d) && k.stages.every((s) => unpackStage(s, d)) ? k : null; } catch { return null; }
 }
 
 /** How often a man tries things at random after `reps` of practice. */
@@ -63,12 +74,16 @@ export class Coach {
   left = 0;
   goal: Situation | null = null;
   learn: Record<Side, boolean> = { back: true, tackler: true };
+  /** A rep's situation and assignments drawn for it instead of `goal` and `asks` (the long training: every goal, every share). */
+  plan: ((draw: () => number) => { sit: Situation | null; asks: Assignments }) | null = null;
+  level: Partial<Record<Side, number>>; private base: Partial<Record<Side, number>>; private own: NonNullable<Kept['own']>;
   private learners: Record<Side, Learner>;
   private made = 0; private counted = 0; private due = 0;
   private rng: number;
-  constructor(readonly seed: number, kept: Kept | null = null, readonly c: CoachConfig = COACH) {
-    this.nets = (kept && unpackStage(kept.now)) || freshNets(seed, c.hidden);
+  constructor(readonly seed: number, kept: Kept | null = null, readonly c: CoachConfig = COACH, readonly drill: Drill = OKLAHOMA) {
+    this.nets = (kept && unpackStage(kept.now, drill)) || freshNets(seed, c.hidden, drill);
     this.reps = kept?.reps ?? 0;
+    this.level = { ...kept?.level }; this.base = { ...kept?.base }; this.own = { ...kept?.own };
     this.asks = { ...(kept?.asks ?? { back: 'none', tackler: 'none' }) };
     this.stages = kept ? [...kept.stages] : [this.stage()];
     this.curve = kept ? [...kept.curve] : [];
@@ -78,15 +93,29 @@ export class Coach {
   private learner(side: Side): Learner { return new Learner(this.nets[side], side, { ...LEARN, keep: this.c.keep, rate: this.c.rate, refresh: 200 }); }
   private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
   stage(): Stage { return { reps: this.reps, back: packNet(this.nets.back), tackler: packNet(this.nets.tackler) }; }
-  save(): Kept { return { version: KEPT_VERSION, seed: this.seed, reps: this.reps, asks: this.asks, stages: this.stages, now: this.stage(), curve: this.curve }; }
+  save(): Kept { return { version: KEPT_VERSION, seed: this.seed, reps: this.reps, asks: this.asks, stages: this.stages, now: this.stage(), curve: this.curve, ...(SIDES.some((s) => s in this.level || s in this.base) ? { level: { ...this.level }, base: { ...this.base }, own: { ...this.own } } : {}) }; }
+  /** Reps this man has behind him: a trained level's and what he did since. */
+  had(side: Side): number { return Math.max(0, (this.base[side] ?? 0) + this.reps); }
+  /** He becomes a trained mind of so many reps, and learns on from there if his learning is on; null: his own again. */
+  load(side: Side, level: { reps: number; mind: PackedNet } | null): void {
+    const own = this.own[side], to = level ? mindOf(level.mind, side, this.drill) : own ? mindOf(own.mind, side, this.drill) : null;
+    if (!to) return;
+    if (level) {
+      if (!own) this.own[side] = { mind: packNet(this.nets[side]), base: this.base[side] ?? 0 };
+      this.level[side] = level.reps; this.base[side] = level.reps - this.reps;
+    } else { this.base[side] = own!.base; delete this.own[side]; delete this.level[side]; }
+    this.nets = { ...this.nets, [side]: to };
+    this.learners[side] = this.learner(side);
+  }
 
   /** A man's new assignment: what he knows stays, what he was paid for the old one is dropped. */
   ask(asks: Assignments): void {
-    for (const s of SIDES) if (asks[s] !== this.asks[s]) this.learners[s].forget();
+    // A man who sees his share keeps what he has: each look was paid by the share he saw in it.
+    if (!this.drill.strength) for (const s of SIDES) if (asks[s] !== this.asks[s]) this.learners[s].forget();
     this.asks = { ...asks };
   }
   /** Who learns now. A man with no assignment has nothing to learn from. */
-  private learns(side: Side): boolean { return this.learn[side] && this.asks[side] !== 'none'; }
+  private learns(side: Side, asks = this.asks): boolean { return this.learn[side] && asks[side] !== 'none'; }
 
   /** A rep that was played on the screen: each man goes over it by itself, and what moved most is his lesson. */
   saw(traces: Record<Side, Trace>): Partial<Record<Side, Lesson>> {
@@ -112,14 +141,15 @@ export class Coach {
   /** Run what is left of the practice until `until()` says stop. */
   run(until: () => boolean): void {
     while (this.left > 0 && !until()) {
-      const seed = Math.floor(this.draw() * 0xffffffff), rep = drawRep(seed, this.goal), w = wanderAt(this.reps, this.c);
-      const x = playRep(seed, rep, (c) => ({ back: brainDriver(this.nets.back, c, seed, this.learns('back') ? w : 0, this.draw), tackler: brainDriver(this.nets.tackler, c, seed, this.learns('tackler') ? w : 0, this.draw) }), this.asks);
-      for (const side of SIDES) if (this.learns(side)) this.learners[side].add(x.driver.traces[side]);
-      for (this.due += this.reps < this.c.earlyReps ? this.c.earlySteps : this.c.steps; this.due >= 1; this.due--) for (const side of SIDES) if (this.learns(side)) this.learners[side].step(this.draw);
-      this.made += madeIt(rep.sit, x.yards) ? 1 : 0;
+      const seed = Math.floor(this.draw() * 0xffffffff), p = this.plan?.(this.draw), asks = p?.asks ?? this.asks, rep = this.drill.draw(seed, p ? p.sit : this.goal);
+      const d = (side: Side, c: Scene): Chooser => brainDriver(this.nets[side], c, seed, this.learns(side, asks) ? wanderAt(this.had(side), this.c) : 0, this.draw);
+      const x = playRep(seed, rep, (c) => ({ back: d('back', c), tackler: d('tackler', c) }), asks, this.drill);
+      for (const side of SIDES) if (this.learns(side, asks)) this.learners[side].add(x.driver.traces[side]);
+      for (this.due += this.reps < this.c.earlyReps ? this.c.earlySteps : this.c.steps; this.due >= 1; this.due--) for (const side of SIDES) if (this.learns(side, asks)) this.learners[side].step(this.draw);
+      this.made += x.made ? 1 : 0;
       if (++this.counted >= this.c.curveReps) { this.curve.push(Math.round((100 * this.made) / this.counted)); this.made = this.counted = 0; }
       this.left--;
-      if (SIDES.some((s) => this.learns(s))) this.count(1);
+      if (SIDES.some((s) => this.learns(s, asks))) this.count(1);
     }
   }
 }
@@ -127,7 +157,7 @@ export class Coach {
 /** What he thinks each option is worth, on average over the looks of a rep it was open in. */
 function means(net: Net, t: Trace): number[] {
   const s = scratchOf(net), sum = new Array<number>(net.outputs).fill(0), n = new Array<number>(net.outputs).fill(0);
-  for (let i = 0; i < t.n; i++) { const q = forward(net, t.seen, i * SEEN, s); for (let o = 0; o < net.outputs; o++) if (t.open[i]! & (1 << o)) { sum[o]! += q[o]!; n[o]!++; } }
+  for (let i = 0; i < t.n; i++) { const q = forward(net, t.seen, i * net.inputs, s); for (let o = 0; o < net.outputs; o++) if (t.open[i]! & (1 << o)) { sum[o]! += q[o]!; n[o]!++; } }
   return sum.map((v, o) => (n[o] ? v / n[o]! : NaN));
 }
 
@@ -136,7 +166,7 @@ export interface LearnedSettings {
   seat: LearnedSeat;
   asks: Assignments;
   learn: Record<Side, boolean>;
-  /** Yards to the line (`GOALS`), or `any`: any down, distance and spot, a new one each rep. */
+  /** One of the drill's goals, or `any`: any situation at all, a new one each rep. */
   goal: number | 'any';
   speed: number;
   /** The same two men every rep. */
@@ -146,16 +176,17 @@ export interface LearnedSettings {
 }
 export const DEFAULT_LEARNED: LearnedSettings = { seat: 'watch', asks: { back: 'none', tackler: 'none' }, learn: { back: true, tackler: true }, goal: 4, speed: 1, same: true, stage: null };
 
-const ASKS: readonly string[] = ['none', 'line', 'epa'];
 /** Read settings someone stored: anything unknown falls back to the default. */
-export function readLearned(v: unknown): LearnedSettings {
-  const o = (v && typeof v === 'object' ? v : {}) as Partial<LearnedSettings>, D = DEFAULT_LEARNED;
-  const ask = (s: Side): Assignment => (typeof o.asks?.[s] === 'string' && ASKS.includes(o.asks[s]) ? o.asks[s] : D.asks[s]);
+export function readLearned(v: unknown, d: Drill = OKLAHOMA): LearnedSettings {
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<LearnedSettings>, D = DEFAULT_LEARNED, goals: readonly unknown[] = d.goals;
+  // Shares of his job are for a man who sees them.
+  const asks: readonly string[] = d.strength ? ASSIGNMENTS : ['none', 'line', 'epa'];
+  const ask = (s: Side): Assignment => (typeof o.asks?.[s] === 'string' && asks.includes(o.asks[s]) ? o.asks[s] : D.asks[s]);
   const on = (s: Side): boolean => (typeof o.learn?.[s] === 'boolean' ? o.learn[s] : D.learn[s]);
   return {
     seat: o.seat === 'carry' || o.seat === 'tackle' || o.seat === 'watch' ? o.seat : D.seat,
     asks: { back: ask('back'), tackler: ask('tackler') }, learn: { back: on('back'), tackler: on('tackler') },
-    goal: o.goal === 'any' || (GOALS as readonly unknown[]).includes(o.goal) ? o.goal! : D.goal,
+    goal: o.goal === 'any' || goals.includes(o.goal) ? o.goal! : d.goals.includes(D.goal as number) ? D.goal : d.goals[0]!,
     speed: (SPEEDS as readonly number[]).includes(o.speed as number) ? o.speed! : D.speed,
     same: typeof o.same === 'boolean' ? o.same : D.same,
     stage: null,
@@ -165,15 +196,16 @@ export function readLearned(v: unknown): LearnedSettings {
 /** A rep as it can be played again exactly (`replayRep`): its seed (which draws the men), your inputs at their engine ticks, and what each mind picked at each look (one letter a look). */
 export interface RepRecord { seed: number; seat: LearnedSeat; asks: Assignments; sit: Situation; yards: number; epa: number; yours: [number, PlayerInput][]; picks: Record<Side, string> }
 /** What the share sheet sends. */
-export interface SentReps { kind: 'learned_oklahoma'; version: number; seed: number; practiced: number; reps: RepRecord[] }
+export interface SentReps { kind: string; version: number; seed: number; practiced: number; reps: RepRecord[] }
 const yourSide = (seat: LearnedSeat): Side | null => (seat === 'carry' ? 'back' : seat === 'tackle' ? 'tackler' : null);
 
 /** The same rep again, both men's looks written down as when it was played. */
-export function replayRep(r: RepRecord): { state: PlayState; traces: Record<Side, Trace> } {
-  const y = yourSide(r.seat), at = { back: 0, tackler: 0 }, scene = sceneOf(r.sit), { config } = scene;
+export function replayRep(r: RepRecord, drill: Drill = OKLAHOMA): { state: PlayState; traces: Record<Side, Trace> } {
+  const y = yourSide(r.seat), at = { back: 0, tackler: 0 }, scene = sceneFor(drill, r.sit, r.asks), { config } = scene;
   const said = (side: Side): Chooser | null => (side === y ? null : () => Math.max(0, r.picks[side].charCodeAt(at[side]++) - 97));
   const d = new RepDriver(scene, { back: said('back'), tackler: said('tackler') }, r.asks);
-  let s = step(lineUpRep(config, matchupSetup(config, r.seed, drawRep(r.seed, r.sit).pair, r.sit)), [{ type: 'snap' }], config);
+  let s = lineUp(drill, config, drill.setup(config, r.seed, drill.draw(r.seed, r.sit)));
+  s = step(s, d.snap(s), config);
   for (let i = 0; i < 400 && s.phase !== 'resolved'; i++) s = step(s, d.inputs(s, r.yours.filter(([t]) => t === s.tick).map(([, x]) => x)), config);
   d.end(s);
   return { state: s, traces: d.traces };
@@ -189,6 +221,9 @@ export class LearnedSession {
   spec: RepSpec;
   nets: Nets;
   reps = 0;
+  /** Reps each man has behind him, and the trained level he was set to, if any. */
+  had: Partial<Record<Side, number>> = {};
+  level: Partial<Record<Side, number>> = {};
   stages: Stage[] = [];
   curve: number[] = [];
   /** Practice reps still running. */
@@ -200,18 +235,18 @@ export class LearnedSession {
   private log: [number, PlayerInput][] = [];
   private picks: Record<Side, string> = { back: '', tackler: '' };
   private rng: number;
-  constructor(readonly settings: LearnedSettings, start: number, nets: Nets) {
+  constructor(readonly settings: LearnedSettings, start: number, nets: Nets, readonly drill: Drill = OKLAHOMA) {
     this.nets = nets;
     this.seed = start >>> 0;
     this.rng = (start ^ 0x6d2b79f5) >>> 0;
-    this.spec = drawRep(this.seed, this.goal);
+    this.spec = this.drill.draw(this.seed, this.goal);
   }
   private draw = (): number => { const r = nextFloat(this.rng); this.rng = r.state; return r.value; };
   get yours(): Side | null { return yourSide(this.settings.seat); }
-  get goal(): Situation | null { return this.settings.goal === 'any' ? null : goalSituation(this.settings.goal); }
+  get goal(): Situation | null { return this.settings.goal === 'any' ? null : this.drill.goal(this.settings.goal); }
   get pair(): Pair { return this.spec.pair; }
-  get scene(): Scene { return sceneOf(this.spec.sit); }
-  private get playing(): Nets { const st = this.settings.stage === null ? undefined : this.stages[this.settings.stage]; return (st && unpackStage(st)) || this.nets; }
+  get scene(): Scene { return sceneFor(this.drill, this.spec.sit, this.settings.asks); }
+  private get playing(): Nets { const st = this.settings.stage === null ? undefined : this.stages[this.settings.stage]; return (st && unpackStage(st, this.drill)) || this.nets; }
 
   /** The next rep: its men, its situation, and the minds as they are now. */
   begin(): void {
@@ -222,12 +257,12 @@ export class LearnedSession {
   /** The same rep lined up again (a setting changed before the snap). */
   line(): void {
     const S = this.settings, y = this.yours, nets = this.playing;
-    this.spec = drawRep(this.seed, this.goal);
+    this.spec = this.drill.draw(this.seed, this.goal);
     const scene = this.scene;
     this.picks = { back: '', tackler: '' };
     this.mind = {};
     const d = (side: Side): Chooser | null => {
-      const tries = side !== y && S.stage === null && S.learn[side] && S.asks[side] !== 'none' ? wanderAt(this.reps) : 0;
+      const tries = side !== y && S.stage === null && S.learn[side] && S.asks[side] !== 'none' ? wanderAt(this.had[side] ?? this.reps) : 0;
       if (side === y) return null;
       const b = brainDriver(nets[side], scene, this.seed, tries, this.draw, (l, tried) => { this.mind[side] = { ...l, option: l.option, tried }; });
       return (s, x, last) => { const o = b(s, x, last); this.mind[side]!.option = o; this.picks[side] += String.fromCharCode(97 + o); return o; };
@@ -235,40 +270,34 @@ export class LearnedSession {
     this.driver = new RepDriver(scene, { back: d('back'), tackler: d('tackler') }, S.asks);
     this.log = [];
   }
-  inputs(s: PlayState, yours: readonly PlayerInput[]): PlayerInput[] {
+  inputs(s: PlayState, yours: readonly PlayerInput[]): Sent[] {
     // Lined up before the last practice ended: he plays with what he knows at the snap.
     if (yours.some((i) => i.type === 'snap')) this.line();
     if (s.phase !== 'presnap') for (const i of yours) this.log.push([s.tick, i]);
     const out = this.driver!.inputs(s, yours), y = this.yours;
     // Your own man's mind is shown too: what he would be thinking in your shoes.
-    if (y && s.phase === 'live' && s.yac) this.mind[y] = { ...decide(this.playing[y], s, this.scene, y, rollFor(this.seed, s.tick, y), null), option: -1, tried: false };
+    if (y && this.drill.live(s)) this.mind[y] = { ...decide(this.playing[y], s, this.scene, y, rollFor(this.seed, s.tick, y), null), option: -1, tried: false };
     return out;
   }
   /** The whistle: the rep is told and kept to send; its looks are for the coach (`Coach.saw`). */
   end(s: PlayState): { story: RepStory; traces: Record<Side, Trace> } {
     const d = this.driver!, y = this.yours;
     d.end(s);
-    const sit = this.spec.sit, { yards, lost } = gainOf(s), epa = epaOf(sit, yards, lost), made = madeIt(sit, yards) && !lost, beyond = beyondOf(sit, yards), n = Math.round(yards);
+    const sit = this.spec.sit, men = this.drill.men(s), told = this.drill.tell(s, sit, men), { made, yards } = told, epa = this.drill.epa(s, sit, men);
     this.tally.push({ made, epa });
     this.played.push({ seed: this.seed, seat: this.settings.seat, asks: { ...this.settings.asks }, sit, yards, epa, yours: this.log, picks: this.picks });
     const stood = SIDES.every((x) => x !== y && [...this.picks[x]].every((c) => c === 'a'));
-    const headline = stood ? 'Nobody moved' : lost ? 'Fumble!' : made ? 'Reached the line' : 'Stopped short';
-    const detail = stood ? 'Nothing is worth anything to them yet' : `${n} yard${Math.abs(n) === 1 ? '' : 's'}${beyond >= 1 ? ` · ${Math.round(beyond)} beyond` : ''} · ${epa >= 0 ? '+' : ''}${epa.toFixed(1)} EPA`;
+    const headline = stood ? 'Nobody moved' : told.headline;
+    const detail = stood ? 'Nothing is worth anything to them yet' : `${told.detail} · ${epa >= 0 ? '+' : ''}${epa.toFixed(1)} EPA`;
     return { story: { headline, detail, good: y === 'tackler' ? !made : made }, traces: d.traces };
   }
   /** The reps you played yourself, to send. */
   toSend(seed: number): SentReps | null {
     const reps = this.played.filter((r) => r.seat !== 'watch');
-    return reps.length ? { kind: 'learned_oklahoma', version: KEPT_VERSION, seed, practiced: this.reps, reps } : null;
+    return reps.length ? { kind: this.drill.id, version: KEPT_VERSION, seed, practiced: this.reps, reps } : null;
   }
 }
 
-/** A man's options as the mind panel groups them: what it is called, and which options it is the best of. */
-export const MIND_ROWS: Record<Side, readonly { label: string; of: readonly number[] }[]> = {
-  back: [
-    { label: 'Stand', of: [0] }, { label: 'Run upfield', of: [2, 3, 4] }, { label: 'Run wide', of: [1, 5] },
-    ...(['juke', 'spin', 'stiffArm', 'truck', 'hurdle'] as const).map((m) => ({ label: { juke: 'Juke', spin: 'Spin', stiffArm: 'Stiff-arm', truck: 'Truck', hurdle: 'Hurdle' }[m], of: BACK_OPTIONS.flatMap((o, i) => (o.move === m ? [i] : [])) })),
-  ],
-  tackler: [{ label: 'Stand', of: [0] }, { label: 'Attack', of: [1] }, { label: 'Cut him off', of: [2] }, { label: 'Take a side', of: [3, 4] }, { label: 'Give ground', of: [5] }, { label: 'Dive', of: [DIVE] }],
-};
-export { copyNet, wordsOf };
+/** Learned Oklahoma's panel lines. */
+export const MIND_ROWS = OKLAHOMA.rows;
+export { copyNet };
