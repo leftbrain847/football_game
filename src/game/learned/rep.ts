@@ -4,7 +4,7 @@
  */
 import { step, type PlayerInput, type PlayState } from '../../../engine/src';
 import { LOOK_TICKS, decide, rollFor, type Look } from './brain';
-import { SIDES, inputsOf, paid, sceneFor, seeAll, type Assignment, type Assignments, type Drill, type Men, type RepSpec, type Scene, type Side } from './drill';
+import { SIDES, inputsOf, paid, sceneFor, seeAll, lineUp, type Assignment, type Assignments, type Drill, type Men, type RepSpec, type Scene, type Sent, type Side } from './drill';
 import { OKLAHOMA, gainOf } from './drills/oklahoma';
 import type { Situation } from './situation';
 import type { Net } from './net';
@@ -62,10 +62,13 @@ export class RepDriver {
     this.traces = { back: newTrace(inputsOf(this.d)), tackler: newTrace(inputsOf(this.d)) };
   }
 
+  /** The snap itself, with whatever the drill sends with it. */
+  snap(s: PlayState): Sent[] { return [...(this.d.snap?.(s, this.d.men(s)) ?? []), { type: 'snap' }]; }
   /** What to send the engine this tick, yours included. */
-  inputs(s: PlayState, yours: readonly PlayerInput[] = []): PlayerInput[] {
+  inputs(s: PlayState, yours: readonly PlayerInput[] = []): Sent[] {
     const D = this.d, men = D.men(s), you = SIDES.find((x) => !this.drivers[x]);
-    const out = you && D.mine && yours.length ? D.mine(s, this.scene, you, yours, men) : [...yours];
+    const out: Sent[] = you && D.mine && yours.length ? [...yours.filter((i) => i.type === 'snap'), ...D.mine(s, this.scene, you, yours.filter((i) => i.type !== 'snap'), men)] : [...yours];
+    if (D.snap && yours.some((i) => i.type === 'snap')) out.unshift(...D.snap(s, men));
     if (!this.took) { this.took = true; out.unshift(...(D.start?.(s, men) ?? [])); }
     if (!D.live(s)) return out;
     const book = this.ticks % LOOK_TICKS === 0, pressed = D.pressed ? D.pressed(yours) : yours.some((i) => i.type === 'move' || i.type === 'defAction');
@@ -108,9 +111,9 @@ export class RepDriver {
 /** A whole rep with no screen: both men driven, both records kept. */
 export function playRep(seed: number, spec: RepSpec, drivers: (scene: Scene) => Drivers, asks: Assignments, drill: Drill = OKLAHOMA): { state: PlayState; driver: RepDriver; epa: number; yards: number; made: boolean } {
   const scene = sceneFor(drill, spec.sit, asks), { config } = scene;
-  let s = drill.lineUp(config, drill.setup(config, seed, spec));
+  let s = lineUp(drill, config, drill.setup(config, seed, spec));
   const driver = new RepDriver(scene, drivers(scene), asks);
-  s = step(s, [{ type: 'snap' }], config);
+  s = step(s, driver.snap(s), config);
   for (let i = 0; i < 400 && s.phase !== 'resolved'; i++) s = step(s, driver.inputs(s), config);
   driver.end(s);
   const men = drill.men(s), told = drill.tell(s, spec.sit, men);
