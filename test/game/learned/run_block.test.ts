@@ -46,7 +46,7 @@ describe('run blocker v defender', () => {
     }
     const many = Array.from({ length: 600 }, (_, i) => drawSpots(i)), gaps = many.map((m) => m.ask);
     expect(Math.min(...gaps.map(Math.abs))).toBeGreaterThanOrEqual(0.8);
-    expect(Math.max(...gaps.map(Math.abs))).toBeLessThanOrEqual(3.5);
+    expect(Math.max(...gaps.map(Math.abs))).toBeLessThanOrEqual(6);
     expect(gaps.filter((g) => g > 0).length).toBeGreaterThan(230);
     expect(gaps.filter((g) => g < 0).length).toBeGreaterThan(230);
     const w = Array.from({ length: 300 }, (_, i) => drawBlockers(i).back);
@@ -132,15 +132,11 @@ describe('run blocker v defender', () => {
     expect(go()).toEqual(go());
   }, 60_000);
 
-  it('from zero, 500 reps alone teach each man his job against a man who stands', () => {
-    const empty = freshNets(1, COACH.hidden, D), teach = (side: Side): Nets => {
-      const c = new Coach(1, null, COACH, D);
-      c.goal = D.goal(4); c.ask({ back: 'none', tackler: 'none', [side]: 'line' }); c.left = 500; c.run(() => false);
-      return c.nets;
-    };
-    const one = teach('back'), two = teach('tackler');
-    const start = made(80, (seed) => minds(empty, seed)), blocker = made(80, (seed) => minds(one, seed)), defender = made(80, (seed) => minds(two, seed));
-    expect(blocker).toBeGreaterThan(start + 8);
-    expect(defender).toBeLessThan(start - 20);
+  it('from zero, practice against each other teaches both: each does better than an empty man in his place', () => {
+    const empty = freshNets(1, COACH.hidden, D), c = new Coach(1, null, COACH, D);
+    c.goal = D.goal(4); c.ask(LINE); c.left = 1000; c.run(() => false);
+    const rate = (n: Nets) => made(120, (seed) => minds(n, seed)), both = rate(c.nets);
+    expect(both).toBeGreaterThan(rate({ back: empty.back, tackler: c.nets.tackler }) + 8);
+    expect(both).toBeLessThan(rate({ back: c.nets.back, tackler: empty.tackler }) - 8);
   }, 120_000);
 });

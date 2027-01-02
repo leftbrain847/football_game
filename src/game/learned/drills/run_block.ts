@@ -15,8 +15,8 @@ export const RUN_BLOCK_SETUP = {
   playId: 'learned_run_block',
   runId: 'directPower',
   rating: { lo: 15, hi: 95 } as Range,
-  /** The gap: this far to either side of the blocker (half a line split is the nearest). */
-  gap: { lo: 0.8, hi: 3.5 } as Range,
+  /** The gap: this far to either side of the blocker (half a line split is the nearest; the far ones are an outside run). */
+  gap: { lo: 0.8, hi: 6 } as Range,
   /** The looks a rep is drawn from, every mix of them: the defender over the blocker or shaded to either side, on the line (half the reps) or off it; the back behind the ball or to a side of it. */
   shadesYds: [-1.6, -0.8, 0, 0.8, 1.6],
   depthsYds: [0, 0, 2, 4],
@@ -51,7 +51,9 @@ export function drawBlockers(seed: number): Pair {
 /** The gap and the look for a seed, each on its own. */
 export function drawSpots(seed: number): { ask: number; look: number } {
   const u = stream(seed ^ 0x5be0cd19);
-  return { look: Math.floor(u() * LOOKS.length), ask: (u() < 0.5 ? -1 : 1) * (C.gap.lo + u() * (C.gap.hi - C.gap.lo)) };
+  const look = Math.floor(u() * LOOKS.length), side = u() < 0.5 ? -1 : 1, far = u();
+  // Near gaps more often than far ones, as they are called.
+  return { look, ask: side * (C.gap.lo + far * far * (C.gap.hi - C.gap.lo)) };
 }
 
 const layer = (base: GameConfig, l: BlockLook): DeepPartial<LayeredConfig> => ({
@@ -111,12 +113,12 @@ export const RUN_BLOCK: Drill | null = {
     tally: (m, of) => `back made it ${m} of ${of}`,
     curve: 'Back made it',
     who: { back: 'blocker', tackler: 'defender' },
-    sit: (s) => `${situationWords(s)} · gap to the ${(s.ask ?? 0) < 0 ? 'left' : 'right'}`,
+    sit: (s) => `${situationWords(s)} · gap ${(s.ask ?? 0) < 0 ? 'left' : 'right'}`,
   },
   options: { back: B, tackler: D },
   rows: {
-    back: [row(B, 'Stand', 'stand'), row(B, 'Go at him', 'at_him', 'lead'), row(B, 'Gap side of him', 'gap_side'), row(B, 'Far side of him', 'far_side'), row(B, 'Run past him', 'climb'), row(B, 'Drive him back', 'drive'), row(B, 'Drive him off the gap', 'drive_away'), row(B, 'Drive him across it', 'drive_across'), row(B, 'Let him go', 'let_go')],
-    tackler: [row(D, 'Stand', 'stand'), row(D, 'Go for the ball', 'ball', 'cut_off', 'slide_ball'), row(D, 'Round the blocker', 'round_ball', 'round_far'), row(D, 'Back off', 'give'), row(D, 'Dive', 'dive'), row(D, 'Work the block', 'push_in', 'work_ball', 'work_far'), row(D, 'Throw him off', 'shed_ball', 'shed_far')],
+    back: [row(B, 'Stand', 'stand'), row(B, 'At him', 'at_him', 'lead'), row(B, 'Gap side', 'gap_side'), row(B, 'Far side', 'far_side'), row(B, 'Go upfield', 'climb'), row(B, 'Drive back', 'drive'), row(B, 'Drive away', 'drive_away'), row(B, 'Drive across', 'drive_across'), row(B, 'Let go', 'let_go')],
+    tackler: [row(D, 'Stand', 'stand'), row(D, 'To the ball', 'ball', 'cut_off', 'slide_ball'), row(D, 'Go round', 'round_ball', 'round_far'), row(D, 'Back off', 'give'), row(D, 'Dive', 'dive'), row(D, 'Work it', 'push_in', 'work_ball', 'work_far'), row(D, 'Shed', 'shed_ball', 'shed_far')],
   },
   goals: GOALS,
   goal: goalSituation,
