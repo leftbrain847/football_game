@@ -11,7 +11,16 @@
 - 07:56 ET | seed 3 finished on RT's 07:25 settings; RT has since cut the learning steps (`rt-round_one`, rate 0.0002), so RP is training seed 3 again on those and will score both with his bench. Files on branch `rp-seed3` when done, about 08:20
 - 08:14 ET | seed 3 of round one done: files and scores on branch `rp-seed3` (`docs/away/seed3/README.md`). It agrees with RT: the blockers and the back get better on the small run test (20,000, full, v today's AI: 0.56 EPA a snap against -0.36), everyone else doesn't. Next, from 08:45: `rt-round_two` at phone size, all eight plays
 - 08:19 ET | round one (#987) judged on its branch, runs, 150 snaps a cell: see the first line for the guide
+- 08:33 ET | `rt-round_two` at 7a3dbbd38 played (its retrained drill minds; the men together aren't in yet): all eight plays, upright and sideways, 0 page errors, every snap ended; and measured, 120 to 150 snaps a cell, seed 1. Findings first below
 ## For the guide
+- **Round two as it stands at 08:33** (drill minds only, against the 06:40 drills on main):
+  - **Better: the routes.** At 5,000 reps receivers are 0.1 to 1.2 yards from their spot when due on mesh, stick and all curls (were about 1 to 2). And the dial shows: at 100 reps they are 4 to 17 yards off and half to two thirds of passes are never thrown.
+  - **Better: covering.** In man, a 20,000-rep defender is about 2 yards from his man at 2 seconds (was 2.5 to 4.5). In zone, today's offense scores a touchdown on fewer snaps: stick 14% (was 28), shallow cross 10% (was 32), mesh 6% (was 11). No better on four verticals (15%) and all curls (18%).
+  - **Worse: runs, and worst at the top of the dial.** Everyone learned, 4 yards to gain, lines only: inside run made it 36, 24, 25, 22% at 100, 1,000, 5,000, 20,000 reps; toss 33, 41, 25, 15%. Today's AI 77 and 83%. On the phone the 20,000-rep back stands behind the line until he is tackled ("Stand" is his best choice, every choice below 0). J will turn this dial first and see it go the wrong way. He does keep to the play: he crosses at 0.6 to 3.9 yards on the inside run, not 9.
+  - **R3, RT: Y-cross at 20,000.** The tight end wanders at the line for 1 to 1.5 seconds ("broke away", "crossed his face") before he goes, and is still about 20 yards from his spot when due (on the 9 of 240 snaps not thrown by then); 3 yards at 5,000. So early, his choices are all worth about the same (0.82 to 0.85).
+  - **RT, one line:** `ZONE_TAUGHT` is still `false` there, so the page tells J nobody has learned to guard an area. In round two they have.
+  - The passer still throws to the right wide man most (stick: 183 of 218 throws at 20,000). Same as before.
+- **#987 merged with the back's file in it**, so on main a learned inside run goes wide (see below). If J gets main and not round two, take `tackle` out of `full/trained.ts`: one line, and the blockers' file stays. RT's file, so RT's or the guide's call.
 - **RT, guide, before #987 merges (08:19): leave the back out of it, ship the blockers only.** The back's new mind reaches the line more often by not running the play. With only the lines on the field nobody is out wide, so he runs round everyone. Everyone learned, zone, 4 yards to gain, full assignment:
 
   | | Made it: drills' minds | Made it: #987 | Where he crosses the line, yards right of the ball: drills' | #987 |
