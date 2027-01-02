@@ -23,9 +23,8 @@ export interface HoldOption {
   at?: 'man' | 'passer' | 'between'; out?: number;
   /**
    * In the block: how much he works straight into the other man, and how much round him (+ round the outside).
-   * `front`: he slides to whichever side puts him on the line from the rusher to the passer.
    */
-  push?: number; round?: number; front?: boolean;
+  push?: number; round?: number;
   /** In the block: works at the passer, whoever is in the way. */
   home?: boolean;
   act?: 'shed' | 'dive' | 'sit'; move?: 'swim' | 'rip' | 'bull' | 'spin';
@@ -39,7 +38,6 @@ export const BLOCKER_OPTIONS: readonly HoldOption[] = [
   { id: 'between', label: 'In his way', words: 'got between him and the passer', when: 'free', at: 'between' },
   { id: 'attack', label: 'Hit him', words: 'went and hit him', when: 'free', at: 'man' },
   { id: 'drive', label: 'Drive him', words: 'drove him back', when: 'block', push: 1, round: 0 },
-  { id: 'front', label: 'Stay in front', words: 'stayed in front of him', when: 'block', push: 0.5, front: true },
   { id: 'slide_out', label: 'Slide out', words: 'slid outside', when: 'block', push: 0.5, round: 0.85 },
   { id: 'slide_in', label: 'Slide in', words: 'slid inside', when: 'block', push: 0.5, round: -0.85 },
   { id: 'sit', label: 'Sit down', words: 'sat down on him', when: 'block', push: 1, round: 0, act: 'sit' },
@@ -95,8 +93,7 @@ export function holdInputs(s: PlayState, side: Side, option: number, men: Men): 
   else if (o.home) go = unit(p.pos.x - r.pos.x, p.pos.y - r.pos.y);
   else if (o.push !== undefined) {
     // From him into the other man, and round him: round the outside is the same turn for both of them, and never jumps as it goes.
-    const u = unit(r.pos.x - b.pos.x, r.pos.y - b.pos.y), out = { x: m * u.y, y: -m * u.x }, into = side === 'back' ? 1 : -1, t = unit(p.pos.x - r.pos.x, p.pos.y - r.pos.y);
-    const round = o.front ? clamp(3 * (t.x * out.x + t.y * out.y), -0.85, 0.85) : o.round!;
+    const u = unit(r.pos.x - b.pos.x, r.pos.y - b.pos.y), out = { x: m * u.y, y: -m * u.x }, into = side === 'back' ? 1 : -1, round = o.round!;
     go = { x: u.x * into * o.push + out.x * round, y: u.y * into * o.push + out.y * round };
   }
   else if (o.at) {
