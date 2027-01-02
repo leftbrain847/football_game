@@ -7,7 +7,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { IN_PLAY } from '../../src/game/learned/full/in_play';
-import { playSnap, snapAt, TeamCoach, type Library } from '../../src/game/learned/full/practice';
+import { PRACTICE, playSnap, snapAt, TeamCoach, type Library } from '../../src/game/learned/full/practice';
 import { copyNet } from '../../src/game/learned/net';
 import type { Assignment, Side } from '../../src/game/learned/drill';
 import type { MatchupId } from '../../src/game/learned/record';
@@ -54,7 +54,7 @@ function meet(off: Library | null, def: Library | null, ask: Assignment, n: numb
 }
 
 if (cmd === 'train') {
-  const reps = Number(rest[0]), seed = Number(rest[1] ?? '1'), all = Number(process.env.SNAPS ?? String(reps)), c = new TeamCoach(seed, drills(reps), reps), t0 = Date.now();
+  const reps = Number(rest[0]), seed = Number(rest[1] ?? '1'), all = Number(process.env.SNAPS ?? String(reps)), c = new TeamCoach(seed, drills(reps), reps, COACH, { ...PRACTICE, ...JSON.parse(process.env.HOW ?? '{}') }), t0 = Date.now();
   let at = 0;
   while (c.reps < all) {
     c.snap();

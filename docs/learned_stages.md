@@ -14,6 +14,15 @@ For the lanes that build a drill. How to add a drill: [decisions/learned_drills.
 3. `node dist/train_stages.mjs table <drill id> 1 2 3`: every stage against every stage, the empty man included, with the minds as they ship. Put it under "Results" in your PR. Read down a column, not along the diagonal: when both men learn, a flat diagonal is not "nothing learned".
 4. `node dist/train_stages.mjs write <drill id> 1`, and commit the file with the drill.
 
+## The men together on the core plays
+`src/game/learned/full/practice.ts` (what is practiced), `team.ts` (every learned man of a snap), `tools/learned/train_plays.ts`.
+
+- **They start from their drills.** The men with N reps of their drills then practice N snaps together, for N = 100, 1,000, 5,000 and 20,000. So "1,000" in the play test is 1,000 reps of his drills and 1,000 snaps of plays. Everyone in the same matchup shares one mind, as in the drills.
+- **What is practiced:** the six passes, the inside run and the toss, zone and man in turn. Passes three times in four without the lines, once with all 22; runs with the lines, the lines and linebackers, and once in four all 22. Each man draws his own assignment setting, his own ratings and body.
+- **Same learning as the drills:** same coach settings, a quarter of the snaps against a side with only its drills. Every man is paid his share of his job, judged when he leaves the matchup or when his route is due, and the rest in the whole snap's EPA.
+- **The engine still does two things,** and the screen says so: the handoff, and going after a loose ball.
+- **Train:** bundle as above with `train_plays.ts`; `train 1000 1` (reps, seed; saves every 250 snaps), `table 1 2`, `write 1` (to `src/game/learned/trained/plays/`, named in `full/trained.ts`). `tools/learned/look_plays.ts` prints what they do on each play. Train again when a drill's file changes.
+
 ## Carrier v tackler: how trained he is (2027-01-02)
 
 How often the back reached the line, seeds 1/2/3, and the average EPA; 300 fresh reps a cell a seed, goals 1, 4, 10, 15 and 20 in turn, both men on the same setting. Rows: the back's practice reps; columns: the tackler's. Seed 1 ships.
