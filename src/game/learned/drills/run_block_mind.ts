@@ -3,8 +3,8 @@
  * something his body can do; nothing here says when. A man sees only what he could see: the blocker knows the gap but not
  * where the back is until the back is level with him, and the defender sees the ball and is never told the gap.
  */
-import { ballHolder, diskParams, engagementOf, openActs, ratingDelta, type PlayState, type Ratings, type StepInput, type Stone, type Vec } from '../../../../engine/src';
-import type { Men, Scene, Side } from '../drill';
+import { ballHolder, diskParams, engagementOf, openActs, ratingDelta, type PlayerInput, type PlayState, type Ratings, type Stone, type Vec } from '../../../../engine/src';
+import type { Men, Scene, Sent, Side } from '../drill';
 import type { Range } from '../matchup';
 import { LANE_YDS, epaOf } from '../situation';
 
@@ -137,7 +137,7 @@ export function openBlock(s: PlayState, scene: Scene, side: Side, men: Men): num
 }
 
 /** An option as inputs, sent at each look. */
-export function blockInputs(s: PlayState, scene: Scene, side: Side, option: number, men: Men): StepInput[] {
+export function blockInputs(s: PlayState, scene: Scene, side: Side, option: number, men: Men): Sent[] {
   const o = optionsFor(side)[option]!, { b, d, r } = whoOf(s, men), mine = side === 'back', me = mine ? b : d, him = mine ? d : b, m = sideOf(s, scene, side, men);
   const held = heldBy(s, men), block = mine ? { block: o.block === true } : {};
   const go = (x: number, y: number): Vec => { const l = Math.sqrt(x * x + y * y); return l < 1e-6 ? { x: 0, y: 0 } : { x: x / l, y: y / l }; };
@@ -153,8 +153,8 @@ export function blockInputs(s: PlayState, scene: Scene, side: Side, option: numb
 }
 
 /** A person in a man's place: his stick and his button as orders for that man (they never reach the back). */
-export function blockSteer(s: PlayState, scene: Scene, side: Side, yours: readonly StepInput[], men: Men): StepInput[] {
-  const out: StepInput[] = [];
+export function blockSteer(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): Sent[] {
+  const out: Sent[] = [];
   for (const i of yours) {
     if (side === 'back' && i.type === 'steer') out.push({ type: 'mind', id: men.back, go: { x: i.x, y: i.y }, block: true });
     else if (side === 'back' && i.type === 'pace') { if (i.share === 0) out.push({ type: 'mind', id: men.back, go: { x: 0, y: 0 } }); }
@@ -167,7 +167,7 @@ export function blockSteer(s: PlayState, scene: Scene, side: Side, yours: readon
 }
 
 /** The option a person's stick and button come closest to, so his reps can teach. */
-export function blockRead(s: PlayState, scene: Scene, side: Side, yours: readonly StepInput[], men: Men): number {
+export function blockRead(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): number {
   const all = optionsFor(side), open = openBlock(s, scene, side, men), at = (i: number): boolean => (open & (1 << i)) !== 0;
   const order = s.minds?.[men[side]]?.go ?? { x: 0, y: 0 };
   let go = order;
