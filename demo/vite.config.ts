@@ -27,8 +27,9 @@ export default defineConfig({
   },
   // The player body and motion binaries are assets (as in vite.config.ts), inlined into the page like everything else.
   assetsInclude: ['**/*.bin'],
-  // The League sim's worker, as in vite.config.ts.
-  worker: { format: 'es' },
+  // The workers, as in vite.config.ts, each in one piece: the learned drills' worker loads its trained minds with
+  // import(), and a file beside the page would never arrive.
+  worker: { format: 'es', rollupOptions: { output: { inlineDynamicImports: true } } },
   // Which commit this page was built from (src/client/build_stamp.ts shows it).
   define: { __BUILD_STAMP__: JSON.stringify(buildStamp()), ...(config.mode === 'solo' ? { 'import.meta.env.VITE_TARGET': JSON.stringify('play') } : {}) },
   build: {
