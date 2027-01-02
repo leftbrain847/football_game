@@ -12,7 +12,7 @@ const only = process.env['PLAYS']?.split(','), levels: Learning[] = (process.env
 const all = new Map<string, number[]>();
 console.log('play | level | yards | epa | caught or reached | lost ball | sacks | throw s | whistle s');
 for (const p of CORE_PLAYS.filter((x) => !only || only.includes(x.id))) for (const l of levels) {
-  const S = readFull({ play: p.id, part: process.env['PART'] ?? partsOf(p)[0], defense: process.env['DEFENSE'] ?? 'zone', same: false, down: 1, distance: 10 });
+  const S = readFull({ play: p.id, part: process.env['PART'] ?? partsOf(p)[0], defense: process.env['DEFENSE'] ?? 'zone', same: false, down: Number(process.env['DOWN'] ?? '1'), distance: Number(process.env['TOGO'] ?? '10') });
   const F = new FullSession(S, 4242, new DialMinds(lib));
   // WHO=<groups of the screen, commas between>: only they are learned, the rest stay on today's AI.
   const who = process.env['WHO']?.split(',').flatMap((g) => groupOf(g as GroupId, F.spots)) ?? CORE_MEN;

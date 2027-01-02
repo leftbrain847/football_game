@@ -196,3 +196,10 @@
 - **The back's file (RT and RP differ):** with it, points are much better at 1,000 and 20,000, and **the inside run often goes wide**: alone at 1,000 he crosses in the middle on average, but 8 in 10 runs fall anywhere from 11 yards left to 13 right (drill mind: 1 left to 6 right; today's AI 0 to 2). At 20,000 his toss goes wide, 7 to 18 (today's AI 5 to 6). With the drill mind everyone-learned runs are -0.02, -0.67, -0.62. I would keep RT's file and tell J plainly; it is his eye that decides
 - **If the page is round two, the brief's first look changes:** Mesh to All curls with **everyone** at 100 then 1,000; Outside toss, lines only, everyone at 100, 1,000, 20,000; then only the passer, whose climb holds here too (-0.63, -0.28, -0.21, +0.19). Skip 5,000 on runs. Warn him that an inside run may bounce outside
 - 10:07 ET | `rt-round_two` is now 3823cd73: only documents changed since the walk at a9c7c1e0 (no difference in `src/` or `engine/`), so the walk stands for it
+
+## For J's page (round two with main in it: `rp-round_two_on_main` 0581e784), 10:45 ET
+Played upright: 27 snaps, all ended, 0 page errors. Against the branch walked at 10:04 only `full/session.ts` differs (it opens on 3rd and 4), so that walk stands. My earlier "try first" numbers were on 1st and 10; **these are on 3rd and 4, as the page opens** (zone, smallest part of the field, full assignment, one trained seed; EPA a snap)
+1. **Y-cross, turn up only the passer: every step is better.** 100: -1.08 (1% gain yards). 1,000: -0.81 (31 of 150 lost to the other side). 5,000: +0.53. 20,000: **+1.84**, 85%, better than today's AI (+1.16). 150 snaps a step
+2. Only the passer over all six passes: -0.96, +0.07, +0.06, **+1.02** (today's AI +0.72). Mesh and Four verticals jump at 1,000, **dip at 5,000**, come back at 20,000
+3. **Outside toss or Inside run, lines only, everyone: 100, 1,000, 20,000.** Inside run -1.12, +0.17, +0.68 (today's AI +0.67). Toss -0.50, +1.12, +0.46 (+0.70). **Skip 5,000:** the inside run gains yards on 6%. The inside run may bounce outside
+4. Everyone on passes: -1.03, -0.67, +0.16, -0.03 (today's AI +0.81): better than nothing, not football yet
