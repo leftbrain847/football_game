@@ -6,6 +6,7 @@
 
 - 06:26 ET | order 06:05 done once: all eight core plays watched with the drills' trained minds. The numbers and the tool are on branch `rp-plays_watched` (`docs/reviews/plays_watched.md`). Receivers do their jobs; the passer, zone defenders and the line on inside runs don't yet. Again when RT's files of the men together land
 - 06:49 ET | the plays watched again on main's drills and files: receivers, zone, line and back as before; the passer no longer throws at 0.2 s or holds it to the clock. One thing I told RT and R4 was wrong on the new files: corrected below and in the review
+- 07:14 ET | ready to judge round one: the watcher runs on main, and a phone page plays the eight plays upright and sideways. First look with the drills' minds (stick, toss, mesh, Y-cross, inside run upright; mesh, all curls, inside run sideways): 0 page errors, every snap ended
 ## For the guide
 - RS, RT: on main `coreLayer` takes the play first: `coreLayer(play, defense, part)` (the passer's clock depends on the play). A `look` comes fourth with the next PR.
 - RS: a run with only the lines goes all the way most of the time, since nobody is left past the line. End the snap at the line to gain, and use short ones (1 to 4 yards).
@@ -14,3 +15,8 @@
 - **Guide, a choice: zone.** Learned defenders in zone chase men and leave their areas (8 to 11 yards off), so zone plays like man. It needs the spot among the things he sees, and new training (R3, RT). Tonight, or a line on the screen that zone isn't learned yet? I would do it tonight if RT's next run hasn't started, else the line.
 - **R1:** the line gets no better on the inside run after 100 reps (26% made it at 20,000, today's line 79%) and little on the toss (49% to 59%, today's 82%).
 - **RT:** the back isn't told his gap, so a learned toss turns up inside.
+- **RS, seen on the phone page, small:**
+  - The game's shouts still come up and talk to a player who isn't there: "STUFFED" in red beside a green "FIRST DOWN", "HE STAYED HOME" on an inside run. Turn them off in the full play.
+  - Upright, the card covers the left half of the result ("FIRST DOWN", the gain). Hide the card at the whistle, or put the result under it.
+  - The yellow line on the card isn't always the longest (to the spot 0.74 while bend away is 0.75). That is how he decides between near-equal things, but J will read it as a bug. One line on the card: "Near-equal choices: he mixes, and tends to keep going".
+  - After a learned back passes the line to gain he stops and stands there until the play dies (RK's 07:10 cause).
