@@ -2,7 +2,7 @@ import type { ResolvedConfig } from '../config/game';
 import { arriveBall } from './ballFlight';
 import { lateral } from './lateral';
 import { aiLateralTick } from '../rules/aiLateral';
-import type { PlayerInput } from './inputs';
+import type { PlayerInput, StepInput } from './inputs';
 import { moveDisks } from './moveDisks';
 import { observe } from './observe';
 import { applyPresnapInputs } from './presnap';
@@ -41,6 +41,7 @@ import { applyHumanInputs, joinRush } from './human';
 import { duCatchTick, duFeetTick, duHitTick } from './next/du_ball';
 import { duRushTick } from './next/du_rush';
 import { duAiCatchTick, duAiTick } from './next/du_ai';
+import { mindInputs, mindSnap, mindsCatchTick, mindsHitTick, mindsJoinRush, mindsRushTick, seatConfig } from './minds_tick';
 import { pocketCross, setQbMove } from './pocket';
 import { startPump } from './next/qb_pump';
 
@@ -57,7 +58,7 @@ import { startPump } from './next/qb_pump';
  * Every unresolved tick ends by recording what the defense can observe.
  * - resolved: terminal, returns `state` unchanged.
  */
-export function step(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig, dt: number = config.sim.tickMs): PlayState {
+export function step(state: PlayState, inputs: readonly StepInput[], config: ResolvedConfig, dt: number = config.sim.tickMs): PlayState {
   const ticks = dt / config.sim.tickMs;
   if (!Number.isInteger(ticks) || ticks < 1) {
     throw new Error(`dt ${dt} must be a positive whole number of ticks (${config.sim.tickMs} ms)`);
@@ -69,16 +70,22 @@ export function step(state: PlayState, inputs: PlayerInput[], config: ResolvedCo
 }
 
 /** One fixed tick. */
-function stepTick(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
+function stepTick(state: PlayState, inputs: readonly StepInput[], config: ResolvedConfig): PlayState {
   // `moves.ai.ev`: what the play has done so far is kept for the carrier's choice (`sim/moveRules.ts`); off, untouched.
   return noteSoFar(tickOnce(state, inputs, config), state.events.length, config);
 }
 
-function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfig): PlayState {
+function tickOnce(state: PlayState, sent: readonly StepInput[], config: ResolvedConfig): PlayState {
   // The kneel and the spike (`sim/clockPlay.ts`): nobody contests them, so nothing below runs.
-  if (config.clockPlays.call) return clockPlayTick(state, inputs, config.clockPlays.call, config);
+  if (config.clockPlays.call) return clockPlayTick(state, sent as readonly PlayerInput[], config.clockPlays.call, config);
   let s = state;
   let hike = false;
+  let inputs = sent as readonly PlayerInput[];
+  // Men driven from outside (`sim/minds.ts`): their orders first. Nobody driven and nobody asked for: nothing here runs.
+  if (s.minds || sent.some((i) => i.type === 'mind' || i.type === 'mindOff')) {
+    ({ state: s, inputs } = mindInputs(s, sent, config));
+    if (s.phase === 'live' || inputs.some((i) => i.type === 'snap')) config = seatConfig(s, config);
+  }
   // The person's defender: who, the dial, and the action press (live).
   if (inputs.length > 0) s = applyHumanInputs(s, inputs, config);
   if (s.phase === 'presnap') ({ state: s, hike } = applyPresnapInputs(s, inputs, config));
@@ -120,16 +127,18 @@ function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
     if (s.phase === 'live' && s.screen) s = screenTick(s, config, throwTo);
     if (s.phase === 'live' && s.call.type === 'pass' && !s.grasp && !riding(s) && !(s.screen && setting(s, config))) s = qbTick(s, config);
     if (s.phase === 'live') s = joinRush(s, config);
+    if (s.phase === 'live' && s.minds) s = mindsJoinRush(s, config);
   }
   s = s.phase !== 'resolved' ? moveDisks(s, config, config.sim.tickMs) : { ...s, tick: s.tick + 1, timeMs: s.timeMs + config.sim.tickMs };
   // A person's QB moving in the pocket who crosses the line is a runner now (sim/pocket.ts).
   if (s.phase === 'live' && s.qb.move && !s.grasp) s = pocketCross(s);
 
-  if (hike) s = snap(s, config);
+  if (hike) s = mindSnap(snap(s, config));
   if (s.phase === 'live') s = rereadLane(s.wide ? wideTick(s, config) : handoffTick(s, config), config);
   // Rush moves, stunts and late blitzes (`next.ol.rush`).
   if (s.phase === 'live' && config.next.ol.enabled) s = rushTick(s, config);
   if (s.phase === 'live') s = duRushTick(trenchTick(s, config), config);
+  if (s.phase === 'live' && s.minds) s = mindsRushTick(s, config);
   if (s.grasp) s = graspTick(s, config, sack);
   // Bodies don't overlap (`body.collision`): after everyone has moved and the blocks are placed.
   if (s.phase === 'live') s = separate(s, config);
@@ -139,9 +148,10 @@ function tickOnce(state: PlayState, inputs: PlayerInput[], config: ResolvedConfi
   // Drill rows (`config/drill.ts`): wake, spawn and drop before the tackles are tried.
   if (s.phase === 'live' && s.drill) s = drillTick(s, config);
   if (s.phase === 'live') s = duHitTick(duFeetTick(s, config), config);
+  if (s.phase === 'live' && s.minds) s = mindsHitTick(s, config);
   // Engine-run defenders go up for a ball in the air (`next.du.ai`), before it can come down.
   if (s.phase === 'live' && config.next.du.ai.enabled) s = duAiTick(s, config);
-  if (s.phase === 'live') s = s.loose ? looseTick(s, config) : s.yac ? yacTick(s, config) : duAiCatchTick(s, duCatchTick(s, arriveBall(s, config), config), config);
+  if (s.phase === 'live') s = s.loose ? looseTick(s, config) : s.yac ? yacTick(s, config) : mindsCatchTick(s, duAiCatchTick(s, duCatchTick(s, arriveBall(s, config), config), config), config);
   const move = s.moves?.active ?? null;
   if (s.phase === 'live') {
     const before = s.disks;

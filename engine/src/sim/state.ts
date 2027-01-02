@@ -29,6 +29,7 @@ import type { CatchCall } from '../config/next/ct';
 import type { DecisionRecord, Tendencies } from '../config/learning';
 import type { Vec } from '../math/vec';
 import type { Platform } from './next/qb_body';
+import type { MindState } from './minds';
 import type { BallPlace } from './next/qb_placement';
 import type { PumpState } from './next/qb_pump_bite';
 import type { QbDecision } from '../policies/qbPolicy';
@@ -123,6 +124,8 @@ export interface Stone {
   star?: StarStyle;
   /** A defender given a job at the line (`next.ps`, sim/next/ps_jobs.ts); absent: the call's. */
   job?: Duty;
+  /** Driven from outside (sim/minds.ts): the way he is going and the share of his speed, his path until he says otherwise. Absent: the engine's man. */
+  drive?: Vec;
 }
 
 /** Drill rows' progress (`sim/drill.ts`): where the carry began, the next row's depth, rows lined up so far. */
@@ -672,6 +675,8 @@ export interface PlayState {
   mnRubs?: MnRubs;
   /** The defender the person controls, if any (`null` = the AI plays all eleven). */
   human: HumanDefender | null;
+  /** The men driven from outside (sim/minds.ts), by id: their standing orders. Absent until the first. */
+  minds?: Readonly<Record<string, MindState>>;
   /** The scramble drill (`next.mn.adjust.scramble`): since when (ms) and which way the passer is going. Absent: none, or the feature is off. */
   scrambleDrill?: { sinceMs: number; dir: -1 | 1 };
 }
@@ -721,6 +726,9 @@ export const holder = (state: Pick<PlayState, 'disks' | 'ball'>): Stone | null =
   const qb = passerOf(state);
   return qb && state.ball.status === 'held' && state.ball.carrierId === qb.id ? qb : null;
 };
+
+/** Somebody outside the engine decides for him: the person's defender, or a man a mind drives (sim/minds.ts). */
+export const driven = (state: Pick<PlayState, 'human' | 'minds'>, id: string): boolean => state.human?.id === id || state.minds?.[id] !== undefined;
 
 /** A defender (every defender is in the play). */
 export const isActiveDefender = (d: Stone): boolean => d.side === 'defense';
