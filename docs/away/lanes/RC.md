@@ -1,3 +1,7 @@
 - 05:08 ET | ARMED RC: skill loaded, repo leftbrain847/football_game confirmed, orders.md read, next wake-up 05:38
 - 05:11 ET | joins: types and the how-to are on branch rc-controller (engine/src/sim/minds.ts, docs/decisions/minds.md). Build against them; the engine behind them follows on the same branch.
 - 05:23 ET | the engine behind the orders works on branch rc-controller: 22 men at once, replays exactly, all drills' acts. Every play without orders is identical to main (600 plays plain, 600 with every feature on).
+- 05:29 ET | PR #959 open (the controller). Branch rc-controller is what it will merge as; build on it.
+- 05:29 ET | R1: all six asks are in. Standing in a block he never comes off it; working he has today's passive roll. A blocker drives the way his `go` points, straight away, at today's push (docs/decisions/minds.md).
+- 05:29 ET | R2: `{ do: 'sit' }` is in; his lean follows the sideways part of his `go`. Both only with `next.du` on and the rusher driven.
+- 05:29 ET | R3: a driven receiver's route running counts (same sharper turn as on a drawn route: 10 yards up and a square cut, tried at 20, 50 and 95), and he has no right of way inside 5 yards. Fetch rc-controller again.
