@@ -1,7 +1,7 @@
 /** Lane R5: receiver v defender at the ball. Its scene is `at_ball/matchup.ts`, its options and eyes `at_ball/mind.ts`, its pay `at_ball/pay.ts`. */
 import { resolveConfig, type ResolvedConfig } from '../../../../engine/src';
 import { CATCH, ballIsUp, catchLayer, catchMen, catchSetup, drawCatchPair, leadInputs } from '../at_ball/matchup';
-import { CATCH_SEEN, DEFENDER_OPTIONS, RECEIVER_OPTIONS, catchInputs, catchMine, catchOpen, catchRead, catchSee } from '../at_ball/mind';
+import { CATCH_SEEN, DEFENDER_OPTIONS, RECEIVER_OPTIONS, catchInputs, catchMine, catchOpen, catchRead, catchSee, type CatchOption } from '../at_ball/mind';
 import { catchEnd, catchEpa, catchJob } from '../at_ball/pay';
 import type { Drill, MindRow } from '../drill';
 import { engineLayers } from '../layers';
@@ -10,7 +10,8 @@ import { GOALS, drawSituation, goalSituation, situationWords } from '../situatio
 
 let made: ResolvedConfig | null = null;
 const config = (): ResolvedConfig => (made ??= resolveConfig(laneBase(), ...engineLayers(), catchLayer()));
-const rows = (o: readonly { label: string }[]): MindRow[] => o.map((x, i) => ({ label: x.label, of: [i] }));
+/** One line an option while the ball is up; the runs after a catch share one. */
+const rows = (o: readonly CatchOption[], after: string): MindRow[] => [...o.flatMap((x, i) => (x.when === 'carry' ? [] : [{ label: x.label, of: [i] }])), { label: after, of: o.flatMap((x, i) => (x.when === 'carry' ? [i] : [])) }];
 
 export const AT_THE_BALL: Drill | null = {
   id: 'at_the_ball',
@@ -30,7 +31,7 @@ export const AT_THE_BALL: Drill | null = {
     sit: situationWords,
   },
   options: { back: RECEIVER_OPTIONS, tackler: DEFENDER_OPTIONS },
-  rows: { back: rows(RECEIVER_OPTIONS), tackler: rows(DEFENDER_OPTIONS) },
+  rows: { back: rows(RECEIVER_OPTIONS, 'Run with it'), tackler: rows(DEFENDER_OPTIONS, 'Go tackle him') },
   goals: GOALS,
   goal: goalSituation,
   draw: (seed, sit) => ({ pair: drawCatchPair(seed), sit: sit ?? drawSituation(seed) }),

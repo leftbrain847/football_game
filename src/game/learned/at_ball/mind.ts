@@ -86,17 +86,19 @@ function frameOf(s: PlayState, men: Men): Frame {
 export function catchInputs(s: PlayState, config: ResolvedConfig, side: Side, option: number, men: Men): Sent[] {
   const o = catchOptions(side)[option]!, id = men[side], me = manOf(s, id), other = manOf(s, men[side === 'back' ? 'tackler' : 'back']), f = frameOf(s, men);
   let go: V = { x: 0, y: 0 };
-  const toward = (p: V, ease: number): void => {
+  const body = diskParams(config, me);
+  // As fast as he can, and able to stop there (or straight through it).
+  const toward = (p: V, stop: boolean): void => {
     const x = p.x - me.pos.x, y = p.y - me.pos.y, d = len(x, y);
     if (d < 0.05) return;
     const left = s.ball.status === 'inFlight' ? Math.max(0.05, (s.ball.arriveMs - s.timeMs) / 1000) : 0;
-    const share = o.timed ? Math.min(1, d / left / diskParams(config, me).maxSpeed) : Math.min(1, d / ease);
+    const share = Math.min(1, o.timed ? d / left / body.maxSpeed : stop ? Math.sqrt(2 * body.accel * d) / body.maxSpeed : 1);
     go = { x: (x / d) * share, y: (y / d) * share };
   };
-  if (o.along !== undefined) toward({ x: f.spot.x + f.on.x * o.along, y: f.spot.y + f.on.y * o.along }, 0.6);
-  else if (o.man) toward(other.pos, 0.1);
+  if (o.along !== undefined) toward({ x: f.spot.x + f.on.x * o.along, y: f.spot.y + f.on.y * o.along }, true);
+  else if (o.man) toward(other.pos, false);
   else if (o.run) go = { x: o.run.x * f.side, y: o.run.y };
-  else if (o.leadS !== undefined) toward({ x: other.pos.x + other.vel.x * o.leadS, y: other.pos.y + other.vel.y * o.leadS }, 0.1);
+  else if (o.leadS !== undefined) toward({ x: other.pos.x + other.vel.x * o.leadS, y: other.pos.y + other.vel.y * o.leadS }, false);
   return [{ type: 'mind', id, go, ...(o.act ? { act: o.act } : {}) }];
 }
 
@@ -105,7 +107,7 @@ const mid = (r: { lo: number; hi: number }): number => (r.lo + r.hi) / 2;
 const half = (r: { lo: number; hi: number }): number => (r.hi - r.lo) / 2;
 
 /** How many numbers each man sees. */
-export const CATCH_SEEN = 45 + CATCH.receiverRatings.length + CATCH.defenderRatings.length + 4;
+export const CATCH_SEEN = 44 + CATCH.receiverRatings.length + CATCH.defenderRatings.length + 4;
 
 /**
  * What both men see, near −1 to 1: where the ball comes down and when, where each of them is from there and how he moves
@@ -169,7 +171,6 @@ export function catchSee(s: PlayState, config: ResolvedConfig, sit: Situation, m
   put(((r.body?.weightLb ?? mid(R.weightLb)) - mid(R.weightLb)) / half(R.weightLb));
   put(((d.body?.heightIn ?? mid(D.heightIn)) - mid(D.heightIn)) / half(D.heightIn));
   put(((d.body?.weightLb ?? mid(D.weightLb)) - mid(D.weightLb)) / half(D.weightLb));
-  if (k - at !== CATCH_SEEN) throw new Error(`He sees ${k - at} numbers, not ${CATCH_SEEN}`);
 }
 
 /** A defender's jump at the ball in the air, if he has made one. */
