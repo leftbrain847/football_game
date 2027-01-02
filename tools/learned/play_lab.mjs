@@ -1,5 +1,5 @@
 // Every drill in the learned lab, at a phone's size: node tools/learned/play_lab.mjs <page built with VITE_LEARNED_LAB=1> <out dir> [widthxheight]
-// ONLY=<words on the tile> plays one. For each: every assignment setting for both men, practice, a rep a seat, each
+// ONLY=<words on the tile> plays one, SKIP=<words> leaves one out. For each: every assignment setting for both men, practice, a rep a seat, each
 // trained level, leaving and coming back. Writes frames and lab_<size>.json; changes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,7 +39,7 @@ const rep = async (name, keepShot = true) => {
 };
 await tapText(page, /^Learned/);
 await page.waitForTimeout(1500);
-const tiles = (await text('.title-tile b')).filter((t) => !process.env.ONLY || t.includes(process.env.ONLY));
+const tiles = (await text('.title-tile b')).filter((t) => (!process.env.ONLY || t.includes(process.env.ONLY)) && (!process.env.SKIP || !t.includes(process.env.SKIP)));
 at = 'lab'; say('tiles', tiles); await shot('tiles');
 for (const tile of tiles) {
   at = tile; const from = errors.length;

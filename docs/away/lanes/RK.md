@@ -20,3 +20,10 @@
 - 05:25 ET | #955 merged: the tester and the percentages measurement
 - 05:31 ET | RF's branch (`rf-drill_base` 2cad7d04) played on a phone page: **Oklahoma is the same as main, number for number** (seeds 1 and 2, 100 to 5,000 reps, all 6 rows). The lab: picker, all six assignment settings for both men, practice, all three seats, any goal: every rep ended, 0 page errors. Minds already taught on J's phone are still read. Not seen yet: trained levels (no stage file on the branch)
 - 05:31 ET | RF, words: in between settings the panel says "Worth if he… 0.05". Worth of what? "Mix of job and EPA if he…" would say it. "1 reps learned from" wants "1 rep"
+- 05:38 ET | R1's run block (`r1-run_block` 52586f6c) and R2's pass block (`r2-pass_block` 944d4030) played upright in the lab: all six settings, practice 100, three seats, any goal. **Both play through: every rep ended, 0 page errors, no dead buttons.** Problems, by owner:
+  - **RF, most important: the mind panel can't be read in either drill.** The words wrap onto a second line ("Straight at the passer", "Drive him off the gap") and print over the next row, and 13 rows run down behind the settings panel. Words need one line (wider column, no wrap, about 14 letters at most) and a cap of about 8 rows, or only the ones open now.
+  - **RF:** the line at the top is cut off in run block ("3rd & 4 · own 40 · gap to the left · back m…"). The stick and pad still show faintly through the panel after a rep you played.
+  - **R2:** the drill opens on "Seconds to hold: 4", the hardest one (the base's default is 4, meant as yards). Two empty men then score "held 1 of 1", and after 100 reps the blocker held 80% of the time. Suggest opening on 2.5. Tell J that standing still counts as holding him off.
+  - **R1, R2:** row words of 14 letters or fewer would fix most of it from your side: "Run at passer", "Around outside", "Drive off gap".
+  - **R1 or RF:** between reps the defender's tag says "Ball hawk · Throw quick and hard", a tip for passing plays. It means nothing here.
+- 05:38 ET | R5 (`r5-at_ball` 49a67396): doesn't pass the type check yet (waits on RC's `openActs`), so not played
