@@ -6,7 +6,8 @@ import { RECORD, type RecordConfig } from './config';
 import { eligibleOf } from './eligible';
 import { outcomeOf } from './epa';
 import { matchesAt, reachS } from './match';
-import { measureTargets, targetsAt, type MeasureOptions, type Sent } from './targets';
+import { measureTargets } from './measure';
+import { targetsAt, type MeasureOptions, type Sent } from './targets';
 import { MATCHUP_IDS, SNAP_RECORD_VERSION, type Choice, type ManFacts, type Matches, type SnapFacts, type SnapRecord, type TickFacts } from './types';
 
 export interface RecorderOptions {
