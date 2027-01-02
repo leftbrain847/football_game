@@ -15,7 +15,7 @@ A run with only the lines ends at the line to gain: nobody is left past it.
 
 **Try 100 snaps** plays the setting a hundred times with no screen and says what it came to: yards, EPA and how often the snap gained EPA. Every try uses the same hundred seeds, so two settings meet the same luck, and the last three stay up to compare. One try is one sample: on luck alone an average of 100 snaps swings by about 0.1 EPA on runs and mesh and 0.2 on four verticals, so a gap under about 0.3 may be nothing. It uses the minds as they ship, not what a man has picked up here.
 
-**Never in secret:** a man nobody has trained for what he is doing stands still, his card turns red and he is ringed on the map. The handoff and a loose ball are the engine's, and the card says so. White rings on the field mark the picked man and the place his job is about.
+**Never in secret:** a man nobody has trained for what he is doing stands still, his card turns red and he is ringed on the map. With a zone called, the panel says that nobody has learned to guard an area yet (`ZONE_TAUGHT`). The handoff and a loose ball are the engine's, and the card says so. White rings on the field mark the picked man and the place his job is about.
 
 ## How it is built
 

@@ -27,8 +27,10 @@ export function nearYds(s: PlayState, men: Men): number {
   const p = s.disks.find((d) => d.role === 'QB')!, r = s.disks.find((d) => d.id === men.tackler)!;
   return Math.sqrt((p.pos.x - r.pos.x) ** 2 + (p.pos.y - r.pos.y) ** 2);
 }
+/** This rusher is the one who has him: in a play, another man's sack is neither his doing nor his blocker's fault. */
+const his = (s: PlayState, men: Men): boolean => (s.grasp ? s.grasp.rusherId === men.tackler : s.result?.reason === 'sack' && s.result.tacklerId === men.tackler);
 /** The job's pay, 1 for doing it: reaching him counts once he has him, holding him off only once the time is up. */
-export const holdJob = (s: PlayState, side: Side): number => (side === 'tackler' ? (reached(s) ? 1 : 0) : s.phase === 'resolved' && !reached(s) ? 1 : 0);
+export const holdJob = (s: PlayState, side: Side, men: Men): number => (side === 'tackler' ? (his(s, men) ? 1 : 0) : s.phase === 'resolved' && !his(s, men) ? 1 : 0);
 /** The offense's EPA: nothing until it is over. */
 export function holdEpa(s: PlayState, sit: Situation, men: Men): number {
   if (!s.result) return 0;
