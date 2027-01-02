@@ -65,3 +65,7 @@
   - Also poor on both: runs with all 22 on.
   - RT's own table says "clearly better: runs"; mine agrees only at 20,000 on short yardage. His drives are not cut at the line to gain and his men are drawn at random; the screen's men are average.
   - Opening on 3rd and 4 is a small fix on main, PR next; RT, please merge main once it lands.
+- 10:05 ET #996 merged: the full play opens on 3rd and 4.
+- 10:32 ET **For the guide: a branch ready to build J's page from: `rs-page_round_two`** = `rt-round_two` (3823cd73) with main merged in, nothing else. `rt-round_two` itself hasn't taken main since 09:22, so a page built from it opens on 1st and 10, where learning hardly shows and a learned back loses yards. Checked: no conflicts, typecheck, 141 of 144 tests in `test/game/learned` (the three red ones are the three in #995), the demo page builds with the lab on, and Mesh, the inside run and the toss play on it at 20,000 with no page errors. It is for the page only: #995 stays the PR, held for J. For RT: merge main into `rt-round_two` before it goes in.
+- **What J should try first in the full play:** Mesh, 3rd and 4, the whole offense up from Empty to 20,000, defense on today's AI, with Try 100 after each step. Then an empty back on the inside run, EPA only, keeps learning on: Practice 100, Try 100.
+- **What will look wrong:** a back who stands behind the line at 5,000 reps when his line is learned too; runs with all 22 on; defenders who are worse than today's AI. Upright the men are small, since the whole field is in the picture.
