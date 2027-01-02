@@ -26,6 +26,53 @@ J, 2027-01-01 and 2027-01-02, in chat. **The rebuild is a plan. Only the one-on-
 - Whether J's own snaps count toward a player's value.
 - **Which checks the rebuild keeps.** J leans toward dropping "prove new beats old" (he tests by eye, with our own performance tests) and wants a thorough written answer before the rebuild itself starts. Until then every rule in CLAUDE.md stands. Claude's proposal: keep (1) the level below predicts the level above, (2) it holds on players it never trained on, (3) same seed, same result, (4) a one-page realism readout with ranges J sets.
 
+## Asked for next (J, 2027-01-02, 04:32): the overnight target
+
+- **All six matchups built,** each playable as a two-man test.
+- **A full play to test:** all 22 men, where for any one man he can set how much he has learned and how strongly he follows his assignment, from off to full with steps in between.
+- **All six Air Raid concepts out of one core personnel group and formation,** with the runs off the same look. More packages and formations only if time allows.
+- **The data has to be settled first:** where everyone starts, where everyone is at each tick, who is eligible, and the EPA expected if each man were targeted at that tick.
+
+### The two dials (Claude's defaults; J can change them)
+
+- **Learning, per man:** today's AI · empty · 100 · 1,000 · 5,000 · 20,000 reps, plus a separate "keeps learning" switch. Same stages for everyone.
+- **Assignment, per man:** off (nothing asked, nothing paid, so an empty man stands) · EPA only · 25% · 50% · 75% · full. In between, his pay is that share for doing his job and the rest for EPA. The share is one of the things his mind sees, so one mind covers every setting.
+- **Core look:** the engine's default 11 personnel: shotgun, one back, one tight end, three wide receivers, against nickel.
+
+### What one snap must record (Claude's proposal)
+
+The engine ticks every 50 ms. "Saved" means in the play log today; "known" means the engine has it while the play runs but does not save it.
+
+| When | What | Today |
+|---|---|---|
+| Once a snap | Down, distance, spot, hash, seed, rules | saved |
+| | Score, clock, quarter, timeouts | the league has them; not in the play log |
+| | Play called, defense called, personnel, formation | part in the settings; needs its own plain fields |
+| Once a man | Starting x, y; role; every rating; height and weight | saved or rebuilt from the snap's setup |
+| | **Eligible or not, and why** (position, on or off the line, covered up, reported) | known only as "can be thrown to"; the reason is not there |
+| | **Assignment** (gap, route, zone, man, rush lane) and how strongly | scattered: routes, duties, run paths |
+| Every tick, each man | x, y, speed and direction of travel | saved |
+| | Way he faces, who he is blocking or blocked by, stunned, past the line | known |
+| | **Who he is matched with,** and which of the six matchups it is | missing |
+| | What each option was worth to him, and what he chose (each look) | only in the drill, not saved |
+| Every tick, the ball | Who holds it, or where it came from, where it is going, when it lands | saved |
+| | Passer: distance to the nearest rusher and time to him | worked out, not saved |
+| Every tick, each eligible man | **Expected EPA if thrown to now** | partly: see below |
+| | Separation where the ball would land; odds of a catch, a miss and an interception | worked out, not saved |
+| At the end | Yards, EPA, yards beyond the line, how it ended, who won each matchup | part |
+
+**Expected EPA if targeted now.** The passer's AI already scores every receiver each tick it looks, and that score is saved. It is not plain EPA: risk and a bonus for openness are mixed in, and it comes from a formula, not results. So keep three separate numbers:
+
+1. **Estimate:** the formula's plain EPA, without the risk and openness parts.
+2. **Measured:** stop a practice play at that tick, throw to him, and play it out; do that for each eligible man. The engine can do this because a play state can be continued more than once. It costs several part-snaps per tick, so it is done on a sample of practice snaps, never in live games.
+3. **Learned:** what the passer's mind thinks it is worth, trained on the measured ones.
+
+A man's measured number may use what really happens next; **the passer's mind may not.** It sees only what he could see at that tick.
+
+**Eligibility.** The engine knows who can be thrown to (backs, ends, receivers, and a lineman who reported). I found no rule in the play engine for a lineman too far downfield; that is a separate decision, not needed for the core look.
+
+**Storage.** A snap replays exactly from its setup and inputs, so leagues keep that and rebuild the ticks when asked. Full ticks are written out only for training batches and for the snap on screen.
+
 ## Proposed (Claude, not yet J's decisions)
 
 - Stages: the matchup drill; the other matchups and "throw now or wait"; everyone else's decisions; film, coaching and front office.
