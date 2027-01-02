@@ -149,4 +149,5 @@ export const RUN_BLOCK: Drill | null = {
     const { yards, lost } = backGain(s), ok = madeIt(sit, yards) && !lost, beyond = beyondOf(sit, yards), n = Math.round(yards);
     return { made: ok, yards, headline: lost ? 'Fumble!' : ok ? 'The back made it' : 'Stopped short', detail: `${n} yard${Math.abs(n) === 1 ? '' : 's'}${beyond >= 1 ? ` · ${Math.round(beyond)} beyond` : ''}` };
   },
+  trained: () => import('../trained/learned_run_block.json'),
 };
