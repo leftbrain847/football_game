@@ -55,7 +55,8 @@ A gap under about 0.3 in the first table is within the luck of 240 snaps.
 - **Clearly better:** runs with only the lines from 1,000 reps on, above all the toss. The offense is better in 13 of 24 cells, and runs are where the gaps are large.
 - **Not better:** passes (5 of 8 cells up, all by less than the luck), all 22 (learned runs there still gain nothing), and the defense (better in 10 of 24 cells, worse in 14).
 - **Worse:** runs at 100 reps on full assignment (0.31 → -0.40), and the 5,000-rep back on an inside run on full assignment (makes it 11%, main 32%). At 20,000 on full he makes it more often but still drifts wide of the inside gap.
-- **Seed 2** (5,000 reps only): inside 27%, 43% and toss 37%, 73% on full and EPA only, so seed 1's 11% is partly its luck. Seed 2 at 1,000 and 20,000 and seed 3: not run with the gap rule.
+- **Still wrong:** the back bounces the inside run outside at 1,000 and 20,000 reps even though only his gap pays him on full. Zone defense at 5,000 reps gives up 28 yards a snap (main 20) and looks like zone only at 20,000 (lane RP, 150 snaps).
+- **Seed 2:** at 5,000, inside 27% and 43%, toss 37% and 73% (full, EPA only); at 20,000, inside 37% and 33%, toss 72% and 85%. It agrees with seed 1 at 20,000. Seed 2 at 1,000 and seed 3: not run with the gap rule.
 
 - **Train:** bundle as above with `train_plays.ts`; `train 1000 1` (reps, seed; saves every 250 snaps), `table 1 2`, `write 1 tackle.back 1000`. `bench_plays.ts` measures one set of minds against fixed opponents; `look_plays.ts` prints what they do on each play; `judge_plays.ts` makes the first table, `crosses.ts` the second. Points alone don't pass a mind: look at where it goes too. Train again when a drill's file changes.
 
