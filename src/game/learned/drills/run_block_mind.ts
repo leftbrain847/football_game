@@ -130,7 +130,7 @@ export function openBlock(s: PlayState, scene: Scene, side: Side, men: Men): num
   optionsFor(side).forEach((o, i) => {
     if (o.when && (o.when === 'held') !== held) return;
     if (o.shed && !acts.includes('shed')) return;
-    if (o.dive && !acts.includes('tackle')) return;
+    if (o.dive && !acts.includes('dive')) return;
     mask |= 1 << i;
   });
   return mask;
@@ -148,7 +148,7 @@ export function blockInputs(s: PlayState, scene: Scene, side: Side, option: numb
   else if (o.atBall) to = go(r.pos.x + r.vel.x * o.atBall.leadS - me.pos.x, r.pos.y + r.vel.y * o.atBall.leadS - me.pos.y);
   else if (o.way) to = go(o.way.x * m, mine ? o.way.y : -o.way.y);
   else if (o.shed) to = go(o.shed * m, -0.5);
-  const act = o.shed ? { act: { do: 'shed' as const, dir: (o.shed * m) as -1 | 1 } } : o.dive ? { act: { do: 'tackle' as const } } : {};
+  const act = o.shed ? { act: { do: 'shed' as const, dir: (o.shed * m) as -1 | 1 } } : o.dive ? { act: { do: 'dive' as const } } : {};
   return [{ type: 'mind', id: me.id, go: to, ...block, ...act }];
 }
 
@@ -160,7 +160,7 @@ export function blockSteer(s: PlayState, scene: Scene, side: Side, yours: readon
     else if (side === 'back' && i.type === 'pace') { if (i.share === 0) out.push({ type: 'mind', id: men.back, go: { x: 0, y: 0 } }); }
     else if (side === 'back' && i.type === 'move') continue;
     else if (side === 'tackler' && i.type === 'defSteer') out.push({ type: 'mind', id: men.tackler, go: { x: i.x, y: i.y } });
-    else if (side === 'tackler' && i.type === 'defAction') out.push({ type: 'mind', id: men.tackler, act: openActs(s, men.tackler, scene.config).includes('shed') ? { do: 'shed' } : { do: 'tackle' } });
+    else if (side === 'tackler' && i.type === 'defAction') out.push({ type: 'mind', id: men.tackler, act: openActs(s, men.tackler, scene.config).includes('shed') ? { do: 'shed' } : { do: 'dive' } });
     else if (i.type !== 'controlDefender') out.push(i);
   }
   return out;
