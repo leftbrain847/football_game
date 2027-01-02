@@ -21,3 +21,6 @@
 .fp-card .lo-mind-row { grid-template-columns: 92px 1fr 34px; }
 .fp-card.none { background: rgb(96 34 18 / 0.86); }
 .fp-card-foot { font-size: 11px; color: #ffb199; }
+.fp-card-acts { display: flex; gap: 6px; margin-top: 4px; pointer-events: auto; }
+.fp-card-acts button { flex: 1; min-height: 32px; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 9px; background: transparent; color: #fff; font: inherit; }
+.fp-card-acts button:nth-child(2) { flex: 2; }

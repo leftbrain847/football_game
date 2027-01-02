@@ -4,9 +4,11 @@
  * is in at that moment (`FullMinds`); where there is none, he is marked as having none, never quietly handed back to
  * today's AI. Same seed, same dials, same minds: the same snap. No DOM, no storage.
  */
-import { applyPlay, applyPresnapInputs, createPlay, defenseLayer, newDrive, resolveConfig, DEFAULT_GAME_CONFIG, type DefenseCall,  type PlaySetup, type PlayState, type ResolvedConfig, type StepInput } from '../../../../engine/src';
-import { engineLayers } from '../mode';
-import { pointsAt } from '../situation';
+import { applyPlay, applyPresnapInputs, createPlay, defenseLayer, newDrive, resolveConfig, DEFAULT_GAME_CONFIG, type DefenseCall,  type PlaySetup, type PlayState, type ResolvedConfig } from '../../../../engine/src';
+import type { Sent } from '../drill';
+import { engineLayers } from '../layers';
+import { LOOK_TICKS } from '../brain';
+import { pointsAt, type Situation } from '../situation';
 import table from '../ep_table.json';
 import { AI_MAN, dialsOf, readDials, type Dials, type ManDials, type Spot } from './dials';
 
@@ -28,9 +30,14 @@ export type Now =
 export interface FullMinds {
   /** A new snap lines up: forget what everyone was doing. */
   begin(seed: number, config: ResolvedConfig): void;
-  drive(s: PlayState, config: ResolvedConfig, id: string, dials: ManDials, look: boolean): { now: Now | null; inputs: readonly StepInput[] };
+  drive(s: PlayState, config: ResolvedConfig, id: string, dials: ManDials, look: boolean): { now: Now | null; inputs: readonly Sent[] };
   /** The whistle: whoever goes on learning goes over it. */
   end?(s: PlayState, dials: Dials): void;
+  /** Between snaps: go on studying until `until()` says stop; true while there is more. */
+  study?(until: () => boolean): boolean;
+  /** Snaps this man has learned from here. */
+  learnedHere?(id: string): number;
+  forget?(): void;
 }
 
 export interface FullSettings { play: string; defense: string; down: number; distance: number; same: boolean; speed: number; dials: Dials }
@@ -40,8 +47,6 @@ export const SITUATIONS: readonly { down: number; distance: number; words: strin
   { down: 1, distance: 10, words: '1st & 10' }, { down: 3, distance: 4, words: '3rd & 4' }, { down: 3, distance: 1, words: '3rd & 1' }, { down: 3, distance: 15, words: '3rd & 15' },
 ];
 const YARDS_TO_GOAL = 65;
-/** Engine ticks between two looks, as in the drills. */
-export const LOOK_TICKS = 2;
 
 export const FULL_DEFENSES: readonly FullDefense[] = [
   { id: 'zone', words: 'Zone', call: { packageId: 'nickel', coverage: 'zone', blitzers: 0 } },
@@ -76,6 +81,8 @@ export function epaOfPlay(s: PlayState, setup: PlaySetup, config: ResolvedConfig
 
 export class FullSession {
   rep = 0;
+  /** From the snap to the whistle. */
+  running = false;
   seed: number;
   config!: ResolvedConfig;
   setup!: PlaySetup;
@@ -92,6 +99,7 @@ export class FullSession {
   }
   get play(): FullPlay { return this.plays.find((p) => p.id === this.settings.play) ?? this.plays[0]!; }
   get defense(): FullDefense { return FULL_DEFENSES.find((d) => d.id === this.settings.defense) ?? FULL_DEFENSES[0]!; }
+  get situation(): Situation { return { down: this.settings.down, distance: this.settings.distance, yardsToGoal: YARDS_TO_GOAL }; }
   get fresh(): PlayState { return applyPresnapInputs(createPlay(this.config, this.setup), [{ type: 'callPlay', playId: this.play.id }], this.config).state; }
 
   /** The next snap: the same one again, or a new one. */
@@ -118,8 +126,9 @@ export class FullSession {
   driven(id: string): boolean { return dialsOf(this.settings.dials, id).learning !== AI_MAN.learning; }
 
   /** What to send the engine this tick for every man who isn't today's AI. */
-  inputs(s: PlayState): StepInput[] {
-    const out: StepInput[] = [];
+  inputs(s: PlayState): Sent[] {
+    const out: Sent[] = [];
+    this.running = s.phase === 'live';
     if (s.phase !== 'live' && s.phase !== 'presnap') return out;
     const look = s.phase === 'live' && s.tick % LOOK_TICKS === 0;
     for (const m of this.spots) {
@@ -135,6 +144,7 @@ export class FullSession {
   private lack(id: string, why: string): void { this.now.set(id, { kind: 'none', why }); this.lacked.set(id, why); }
 
   end(s: PlayState): { epa: number; yards: number; outcome: string } {
+    this.running = false;
     const r = epaOfPlay(s, this.setup, this.config);
     this.tally.push({ epa: r.epa, yards: r.yards });
     this.minds?.end?.(s, this.settings.dials);

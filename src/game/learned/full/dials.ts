@@ -2,25 +2,20 @@
  * The full-play test's two dials (J, 2027-01-02; docs/decisions/learned_matchups.md, "The two dials"), for each of the 22
  * men on his own: how much he has learned, and how strongly he follows his assignment. Pure: no DOM, no storage.
  */
+import { ASSIGNMENTS, type Assignment } from '../drill';
 
 /** Today's AI, or a mind as it was after this many practice reps (0: empty, every option worth exactly 0). */
 export type Learning = 'ai' | 0 | 100 | 1000 | 5000 | 20_000;
 export const LEARNINGS: readonly Learning[] = ['ai', 0, 100, 1000, 5000, 20_000];
 
-/**
- * How strongly he follows his assignment. `off`: nothing is asked and nothing paid. A number is the share of his pay that
- * is for doing his job, the rest is EPA: 0 is EPA only, 1 is the job alone.
- */
-export type Strength = 'off' | 0 | 0.25 | 0.5 | 0.75 | 1;
-export const STRENGTHS: readonly Strength[] = ['off', 0, 0.25, 0.5, 0.75, 1];
-
 export interface ManDials {
   learning: Learning;
-  strength: Strength;
+  /** How strongly he follows his assignment (`drill.ts`): `none`, `epa`, then 25, 50, 75% and all of his pay for his job. */
+  strength: Assignment;
   /** He goes on learning from the snaps you watch. */
   keeps: boolean;
 }
-export const AI_MAN: ManDials = { learning: 'ai', strength: 1, keeps: false };
+export const AI_MAN: ManDials = { learning: 'ai', strength: 'line', keeps: false };
 
 export type Dials = Record<string, ManDials>;
 export const dialsOf = (d: Dials, id: string): ManDials => d[id] ?? AI_MAN;
@@ -43,7 +38,7 @@ export function readDials(v: unknown): Dials {
   const out: Dials = {};
   if (!v || typeof v !== 'object') return out;
   for (const [id, m] of Object.entries(v as Record<string, Partial<ManDials> | null>)) {
-    if (!/^[od]\d{1,2}$/.test(id) || !m || !LEARNINGS.includes(m.learning!) || !STRENGTHS.includes(m.strength!) || typeof m.keeps !== 'boolean') continue;
+    if (!/^[od]\d{1,2}$/.test(id) || !m || !LEARNINGS.includes(m.learning!) || !ASSIGNMENTS.includes(m.strength!) || typeof m.keeps !== 'boolean') continue;
     out[id] = { learning: m.learning!, strength: m.strength!, keeps: m.keeps };
   }
   return out;
