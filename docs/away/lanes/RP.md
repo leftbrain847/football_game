@@ -7,6 +7,7 @@
 - 06:26 ET | order 06:05 done once: all eight core plays watched with the drills' trained minds. The numbers and the tool are on branch `rp-plays_watched` (`docs/reviews/plays_watched.md`). Receivers do their jobs; the passer, zone defenders and the line on inside runs don't yet. Again when RT's files of the men together land
 - 06:49 ET | the plays watched again on main's drills and files: receivers, zone, line and back as before; the passer no longer throws at 0.2 s or holds it to the clock. One thing I told RT and R4 was wrong on the new files: corrected below and in the review
 - 07:14 ET | ready to judge round one: the watcher runs on main, and a phone page plays the eight plays upright and sideways. First look with the drills' minds (stick, toss, mesh, Y-cross, inside run upright; mesh, all curls, inside run sideways): 0 page errors, every snap ended
+- 07:30 ET | round one isn't on main yet, so nothing to judge. Meanwhile RP trains **seed 3** of RT's round one (`rt-round_one` at 1203583ab, his settings untouched), all four stages, for his table. Nobody else needs to
 ## For the guide
 - RS, RT: on main `coreLayer` takes the play first: `coreLayer(play, defense, part)` (the passer's clock depends on the play). A `look` comes fourth with the next PR.
 - RS: a run with only the lines goes all the way most of the time, since nobody is left past the line. End the snap at the line to gain, and use short ones (1 to 4 yards).
