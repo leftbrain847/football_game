@@ -28,7 +28,7 @@ export interface HoldOption {
   push?: number; round?: number; front?: boolean;
   /** In the block: works at the passer, whoever is in the way. */
   home?: boolean;
-  act?: 'shed' | 'tackle' | 'sit'; move?: 'swim' | 'rip' | 'bull' | 'spin';
+  act?: 'shed' | 'dive' | 'sit'; move?: 'swim' | 'rip' | 'bull' | 'spin';
 }
 const STAND: HoldOption = { id: 'stand', label: 'Stand', words: 'stood there', when: 'any', stand: true };
 export const BLOCKER_OPTIONS: readonly HoldOption[] = [
@@ -60,7 +60,7 @@ export const RUSHER_OPTIONS: readonly HoldOption[] = [
   { id: 'bull', label: 'Bull rush', words: 'bull rushed', when: 'block', home: true, act: 'shed', move: 'bull' },
   { id: 'spin_out', label: 'Spin', words: 'spun outside', when: 'block', push: 0.5, round: 0.85, act: 'shed', move: 'spin' },
   { id: 'spin_in', label: 'Spin', words: 'spun inside', when: 'block', push: 0.5, round: -0.85, act: 'shed', move: 'spin' },
-  { id: 'launch', label: 'Launch', words: 'launched at the passer', when: 'free', at: 'passer', act: 'tackle' },
+  { id: 'dive', label: 'Dive', words: 'dived at the passer', when: 'free', at: 'passer', act: 'dive' },
 ];
 export const holdOptions = (side: Side): readonly HoldOption[] => (side === 'back' ? BLOCKER_OPTIONS : RUSHER_OPTIONS);
 
@@ -116,7 +116,7 @@ function spotBetween(r: Stone, p: Stone): V {
 }
 
 /** How many numbers each man sees. */
-export const HOLD_SEEN = 32 + HOLD.blockerRatings.length + HOLD.rusherRatings.length + 4;
+export const HOLD_SEEN = 35 + HOLD.blockerRatings.length + HOLD.rusherRatings.length + 4;
 const BEST = THROW_EPA[THROW_EPA.length - 1]![1];
 
 /** What both men see, near −1 to 1: where the two of them are from the passer, how they move, the block, the clock, the down, and both men's ratings and bodies. Only the rusher knows when he is ready for another move. */
@@ -128,6 +128,9 @@ export function holdSee(s: PlayState, config: ResolvedConfig, sit: Situation, si
   put(((r.pos.x - p.pos.x) * m) / 4); put((r.pos.y - p.pos.y) / 6);
   put(((r.pos.x - b.pos.x) * m) / 2); put((r.pos.y - b.pos.y) / 2);
   put(dist(r.pos, p.pos) / 5 - 1); put(dist(b.pos, p.pos) / 5 - 1); put(dist(r.pos, b.pos) / 2 - 1);
+  // Is the blocker in his way: squarely in front (1) or behind him (−1), which side of him is open (+ the outside), and how fast he is closing.
+  const u = unit(r.pos.x - b.pos.x, r.pos.y - b.pos.y), way = unit(p.pos.x - r.pos.x, p.pos.y - r.pos.y);
+  put(-(u.x * way.x + u.y * way.y)); put((way.x * u.y - way.y * u.x) * m); put((r.vel.x * way.x + r.vel.y * way.y) / 5);
   put((b.vel.x * m) / 5); put(b.vel.y / 5); put((r.vel.x * m) / 5); put(r.vel.y / 5);
   put(e ? 1 : -1);
   put(e ? (now - e.sinceMs) / 1500 - 1 : -1);
@@ -159,13 +162,13 @@ export function holdSee(s: PlayState, config: ResolvedConfig, sit: Situation, si
   if (k - from !== HOLD_SEEN) throw new Error(`sees ${k - from}, not ${HOLD_SEEN}`);
 }
 
-/** A person's thumbs on this man as orders any mind could send: the stick is where he goes, a flick is a rush move, the button launches him at the passer or rips free. A blocker's button sits him down. */
+/** A person's thumbs on this man as orders any mind could send: the stick is where he goes, a flick is a rush move, the button dives at the passer or rips free. A blocker's button sits him down. */
 export function holdThumbs(s: PlayState, side: Side, yours: readonly StepInput[], men: Men): StepInput[] {
   const id = men[side], out: StepInput[] = [], hands = side === 'back' ? { block: true } : {};
   for (const i of yours) {
     if (i.type === 'steer' || i.type === 'defSteer') out.push({ type: 'mind', id, go: { x: i.x, y: i.y }, ...hands });
     else if (i.type === 'defMove' && side === 'tackler' && (i.move === 'swim' || i.move === 'rip' || i.move === 'bull' || i.move === 'spin')) out.push({ type: 'mind', id, act: { do: 'shed', move: i.move, ...(i.dir ? { dir: i.dir } : {}) } });
-    else if (i.type === 'defAction') out.push({ type: 'mind', id, act: side === 'back' ? { do: 'sit' } : blockOf(s, id) ? { do: 'shed', move: 'rip' } : { do: 'tackle' } });
+    else if (i.type === 'defAction') out.push({ type: 'mind', id, act: side === 'back' ? { do: 'sit' } : blockOf(s, id) ? { do: 'shed', move: 'rip' } : { do: 'dive' } });
     else if (i.type !== 'pace' && i.type !== 'move' && i.type !== 'controlDefender') out.push(i);
   }
   return out;
@@ -177,7 +180,7 @@ export function holdRead(s: PlayState, side: Side, yours: readonly StepInput[], 
   const act = last.find((i) => (i.type === 'defMove' && side === 'tackler') || i.type === 'defAction');
   if (act) {
     const move = act.type === 'defMove' ? act.move : 'rip', dir = act.type === 'defMove' && act.dir ? act.dir * m : 1;
-    const ix = side === 'back' ? (block ? O.findIndex((o) => o.act === 'sit') : -1) : block ? O.findIndex((o) => o.move === move && (!o.round || Math.sign(o.round) === dir)) : O.findIndex((o) => o.act === 'tackle');
+    const ix = side === 'back' ? (block ? O.findIndex((o) => o.act === 'sit') : -1) : block ? O.findIndex((o) => o.move === move && (!o.round || Math.sign(o.round) === dir)) : O.findIndex((o) => o.act === 'dive');
     if (ix >= 0) return ix;
   }
   const st = last.find((i) => i.type === 'steer' || i.type === 'defSteer'), c = st && (st.type === 'steer' || st.type === 'defSteer') ? st : s.minds?.[men[side]]?.go ?? { x: 0, y: 0 };

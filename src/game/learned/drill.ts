@@ -32,8 +32,6 @@ export const SHARE: Readonly<Record<Assignment, number>> = { none: 0, epa: 0, q2
 
 /** What the engine's `step` takes: a person's inputs and, for any man, a mind's orders (docs/decisions/minds.md). */
 export type Sent = Parameters<typeof step>[1][number];
-/** Only what a person could have pressed. */
-export const pressesOf = (sent: readonly Sent[]): PlayerInput[] => sent.filter((i) => !(i.type as string).startsWith('mind')) as PlayerInput[];
 
 /** What a rep is played under. `asks` is there when a man sees how strongly he is held to his job (`Drill.strength`). */
 export interface Scene { config: ResolvedConfig; sit: Situation; drill: Drill; asks?: Assignments }

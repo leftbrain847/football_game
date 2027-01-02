@@ -56,7 +56,6 @@ export const OKLAHOMA: Drill = {
   setup: (config, seed, { pair, sit }) => matchupSetup(config, seed, pair, sit),
   men: idsOf,
   seen: SEEN,
-  trained: () => import('../trained/learned_oklahoma.json'),
   strength: false,
   see: (s, scene, _side, men, out, at) => see(s, scene, out, at, men),
   open: (s, scene, side) => openOptions(s, scene.config, side),
