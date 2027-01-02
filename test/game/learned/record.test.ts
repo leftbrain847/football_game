@@ -1,6 +1,7 @@
 /** The snap record (src/game/learned/record/): it reads a play and never touches it. */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG, applyPresnapInputs, createPlay, resolveConfig, step, type PlayState } from '../../../engine/src';
+import { CORE_PLAYS, coreJobs, coreLayer, lineUpCore, partsOf } from '../../../src/game/learned/core_plays';
 import { DEFAULT_NEXT_SETTINGS, nextLayers } from '../../../src/game/next';
 import {
   MAN_COLUMNS, MATCHUP_IDS, assignmentsOf, canThrow, eligibleOf, gainEpa, lostEpa, matchesAt, measureTargets, recordSnap, targetsAt, SnapFilm, type Matches, type SnapRecord,
@@ -166,5 +167,19 @@ describe('the film of a snap', () => {
     while (m.next());
     expect(Object.fromEntries(film.targets(at).map((t) => [t.id, t.measured]))).toEqual(measureTargets(film.states[at]!, zone, sit, { throws: 3 }));
     expect(film.matches(film.states.length - 1).stage).toBe('over');
+  });
+});
+
+describe('on the core plays', () => {
+  it('every man is matched in every part, and is asked what the play asks him', () => {
+    for (const play of CORE_PLAYS) for (const part of partsOf(play)) for (const d of ['zone', 'man'] as const) {
+      const config = resolveConfig(DEFAULT_GAME_CONFIG, ...layers, coreLayer(play.id, d, part)), up = lineUpCore(config, { ...sit, seed: 3 }, play.id), jobs = coreJobs(up, config);
+      const { record } = recordSnap(up, config, sit, { seed: 3, jobs }), vs = MAN_COLUMNS.indexOf('vs');
+      for (const m of record.men) expect(m.assignment.words).toBe(jobs[m.id]!.words);
+      // Lined up and blocking or covering: everyone but the passer has a man.
+      record.men.forEach((m, i) => { if (m.role !== 'QB') expect(record.ticks[4]!.men[i]![vs]).toBeGreaterThanOrEqual(0); });
+      expect(record.end).not.toBeNull();
+      if (play.type === 'pass') expect(record.ticks[4]!.targets).toHaveLength(5);
+    }
   });
 });
