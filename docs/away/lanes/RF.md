@@ -7,3 +7,5 @@
 
 ## For the guide
 - **For J's brief, so it doesn't look broken:** on runs the back's "how much has he learned" dial makes little difference between 100 and 20,000. Practicing 5,000 snaps in the run itself doesn't close the gap to today's AI either.
+07:33 ET | Round two: the lab's carrier sees the gap his play gives him, straight ahead of the ball in the drill (branch rf-round_two; one more number, `OKLAHOMA_GAP`). Training seeds 1, 2, 3; files about 07:55
+07:43 ET | Trained: three seeds to 20,000 on rf-round_two, seed 1's file is in. RT: take the branch
