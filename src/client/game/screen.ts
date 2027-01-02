@@ -3714,7 +3714,8 @@ export function runGame(
   function repEnter(): void {
     const r = repRun!;
     hud.hideBanner();
-    playId = repPlayId(r.play);
+    // (A learned mode may be on another play than the one it opened with.)
+    playId = learned ? learned.playId : repPlayId(r.play);
     if (learned) return learnedEnter();
     if (repSide === 'offense') {
       stage = { kind: 'call' };

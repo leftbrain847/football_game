@@ -21,7 +21,7 @@ export const FULL_WORDS = {
   title: 'Full play', tile: 'All 22 · set how much each man has learned',
   groups: { everyone: 'Everyone', offense: 'Offense', defense: 'Defense', qb: 'QB', back: 'Back', receivers: 'Routes', line: 'O-line', front: 'D-line', backers: 'Backers', secondary: 'DBs' } as Record<GroupId, string>,
   parts: { no_lines: 'No lines', lines: 'Lines and carrier', lines_backers: 'And linebackers', full: 'All 22' } as Record<CorePart, string>,
-  learning: 'Learned', strength: 'Assignment', keeps: (on: boolean) => `Keeps learning ${on ? 'on' : 'off'}`,
+  learning: 'Learned', strength: 'Assignment', keeps: (on: boolean, here: number) => `Keeps learning ${on ? 'on' : 'off'}${here ? ` · ${here} here` : ''}`,
   learned: (l: Learning) => (l === 'ai' ? "Today's AI" : l === 0 ? 'Empty' : l.toLocaleString()),
   mark: (l: Learning) => (l === 'ai' ? 'AI' : l >= 1000 ? `${l / 1000}k` : String(l)),
   strong: (s: Assignment) => (s === 'none' ? 'Off' : s === 'epa' ? 'EPA only' : s === 'line' ? 'Full' : `${SHARE[s] * 100}%`),
@@ -32,9 +32,9 @@ export const FULL_WORDS = {
   none: 'No trained mind', stands: (why: string) => `No trained mind for this: ${why}. He stands.`,
   idle: (why: string) => `Nothing to decide: ${why}.`,
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
-  trying: 'trying something', waiting: 'Waiting for the snap', ai: "Today's AI",
+  looksAt: (n: string) => ` · looking at ${n}`, trying: 'trying something', waiting: 'Waiting for the snap', ai: "Today's AI",
   onField: 'On the field', defense: 'Defense', before: 'The man before', after: 'The next man', hold: 'Freeze', go: 'Go on',
-  learnedHere: (n: number) => `Learned from ${n} snap${n === 1 ? '' : 's'} here`, forget: 'Forget what they learned here',
+  forget: 'Forget what they learned here',
 };
 
 /** A frame's share for going over the last snap, between snaps, ms. */
@@ -52,11 +52,11 @@ class ThoughtCard {
     for (const b of [btn('‹', FULL_WORDS.before, () => step(-1)), btn(FULL_WORDS.hold, FULL_WORDS.hold, (b) => { b.textContent = hold() ? FULL_WORDS.go : FULL_WORDS.hold; }), btn('›', FULL_WORDS.after, () => step(1))]) this.acts.appendChild(b);
     for (const x of [this.head, this.sub, this.rows, this.foot, this.acts]) this.root.appendChild(x);
   }
-  draw(name: string, d: ManDials, now: Now | null, foe: string | null, lacked: number): void {
+  draw(name: string, d: ManDials, now: Now | null, who: string, lacked: number): void {
     const W = FULL_WORDS;
     this.head.textContent = `${name} · ${W.learned(d.learning)}${d.learning === 'ai' ? '' : ` · ${W.strong(d.strength)}`}`;
     this.root.classList.toggle('none', now?.kind === 'none');
-    this.sub.textContent = d.learning === 'ai' ? '' : !now ? W.waiting : now.kind === 'none' ? W.stands(now.why) : now.kind === 'idle' ? W.idle(now.why) : `${now.matchup}${foe ? ` v ${foe}` : ''}${now.tried ? ` (${W.trying})` : ''}`;
+    this.sub.textContent = d.learning === 'ai' ? '' : !now ? W.waiting : now.kind === 'none' ? W.stands(now.why) : now.kind === 'idle' ? W.idle(now.why) : `${now.matchup}${who}${now.tried ? ` (${W.trying})` : ''}`;
     const rows = now?.kind === 'mind' ? now.rows : [];
     while (this.rows.childElementCount > rows.length) this.rows.lastElementChild!.remove();
     while (this.rows.childElementCount < rows.length) this.rows.appendChild(el('div', { className: 'lo-mind-row' }, [el('span'), el('div', { className: 'lo-mind-bar' }, [el('i')]), el('b')]));
@@ -86,17 +86,19 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   const session: FullSession = new FullSession(readFull(o.stored), o.start, new DialMinds(o.library), withMen), set = session.settings;
   let picked: string[] = ['RB'], over = true, tab: 'men' | 'play' = 'men', acts: PanelActs | null = null;
   let frozen = false;
+  /** Lined up, the panel over the field. */
+  let up = true;
   const card = new ThoughtCard((by) => {
-    const ids: string[] = session.spots.map((x) => x.place), i = Math.max(0, ids.indexOf(picked[0]!));
+    const ids: string[] = session.spots.map((x) => x.place), i = Math.max(0, ids.findIndex((x) => picked.includes(x)));
     picked = [ids[(i + by + ids.length) % ids.length]!];
     drawCard();
-    if (over || !session.running) acts?.redraw();
+    if (up) acts?.redraw();
   }, () => (frozen = !frozen));
   document.body.appendChild(card.root);
   const spotOf = (place: string): FullSession['spots'][number] => session.spots.find((x) => x.place === place) ?? session.spots[0]!;
   const drawCard = (): void => {
-    const me = spotOf(picked[0]!), now = session.minds.nowOf(me.id), foe = now?.kind === 'mind' ? session.spots.find((x) => x.id === now.foe) : undefined;
-    card.draw(shortName(me.place), dialsOf(set.dials, me.place), now, foe ? shortName(foe.place) : null, session.minds.lacked.size);
+    const me = spotOf(picked.find((x) => session.spots.some((y) => y.place === x)) ?? 'RB'), now = session.minds.nowOf(me.id), nameOf = (id: string | null): string => shortName(session.spots.find((x) => x.id === id)?.place ?? ''), who = now?.kind !== 'mind' ? '' : now.to ? W.looksAt(nameOf(now.to)) : now.foe ? ` v ${nameOf(now.foe)}` : '';
+    card.draw(shortName(me.place), dialsOf(set.dials, me.place), now, who, session.minds.lacked.size);
   };
   const keep = (): void => o.keep(set);
   const chip = (text: string, on: boolean | null, go: () => void): HTMLButtonElement => {
@@ -123,24 +125,23 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
   }
   function menTab(): HTMLElement[] {
     const learned = shared(set.dials, picked, 'learning'), strength = shared(set.dials, picked, 'strength'), keeps = shared(set.dials, picked, 'keeps');
-    const group = GROUP_IDS.find((g) => { const ids = groupOf(g, session.spots); return ids.length === picked.length && ids.every((id) => picked.includes(id)); });
+    const group = GROUP_IDS.find((g) => { const ids = groupOf(g); return ids.length === picked.length && ids.every((id) => picked.includes(id)); });
     const who = picked.length === 1 ? shortName(picked[0]!) : group ? W.groups[group] : `${picked.length}`;
     const job = picked.length === 1 ? session.jobs[spotOf(picked[0]!).id]?.words ?? null : null;
     const jobs = row(W.strength, ASSIGNMENTS.map((s) => chip(W.strong(s), strength === s && learned !== 'ai', () => turn({ strength: s }))));
     // Today's AI has no such dial: it is shown, and waits for a man who learns.
     if (learned === 'ai') for (const b of jobs.querySelectorAll('button')) b.disabled = true;
-    const keepsOn = el('button', { className: `lo-learn${keeps && learned !== 'ai' ? ' on' : ''}`, text: W.keeps(!!keeps && learned !== 'ai'), onClick: () => { turn({ keeps: !keeps }); keep(); } });
+    const hereOf = (id: string): number => session.minds.learnedHere(id), here = picked.length === 1 ? hereOf(spotOf(picked[0]!).id) : 0, anyKept = session.spots.some((x) => hereOf(x.id) > 0);
+    const keepsOn = el('button', { className: `lo-learn${keeps && learned !== 'ai' ? ' on' : ''}`, text: W.keeps(!!keeps && learned !== 'ai', here), onClick: () => { turn({ keeps: !keeps }); keep(); } });
     keepsOn.setAttribute('aria-pressed', String(!!keeps));
     keepsOn.disabled = learned === 'ai';
-    const hereOf = (id: string): number => session.minds.learnedHere(id), here = picked.length === 1 ? hereOf(spotOf(picked[0]!).id) : 0, anyKept = session.spots.some((x) => hereOf(x.id) > 0);
     return [
-      row('Who', GROUP_IDS.map((g) => chip(W.groups[g], group === g, () => { picked = groupOf(g, session.spots); drawCard(); acts?.redraw(); })), 'fp-groups'),
+      row('Who', GROUP_IDS.map((g) => chip(W.groups[g], group === g, () => { picked = [...groupOf(g)]; drawCard(); acts?.redraw(); })), 'fp-groups'),
       map(),
       el('div', { className: 'fp-who' }, [el('b', { text: who }), ...(job ? [el('span', { text: job })] : [])]),
       el('div', { className: 'lo-job' }, [el('div', { className: 'lo-job-head' }, [el('span', { text: W.learning }), keepsOn]), row(W.learning, LEARNINGS.map((l) => chip(W.learned(l), learned === l, () => turn({ learning: l }))), 'fp-six')]),
       el('div', { className: 'lo-job' }, [el('span', { text: `${W.strength}: ${learned === 'ai' ? W.aiMan : strength === undefined ? W.mixed : W.explain(strength)}` }), jobs]),
       ...(anyKept ? [row(W.forget, [chip(W.forget, null, () => { session.minds.forget(); acts?.again(); })])] : []),
-      ...(here ? [el('div', { className: 'lo-count', text: W.learnedHere(here) })] : []),
     ];
   }
   function playTab(): HTMLElement[] {
@@ -176,12 +177,13 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
       if (over) session.begin(); else session.line();
       over = false;
       // A man this part of the play leaves out can't stay picked.
-      picked = picked.filter((x) => session.spots.some((y) => y.place === x));
-      if (!picked.length) picked = [session.spots.some((x) => x.place === 'RB') ? 'RB' : session.spots[0]!.place];
+      if (!picked.some((x) => session.spots.some((y) => y.place === x))) picked = [session.spots.some((x) => x.place === 'RB') ? 'RB' : session.spots[0]!.place];
+      up = true;
+      card.root.hidden = true;
       drawCard();
       return { offense: 0, setup: session.setup, config: session.config, onField, layers: [] };
     },
-    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...session.inputs(s), ...yours]; drawCard(); return out; },
+    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...session.inputs(s), ...yours]; if (up && s.phase === 'live') { up = false; card.root.hidden = false; } drawCard(); return out; },
     whistle(s) {
       over = true;
       const r = session.end(s), told = describePlay(s.result!, r.outcome as Parameters<typeof describePlay>[1], r.yards, { onField, toGo: session.setup.distance ?? 10 });
