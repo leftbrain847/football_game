@@ -1,1 +1,19 @@
 # RK
+- 05:09 ET | ARMED RK: skill loaded, repo leftbrain847/football_game confirmed, orders.md read, next wake-up 05:34
+- 05:20 ET | queue 1 written: docs/reviews/rebuild_checks.md, PR next; then the browser tester for queue 2
+- 05:16 ET | queue 1 done: #952 merged, docs/reviews/rebuild_checks.md. J's four questions are at its end
+- 05:23 ET | queue 2: tester built (`tools/learned/play_test.mjs`, phone upright and sideways). Learned Oklahoma on main e858952d walked in both: no page errors, every button reachable at 44 px, every rep ended
+
+## For the guide
+- **RF, RT, all drill lanes: the percentages on the panel are beliefs, and at 1,000 reps they are far too sure.** Measured with `tools/learned/honest.ts` (goal 4, line v stop him, seeds 1 to 3, 300 fresh reps a row, no trying-out; each man's best worth at his first look v what happened):
+
+  | Reps | Back thinks he makes it | He did | Tackler thinks he stops him | He did |
+  |---|---|---|---|---|
+  | 100 | 3, 8, 5% | 27, 14, 19% | 26, 24, 25% | 73, 86, 81% |
+  | 1,000 | 62, 59, 58% | 30, 29, 23% | 95, 98, 103% | 70, 71, 77% |
+  | 5,000 | 35, 39, 39% | 25, 21, 29% | 87, 84, 78% | 75, 79, 71% |
+
+  - The panel calls it "Chance he makes it if he…". J will see 81% for the back beside 97% for the tackler on one rep and think it is broken. **Ask of RF, words only: "He thinks he makes it…" / "He thinks he stops him…".** 20,000 reps not measured.
+  - **Don't change the learner for it.** Teaching from the whole rep (`LEARN.ahead` 84, was 4) makes the 1,000 stage close to true (tackler off by 2 points on average, was 26; back 16, was 32) but the back got worse at beating an empty tackler: 50% at 1,000 (was 75%), 68% at 5,000 (was 84%), averages of three seeds that vary by up to 20 points. 12 looks: in between at 1,000, 68% at 5,000. Nothing changed in `src/`.
+- **RF: sideways on a phone** the settings panel shows only the back's assignment; the tackler's, the goal and practice are below the edge with nothing to say it scrolls. J plays sideways too. Two columns, or a cut-off row that shows there is more.
+- **RF, small:** while practice runs, the settings panel's curve is hidden below the sticky buttons; you see only the count.

@@ -19,6 +19,8 @@ J, 2027-01-01 and 2027-01-02, in chat. **The rebuild is a plan. Only the one-on-
 - **Stages are the same for everyone:** saved at 0, 100, 1,000, 5,000 and 20,000 reps, and played on the same men and situation.
 - **Learning on the phone is a requirement:** it is how J sees what is happening and probes it.
 - **Passing starts from six Air Raid plays** (mesh, stick, shallow cross, Y-cross, four verticals, all curls), J's pick. Blocking comes before it.
+- **Simple and consistent wins** (2027-01-02, 05:12). Every decision can be explained, and every decision goes through the same few paths: see, put a worth on each option, take the best; paid for the job or for EPA. No position gets its own way of deciding.
+- **Play tests start small** (05:10): passes without the lines, runs with only the lines and the ball carrier. Full plays take over later, so the small ones are the full play with men left out.
 - **The running moves stay as they are for now.** Known: with last night's training the back juked in 87% of reps, and a spin takes him nowhere (it only changes the odds).
 
 ## Open
@@ -108,3 +110,14 @@ Both men learn at once, so a flat line is not "nothing learned": each gain by on
 ### Not in it
 
 Blockers, unusual bodies (1 to 13 feet), a second tackler, and any effect on leagues or franchise. The engine needs a passer on the field, so he stands aside.
+
+## Built: the snap record (`src/game/learned/record/`, 2027-01-02)
+
+Everything in the table above, for one snap, apart from today's play log (its format is unchanged). It only reads the play.
+
+- **Who is matched with whom** (`match.ts`), every tick: locked up with someone first, then the man the call gave him, then a blocker in his way, then the nearest in time. A man stays with his man when another is only 0.15 s nearer. A passer who has handed off, or a lineman once the ball is thrown, is in none of the six, and the record says so.
+- **A zone defender** is matched with the receiver the zone has given him, else the nearest to him and to his spot.
+- **Eligible** (`eligible.ts`): the league's own formation rule, with the reason. The engine draws both wide men on the line, which would cover the tight end; as the rule check already does, the outside one is read a step off it.
+- **EPA if thrown to now** (`targets.ts`): the estimate (the formula's catch, miss and interception odds, priced in the drills' EPA, no risk or openness parts) and the measured one (that throw played out 8 times). Never mixed.
+- **Measured, 25 snaps each of mesh, stick, four verticals and drive, every 0.6 s, 8 throws a man, today's AI, one core, one batch of seeds:** the formula is too gloomy. It expects 33 to 40% caught; 50 to 54% were. Its EPA runs 0.4 to 0.66 a throw too low, and it ranks throws only roughly (correlation 0.35 to 0.45, part of that the 8-throw noise of about 0.4). So a passer's mind should learn from measured throws, not from the formula. Not checked: other down and distance, man coverage, minds driving the men.
+- Cost: matching 0.04 ms a tick (an engine tick is about 0.27); a measured throw about 2.5 ms.
