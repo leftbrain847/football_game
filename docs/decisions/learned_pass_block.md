@@ -62,6 +62,6 @@ So the trained rusher is a good deal better than today's. The trained blocker ho
 | Blocker's strength | 37 to 24% | 32 to 25% | 28 to 21% |
 | Blocker's weight | 32 to 29% | 31 to 25% | 29 to 21% |
 
-Agility counts for at least as much as the pass rush and pass block ratings. Speed counts for little.
+Agility counts for about as much as the pass rush and pass block ratings. Speed counts for little.
 
 **Not shown:** that a man picks the move that suits him. Strong rushers rip more than weak ones in all three seeds (49 to 71%, 64 to 72%, 68 to 71% of reps), but they don't bull more, and agile ones don't swim or spin more. The seeds also differ in which moves they use: one bulls in half its reps, the others in a tenth. How close his beliefs (the panel's percentages) are to what happens was not measured here. The shares between EPA only and full (25, 50, 75%) were trained but have no table.
