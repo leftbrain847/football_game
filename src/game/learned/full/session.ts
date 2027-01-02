@@ -4,7 +4,7 @@
  * is in at that moment (`FullMinds`); where there is none, he is marked as having none, never quietly handed back to
  * today's AI. Same seed, same dials, same minds: the same snap. No DOM, no storage.
  */
-import { applyPlay, applyPresnapInputs, createPlay, defenseLayer, newDrive, resolveConfig, DEFAULT_GAME_CONFIG, type DefenseCall, type PlayerInput, type PlaySetup, type PlayState, type ResolvedConfig } from '../../../../engine/src';
+import { applyPlay, applyPresnapInputs, createPlay, defenseLayer, newDrive, resolveConfig, DEFAULT_GAME_CONFIG, type DefenseCall,  type PlaySetup, type PlayState, type ResolvedConfig, type StepInput } from '../../../../engine/src';
 import { engineLayers } from '../mode';
 import { pointsAt } from '../situation';
 import table from '../ep_table.json';
@@ -18,13 +18,17 @@ export type Now =
   /** His mind priced his options and took one. */
   | { kind: 'mind'; matchup: string; foe: string | null; rows: readonly { label: string; worth: number }[]; picked: number; tried: boolean }
   /** Nobody has trained him for what he is in the middle of: he stands. `why` in plain words. */
-  | { kind: 'none'; why: string };
+  | { kind: 'none'; why: string }
+  /** He is in none of the six matchups at this moment: he stands. */
+  | { kind: 'idle'; why: string }
+  /** Today's AI moves him for this moment, and the screen says so. */
+  | { kind: 'ai'; why: string };
 
 /** Whoever holds the trained minds. One call a man a tick: what to send the engine for him, and (on a look) what he thinks. */
 export interface FullMinds {
   /** A new snap lines up: forget what everyone was doing. */
   begin(seed: number, config: ResolvedConfig): void;
-  drive(s: PlayState, config: ResolvedConfig, id: string, dials: ManDials, look: boolean): { now: Now | null; inputs: readonly PlayerInput[] };
+  drive(s: PlayState, config: ResolvedConfig, id: string, dials: ManDials, look: boolean): { now: Now | null; inputs: readonly StepInput[] };
   /** The whistle: whoever goes on learning goes over it. */
   end?(s: PlayState, dials: Dials): void;
 }
@@ -114,8 +118,8 @@ export class FullSession {
   driven(id: string): boolean { return dialsOf(this.settings.dials, id).learning !== AI_MAN.learning; }
 
   /** What to send the engine this tick for every man who isn't today's AI. */
-  inputs(s: PlayState): PlayerInput[] {
-    const out: PlayerInput[] = [];
+  inputs(s: PlayState): StepInput[] {
+    const out: StepInput[] = [];
     if (s.phase !== 'live' && s.phase !== 'presnap') return out;
     const look = s.phase === 'live' && s.tick % LOOK_TICKS === 0;
     for (const m of this.spots) {

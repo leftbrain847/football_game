@@ -26,6 +26,7 @@ export const FULL_WORDS = {
   mixed: 'They differ: a tap sets them all',
   same: 'Same snap', other: 'New snap', snap: 'Snap', men: 'Men and dials', play: 'Play', close: 'Play', score: (n: number, epa: number) => `${n} snap${n === 1 ? '' : 's'} · ${epa >= 0 ? '+' : ''}${epa.toFixed(2)} EPA each`,
   none: 'No trained mind', stands: (why: string) => `No trained mind for this: ${why}. He stands.`,
+  idle: (why: string) => `In no matchup: ${why}. He stands.`, aiNow: (why: string) => `Today\u2019s AI for now: ${why}.`,
   lacked: (n: number) => `${n} ${n === 1 ? 'man' : 'men'} had no trained mind for part of it`,
   trying: 'trying something', waiting: 'Waiting for the snap', ai: "Today's AI",
   defense: 'Defense',
@@ -45,7 +46,7 @@ class ThoughtCard {
     const W = FULL_WORDS;
     this.head.textContent = `${name} · ${W.learned(d.learning)}${d.learning === 'ai' ? '' : ` · ${W.strong(d.strength)}`}`;
     this.root.classList.toggle('none', now?.kind === 'none');
-    this.sub.textContent = d.learning === 'ai' ? '' : !now ? W.waiting : now.kind === 'none' ? W.stands(now.why) : `${now.matchup}${foe ? ` v ${foe}` : ''}${now.tried ? ` (${W.trying})` : ''}`;
+    this.sub.textContent = d.learning === 'ai' ? '' : !now ? W.waiting : now.kind === 'none' ? W.stands(now.why) : now.kind === 'idle' ? W.idle(now.why) : now.kind === 'ai' ? W.aiNow(now.why) : `${now.matchup}${foe ? ` v ${foe}` : ''}${now.tried ? ` (${W.trying})` : ''}`;
     const rows = now?.kind === 'mind' ? now.rows : [];
     while (this.rows.childElementCount > rows.length) this.rows.lastElementChild!.remove();
     while (this.rows.childElementCount < rows.length) this.rows.appendChild(el('div', { className: 'lo-mind-row' }, [el('span'), el('div', { className: 'lo-mind-bar' }, [el('i')]), el('b')]));
@@ -156,7 +157,7 @@ export function fullRun(o: FullOptions): LearnedRun & { session: FullSession } {
       drawCard();
       return { offense: 0, setup: session.setup, config: session.config, onField, layers: [] };
     },
-    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...yours, ...session.inputs(s)]; drawCard(); return out; },
+    inputs(s: PlayState, yours: readonly PlayerInput[]) { const out = [...yours, ...session.inputs(s)]; drawCard(); return out as PlayerInput[]; /* minds' orders go to `step`, which takes them */ },
     whistle(s) {
       over = true;
       const r = session.end(s), told = describePlay(s.result!, r.outcome as Parameters<typeof describePlay>[1], r.yards, { onField, toGo: session.setup.distance ?? 10 });
