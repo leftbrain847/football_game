@@ -1,6 +1,6 @@
 /**
  * Lane R4: passer v distance and pressure (docs/decisions/learned_matchups.md). One passer, one rusher. The passer is asked
- * to complete it to his man at a distance, the rusher to get to him first. His man runs his route and the defender on him
+ * to complete it to his man at a distance, the rusher to stop that, by getting to him first or hurrying him. His man runs his route and the defender on him
  * covers him as in any game: neither is learning here (that is the coverage drill). The rusher is held up at the line for a
  * while, nobody knows how long, and the passer has a clock he knows, so the ball has to go sooner or later either way.
  * What each man can do and see is `passer_mind.ts`. `back` is the passer, `tackler` the rusher, as in every drill.
@@ -139,15 +139,15 @@ export const PASSER: Drill | null = {
     title: 'Passer v pressure',
     tile: 'When to throw, and how hard',
     man: { back: 'Passer', tackler: 'Rusher' },
-    job: { back: 'Complete it past the line', tackler: 'Get to him first' },
-    chance: { back: 'Chance he completes it if he…', tackler: 'Chance he gets there if he…' },
+    job: { back: 'Complete it past the line', tackler: 'Stop the completion' },
+    chance: { back: 'Chance he completes it if he…', tackler: 'Chance he stops it if he…' },
     seat: { back: 'Pass', tackler: 'Rush' },
     hint: { back: 'Steer · tap your man to throw', tackler: 'Steer · the button dives' },
     goal: 'Yards to the line',
     tally: (m, of) => `${m} of ${of}`,
     curve: 'Completed it',
     who: { back: 'passer', tackler: 'rusher' },
-    sit: (s) => `${situationWords(s)}${s.ask ? ` · ${s.ask} s` : ''}`,
+    sit: (s) => `${situationWords(s).split(' · ')[0]!}${s.ask ? ` · ${s.ask} s to throw` : ''}`,
   },
   options: { back: PASSER_OPTIONS, tackler: RUSHER_OPTIONS },
   rows: PASS_ROWS,
@@ -184,7 +184,8 @@ export const PASSER: Drill | null = {
   throws: true,
   job(s, sit, side, men) {
     const e = passEnd(s, men.back);
-    return side === 'back' ? (e.how === 'caught' && madeIt(sit, e.yards) ? 1 : 0) : e.how === 'sack' ? 1 : 0;
+    const ok = e.how === 'caught' && madeIt(sit, e.yards);
+    return side === 'back' ? (ok ? 1 : 0) : s.result && !ok ? 1 : 0;
   },
   epa(s, sit, men) { const e = passEnd(s, men.back); return s.result ? epaOf(sit, e.yards, e.lost) : 0; },
   tell(s, sit, men) {
