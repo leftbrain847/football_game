@@ -5,27 +5,28 @@
  */
 import type { PlayState } from '../../../../engine/src';
 import { epaOf, type Situation } from '../situation';
-import { catchIds, manOf, type CatchSide } from './matchup';
+import type { Men, Side } from '../drill';
+import { manOf } from './matchup';
 
-export interface CatchEnd { /** Who has it: null while it is up, and when nobody came down with it. */ by: CatchSide | null; over: boolean; yards: number; /** The defense has the ball (a pick, or a fumble lost). */ lost: boolean }
+export interface CatchEnd { /** Who has it: null while it is up, and when nobody came down with it. */ by: Side | null; over: boolean; yards: number; /** The defense has the ball (a pick, or a fumble lost). */ lost: boolean }
 
 /** How it stands: still up, caught, or over. */
-export function catchEnd(s: PlayState): CatchEnd {
-  const r = manOf(s, catchIds(s).receiver), res = s.result;
-  if (!res) return { by: s.yac ? 'receiver' : null, over: false, yards: s.yac ? r.pos.y - s.losY : 0, lost: false };
+export function catchEnd(s: PlayState, men: Men): CatchEnd {
+  const r = manOf(s, men.back), res = s.result;
+  if (!res) return { by: s.yac ? 'back' : null, over: false, yards: s.yac ? r.pos.y - s.losY : 0, lost: false };
   const caught = res.reason !== 'arrival' || res.kind === 'receiverWins';
-  if (!caught) return res.kind === 'defenderWins' ? { by: 'defender', over: true, yards: (s.ball.status === 'dead' ? s.ball.pos.y : s.losY) - s.losY, lost: true } : { by: null, over: true, yards: 0, lost: false };
-  return { by: 'receiver', over: true, yards: res.reason === 'touchdown' ? Math.max(res.yards, Math.round(r.pos.y - s.losY)) : res.yards, lost: res.kind === 'fumbleLost' || s.events.some((e) => e.type === 'fumble' && e.recoveredById !== e.carrierId) };
+  if (!caught) return res.kind === 'defenderWins' ? { by: 'tackler', over: true, yards: (s.ball.status === 'dead' ? s.ball.pos.y : s.losY) - s.losY, lost: true } : { by: null, over: true, yards: 0, lost: false };
+  return { by: 'back', over: true, yards: res.reason === 'touchdown' ? Math.max(res.yards, Math.round(r.pos.y - s.losY)) : res.yards, lost: res.kind === 'fumbleLost' || s.events.some((e) => e.type === 'fumble' && e.recoveredById !== e.carrierId) };
 }
 
 /** The assignment, done (1) or not: caught it, or it came down and he didn't. */
-export function catchGoal(s: PlayState, side: CatchSide): number {
-  const e = catchEnd(s);
-  return side === 'receiver' ? (e.by === 'receiver' ? 1 : 0) : e.over && e.by !== 'receiver' ? 1 : 0;
+export function catchJob(s: PlayState, side: Side, men: Men): number {
+  const e = catchEnd(s, men);
+  return side === 'back' ? (e.by === 'back' ? 1 : 0) : e.over && e.by !== 'back' ? 1 : 0;
 }
 
-/** EPA to his side so far: nothing while the ball is up. */
-export function catchEpa(s: PlayState, sit: Situation, side: CatchSide): number {
-  const e = catchEnd(s);
-  return e.by === null && !e.over ? 0 : epaOf(sit, e.yards, e.lost) * (side === 'receiver' ? 1 : -1);
+/** The offense's EPA so far: nothing while the ball is up. */
+export function catchEpa(s: PlayState, sit: Situation, men: Men): number {
+  const e = catchEnd(s, men);
+  return e.by === null && !e.over ? 0 : epaOf(sit, e.yards, e.lost);
 }

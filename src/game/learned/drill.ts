@@ -3,7 +3,7 @@
  * object says who lines up, what each man can do, what he sees, what pays him and the words; the coach, the stages, the
  * worker, the panel and the screen are the same for every one. Types and small sums only: nothing here knows a drill.
  */
-import type { Body, PlayerInput, PlaySetup, PlayState, Ratings, ResolvedConfig } from '../../../engine/src';
+import type { Body, PlayerInput, PlaySetup, PlayState, Ratings, ResolvedConfig, StepInput } from '../../../engine/src';
 import type { Situation } from './situation';
 
 /**
@@ -95,15 +95,15 @@ export interface Drill {
   /** The options open to him now, one bit each; bit 0 always. */
   open(s: PlayState, scene: Scene, side: Side, men: Men): number;
   /** His choice as engine inputs, sent at each look (every 100 ms). */
-  inputs(s: PlayState, scene: Scene, side: Side, option: number, men: Men): PlayerInput[];
+  inputs(s: PlayState, scene: Scene, side: Side, option: number, men: Men): StepInput[];
   /** Sent on the ticks between looks, for an input that has to be held. */
-  hold?(s: PlayState, scene: Scene, side: Side, option: number, men: Men): PlayerInput[];
+  hold?(s: PlayState, scene: Scene, side: Side, option: number, men: Men): StepInput[];
   /** Is there something to decide now? (After the snap, before the whistle, and whatever else the drill needs.) */
   live(s: PlayState): boolean;
   /** Sent once, before the first tick. */
-  start?(s: PlayState, men: Men): PlayerInput[];
+  start?(s: PlayState, men: Men): StepInput[];
   /** Sent every live tick for anyone on the field who isn't learning (the passer who must throw it, say). */
-  extra?(s: PlayState, scene: Scene, men: Men): PlayerInput[];
+  extra?(s: PlayState, scene: Scene, men: Men): StepInput[];
 
   // A person in his place
   /** The option his thumbs come closest to. */
@@ -111,7 +111,7 @@ export interface Drill {
   /** Did he press something (not just steer)? Default: a carrier's move or a defender's action. */
   pressed?(yours: readonly PlayerInput[]): boolean;
   /** His thumbs as what the engine needs for this man (a blocker has no `steer`). Default: as they are. */
-  mine?(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): PlayerInput[];
+  mine?(s: PlayState, scene: Scene, side: Side, yours: readonly PlayerInput[], men: Men): StepInput[];
 
   // The pay
   /** What the job has paid him so far, 0 to 1. Only the goal: nothing for how. */

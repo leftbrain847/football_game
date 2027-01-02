@@ -5,7 +5,8 @@
  */
 import { diskParams, openActs, ratingDelta, type CatchCall, type MindAct, type PlayState, type ResolvedConfig, type StepInput } from '../../../../engine/src';
 import { epaOf, LANE_YDS, type Situation } from '../situation';
-import { CATCH, catchIds, len, manOf, type CatchSide } from './matchup';
+import type { Men, Side } from '../drill';
+import { CATCH, len, manOf } from './matchup';
 
 type V = { x: number; y: number };
 
@@ -55,13 +56,13 @@ export const DEFENDER_OPTIONS: readonly CatchOption[] = [
   { id: 'lead', label: 'Cut him off', words: 'cut him off', when: 'carry', leadS: 0.45 },
   { id: 'dive', label: 'Dive', words: 'dived', when: 'carry', leadS: 0, act: { do: 'tackle' } },
 ];
-export const catchOptions = (side: CatchSide): readonly CatchOption[] => (side === 'receiver' ? RECEIVER_OPTIONS : DEFENDER_OPTIONS);
+export const catchOptions = (side: Side): readonly CatchOption[] => (side === 'back' ? RECEIVER_OPTIONS : DEFENDER_OPTIONS);
 
 const inAir = (s: PlayState): boolean => s.ball.status === 'inFlight';
 
 /** The options open to him now, one bit each: the ball's while it is up, a run or a tackle after a catch, an act only when the engine would do it. Standing always is. */
-export function catchOpen(s: PlayState, config: ResolvedConfig, side: CatchSide): number {
-  const acts = openActs(s, catchIds(s)[side], config), up = inAir(s);
+export function catchOpen(s: PlayState, config: ResolvedConfig, side: Side, men: Men): number {
+  const acts = openActs(s, men[side], config), up = inAir(s);
   let mask = 0;
   catchOptions(side).forEach((o, i) => { if ((o.when === 'any' || (o.when === 'air') === up) && (!o.act || acts.includes(o.act.do))) mask |= 1 << i; });
   return mask;
@@ -69,8 +70,8 @@ export function catchOpen(s: PlayState, config: ResolvedConfig, side: CatchSide)
 
 /** The ball's line: where it comes down, which way it is flying, and the side the other man is on (+1: to the right of that line from the receiver). Mirrored by it, left and right are one thing to learn. */
 interface Frame { spot: V; on: V; side: 1 | -1 }
-function frameOf(s: PlayState): Frame {
-  const ids = catchIds(s), r = manOf(s, ids.receiver).pos, d = manOf(s, ids.defender).pos, b = s.ball;
+function frameOf(s: PlayState, men: Men): Frame {
+  const r = manOf(s, men.back).pos, d = manOf(s, men.tackler).pos, b = s.ball;
   let spot: V = r, on: V = { x: 0, y: 1 };
   if (b.status === 'inFlight') {
     spot = b.to;
@@ -82,8 +83,8 @@ function frameOf(s: PlayState): Frame {
 }
 
 /** An option as orders to the engine. */
-export function catchInputs(s: PlayState, config: ResolvedConfig, side: CatchSide, option: number): StepInput[] {
-  const o = catchOptions(side)[option]!, ids = catchIds(s), id = ids[side], me = manOf(s, id), other = manOf(s, ids[side === 'receiver' ? 'defender' : 'receiver']), f = frameOf(s);
+export function catchInputs(s: PlayState, config: ResolvedConfig, side: Side, option: number, men: Men): StepInput[] {
+  const o = catchOptions(side)[option]!, id = men[side], me = manOf(s, id), other = manOf(s, men[side === 'back' ? 'tackler' : 'back']), f = frameOf(s, men);
   let go: V = { x: 0, y: 0 };
   const toward = (p: V, ease: number): void => {
     const x = p.x - me.pos.x, y = p.y - me.pos.y, d = len(x, y);
@@ -111,8 +112,8 @@ export const CATCH_SEEN = 45 + CATCH.receiverRatings.length + CATCH.defenderRati
  * (along the ball's line and across it), whether each can make it, the sideline, the down and the line, and both men's
  * ratings and bodies. After a catch the same numbers are read from the runner, upfield.
  */
-export function catchSee(s: PlayState, config: ResolvedConfig, sit: Situation, out: Float32Array, at = 0): void {
-  const ids = catchIds(s), r = manOf(s, ids.receiver), d = manOf(s, ids.defender), b = s.ball, f = frameOf(s), now = s.timeMs, W = config.sport.field.widthYds;
+export function catchSee(s: PlayState, config: ResolvedConfig, sit: Situation, men: Men, out: Float32Array, at = 0): void {
+  const r = manOf(s, men.back), d = manOf(s, men.tackler), b = s.ball, f = frameOf(s, men), now = s.timeMs, W = config.sport.field.widthYds;
   let k = at;
   const put = (v: number): void => { out[k++] = clamp(v, -2, 2); };
   const along = (x: number, y: number): number => x * f.on.x + y * f.on.y, across = (x: number, y: number): number => (x * f.on.y - y * f.on.x) * f.side;
@@ -156,7 +157,7 @@ export function catchSee(s: PlayState, config: ResolvedConfig, sit: Situation, o
   // What each has already said he will do with it, and who is on the ground.
   const mine = b.status === 'inFlight' && s.catchCall?.launchMs === b.launchMs ? s.catchCall.call : null;
   for (const c of ['high', 'secure', 'run'] as const) put(mine === c ? 1 : 0);
-  const jumped = jumpOf(s, ids.defender);
+  const jumped = jumpOf(s, men.tackler);
   put(jumped ? (jumped.how === 'swat' ? 1 : -1) : 0);
   put(jumped ? 1 - Math.min(600, now - jumped.atMs) / 300 : -1);
   put(r.stunUntilMs !== null ? Math.max(0, r.stunUntilMs - now) / 500 : 0);
@@ -177,4 +178,22 @@ function jumpOf(s: PlayState, id: string): { atMs: number; how?: string } | null
   if (b.status !== 'inFlight') return null;
   const e = s.minds?.[id]?.jump;
   return e && e.launchMs === b.launchMs ? e : null;
+}
+
+/** The option a person's thumbs come closest to: the button he pressed, or the way he is steering. */
+export function catchRead(s: PlayState, config: ResolvedConfig, side: Side, yours: readonly StepInput[], men: Men): number {
+  const O = catchOptions(side), last = <T extends StepInput['type']>(t: T): Extract<StepInput, { type: T }> | undefined => [...yours].reverse().find((i): i is Extract<StepInput, { type: T }> => i.type === t);
+  const called = last('catchCall'), pressed = yours.some((i) => i.type === 'defAction'), moved = last('defMove');
+  const act = side === 'back' ? (called ? O.findIndex((o) => o.act?.do === 'catch' && o.act.call === called.call) : -1) : O.findIndex((o) => (pressed && o.act?.do === (inAir(s) ? 'swat' : 'tackle')) || (!!moved && o.act?.do === moved.move));
+  if (act >= 0) return act;
+  const st = side === 'back' ? last('steer') ?? s.control : last('defSteer') ?? s.human?.steer ?? { x: 0, y: 0 };
+  if (st.x === 0 && st.y === 0) return 0;
+  // Standing, and the options with a button of their own, are never read off the stick.
+  let best = 0, top = -Infinity;
+  O.forEach((o, i) => {
+    if (o.stand || o.act || o.timed || (o.when === 'air') !== inAir(s)) return;
+    const go = catchInputs(s, config, side, i, men)[0], v = go?.type === 'mind' && go.go ? go.go.x * st.x + go.go.y * st.y : -Infinity;
+    if (v > top) { top = v; best = i; }
+  });
+  return best;
 }
